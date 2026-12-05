@@ -178,7 +178,7 @@
           "nested_virt": {
             "type": "boolean",
             "default": false,
-            "description": "VM only. Give the VM the node's own CPU type (host) instead of x86-64-v3: for nested virtualization (KVM inside the VM) or a CPU feature x86-64-v3 lacks. Set at creation; machine_resize cannot change it. There is no setting for single CPU flags."
+            "description": "VM only. true sets the CPU type to host (the node's own CPU, for nested virtualization such as KVM or Mininet, or a CPU feature x86-64-v3 lacks); false keeps x86-64-v3. machine_resize changes it later without recreating the VM. There is no setting for single CPU flags."
           },
           "ipv6": {
             "type": "boolean",
@@ -5240,7 +5240,7 @@
                 "nested_virt": {
                   "type": "boolean",
                   "default": false,
-                  "description": "VM only. CPU type host instead of x86-64-v3, for nested virtualization. Set at creation."
+                  "description": "VM only. true sets the CPU type to host instead of x86-64-v3, for nested virtualization. machine_resize changes it later."
                 },
                 "ipv6": {
                   "type": "boolean",
@@ -5613,7 +5613,7 @@
                 "nested_virt": {
                   "type": "boolean",
                   "default": false,
-                  "description": "VM only. CPU type host instead of x86-64-v3, for nested virtualization. Set at creation."
+                  "description": "VM only. true sets the CPU type to host instead of x86-64-v3, for nested virtualization. machine_resize changes it later."
                 },
                 "ipv6": {
                   "type": "boolean",
