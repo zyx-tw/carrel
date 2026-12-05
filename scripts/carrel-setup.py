@@ -133,6 +133,17 @@ def place_certificate(certificate, key):
     run("pct", "exec", CONTROL, "--", "install", "-d", "-o", "carrel", "-g", "carrel", "-m", "700", ORIGIN_PAIR)
     for source, name, mode in ((certificate, "fullchain.pem", "644"), (key, "privkey.pem", "600")):
         run("pct", "push", CONTROL, source, f"{ORIGIN_PAIR}/{name}", "--user", "carrel", "--group", "carrel", "--perms", mode)
+    # carrel sends a placed pair to the gateway on a maintenance pass: one runs
+    # at start, the next 5 minutes later. The install started carrel before
+    # its user existed to own the pair, so start it again now.
+    run("pct", "exec", CONTROL, "--", "systemctl", "restart", "carrel")
+
+
+def issuer_answers(issuer):
+    """Whether the control plane's container gets an answer from the issuer, with curl's reason."""
+    fetch = ["curl", "-sS", "-o", "/dev/null", "--max-time", "10", f"{issuer}/.well-known/openid-configuration"]
+    got = subprocess.run(["pct", "exec", CONTROL, "--", *fetch], capture_output=True, text=True, check=False)
+    return got.returncode == 0, got.stderr.strip()
 
 
 def wait_healthy(origin, address, seconds=300):
@@ -171,6 +182,13 @@ def setup(args):
     install = json.loads(INSTALL.read_text())
     site = json.loads(SITE.read_text())
     config = control_config(site, values)
+    # A wrong issuer shows only at the first sign-in, as a 503 with no reason.
+    answers, why = issuer_answers(config["issuer"])
+    if not answers:
+        raise SystemExit(
+            f"carrel-setup: carrel (CT {CONTROL}) gets no answer from {config['issuer']}: {why or 'no reason given'}. "
+            "Check the URL. carrel reaches public addresses only: an issuer on a private network is out of its reach (#1485)"
+        )
     WORK.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = WORK / "config.json"
     path.touch(mode=0o600)

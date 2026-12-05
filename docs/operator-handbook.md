@@ -207,9 +207,10 @@ carrel-setup --origin https://carrel.example.org \
 ```
 
 Run on the console with a value left out, it asks for it. The issuer needs a client whose
-callback is `<origin>/oauth/callback` (see [Identity provider](#identity-provider)). A set left
-out is meant to come from the main site (PLAN 8.4, Federation), which does not exist yet, so today
-both sets are required.
+callback is `<origin>/oauth/callback` (see [Identity provider](#identity-provider)), and carrel
+must reach it: `carrel-setup` checks that first. Carrel reaches public addresses only, so an issuer
+on a private network does not work yet (#1485). A set left out is meant to come from the main site
+(PLAN 8.4, Federation), which does not exist yet, so today both sets are required.
 
 Check: it prints the answer of `/healthz`, then the DNS record to add and the line that connects
 an agent:
@@ -1511,6 +1512,10 @@ uses another scheme, gets Keycloak's paths under the issuer. `issuer` must be an
 trailing `/` is ignored. The sign-in callback requires `iss` (RFC 9207) only when discovery says
 `authorization_response_iss_parameter_supported` is true. A provider whose discovery lists no
 `revocation_endpoint` is not asked to revoke. Carrel refuses redirects from the provider.
+Carrel asks for the scopes `openid`, `profile`, `email` and `offline_access`: the provider must
+allow all 4 to the client and to each member. A sign-in that ends with
+`503 temporarily_unavailable` at `/oauth/token` means the provider refused the exchange: its own
+log has the reason (Keycloak without the `offline_access` role says `Offline tokens not allowed`).
 
 The `oidc` block names the provider's claims and groups. With `issuer` set, `admin_groups` and
 `member_groups` are required: there is no default, and a config without them does not start. The

@@ -52,6 +52,8 @@ say "carrel is installing on this machine. This takes a few minutes." "$credenti
 
 name=carrel-$tag-linux-amd64
 if [[ ! -x $home/$name/scripts/install.sh ]]; then
+	# A run that failed here left its archive behind.
+	rm -rf "$home"/fetch.*
 	work=$(mktemp -d "$home/fetch.XXXXXX")
 	# The network can still be settling at first boot.
 	curl -fsSL --retry 10 --retry-delay 6 --retry-all-errors -o "$work/$name.tar.gz" "$archive_url"

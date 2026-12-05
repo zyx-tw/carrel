@@ -50,7 +50,13 @@ def test_config_takes_the_domain_from_the_origin():
 
 def test_config_carries_the_client_and_the_dns_provider():
     module = load()
-    values = dict(OWN, client_id="carrel-lab", audience="carrel-lab", cloudflare_zone="example.org", cloudflare_token="t")
+    values = dict(
+        OWN,
+        client_id="carrel-lab",
+        audience="carrel-lab",
+        cloudflare_zone="example.org",
+        cloudflare_token="t",
+    )
     config = module.control_config(module.site_file("pve1", "192.168.1.20"), values)
     assert config["oidc"]["client_id"] == "carrel-lab"
     assert config["oidc"]["audience"] == "carrel-lab"
@@ -96,8 +102,32 @@ def test_a_missing_set_names_the_main_site():
 
 def test_first_boot_values_are_all_filled_in():
     template = (ROOT / "scripts" / "first-boot.sh").read_text()
-    holes = set(re.findall(r"^[a-z_0-9]+=@([A-Z_0-9]+)@", template, flags=re.M))
+    holes = set(re.findall(r"^[a-z_0-9]+=@([A-Z_0-9]+)@", template, flags=re.MULTILINE))
     assert holes == {"TAG", "SHA256", "ARCHIVE_URL"}
     maker = (ROOT / "scripts" / "make-install-image.sh").read_text()
     for hole in holes:
         assert f"@{hole}@" in maker
+
+
+def test_the_issuer_is_asked_from_the_control_plane(monkeypatch):
+    module = load()
+    calls = []
+
+    def run(argv, **_):
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 28, "", "curl: (28) Connection timed out\n")
+
+    monkeypatch.setattr(module.subprocess, "run", run)
+    assert module.issuer_answers(OWN["issuer"]) == (False, "curl: (28) Connection timed out")
+    assert calls[0][:4] == ["pct", "exec", "100", "--"]
+    assert calls[0][-1] == OWN["issuer"] + "/.well-known/openid-configuration"
+
+
+def test_a_placed_pair_restarts_carrel_so_the_gateway_gets_it(monkeypatch):
+    module = load()
+    calls = []
+    monkeypatch.setattr(module, "run", lambda *argv: calls.append([str(a) for a in argv]))
+    module.place_certificate(Path("fullchain.pem"), Path("privkey.pem"))
+    assert [c[1] for c in calls] == ["exec", "push", "push", "exec"]
+    assert calls[-1][-3:] == ["systemctl", "restart", "carrel"]
+    assert calls[2][-1] == "600"
