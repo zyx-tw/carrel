@@ -26,9 +26,16 @@ jobs:
       - run: |
           mkdir -p /tmp/previous
           # The newest carrel release, by tag: a plugin's release (snapshot-v*) can be the latest.
-          tag=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName \
-            --jq '[.[].tagName | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))][0]')
-          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'carrel-*-linux-amd64.tar.gz' --dir /tmp/previous
+          # A release is published about a minute before its files are: a run that
+          # gets here in between takes the release before it.
+          tags=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName \
+            --jq '[.[].tagName | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))][0:3][]')
+          for tag in $tags; do
+            if gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'carrel-*-linux-amd64.tar.gz' --dir /tmp/previous; then
+              echo "previous release: $tag"
+              break
+            fi
+          done
           tar -xzf /tmp/previous/carrel-*-linux-amd64.tar.gz -C /tmp/previous --strip-components=2 --wildcards '*/dist/carrel-agent'
           CARREL_PREVIOUS_AGENT=/tmp/previous/carrel-agent go test -count=1 -v -run TestThePreviousReleaseAgent ./cmd/carrel-agent/ | tee /tmp/previous/test.log
           grep -q -- '--- PASS: TestThePreviousReleaseAgentRunsANodeCall' /tmp/previous/test.log
