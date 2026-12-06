@@ -28,7 +28,9 @@
 # control plane from the same file. --archive-url and --archive-sha256 name
 # another copy of the archive: a mirror, or a test build of that tag.
 # The guest template image is not in the archive: carrel-setup fetches it
-# from the release and checks it against the release's own checksum file.
+# from the release. It is pinned here too (#1491), by the SHA-256 of the
+# release's debian-13-minimal.SHA256SUMS as it is today: an image or a
+# checksum file that changes later is refused on the machine.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -70,8 +72,8 @@ for tool in proxmox-auto-install-assistant xorriso openssl curl; do
 done
 
 name=carrel-$release-linux-amd64
+base=https://github.com/zyx-tw/carrel/releases/download/$release
 if [[ -z $archive_url ]]; then
-	base=https://github.com/zyx-tw/carrel/releases/download/$release
 	archive_url=$base/$name.tar.gz
 	# Exactly the archive's line: a missing or doubled line must not pass.
 	archive_sha256=$(curl -fsSL "$base/SHA256SUMS" | awk -v f="$name.tar.gz" '$2 == f {print $1; n++} END {if (n != 1) exit 1}') ||
@@ -95,7 +97,24 @@ echo "$archive_sha256  $work/$name.tar.gz" | sha256sum -c --strict --quiet 2>/de
 tar -tzf "$work/$name.tar.gz" >"$work/archive.list"
 grep -qxF "$name/scripts/carrel-setup.py" "$work/archive.list" ||
 	die "$release is older than the install image: its archive has no scripts/carrel-setup.py"
+# The scripts that run on the machine come from the archive, not from here:
+# a carrel-setup that does not know the guest image's digest would drop it
+# without a word.
+tar -xzOf "$work/$name.tar.gz" "$name/scripts/carrel-setup.py" >"$work/carrel-setup.py"
+grep -qF image_sums_sha256 "$work/carrel-setup.py" ||
+	die "$release is older than this script: its carrel-setup does not check the guest image against the digest this image would hold (#1491). Use the make-install-image.sh of $release, or a newer release"
 rm -f "$work/$name.tar.gz"
+
+# The guest template image, pinned by its checksum file as the release holds
+# it now. install.sh makes the same 2-line check on the machine: a file that
+# would fail there fails here first.
+sums=debian-13-minimal.SHA256SUMS
+curl -fsSL -o "$work/$sums" "$base/$sums" || die "cannot fetch $base/$sums: $release carries no guest image"
+if [[ $(wc -l <"$work/$sums") != 2 ]] || ! grep -qxE '[0-9a-f]{64}  debian-13-minimal\.json' "$work/$sums" ||
+	! grep -qxE '[0-9a-f]{64}  debian-13-minimal\.qcow2\.zst' "$work/$sums"; then
+	die "$base/$sums is not the 2 lines install.sh expects"
+fi
+image_sums_sha256=$(sha256sum "$work/$sums" | cut -d' ' -f1)
 
 keys=""
 if [[ -n $ssh_key ]]; then
@@ -131,6 +150,7 @@ proxmox-auto-install-assistant validate-answer "$work/answer.toml" >/dev/null ||
 	die "the answer file did not validate: $(proxmox-auto-install-assistant validate-answer "$work/answer.toml" 2>&1 | tail -n 3)"
 
 sed -e "s|@TAG@|$release|" -e "s|@SHA256@|$archive_sha256|" -e "s|@ARCHIVE_URL@|'$archive_url'|" \
+	-e "s|@IMAGE_SUMS_SHA256@|$image_sums_sha256|" \
 	"$here/first-boot.sh" >"$work/first-boot.sh"
 ! grep -q '^[a-z_0-9]*=@[A-Z_0-9]*@' "$work/first-boot.sh" || die "first-boot.sh still holds a value to fill in"
 chmod 755 "$work/first-boot.sh"
@@ -159,4 +179,5 @@ mv -f "$work/prepared.iso" "$output"
 
 echo "$output"
 echo "  carrel $release, archive sha256 $archive_sha256"
+echo "  guest image checksum file sha256 $image_sums_sha256"
 echo "  image sha256 $(sha256sum "$output" | cut -d' ' -f1)"

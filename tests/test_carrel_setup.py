@@ -170,7 +170,9 @@ DOCUMENT = {
 }
 
 
-def drive(tmp_path, monkeypatch, held, refused=False, at=("203.0.113.5",), opened=None, found=0, **flags):
+def drive(
+    tmp_path, monkeypatch, held, refused=False, at=("203.0.113.5",), opened=None, found=0, image=None, **flags
+):
     """Run setup() with the host stubbed: what it ran, and what it printed on the console.
 
     The issuer's names resolve to `at`, the site file already holds `opened`,
@@ -184,6 +186,8 @@ def drive(tmp_path, monkeypatch, held, refused=False, at=("203.0.113.5",), opene
         "archive": "/opt/carrel-v0.40.0-linux-amd64.tar.gz",
         "sha256": "a" * 64,
     }
+    if image:
+        install["image_sums_sha256"] = image
     (tmp_path / "install.json").write_text(json.dumps(install))
     site = module.site_file("pve1", "192.168.1.20")
     if opened:
@@ -245,7 +249,23 @@ def test_a_first_run_installs_from_the_pinned_archive_and_leaves_no_token(tmp_pa
     assert calls.count(["pct", "exec", "100", "--", "systemctl", "restart", "carrel"]) == 1
     # The console no longer shows the root password.
     assert "password" not in module.ISSUE.read_text() and "192.168.1.20" in module.ISSUE.read_text()
-    assert "claude mcp add --transport http carrel https://carrel.example.org/mcp" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "claude mcp add --transport http carrel https://carrel.example.org/mcp" in out
+    # An image made before #1491 pins no guest image: said, not passed over.
+    assert "holds no digest for the guest image" in out
+
+
+def test_the_guest_image_digest_of_the_install_image_goes_to_install_sh(tmp_path, monkeypatch, capsys):
+    _, calls, _ = drive(tmp_path, monkeypatch, held=None, image="b" * 64)
+    assert calls[1][-6:] == [
+        "--release-archive",
+        "/opt/carrel-v0.40.0-linux-amd64.tar.gz",
+        "--release-sha256",
+        "a" * 64,
+        "--image-sums-sha256",
+        "b" * 64,
+    ]
+    assert "holds no digest" not in capsys.readouterr().out
 
 
 def test_a_second_run_changes_the_config_that_is_there(tmp_path, monkeypatch):
@@ -272,10 +292,12 @@ def test_values_carrel_refuses_change_nothing(tmp_path, monkeypatch):
 def test_first_boot_values_are_all_filled_in():
     template = (ROOT / "scripts" / "first-boot.sh").read_text()
     holes = set(re.findall(r"^[a-z_0-9]+=@([A-Z_0-9]+)@", template, flags=re.MULTILINE))
-    assert holes == {"TAG", "SHA256", "ARCHIVE_URL"}
+    assert holes == {"TAG", "SHA256", "ARCHIVE_URL", "IMAGE_SUMS_SHA256"}
     maker = (ROOT / "scripts" / "make-install-image.sh").read_text()
     for hole in holes:
         assert f"@{hole}@" in maker
+    # carrel-setup reads the digest under the name first-boot.sh writes it.
+    assert '"image_sums_sha256": "%s"' in template
 
 
 def test_the_issuer_is_asked_from_the_control_plane(monkeypatch):

@@ -6,18 +6,21 @@
 #   1. a root password of this host's own, shown on the console: the image
 #      holds one hash, which every host made from it would share
 #   2. the pinned release archive, checked against the digest in this file
+#      (the digest of the guest image's checksum file is kept for
+#      carrel-setup, which fetches that image)
 #   3. the site file, derived from the host (carrel-setup site-file)
 #   4. install.sh: the network, CT 100 and CT 101
 #
 # It stops there: the control plane needs a name and a sign-in, which
 # carrel-setup takes. Every step can run again; the console message names
-# this file when a step fails. make-install-image.sh fills in the 3 values
+# this file when a step fails. make-install-image.sh fills in the 4 values
 # between @ signs.
 set -euo pipefail
 
 tag=@TAG@
 sha256=@SHA256@
 archive_url=@ARCHIVE_URL@
+image_sums_sha256=@IMAGE_SUMS_SHA256@
 
 log=/var/log/carrel-first-boot.log
 home=/usr/local/lib/carrel-install
@@ -83,8 +86,8 @@ python3 "$scripts/carrel-setup.py" site-file >/var/lib/carrel/setup/cluster.json
 "$scripts/install.sh" --site /var/lib/carrel/setup/cluster.json --admin-key /root/.ssh/carrel-admin.pub
 
 install -d -m 755 /etc/carrel
-printf '{"release": "%s", "scripts": "%s", "archive": "%s", "sha256": "%s"}\n' \
-	"$tag" "$scripts" "$home/$name.tar.gz" "$sha256" >/etc/carrel/install.json
+printf '{"release": "%s", "scripts": "%s", "archive": "%s", "sha256": "%s", "image_sums_sha256": "%s"}\n' \
+	"$tag" "$scripts" "$home/$name.tar.gz" "$sha256" "$image_sums_sha256" >/etc/carrel/install.json
 printf '#!/bin/sh\nexec python3 %s/carrel-setup.py "$@"\n' "$scripts" >/usr/local/sbin/carrel-setup
 chmod 755 /usr/local/sbin/carrel-setup
 

@@ -401,7 +401,16 @@ def setup(args):
     path.touch(mode=0o600)
     path.write_text(json.dumps(config, indent=2) + "\n")
     # The archive first-boot.sh checked against the image's digest: no second download by tag alone.
-    pinned = ("--release-archive", install["archive"], "--release-sha256", install["sha256"])
+    pinned = ["--release-archive", install["archive"], "--release-sha256", install["sha256"]]
+    # The guest image is not in the archive: install.sh fetches it from the
+    # release, and this digest of its checksum file is what the image pinned (#1491).
+    if install.get("image_sums_sha256"):
+        pinned += ["--image-sums-sha256", install["image_sums_sha256"]]
+    else:
+        say(
+            "this host's install image holds no digest for the guest image "
+            "(an older make-install-image.sh made it): the image is checked against the release's own checksum file only"
+        )
     try:
         run(scripts / "install.sh", "--site", SITE, "--release", install["release"], "--config", path, *pinned)
         changed = held is not None and config != held

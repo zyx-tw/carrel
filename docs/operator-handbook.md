@@ -146,16 +146,22 @@ are given afterwards with one command.
 On a Debian or Proxmox VE host with `proxmox-auto-install-assistant` and `xorriso`:
 
 ```sh
-tag=v0.43.0
+tag=v0.44.0
 curl -fsSLO https://enterprise.proxmox.com/iso/proxmox-ve_9.3-1.iso
 scripts/make-install-image.sh --iso proxmox-ve_9.3-1.iso --release $tag
 ```
 
-The release must be v0.41.0 or newer: an older one has no `carrel-setup`, and the script refuses it.
-An issuer on a private address needs v0.43.0 or newer (step 4).
+The release must be v0.44.0 or newer, and no older than the script: the script refuses a release
+whose `carrel-setup` would not check what the image pins.
 
-Check: it prints `carrel-v0.43.0.iso`, the SHA-256 of the release archive the image is pinned to and
-the SHA-256 of the image. Check the Proxmox ISO against
+The image pins 2 things of that release, as they are on the day it is made:
+
+- **The release archive**, by its SHA-256. The node side and the control plane are installed from it.
+- **The guest template image**, by the SHA-256 of its checksum file (`debian-13-minimal.SHA256SUMS`).
+  `carrel-setup` fetches that image later, and refuses one whose checksum file is another file.
+
+Check: it prints `carrel-v0.44.0.iso`, those 2 digests and the SHA-256 of the image. Check the
+Proxmox ISO against
 [its published checksum](https://enterprise.proxmox.com/iso/SHA256SUMS) first.
 
 Write the image to a stick of 2 GB or more as a raw image: `dd`, or the "DD image" mode of a
@@ -189,7 +195,7 @@ CT 102 (the jump host).
 Check: the console shows
 
 ```
-carrel v0.43.0 is installed on this machine, at 192.168.1.20.
+carrel v0.44.0 is installed on this machine, at 192.168.1.20.
 Sign in here as root with the password <4 groups of 6 letters and digits>
 Next: run carrel-setup. It asks for the name and the sign-in of this site.
 ```
@@ -239,8 +245,10 @@ Run it again to correct a value: its values replace the ones in CT 100's `config
 other key there stays.
 
 It installs the control plane from the archive the first start checked against the image's digest.
-Only the guest template image is fetched now, from the same release, and checked against that
-release's own checksum file.
+Only the guest template image is fetched now, from the same release. Its checksum file must be
+the one the install image pinned, and the image must match that file. When it does not,
+`carrel-setup` stops and says so: the release's image changed after the install image was made.
+Make a new install image and compare the digests it prints with the old ones before you trust it.
 
 Check: it prints the answer of `/healthz`, then the DNS record to add and the line that connects
 an agent:
@@ -372,6 +380,9 @@ scripts/install.sh --site sites/<site>/cluster.json --join <first node>
 - `--prepared-dir`, `--image` and `--vmid-base` pass through to `build-templates.py`.
   - With `--release` v0.30.0 or newer and no `--prepared-dir`, the image comes from the release
     and is checked against its `debian-13-minimal.SHA256SUMS`.
+  - `--image-sums-sha256` names the SHA-256 that checksum file must have. The release serves the
+    file and the image from one place, so only a digest from elsewhere says they are the ones
+    meant. A host installed from a stick gets it from the install image.
   - Without `--vmid-base`, each image reuses this node's template of the same name, or takes the
     first VMID from 9010 that no node uses.
 - `--release <tag>` installs that release on the first exit node; `--config` writes CT 100's
