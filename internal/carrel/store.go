@@ -258,10 +258,23 @@ func (s *Store) OperationByKey(tenant int, key string) D {
 	return decode(str(r[0]["data"]))
 }
 
-// RecentOperations returns a tenant's newest operations first.
-func (s *Store) RecentOperations(tenant, limit int) []D {
+// OpenOperations are the tenant's operations that still need attention,
+// newest first: the ones that have not ended, and the cleanup_failed ones,
+// which ended but hold resources until a retry. There is no limit: the age of
+// an operation never drops it from this list.
+func (s *Store) OpenOperations(tenant int) []D {
 	r := []D{}
-	for _, v := range s.Rows("SELECT data FROM objects WHERE kind='operations' AND tenant=? ORDER BY json_extract(data,'$.created_at') DESC LIMIT ?", tenant, limit) {
+	for _, v := range s.Rows("SELECT data FROM objects WHERE kind='operations' AND tenant=? AND (json_extract(data,'$.state') NOT IN ("+terminalStates+") OR json_extract(data,'$.state')='cleanup_failed') ORDER BY json_extract(data,'$.created_at') DESC", tenant) {
+		r = append(r, decode(str(v["data"])))
+	}
+	return r
+}
+
+// ClosedOperations are the tenant's latest operations that are not in
+// OpenOperations, newest first.
+func (s *Store) ClosedOperations(tenant, limit int) []D {
+	r := []D{}
+	for _, v := range s.Rows("SELECT data FROM objects WHERE kind='operations' AND tenant=? AND json_extract(data,'$.state') IN ("+terminalStates+") AND json_extract(data,'$.state')<>'cleanup_failed' ORDER BY json_extract(data,'$.created_at') DESC LIMIT ?", tenant, limit) {
 		r = append(r, decode(str(v["data"])))
 	}
 	return r

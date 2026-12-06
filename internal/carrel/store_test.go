@@ -40,8 +40,16 @@ func TestOperationQueriesReadOnlyWhatTheyNeed(t *testing.T) {
 	if s.OperationByKey(1, "k1")["id"] != "running" || s.OperationByKey(2, "k1") != nil {
 		t.Fatal("idempotency keys are per tenant")
 	}
-	if got := ids(s.RecentOperations(1, 2)); !equalStrings(got, []string{"running", "done"}) {
-		t.Fatalf("recent %v", got)
+	// Open: unfinished work and the failed cleanup, newest first, no limit.
+	// Closed: the rest, newest first, cut at the limit.
+	if got := ids(s.OpenOperations(1)); !equalStrings(got[:1], []string{"running"}) || len(got) != 3 || !contains(got, "stuck") || !contains(got, "unreleased") {
+		t.Fatalf("open %v", got)
+	}
+	if got := ids(s.ClosedOperations(1, 1)); !equalStrings(got, []string{"done"}) {
+		t.Fatalf("closed %v", got)
+	}
+	if got := ids(s.ClosedOperations(1, 5)); !equalStrings(got, []string{"done", "stale"}) {
+		t.Fatalf("closed %v", got)
 	}
 	s.PruneOperations()
 	// Only a finished operation past the retention goes; unfinished work and

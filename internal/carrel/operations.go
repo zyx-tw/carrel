@@ -40,6 +40,44 @@ func publicOperation(o D) D {
 	return r
 }
 
+// closedOperationsListed is how many finished operations operation_list
+// returns after the open ones.
+const closedOperationsListed = 50
+
+// operationList answers operation_list. Every operation that still needs
+// attention comes first and is never cut: an agent in a new conversation must
+// find the work an earlier one left, however old it is (#1520). The latest
+// finished ones follow unless state is "unfinished". An operation only an
+// admin may see is left out for a member before the count is taken.
+func (e *Execution) operationList(tenant int, state string, admin bool) D {
+	out := []D{}
+	for _, o := range e.S.OpenOperations(tenant) {
+		if admin || !adminOnly(o) {
+			out = append(out, publicOperation(o))
+		}
+	}
+	unfinished := len(out)
+	if state != "unfinished" {
+		// Read past the count: the admin-only ones among them are dropped.
+		for _, o := range e.S.ClosedOperations(tenant, 4*closedOperationsListed) {
+			if len(out)-unfinished == closedOperationsListed {
+				break
+			}
+			if admin || !adminOnly(o) {
+				out = append(out, publicOperation(o))
+			}
+		}
+	}
+	return D{"operations": out, "unfinished": unfinished}
+}
+
+// operationGetWithoutID is the refusal for operation_get with no
+// operation_id. Until operation_list existed that call listed the tenant's
+// operations, so the refusal names the tool that does it now.
+func operationGetWithoutID() D {
+	return D{"code": "invalid", "message": "operation_get reads one operation and needs operation_id. To list a tenant's operations use operation_list", "recovery": "revise_request", "use": "operation_list"}
+}
+
 type jobTask struct{ done chan struct{} }
 type Operations struct {
 	p     *Platform

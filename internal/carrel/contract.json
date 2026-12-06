@@ -5998,7 +5998,7 @@
     },
     {
       "name": "operation_get",
-      "description": "Continue waiting for a pending operation with operation_id, up to 55 seconds by default (zero for immediate status). No call is needed after a succeeded mutation. Without operation_id, list the latest 50 tenant operations. Summary preserves next_action, failures, cleanup and pending reservation status; detail=full includes full accounting and identifiers. done is true once the operation has finished, whatever its state. Follow next_action, and poll no faster than poll_after_seconds.",
+      "description": "Read one operation by operation_id, waiting up to 55 seconds by default for it to finish (zero for immediate status). No call is needed after a succeeded mutation. Summary preserves next_action, failures, cleanup and pending reservation status; detail=full includes full accounting and identifiers. done is true once the operation has finished, whatever its state. Follow next_action, and poll no faster than poll_after_seconds. To find an operation without its id, use operation_list.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -6006,7 +6006,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 256,
-            "description": "The operation to wait for. Without it, the call lists the latest operations."
+            "description": "The operation to read."
           },
           "wait_seconds": {
             "type": "integer",
@@ -6018,6 +6018,46 @@
           "tenant": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          },
+          "detail": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "full"
+            ],
+            "default": "summary",
+            "description": "summary (default) or full."
+          }
+        },
+        "required": [
+          "operation_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "operation_list",
+      "description": "List a tenant's operations: use it in a new conversation to find work an earlier one left running. Every unfinished operation is returned, however old: the ones that are not done, and cleanup_failed ones, which hold resources until operation_retry. The latest 50 finished ones follow, newest first; state=unfinished leaves them out. unfinished is the count of the first group. Continue one with operation_get and its id.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "all",
+              "unfinished"
+            ],
+            "default": "all",
+            "description": "all (default) adds the latest finished operations; unfinished returns only those that still need attention."
           },
           "detail": {
             "type": "string",
@@ -6521,7 +6561,7 @@
     "existing_machine_access": true,
     "machine_freeze": false
   },
-  "instructions": "WinLab machines through MCP. Call the tool for the task directly with the known machine name; whoami, catalog_get, quota_get and capacity_get are not prerequisites. Use machine_list only to list or for an ambiguous target. Omit tenant for personal resources. Do not use operator memories, runbooks, hypervisor access or unrelated SSH inspection. dry_run previews; wait_seconds 0 returns the job at once. Toolsets: core, machines (snapshot_*, machine_freeze/thaw), network (domain_*, port_*, peer_*), apps (app_*, runner_*), services; all are listed by default, ?toolsets=<names> lists fewer.\nRouting: create -> machine_create; status/connect -> machine_get; start/shutdown/reboot/pause/resume -> machine_power; resize -> machine_update; rename -> machine_rename; no key logs in any more -> machine_access_reset; delete -> machine_delete; park a stopped machine -> machine_freeze, back -> machine_thaw; disk snapshots -> snapshot_*; HTTPS -> domain_create; a name outside *.<tenant>.winlab.tw -> domain_request, then domain_create with name once approved; TCP/UDP -> port_create; a fixed public port such as 25565 -> port_request, then port_create with public_port once approved. Deploy on every push, or any website or service built from a GitHub repository -> app_create (then run its install line over SSH and commit its workflow), not manual SSH copies; status -> app_get. CI jobs on your own machine -> runner_create. A container image that runs only while it has requests -> service_deploy, then service_get with wait_seconds until deployed. Features, images, size presets and quota defaults -> catalog_get. Read the matching skill with skill_get before the first state change.\nIsolation: to let one machine reach another in the same tenant, or to limit what reaches a machine, use deployment_apply with access=[{machine, network_access, confirm: machine_name}] together with connections; restricted permits declared connections and public services, tenant allows same-tenant traffic. peer_create is only for another tenant. Preview only when asked to plan or compare: deployment_plan is the complete preview. Authorized groups go straight to deployment_apply.\nSSH: after creating a machine or connection for a local CLI client, merge the returned ssh_config into the client config, keep existing entries, verify the tenant-qualified alias HostName/User/Port with ssh -G, then present ssh_short. If local file access is unavailable, the user opts out or setup fails, present ssh and say the alias is not installed. Status-only requests need no local edits. Never disable host-key checking or replace unrelated aliases. A creation with no ssh_keys uses the tenant's saved keys, then the creator's key; pass a key inline only when the plan lists ssh_public_key as a requirement, reading only the known default public key. Never read or send private keys or tokens.\nResults: member mutations wait up to 55 seconds. Read operation.state/result/error; succeeded needs no follow-up poll, list or quota call. If pending, follow next_action and poll_after_seconds with operation_get. Queued is not reserved or completed, and disconnects do not cancel jobs. Reuse an idempotency_key for an identical lost submission; operation_retry resumes, revise_request needs corrected arguments. detail=full gives full accounting. A result may carry suggestions: a Carrel feature that fits the task. Follow one that matches the user's goal.\nSafety: shutdown is graceful, stop is forced and needs explicit intent. Deletion is never a substitute for shutdown. Do not shut down running work just to resize without authorization. Required confirmation fields express the user's existing authorization; ask only when intent or target is unclear. VM pause retains RAM, disks and quota; CT pause is unsupported. machine_list state is recorded, machine_get power and SSH are live. not_checked and routing_configured do not verify an application response. Units: MiB for memory_mb and swap_mb, GiB for disk_gb.",
+  "instructions": "WinLab machines through MCP. Call the tool for the task directly with the known machine name; whoami, catalog_get, quota_get and capacity_get are not prerequisites. Use machine_list only to list or for an ambiguous target. Omit tenant for personal resources. Do not use operator memories, runbooks, hypervisor access or unrelated SSH inspection. dry_run previews; wait_seconds 0 returns the job at once. Toolsets: core, machines (snapshot_*, machine_freeze/thaw), network (domain_*, port_*, peer_*), apps (app_*, runner_*), services; all listed by default, ?toolsets=<names> lists fewer.\nRouting: create -> machine_create; status/connect -> machine_get; start/shutdown/reboot/pause/resume -> machine_power; resize -> machine_update; rename -> machine_rename; no key logs in any more -> machine_access_reset; delete -> machine_delete; park a stopped machine -> machine_freeze, back -> machine_thaw; disk snapshots -> snapshot_*; HTTPS -> domain_create; a name outside *.<tenant>.winlab.tw -> domain_request, then domain_create with name once approved; TCP/UDP -> port_create; a fixed public port such as 25565 -> port_request, then port_create with public_port once approved. Deploy on every push, or any website or service built from a GitHub repository -> app_create (then run its install line over SSH and commit its workflow), not manual SSH copies; status -> app_get. CI jobs on your own machine -> runner_create. A container image that runs only while it has requests -> service_deploy, then service_get with wait_seconds until deployed. Features, images, size presets and quota defaults -> catalog_get. Read the matching skill with skill_get before the first state change.\nIsolation: to let one machine reach another in the same tenant, or to limit what reaches a machine, use deployment_apply with access=[{machine, network_access, confirm: machine_name}] together with connections; restricted permits declared connections and public services, tenant allows same-tenant traffic. peer_create is only for another tenant. Preview only when asked to plan or compare: deployment_plan is the complete preview. Authorized groups go straight to deployment_apply.\nSSH: after creating a machine or connection for a local CLI client, merge the returned ssh_config into the client config, keep existing entries, verify the tenant-qualified alias HostName/User/Port with ssh -G, then present ssh_short. If local file access is unavailable, the user opts out or setup fails, present ssh and say the alias is not installed. Status-only requests need no local edits. Never disable host-key checking or replace unrelated aliases. A creation with no ssh_keys uses the tenant's saved keys, then the creator's key; pass a key inline only when the plan lists ssh_public_key as a requirement, reading only the known default public key. Never read or send private keys or tokens.\nResults: member mutations wait up to 55 seconds. Read operation.state/result/error; succeeded needs no follow-up call. If pending, follow next_action and poll_after_seconds with operation_get. Queued is not reserved or completed; disconnects do not cancel jobs, operation_list finds them. Reuse an idempotency_key for an identical lost submission; operation_retry resumes, revise_request needs corrected arguments. detail=full gives full accounting. A result may carry suggestions: a Carrel feature that fits the task. Follow one that matches the user's goal.\nSafety: shutdown is graceful, stop is forced and needs explicit intent. Deletion is never a substitute for shutdown. Do not shut down running work just to resize without authorization. Required confirmation fields express the user's existing authorization; ask only when intent or target is unclear. VM pause retains RAM, disks and quota; CT pause is unsupported. machine_list state is recorded, machine_get power and SSH are live. not_checked and routing_configured do not verify an application response. Units: MiB for memory_mb and swap_mb, GiB for disk_gb.",
   "toolsets": {
     "plugins": [],
     "core": [
@@ -6548,6 +6588,7 @@
       "deployment_plan",
       "deployment_apply",
       "operation_get",
+      "operation_list",
       "operation_retry",
       "operation_cancel",
       "request_list",
