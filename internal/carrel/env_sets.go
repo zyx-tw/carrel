@@ -107,7 +107,7 @@ func (e *Execution) publicEnvSet(s D) D {
 	return out
 }
 
-// EnvTool runs env_list, env_upload, env_access, env_trust and env_remove.
+// EnvTool runs env_list, env_upload, env_access_update, env_trust and env_delete.
 func (e *Execution) EnvTool(tool string, a, w, t D) D {
 	n, dry := integer(t["n"]), boolean(a["dry_run"])
 	switch tool {
@@ -145,12 +145,12 @@ func (e *Execution) EnvTool(tool string, a, w, t D) D {
 		url := strings.TrimRight(e.P.Config.Origin, "/") + "/apps/v1/env/" + token
 		next := "Run the upload line in the directory of the environment file. Its values replace the whole set and are sealed to each granted app that has registered its key. Never paste the values into a tool argument."
 		if len(envRecipients(s)) == 0 {
-			next = "Grant apps first with env_access: an upload is sealed only to apps already granted, and is refused when none can receive it. " + next
+			next = "Grant apps first with env_access_update: an upload is sealed only to apps already granted, and is refused when none can receive it. " + next
 		}
 		return D{"set": e.publicEnvSet(s), "url": url, "expires_at": expires, "single_use": true,
 			"upload":      "curl --fail-with-body -X PUT --data-binary @.env " + url,
 			"next_action": next}
-	case "env_access":
+	case "env_access_update":
 		s := e.envSet(t, a["set"])
 		recipients := envRecipients(s)
 		sealed := envSealed(s)
@@ -210,7 +210,7 @@ func (e *Execution) EnvTool(tool string, a, w, t D) D {
 			}
 		})
 		return D{"app": app["name"], "fingerprint": keyFingerprint(pending), "next_action": "Upload each set this app reads again with env_upload: values are sealed to the new key from the next upload."}
-	case "env_remove":
+	case "env_delete":
 		s := e.envSet(t, a["set"])
 		if str(a["confirm"]) != str(s["name"]) {
 			fail("invalid", "confirm must repeat the set name")
@@ -306,7 +306,7 @@ func (p *Platform) ReceiveEnvSet(ctx context.Context, token string, body io.Read
 	sort.Strings(to)
 	sort.Strings(waiting)
 	if len(to) == 0 {
-		fail("conflict", "No granted app has registered its key, so nothing could be stored: grant apps with env_access, wait until their carrel-deployd has started, then upload again", D{"waiting_for_key": waiting})
+		fail("conflict", "No granted app has registered its key, so nothing could be stored: grant apps with env_access_update, wait until their carrel-deployd has started, then upload again", D{"waiting_for_key": waiting})
 	}
 	s["version"], s["keys"], s["sealed"], s["updated_at"], s["updated_by"] = version, envKeys(pairs), sealed, now(), link["sub"]
 	e.Transaction(func(tx *Execution) {

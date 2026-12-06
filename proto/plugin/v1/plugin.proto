@@ -89,7 +89,7 @@ message OperationType {
 }
 
 // A quota dimension the plugin's objects are charged to. Tenants' quota
-// holds it as any other; an admin sets it with quota_set.
+// holds it as any other; an admin sets it with quota_update.
 message QuotaDimension {
   // a-z, 0-9 and _, and not a dimension carrel counts itself.
   string name = 1;

@@ -648,7 +648,7 @@ func (fc *Firecracker) mountOut(s *slot, root string, sizeMB int) error {
 // capLog is a service's serial log: log, and log.1 once log reached logHalf.
 // Every instance of the service writes through the same one, and only one
 // process writes a log: the router writes log, a build writes build.log.
-// Each line starts with the time it was written (stamp), which service_logs
+// Each line starts with the time it was written (stamp), which service_logs_get
 // filters on.
 type capLog struct {
 	mu   sync.Mutex
@@ -660,7 +660,7 @@ type capLog struct {
 }
 
 // Note writes one line from the host itself into service id's log under
-// root, beside its instances' output, so service_logs shows it.
+// root, beside its instances' output, so service_logs_get shows it.
 func (fc *Firecracker) Note(root, id, line string) {
 	if !nameRE.MatchString(id) {
 		return

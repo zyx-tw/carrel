@@ -51,7 +51,7 @@ func TestEnvironmentSetsAreSealedToEachAppAndOnlyThere(t *testing.T) {
 	ctx, alice := context.Background(), person("alice", false)
 	call := func(tool string, args D) D { return a.Call(ctx, tool, args, alice) }
 	seedMachine(p, "api", 10101)
-	r := call("app_link", D{"machine": "api", "name": "api", "repo": "alice/api", "start": "x", "port": 8000})
+	r := call("app_create", D{"machine": "api", "name": "api", "repo": "alice/api", "start": "x", "port": 8000})
 	assertOK(t, r)
 	api := str(r["agent_token"])
 
@@ -64,7 +64,7 @@ func TestEnvironmentSetsAreSealedToEachAppAndOnlyThere(t *testing.T) {
 	if code, _ := do(t, a, "PUT", link, "", strings.NewReader(file)); code != 409 {
 		t.Fatalf("upload with no reader: %d", code)
 	}
-	assertOK(t, call("env_access", D{"set": "shared", "grant": []any{"site", "api"}}))
+	assertOK(t, call("env_access_update", D{"set": "shared", "grant": []any{"site", "api"}}))
 	// Neither agent has a key yet.
 	if code, _ := do(t, a, "PUT", link, "", strings.NewReader(file)); code != 409 {
 		t.Fatalf("upload with no key: %d", code)
@@ -143,7 +143,7 @@ func TestEnvironmentSetsAreSealedToEachAppAndOnlyThere(t *testing.T) {
 	if code, _ := do(t, a, "POST", "/apps/v1/agent/env", api, strings.NewReader(`{"revision":"`+str(apiEnv["revision"])+`"}`)); code != 200 {
 		t.Fatalf("api report: %d", code)
 	}
-	assertOK(t, call("env_access", D{"set": "shared", "revoke": []any{"api"}}))
+	assertOK(t, call("env_access_update", D{"set": "shared", "revoke": []any{"api"}}))
 	_, next = do(t, a, "POST", "/apps/v1/agent/next", api, nil)
 	if env := obj(next["env"]); env["revision"] != "none" || len(arr(env["sets"])) != 0 {
 		t.Fatalf("revoked app still gets %s", encoded(next))
@@ -193,13 +193,13 @@ func TestAnUnlinkedAppLosesItsGrants(t *testing.T) {
 	ctx, alice := context.Background(), person("alice", false)
 	envAgentKey(t, a, site)
 	assertOK(t, a.Call(ctx, "env_upload", D{"set": "shared"}, alice))
-	assertOK(t, a.Call(ctx, "env_access", D{"set": "shared", "grant": []any{"site"}}, alice))
-	assertOK(t, a.Call(ctx, "app_unlink", D{"app": "site", "confirm": "site"}, alice))
+	assertOK(t, a.Call(ctx, "env_access_update", D{"set": "shared", "grant": []any{"site"}}, alice))
+	assertOK(t, a.Call(ctx, "app_delete", D{"app": "site", "confirm": "site"}, alice))
 	if s := p.Store.Get("env_sets", envSetID(1, "shared")); len(envRecipients(s)) != 0 {
 		t.Fatalf("grants kept: %s", encoded(s))
 	}
-	assertCode(t, a.Call(ctx, "env_remove", D{"set": "shared", "confirm": "other"}, alice), "invalid")
-	assertOK(t, a.Call(ctx, "env_remove", D{"set": "shared", "confirm": "shared"}, alice))
+	assertCode(t, a.Call(ctx, "env_delete", D{"set": "shared", "confirm": "other"}, alice), "invalid")
+	assertOK(t, a.Call(ctx, "env_delete", D{"set": "shared", "confirm": "shared"}, alice))
 	if p.Store.Get("env_sets", envSetID(1, "shared")) != nil {
 		t.Fatal("set kept")
 	}

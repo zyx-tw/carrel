@@ -68,8 +68,8 @@ func TestPrivateSiteAcceptance(t *testing.T) {
 	app := NewApp(p, nil)
 	key1 := D{"key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGold golden"}
 	alice, bob := person("alice", false), person("bob", false)
-	assertOK(t, app.Call(ctx, "ssh_key_add", key1, alice))
-	assertOK(t, app.Call(ctx, "ssh_key_add", key1, bob))
+	assertOK(t, app.Call(ctx, "ssh_key_create", key1, alice))
+	assertOK(t, app.Call(ctx, "ssh_key_create", key1, bob))
 	r := app.Call(ctx, "machine_create", D{"name": "home", "site": site.Name}, alice)
 	assertOK(t, r)
 	for deadline := time.Now().Add(8 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {

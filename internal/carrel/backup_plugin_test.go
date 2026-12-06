@@ -153,7 +153,7 @@ func TestAScheduleHoldsAGrowingDisk(t *testing.T) {
 	if r := member(p, "backup_enable", D{"machine": "web", "schedule": "daily", "wait_seconds": 5}); r["ok"] != true {
 		t.Fatalf("enable: %s", encoded(r))
 	}
-	r := member(p, "machine_resize", D{"machine": "web", "disk_gb": 100, "dry_run": true})
+	r := member(p, "machine_update", D{"machine": "web", "disk_gb": 100, "dry_run": true})
 	if r["ok"] == true || !strings.Contains(string(encoded(r)), "growing its disk") {
 		t.Fatalf("resize: %s", encoded(r))
 	}

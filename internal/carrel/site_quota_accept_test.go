@@ -46,8 +46,8 @@ func TestSiteQuotaAcceptSharedNamesAndPorts(t *testing.T) {
 	other := seedMachine(p, "api", 10101)
 	other["node"] = "carrel03"
 	p.Store.Put("machines", 10101, 1, other)
-	assertOK(t, admin(p, NewApp(p, nil), "quota_set", D{"tenant": "alice", "dimension": "public_ports", "amount": 1}))
-	if f := failure(member(p, "port_open", D{"machine": "api", "port": 8080, "proto": "tcp", "dry_run": true})); f["code"] != "quota_exceeded" || f["dimension"] != "public_ports" {
+	assertOK(t, admin(p, NewApp(p, nil), "quota_update", D{"tenant": "alice", "dimension": "public_ports", "amount": 1}))
+	if f := failure(member(p, "port_create", D{"machine": "api", "port": 8080, "proto": "tcp", "dry_run": true})); f["code"] != "quota_exceeded" || f["dimension"] != "public_ports" {
 		t.Fatalf("a port used on b09 counts on gpu: %s", encoded(f))
 	}
 }

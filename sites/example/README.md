@@ -40,8 +40,8 @@ A site can run inside your own network, with no public address. Leave out `publi
 - The exit nodes send the tenants' traffic out of their own uplink (`uplink_interface`, else the
   interface of the default route), masqueraded to the node's address.
 - Machines cannot reach carrel's HTTPS or any host on the underlay network: it stays closed to
-  tenants. So a machine cannot call carrel itself, as the install line of `app_link` and
-  `runner_add` do. The closed networks are the ones the uplink and the underlay had when
+  tenants. So a machine cannot call carrel itself, as the install line of `app_create` and
+  `runner_create` do. The closed networks are the ones the uplink and the underlay had when
   `install-network.py` ran: run it again after an address change.
 - A site with `public` cannot drop it in place: `install-network.py` refuses. Reinstall instead.
 - Ports, public addresses, domains for members and the client VPN are off: `catalog_get` says so,

@@ -82,7 +82,7 @@ func (e *Execution) machineIPv6(m D) D {
 	if !ok {
 		return nil
 	}
-	inbound := []string{"tcp/22", "the machine's open ports (port_open)"}
+	inbound := []string{"tcp/22", "the machine's open ports (port_create)"}
 	if m["public_ssh"] == false {
 		inbound = inbound[1:]
 	}

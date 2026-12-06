@@ -194,7 +194,7 @@ func TestScopeRetryGuidance(t *testing.T) {
 }
 
 func TestScopeDeletionPresentation(t *testing.T) {
-	for _, tool := range []string{"snapshot_delete", "port_close", "network_delete"} {
+	for _, tool := range []string{"snapshot_delete", "port_delete", "network_delete"} {
 		t.Run(tool, func(t *testing.T) {
 			p, b := fixture(t)
 			seedMachine(p, "dev", 10100)
@@ -204,7 +204,7 @@ func TestScopeDeletionPresentation(t *testing.T) {
 			if tool == "snapshot_delete" {
 				withSnapshotPlugin(t, p, b, b.call)
 				putSnapshotRecord(p, 1, 10100, "before", 20, "", nil)
-			} else if tool == "port_close" {
+			} else if tool == "port_delete" {
 				kind, field, id, args = "ports", "port", "1-20011-tcp", D{"id": "1-20011-tcp"}
 				record = D{"id": id, "vmid": 10100, "public_port": 20011, "port": 8080, "proto": "tcp"}
 			} else if tool == "network_delete" {

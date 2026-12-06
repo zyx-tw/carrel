@@ -75,7 +75,7 @@ func (p *Platform) Execute(ctx context.Context, tool string, a, w D) (result D) 
 	r, n := e.Dispatch(tool, a, w)
 	logged := a
 	if tool == "skill_get" {
-		// The version read is kept, so usage_report can tell versions apart.
+		// The version read is kept, so usage_get can tell versions apart.
 		logged = merge(a, D{"skill_version": obj(r["skill"])["version"]})
 	}
 	e.S.Log(str(w["sub"]), n, tool, logged, "ok")
@@ -102,7 +102,7 @@ func (e *Execution) Dispatch(tool string, a, w D) (D, any) {
 			return D{"capacity": e.Capacity(nil, true, e.siteFor(nil, a))}, nil
 		}
 		return D{"capacity": e.Capacity(nil, true, e.P.home())}, nil
-	case "skills_list":
+	case "skill_list":
 		return e.skillsList(), nil
 	case "skill_get":
 		return e.skillGet(str(a["name"])), nil
@@ -222,11 +222,11 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 		// Images and ISOs count in bytes against images_gb, outside Quota's
 		// admission dimensions, so they are listed here on their own (PLAN 7.8).
 		return e.quotaStorage(t, e.quotaSites(t, D{"quota": e.Quota(t, ""), "images_gb": e.imageQuota(t)}))
-	case "audit_log":
+	case "audit_list":
 		return D{"entries": e.S.Rows("SELECT * FROM audit WHERE tenant=? OR (tenant IS NULL AND actor=?) ORDER BY id DESC LIMIT 100", n, w["sub"])}
 	case "ssh_key_list":
 		return D{"keys": rowsOf[sshKey](e.S, "keys", n)}
-	case "ssh_key_add":
+	case "ssh_key_create":
 		validateKeys([]any{a["key"]})
 		id := digest(strings.Fields(str(a["key"]))[1])[:16]
 		if e.S.Get("keys", fmt.Sprintf("%d-%s", n, id)) == nil && len(rowsOf[sshKey](e.S, "keys", n)) >= maxSavedKeys {
@@ -236,7 +236,7 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 			e.Put("keys", fmt.Sprintf("%d-%s", n, id), n, D{"id": id, "key": a["key"], "by": w["username"]})
 		}
 		return D{"id": id, "dry_run": dry, "quota_after": e.Quota(t, "")}
-	case "ssh_key_remove":
+	case "ssh_key_delete":
 		if !dry {
 			e.S.Remove("keys", fmt.Sprintf("%d-%s", n, str(a["id"])))
 		}
@@ -340,7 +340,7 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 		}
 		e.Provision(m, false)
 		return D{"machine": e.PublicMachine(m, []portGrant{grant}), "quota_after": e.Quota(t, "")}
-	case "machine_power", "machine_delete", "machine_resize", "machine_metrics":
+	case "machine_power", "machine_delete", "machine_update", "machine_metrics_get":
 		return e.MachineAction(tool, a, t)
 	case "machine_freeze":
 		return e.FreezeMachine(a, t)
@@ -350,19 +350,19 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 		return e.Media(e.Machine(t, a["machine"]), a, t)
 	case "machine_rename":
 		return e.RenameMachine(a, t)
-	case "machine_access":
+	case "machine_access_update":
 		return e.MachineAccess(a, w, t)
-	case "database_access":
+	case "database_access_update":
 		return e.DatabaseAccess(a, w, t)
-	case "machine_reset_access":
+	case "machine_access_reset":
 		return e.ResetAccess(a, w, t)
-	case "machine_console_url":
+	case "machine_console_create":
 		return e.ConsoleURL(a, w, t)
-	case "network_create", "network_list", "network_delete", "machine_nic_attach", "machine_nic_detach", "port_open", "port_list", "port_close", "peer_allow", "peer_list", "peer_revoke", "vip_add", "vip_list", "vip_remove":
+	case "network_create", "network_list", "network_delete", "machine_nic_attach", "machine_nic_detach", "port_create", "port_list", "port_delete", "peer_create", "peer_list", "peer_delete", "vip_create", "vip_list", "vip_delete":
 		return e.NetworkAction(tool, a, t)
-	case "domain_add", "domain_list", "domain_remove":
+	case "domain_create", "domain_list", "domain_delete":
 		return e.DomainAction(tool, a, t)
-	case "vpn_client_add", "vpn_client_list", "vpn_client_remove":
+	case "vpn_client_create", "vpn_client_list", "vpn_client_delete":
 		return e.VPNAction(tool, a, t)
 	case "iso_import", "image_import":
 		return e.PlanImport(tool, a, t)
@@ -380,11 +380,11 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 		return e.SiteRequest(a, w, t)
 	case "public_ip_request":
 		return e.PublicIPRequest(a, w, t)
-	case "public_ip_list", "public_ip_bind", "public_ip_release":
+	case "public_ip_list", "public_ip_attach", "public_ip_delete":
 		return e.PublicIPAction(tool, a, t)
-	case "app_link", "app_list", "app_get", "app_logs", "app_deploy", "app_rollback", "app_unlink", "app_webhook_rotate":
+	case "app_create", "app_list", "app_get", "app_logs_get", "app_deploy", "app_rollback", "app_delete", "app_webhook_rotate":
 		return e.AppTool(tool, a, t)
-	case "service_deploy", "service_list", "service_get", "service_rollback", "service_schedule", "service_remove", "service_logs":
+	case "service_deploy", "service_list", "service_get", "service_rollback", "service_schedule", "service_delete", "service_logs_get":
 		return e.ServiceTool(tool, a, t)
 	case "service_env":
 		return e.serviceEnv(a, w, t)
@@ -392,13 +392,13 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 		return e.serviceRegistry(a, w, t)
 	case "service_link":
 		return e.serviceLink(a, t)
-	case "runner_add", "runner_list", "runner_remove":
+	case "runner_create", "runner_list", "runner_delete":
 		return e.RunnerTool(tool, a, t)
-	case "env_list", "env_upload", "env_access", "env_trust", "env_remove":
+	case "env_list", "env_upload", "env_access_update", "env_trust", "env_delete":
 		return e.EnvTool(tool, a, w, t)
 	case "site_pair", "site_pair_cancel":
 		return e.SitePair(tool, a, w, t)
-	case "webhook_add", "webhook_list", "webhook_remove", "webhook_rotate", "webhook_test":
+	case "webhook_create", "webhook_list", "webhook_delete", "webhook_rotate", "webhook_test":
 		return e.WebhookTool(tool, a, t)
 	}
 	fail("invalid", "Unknown tool")
@@ -416,7 +416,7 @@ func (e *Execution) MachineAction(tool string, a, t D) D {
 	}
 	m := e.Machine(t, a["machine"])
 	request := D{"op": "action", "machine": m}
-	if tool == "machine_metrics" {
+	if tool == "machine_metrics_get" {
 		return D{"metrics": e.Call(D{"op": "metrics", "machine": m})}
 	}
 	var delta, spec, nested D
@@ -440,7 +440,7 @@ func (e *Execution) MachineAction(tool string, a, t D) D {
 		e.pluginObjectsFreed(n, m, delta)
 	case "machine_power":
 		return e.PowerMachine(m, a, t)
-	case "machine_resize":
+	case "machine_update":
 		refuseUnnormalizedImport(m)
 		spec = merge(pick(m, "cpu", "memory_mb", "disk_gb"), pick(a, "cpu", "memory_mb", "disk_gb"))
 		// nested_virt switches the CPU type between host and x86-64-v3 on
@@ -476,7 +476,7 @@ func (e *Execution) MachineAction(tool string, a, t D) D {
 	}
 	reconcileFailed := false
 	if !dry {
-		if tool == "machine_resize" {
+		if tool == "machine_update" {
 			m["resize_from"] = fallback(m, "resize_from", pick(m, "cpu", "memory_mb", "disk_gb"))
 			for k, v := range spec {
 				m[k] = max(num(m[k]), num(v))
@@ -530,7 +530,7 @@ func (e *Execution) MachineAction(tool string, a, t D) D {
 				}
 				fail("internal", "The machine was deleted, but the follow-up reconcile hit an internal error; the next reconcile pass will catch up", D{"recovery": "contact_administrator"})
 			}
-		case "machine_resize":
+		case "machine_update":
 			previous := obj(m["resize_from"])
 			m["resize"] = resizeCompletion(m, previous, spec, nested)
 			m = merge(m, spec, nested)
@@ -553,7 +553,7 @@ func (e *Execution) MachineAction(tool string, a, t D) D {
 			if reconcileFailed {
 				r["warnings"] = append(dicts(r["warnings"]), D{"code": "reconcile_failed", "message": "the machine is deleted, but the follow-up reconcile failed; the next reconcile pass will catch up"})
 			}
-		} else if tool == "machine_resize" {
+		} else if tool == "machine_update" {
 			r["machine"] = e.PublicMachine(m, e.ports(n))
 			r["configuration"] = "allocated; see machine.resize for guest verification and required owner actions"
 		}

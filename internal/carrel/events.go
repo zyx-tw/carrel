@@ -251,7 +251,7 @@ func (e *Execution) WebhookTool(tool string, a, t D) D {
 			out = append(out, publicWebhook(h))
 		}
 		return D{"webhooks": out, "event_types": eventTypes}
-	case "webhook_add":
+	case "webhook_create":
 		checkWebhookURL(str(a["url"]))
 		types := []any{}
 		for _, v := range arr(a["types"]) {
@@ -278,7 +278,7 @@ func (e *Execution) WebhookTool(tool string, a, t D) D {
 		e.Put("webhooks", id, n, h)
 		return D{"dry_run": false, "webhook": publicWebhook(h), "secret": secret,
 			"verify": "Each delivery carries webhook-id, webhook-timestamp and webhook-signature (Standard Webhooks, https://www.standardwebhooks.com): check v1 = base64(HMAC-SHA256(base64-decoded secret after whsec_, id.timestamp.body)). The secret is shown once."}
-	case "webhook_remove":
+	case "webhook_delete":
 		h := e.Webhook(t, a["webhook"])
 		if !dry {
 			e.S.Remove("webhooks", h["id"])

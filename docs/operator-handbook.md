@@ -265,11 +265,11 @@ What to run is one of 2 things:
 | Freeze | The release's `freeze.tar.gz` under `plugins` in the site file, and `/etc/carrel/plugins/freeze.env` on each node | `scripts/configure-freeze-plugin.py` on each node, then `deploy-go.py --host` (see [The freeze plugin](#the-freeze-plugin)) | A PVE storage for backups, shared on a cluster; a Proxmox Backup Server also verifies them | `sites[].features.machine_freeze` is available |
 | NetBox | `netbox` in `config.json`, with `"enabled": true` | Restart carrel | NetBox 4.5 or later with the cluster, the owner and the `vmid` custom field (see [NetBox sync](#netbox-sync)) | `control_plane.netbox` is available, and `machine_get` shows `netbox.last_synced` |
 | Telemetry | `telemetry_url`, and `telemetry_token_file` for a collector that needs a token, in `config.json` | Restart carrel | An OTLP/HTTP collector (see [Telemetry](#telemetry)) | `control_plane.telemetry` is available, and the collector receives `service.name=carrel` |
-| Lab SSH user CA | `ssh_user_ca` in `config.json` | Restart carrel; a VM made before the CA takes it from `machine_reset_access` | A user CA that signs your members' keys (see [Lab SSH CA](#lab-ssh-ca)) | `control_plane.ssh_user_ca` is available, and a new machine's `machine_get` shows `ssh_user_ca` |
+| Lab SSH user CA | `ssh_user_ca` in `config.json` | Restart carrel; a VM made before the CA takes it from `machine_access_reset` | A user CA that signs your members' keys (see [Lab SSH CA](#lab-ssh-ca)) | `control_plane.ssh_user_ca` is available, and a new machine's `machine_get` shows `ssh_user_ca` |
 | Portal keys | `portal_keys_url` and `portal_keys_token_file` in `config.json` | Restart carrel | A portal that serves members' SSH keys (see [Keys from the portal](#keys-from-the-portal)) | `control_plane.portal_keys` is available, and a machine made with no key trusts the member's portal key |
 | Alumni schedule | `keycloak_url`, `keycloak_realm`, `keycloak_client_id` and `keycloak_client_secret_file` in `config.json` | Restart carrel | A confidential Keycloak client with the `view-users` role (see [Lab SSH CA](#lab-ssh-ca)) | `control_plane.alumni_schedule` is available, and the log has no `alumni_check_unknown` |
 | IPv6 | `ipv6` in the site file and `ipv6_prefix` in `config.json`, the same prefix | `deploy-go.py --host`, then restart carrel | A routed IPv6 prefix (/32 to /52) and a WireGuard peer that routes it | `sites[].features.ipv6` is available, and `machine_create` with `ipv6=true` works |
-| Client VPN | On with the public address (the Public entry row) | Nothing | UDP 31001 to 31254 open to the public address upstream | `vpn_client_add` returns a config, and a client completes a handshake |
+| Client VPN | On with the public address (the Public entry row) | Nothing | UDP 31001 to 31254 open to the public address upstream | `vpn_client_create` returns a config, and a client completes a handshake |
 | Services | `service_hosts` in `config.json` | Restart carrel | A service host VM that runs `carrel-svcd` | `sites[].features.services` is available, and `service_deploy` reaches `deployed` |
 
 ## Templates and node configuration
@@ -411,10 +411,10 @@ With `--release` and `--config`, `install.sh` also does step 4 and installs the 
    The DNS provider is optional. A site that sets neither `cloudflare_zone` nor
    `cloudflare_token` runs without one: members register, machines, networks and public ports
    work, and `catalog_get` shows the feature `site_names` as unavailable. Names under `domain`
-   (`domain_add` with `sub`, an HTTPS publication of `deployment_apply`, a service preview, a
+   (`domain_create` with `sub`, an HTTPS publication of `deployment_apply`, a service preview, a
    `service_link` with `previews`, a request for a name in the site's zone) fail with
    `unsupported` before anything is written, and carrel logs `dns_provider_off` when it starts. A
-   zone added with `zone_add` brings its own token and keeps working. Carrel then neither issues
+   zone added with `zone_create` brings its own token and keeps working. Carrel then neither issues
    nor renews the certificate of its own name and writes no record for it. The operator points the
    name at `public_address` and places a certificate for it (from any certificate authority) as
    `<certificate_dir>/live/_origin/fullchain.pem` and `privkey.pem` (default `certificate_dir`
@@ -438,18 +438,18 @@ With `--release` and `--config`, `install.sh` also does step 4 and installs the 
    The HTTPS gateway is optional too. A site that publishes no name sets `"no_gateway": true`
    in the site file before `bootstrap-platform.py` runs and in `config.json`. CT 101 is then
    the tenant resolver alone, with no Caddy; the node forwards no port 80 or 443 to it; carrel
-   sends it the hosts file only; and `domain_add`, `domain_request`, `domain_transfer`,
-   `domain_proxy`, `zone_add`, an HTTPS publication, a service preview and `service_link` with
+   sends it the hosts file only; and `domain_create`, `domain_request`, `domain_transfer`,
+   `domain_update`, `zone_create`, an HTTPS publication, a service preview and `service_link` with
    previews fail with `unsupported` (feature `domains`). An SRV name is the exception (feature
    `srv_names`, #1005): it points at a public port the node forwards, so `domain_request` with
-   kind `srv`, its approval and `domain_add` under the grant still work, and the start check
+   kind `srv`, its approval and `domain_create` under the grant still work, and the start check
    does not count it. The 2 files must agree:
    `gateway-sync.py` takes the hosts alone only where it finds no Caddy, and refuses it where
    Caddy is installed, so a mismatch shows as a failed gateway sync. Carrel does not start
    with `no_gateway` while published names other than SRV names remain: remove them with
-   `domain_remove` first.
+   `domain_delete` first.
    Converting a site that has a gateway to none, in order:
-   1. Remove every published name except SRV names with `domain_remove`.
+   1. Remove every published name except SRV names with `domain_delete`.
    2. Set `"no_gateway": true` in the site file and in `config.json`.
    3. On the node, run `pct exec 101 -- systemctl disable --now caddy` and
       `pct exec 101 -- rm /usr/local/bin/caddy`. `bootstrap-platform.py` stops and says so
@@ -701,7 +701,7 @@ On the lab side the exit node needs UDP 31300 open on its public address.
 A machine on a private site takes a port of the lab's public address only after an admin approves
 that machine and port (#1102). The member files `port_request` with `machine` and `port`, adding
 `public_port` for a special port or leaving it out for a port of the tenant's block. After the
-approval, `port_open` publishes that target and no other. The exit node DNATs the port as usual,
+approval, `port_create` publishes that target and no other. The exit node DNATs the port as usual,
 then gives the flow `10.200.0.5` as its source before it enters the tenant VRF. The guest's default
 route leaves by its owner's uplink, so an answer to the client's own address would not come back.
 The guest sees `10.200.0.5`, not the client. `carrel_site` admits into the site only that source,
@@ -711,17 +711,17 @@ grants, but the exit node gets none of them.
 A lab name works the same way. The member files `domain_request` with an exact name, `machine` and
 `target_port`. The grant names that machine (its allocation, so a later machine with the same VMID
 does not inherit it) and that port, and serves no other target. It is never transferred. After
-the approval, `domain_add` with that name, machine and port publishes it. A `sub` name under the
+the approval, `domain_create` with that name, machine and port publishes it. A `sub` name under the
 tenant's own zone stays refused for a private site's machine. The gateway proxies to the machine
 over the tunnel from its own address, `10.200.0.2`, which is what the guest sees. `carrel_infra`
 lets the gateway reach the private pool over TCP, and `carrel_site` admits only the approved
 address and port. The site's tunnel carries `10.200.0.2/32` only while it has such a name.
 
 The owner may instead open a machine on their own address, at their own router. carrel only
-records that: `port_open` with `address` (the owner's public IP or host name), `public_port` (the
+records that: `port_create` with `address` (the owner's public IP or host name), `public_port` (the
 port the router opens), `machine`, `port` and `proto` stores a row that `port_list` shows under
 `own_address_ports`. No node, no gateway and no quota sees it. The lab's addresses, private and
-reserved addresses, and names in the zones carrel manages are refused. `port_close` with the
+reserved addresses, and names in the zones carrel manages are refused. `port_delete` with the
 row's `own-` ID removes it, and deleting the machine removes it too.
 
 A live test on a real NAT'd Proxmox host stays in #570.
@@ -842,7 +842,7 @@ Move the backup host to `service_key` first (above): the deploy does not check i
   a new key and writes the lines again before the control plane starts. A rollback, or a deploy of
   a release from before #604, does the same.
 
-Consoles (`machine_console_url`) go through the agent too, once the agent says it can stream: its
+Consoles (`machine_console_create`) go through the agent too, once the agent says it can stream: its
 claims carry `capabilities: ["stream"]`, and `node_list` shows them under `agent`. The claim hands
 out the console, the agent connects back to `/sites/v1/agent/streams/<id>` with the same token, and
 that connection carries `node-agent.py`'s stdin and stdout. An agent that has not polled in the
@@ -1139,10 +1139,10 @@ once, as they read carrel's own rows. The records are in the `plugin_objects` ro
   leaves the machine with `has_plugin_objects`), `backfill` and `delete`. A kind without
   `delete` dies with its machine: `machine_delete` frees its charge and forgets the records.
 - A record keeps the holds it was made with, and the plugin's dimensions keep their limits, while
-  no node reports the plugin. An admin sets a plugin dimension with `quota_set` as any other.
-- With several sites, `quota_set` and `quota_request` take an optional `site` for a per-site
+  no node reports the plugin. An admin sets a plugin dimension with `quota_update` as any other.
+- With several sites, `quota_update` and `quota_request` take an optional `site` for a per-site
   dimension (`vcpu`, `memory_mb`, `disk_gb`, `frozen_gb`, `snapshots`, `snapshot_gb`). It writes the
-  site's override row and leaves the tenant limit alone; `quota_set` refuses a value below that
+  site's override row and leaves the tenant limit alone; `quota_update` refuses a value below that
   site's usage. Omit `site` for the tenant-wide limit. A grant with an expiry restores the site's
   previous limit, or drops the override if it had none.
 
@@ -1171,7 +1171,7 @@ what a disk rewind must find unchanged (#663).
 - A plugin object whose kind holds `delete` outlives a VM that vanished outside carrel: the sweep
   drops the machine, the record stays, keeps charging the tenant and counts against the first
   node's disk, and the plugin cannot delete it without the machine. Check the storage, remove the
-  object by hand if it still exists, then forget the record with `plugin_record_forget`
+  object by hand if it still exists, then forget the record with `plugin_record_delete`
   (`tenant`, `vmid`, `plugin`, `kind`, `record`, `confirm`). It only drops the record and is
   refused while a machine or frozen machine has the VMID, or for up to 2 hours (the plugin run limit)
   after a delete of the record was sent and never heard to end. Until then no new machine of the tenant gets that VMID.
@@ -1304,7 +1304,7 @@ newest 7 kept, and a restore over the machine (#572). See
 
 - Each backup's note is `carrel-backup <site> <allocation id> <run key>`. Never remove such a
   backup by hand while its machine has a schedule; `backup_disable` removes them all.
-- Nothing sweeps backups whose schedule record is gone (after `plugin_record_forget`, or a
+- Nothing sweeps backups whose schedule record is gone (after `plugin_record_delete`, or a
   restore of an older control plane). List the backup storage, find notes whose allocation id no
   machine has (`machine_get` with `detail=full` shows `allocation_id`), and remove those by hand.
 - The plugin removes the state file of a finished run after 30 days, once a day.
@@ -1438,13 +1438,13 @@ Do the steps in this order on a site that has not started yet.
 
    `domain` is the zone tenants get `*.<slug>.<domain>` in. `origin` must be a host under `domain`
    (config validation refuses any other). Then start carrel.
-6. **Check it works.** Publish a name for a test tenant with `domain_add` and wait until the
+6. **Check it works.** Publish a name for a test tenant with `domain_create` and wait until the
    operation is done, not `waiting` with `waiting_for_certificate`; then
    `curl -sI https://<sub>.<slug>.<base domain>` answers over a valid certificate, and so does
-   `https://carrel.<base domain>`. Two `domain_add` calls do not prove the budget is per tenant
+   `https://carrel.<base domain>`. Two `domain_create` calls do not prove the budget is per tenant
    (a shared count under 30 passes as well); that rule is covered by
    `TestCertificateBudgetIsPerTenantOnAPublicSuffix` in `internal/carrel/certificate_budget_test.go`.
-   If a `domain_add` waits for a certificate with a `ready_at`, check `domain_is_public_suffix` and
+   If a `domain_create` waits for a certificate with a `ready_at`, check `domain_is_public_suffix` and
    `domain` and restart carrel.
 
 **Rollback.** Before any certificate is issued, stop carrel and restore the previous
@@ -1458,7 +1458,7 @@ the first certificate is issued.
 `machine_import` needs two Proxmox API tokens, both with privilege separation. Staging (#902)
 ran with exactly these privileges:
 
-- **Source** (the old host, registered with `source_add`): `VM.Audit`, `VM.Migrate`,
+- **Source** (the old host, registered with `source_create`): `VM.Audit`, `VM.Migrate`,
   `VM.Config.Disk`, `VM.Config.CDROM`, `VM.Config.Cloudinit`, `VM.PowerMgmt` and `Pool.Audit` on a
   pool that holds only the guests to import, and `PVEAuditor` on `/storage`. The token then sees
   no other guest.
@@ -1469,7 +1469,7 @@ ran with exactly these privileges:
   reads `/cluster/status` on the target.
 
 Put the source secret in `source_dir/<name>.secret` and the target secret in
-`source_dir/_target.secret` (owner `carrel`, mode 0600), then call `source_add` without `secret`.
+`source_dir/_target.secret` (owner `carrel`, mode 0600), then call `source_create` without `secret`.
 The control plane must reach the source's API port. The infra firewall drops its traffic to
 private ranges, so a source on a private address goes in the site file
 (`sites/<site>/cluster.json`, installed as `/etc/carrel/site.json`) as
@@ -1487,7 +1487,7 @@ The guest's existing names and public ports come over in the same call with `gra
 confirmed import writes them as approved grants, each with an approved request whose reason names
 the source and guest, together with the machine record and before it changes anything on the
 source. A name's records keep pointing at the old host until the guest runs on the target, or until
-the tenant publishes the name with `domain_add` (`name`); ports open with `port_open`
+the tenant publishes the name with `domain_create` (`name`); ports open with `port_create`
 (`public_port`). An import that fails before the source changes gives its grants back, so
 `operation_retry` asks for them again. A grant left unused is released after 30 days.
 
@@ -1595,7 +1595,7 @@ machine.
 
 A member or key that loses access keeps it for at most 24 hours. This is the accepted limit
 (#358, #282): a lab certificate stays valid until it expires, on the jump host and on the
-machine, and nothing checks a revocation list. A saved key removed with `ssh_key_remove` stops
+machine, and nothing checks a revocation list. A saved key removed with `ssh_key_delete` stops
 working on the jump host at the next login, and on a machine that runs carrel-keys at its next
 pull. A machine without carrel-keys keeps the keys it was created with. To end access at once,
 remove the key from the machine itself or stop the machine.
@@ -1627,7 +1627,7 @@ win over an image drop-in sorted after `40-`, such as `45-tenant-ssh-policy.conf
 must keep certificate login off should not be given `ssh_user_ca`. Who may log in is unchanged:
 the principals still come from Carrel at login.
 
-A VM made before the lab CA has no CA files. Its owner runs `machine_reset_access`, or recreates
+A VM made before the lab CA has no CA files. Its owner runs `machine_access_reset`, or recreates
 the machine. The reset writes the CA key, the 2 sshd drop-ins, `guest-access.py` and
 `/etc/carrel/guest.json` at the next boot, together with the keys. The answer then has
 `ca: installed`, and the machine record gets `ssh_user_ca`, `ca_principals` (the caller's
@@ -1645,7 +1645,7 @@ Check a reset on staging before a release that changes it. Reset a VM made witho
 
 1. `machine_get` shows `ssh_user_ca`, `ca_principals` and `ca_sync` on the record.
 2. A lab certificate logs in as `user`.
-3. `machine_access` with `grant` lets a second member in, and `revoke` refuses the next login.
+3. `machine_access_update` with `grant` lets a second member in, and `revoke` refuses the next login.
 4. The machine has a new `guest_reports` row after the boot.
 
 The alumni schedule and the portal username lookup need a Keycloak client. Prerequisite:
@@ -1675,19 +1675,19 @@ Never change the cloud-init instance id of a VM by hand: it reruns first boot an
 A VM created after #1372 has a pinned id (`carrel-<uuid4>`) in its meta snippet
 `local:snippets/carrel-<vmid>-meta.json`, so changing its user-data or migrating it does not rerun
 first boot. An older VM has no snippet; its id comes from the SHA-1 of its stored user-data and
-network bytes, so never regenerate those files. Only `machine_reset_access` changes a pinned id, on purpose.
+network bytes, so never regenerate those files. Only `machine_access_reset` changes a pinned id, on purpose.
 
 Staging check for the pinned id, on a new VM:
 
 1. Change its user-data and migrate it to another node.
 2. Run `cloud-init status` and compare the SSH host keys with the ones from before: they are
    unchanged and first boot did not rerun.
-3. Run `machine_reset_access`, then check again: first boot does run (`cloud-init status` shows a
+3. Run `machine_access_reset`, then check again: first boot does run (`cloud-init status` shows a
    new run). The reset file keeps the host keys, so they stay the same.
-The `machine_access` message that tells owners to add files by hand applies only to a machine
+The `machine_access_update` message that tells owners to add files by hand applies only to a machine
 without `ca_sync`; a machine created with the CA has a puller and the message no longer applies.
 
-`machine_access` lets the tenant name other members who may log in with a certificate: grant and
+`machine_access_update` lets the tenant name other members who may log in with a certificate: grant and
 revoke take portal usernames, and the machine's principals file becomes its own principal followed
 by the grants. A VM's guest reporter (`scripts/guest-report.py`) sends the file it has and writes the
 list Carrel answers, so a change lands within 15 seconds while the VM runs; a CT's node pushes the

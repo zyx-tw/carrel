@@ -84,8 +84,8 @@ func specialDomainScenario(g *goldenRun, dns *statefulDNS) {
 	dns.records["video.winlab.tw"] = []D{{"id": "old1", "type": "A", "name": "video.winlab.tw", "content": "140.113.194.229"}}
 	dns.records["x.taken.winlab.tw"] = []D{{"id": "old2", "type": "A", "name": "x.taken.winlab.tw", "content": "140.113.194.230"}}
 
-	call("s", "ssh_key_add", D{"key": key}, alice)
-	call("s", "ssh_key_add", D{"key": key}, bob)
+	call("s", "ssh_key_create", D{"key": key}, alice)
+	call("s", "ssh_key_create", D{"key": key}, bob)
 	call("s", "machine_create", D{"name": "web"}, alice)
 	call("s", "machine_create", D{"name": "bweb"}, bob)
 
@@ -104,7 +104,7 @@ func specialDomainScenario(g *goldenRun, dns *statefulDNS) {
 	call("r", "domain_request", D{"name": "carrel.winlab.tw", "reason": "platform name"}, alice)
 	call("r", "domain_request", D{"name": "*.taken.winlab.tw", "kind": "wildcard", "reason": "covers a name"}, bob)
 	call("r", "domain_request", D{"name": "lab.winlab.tw", "kind": "wildcard", "reason": "no star"}, bob)
-	call("r", "domain_add", D{"machine": "web", "name": "video.winlab.tw", "target_port": 3000}, alice)
+	call("r", "domain_create", D{"machine": "web", "name": "video.winlab.tw", "target_port": 3000}, alice)
 	call("r", "request_list", D{}, alice)
 
 	probes := 0
@@ -132,46 +132,46 @@ func specialDomainScenario(g *goldenRun, dns *statefulDNS) {
 
 	// d: publication. The adopted record changes in place once the gateway
 	// holds the certificate.
-	call("d", "domain_add", D{"machine": "web", "name": "video.winlab.tw", "target_port": 3000}, alice)
+	call("d", "domain_create", D{"machine": "web", "name": "video.winlab.tw", "target_port": 3000}, alice)
 	records("d")
-	call("d", "domain_add", D{"machine": "bweb", "name": "*.lab.winlab.tw", "target_port": 80}, bob)
-	call("d", "domain_add", D{"machine": "bweb", "name": "api.lab.winlab.tw", "target_port": 8080}, bob)
-	call("d", "domain_add", D{"machine": "bweb", "name": "a.b.lab.winlab.tw", "target_port": 8080}, bob)
-	call("d", "domain_add", D{"machine": "web", "name": "api.lab.winlab.tw", "target_port": 8080}, alice)
-	call("d", "domain_add", D{"machine": "web", "sub": "site", "name": "video.winlab.tw", "target_port": 8080}, alice)
+	call("d", "domain_create", D{"machine": "bweb", "name": "*.lab.winlab.tw", "target_port": 80}, bob)
+	call("d", "domain_create", D{"machine": "bweb", "name": "api.lab.winlab.tw", "target_port": 8080}, bob)
+	call("d", "domain_create", D{"machine": "bweb", "name": "a.b.lab.winlab.tw", "target_port": 8080}, bob)
+	call("d", "domain_create", D{"machine": "web", "name": "api.lab.winlab.tw", "target_port": 8080}, alice)
+	call("d", "domain_create", D{"machine": "web", "sub": "site", "name": "video.winlab.tw", "target_port": 8080}, alice)
 	call("d", "domain_list", D{}, bob)
 	rows("d")
 	records("d")
 	status("d")
 	// x: the Cloudflare proxy, for an exact name one label under its zone.
-	call("x", "domain_proxy", D{"name": "video.winlab.tw", "proxied": true}, alice)
-	call("x", "domain_proxy", D{"name": "api.lab.winlab.tw", "proxied": true}, admin)
-	call("x", "domain_proxy", D{"name": "*.lab.winlab.tw", "proxied": true}, admin)
-	call("x", "domain_proxy", D{"name": "video.winlab.tw", "proxied": true, "dry_run": true}, admin)
+	call("x", "domain_update", D{"name": "video.winlab.tw", "proxied": true}, alice)
+	call("x", "domain_update", D{"name": "api.lab.winlab.tw", "proxied": true}, admin)
+	call("x", "domain_update", D{"name": "*.lab.winlab.tw", "proxied": true}, admin)
+	call("x", "domain_update", D{"name": "video.winlab.tw", "proxied": true, "dry_run": true}, admin)
 	// Cloudflare fails the first write: nothing stays proxied, and neither a
 	// retry nor maintenance turns it on without the check.
 	dns.mu.Lock()
 	dns.failPatches = 1
 	dns.mu.Unlock()
-	call("x", "domain_proxy", D{"name": "video.winlab.tw", "proxied": true}, admin)
+	call("x", "domain_update", D{"name": "video.winlab.tw", "proxied": true}, admin)
 	rows("x")
 	do("x", func() { g.p.execution(bg).MaintainGrants() })
 	records("x")
 	// The check fails once, as Flexible mode would: the record goes back.
-	call("x", "domain_proxy", D{"name": "video.winlab.tw", "proxied": true}, admin)
+	call("x", "domain_update", D{"name": "video.winlab.tw", "proxied": true}, admin)
 	records("x")
-	call("x", "domain_proxy", D{"name": "video.winlab.tw", "proxied": true}, admin)
+	call("x", "domain_update", D{"name": "video.winlab.tw", "proxied": true}, admin)
 	do("x", func() { g.p.execution(bg).MaintainGrants() })
 	records("x")
 	call("x", "domain_list", D{}, alice)
-	call("x", "domain_proxy", D{"name": "video.winlab.tw", "proxied": false}, admin)
+	call("x", "domain_update", D{"name": "video.winlab.tw", "proxied": false}, admin)
 	records("x")
 
 	// t: an admin gives a grant to another tenant. Refused while it has
 	// domains, to a tenant that does not exist, by a member, to the owner
 	// itself, and over another tenant's name; the record stays put.
 	call("t", "domain_transfer", D{"name": "video.winlab.tw", "tenant": "bob"}, admin)
-	call("t", "domain_remove", D{"name": "video.winlab.tw"}, alice)
+	call("t", "domain_delete", D{"name": "video.winlab.tw"}, alice)
 	call("t", "domain_transfer", D{"name": "video.winlab.tw", "tenant": "bob"}, alice)
 	call("t", "domain_transfer", D{"name": "video.winlab.tw", "tenant": "nobody"}, admin)
 	call("t", "domain_transfer", D{"name": "video.winlab.tw", "tenant": "alice"}, admin)
@@ -181,45 +181,45 @@ func specialDomainScenario(g *goldenRun, dns *statefulDNS) {
 	call("t", "domain_list", D{}, alice)
 	call("t", "domain_list", D{}, bob)
 	call("t", "request_list", D{}, bob)
-	call("t", "domain_add", D{"machine": "web", "name": "video.winlab.tw", "target_port": 3000}, alice)
-	call("t", "domain_add", D{"machine": "bweb", "name": "video.winlab.tw", "target_port": 3000}, bob)
+	call("t", "domain_create", D{"machine": "web", "name": "video.winlab.tw", "target_port": 3000}, alice)
+	call("t", "domain_create", D{"machine": "bweb", "name": "video.winlab.tw", "target_port": 3000}, bob)
 	records("t")
 	// bob's wildcard cannot go to alice: its api name is still bob's.
-	call("t", "domain_remove", D{"name": "*.lab.winlab.tw"}, bob)
+	call("t", "domain_delete", D{"name": "*.lab.winlab.tw"}, bob)
 	call("t", "domain_transfer", D{"name": "*.lab.winlab.tw", "tenant": "alice"}, admin)
-	call("t", "domain_add", D{"machine": "bweb", "name": "*.lab.winlab.tw", "target_port": 80}, bob)
+	call("t", "domain_create", D{"machine": "bweb", "name": "*.lab.winlab.tw", "target_port": 80}, bob)
 	// And back, so the rest runs as before.
-	call("t", "domain_remove", D{"name": "video.winlab.tw"}, bob)
+	call("t", "domain_delete", D{"name": "video.winlab.tw"}, bob)
 	call("t", "domain_transfer", D{"name": "video.winlab.tw", "tenant": "alice"}, admin)
-	call("t", "domain_add", D{"machine": "web", "name": "video.winlab.tw", "target_port": 3000}, alice)
+	call("t", "domain_create", D{"machine": "web", "name": "video.winlab.tw", "target_port": 3000}, alice)
 	do("t", func() { g.p.execution(bg).MaintainGrants() })
 	rows("t")
 	records("t")
 
 	// z: an added zone, open to alice only. Its token stays out of results,
 	// rows and the audit log.
-	call("z", "zone_add", D{"name": "lab.example", "token": "wrong-token-0123456789abcdef", "tenants": []any{"alice"}}, admin)
-	call("z", "zone_add", D{"name": "sub.winlab.tw", "token": "zone-token-0123456789abcdef"}, admin)
-	call("z", "zone_add", D{"name": "lab.example", "token": "zone-token-0123456789abcdef", "tenants": []any{"alice"}, "dry_run": true}, admin)
+	call("z", "zone_create", D{"name": "lab.example", "token": "wrong-token-0123456789abcdef", "tenants": []any{"alice"}}, admin)
+	call("z", "zone_create", D{"name": "sub.winlab.tw", "token": "zone-token-0123456789abcdef"}, admin)
+	call("z", "zone_create", D{"name": "lab.example", "token": "zone-token-0123456789abcdef", "tenants": []any{"alice"}, "dry_run": true}, admin)
 	// The token can stay off the client: an admin places the file first
 	// (issue #161).
-	call("z", "zone_add", D{"name": "lab.example", "tenants": []any{"alice"}}, admin)
+	call("z", "zone_create", D{"name": "lab.example", "tenants": []any{"alice"}}, admin)
 	must(os.MkdirAll(g.p.execution(bg).zoneDir(), 0700))
 	must(os.WriteFile(g.p.execution(bg).zoneTokenPath("lab.example"), []byte("zone-token-0123456789abcdef\n"), 0644))
-	call("z", "zone_add", D{"name": "lab.example", "tenants": []any{"alice"}}, admin)
+	call("z", "zone_create", D{"name": "lab.example", "tenants": []any{"alice"}}, admin)
 	if info, err := os.Stat(g.p.execution(bg).zoneTokenPath("lab.example")); err != nil || info.Mode().Perm() != 0600 {
 		g.lines = append(g.lines, "z token file not 0600")
 	}
 	// A new token alone keeps the tenant list.
-	call("z", "zone_add", D{"name": "lab.example", "token": "zone-token-0123456789abcdef"}, admin)
+	call("z", "zone_create", D{"name": "lab.example", "token": "zone-token-0123456789abcdef"}, admin)
 	call("z", "zone_list", D{}, admin)
 	call("z", "domain_request", D{"name": "app.lab.example", "reason": "not open to bob"}, bob)
 	call("z", "domain_request", D{"name": "*.lab.example", "kind": "wildcard", "reason": "the zone's wildcard"}, alice)
 	call("z", "domain_request", D{"name": "nowhere.example", "reason": "no such zone"}, alice)
 	www := call("z", "domain_request", D{"name": "www.lab.example", "reason": "alice's site"}, alice)
 	call("z", "request_approve", D{"id": requestID(www)}, admin)
-	call("z", "domain_add", D{"machine": "web", "name": "www.lab.example", "target_port": 8080}, alice)
-	call("z", "zone_remove", D{"name": "lab.example", "confirm": "lab.example"}, admin)
+	call("z", "domain_create", D{"machine": "web", "name": "www.lab.example", "target_port": 8080}, alice)
+	call("z", "zone_delete", D{"name": "lab.example", "confirm": "lab.example"}, admin)
 	rows("z")
 	// dl: a delegated name in alice's own zone. The gateway asks before it
 	// obtains each certificate (delegated.go).
@@ -236,8 +236,8 @@ func specialDomainScenario(g *goldenRun, dns *statefulDNS) {
 		return name != "refused.d.lab.example"
 	}
 	ask("dl", "x.d.lab.example")
-	call("dl", "domain_add", D{"machine": "web", "name": "x.d.lab.example", "target_port": 8443}, alice)
-	call("dl", "domain_add", D{"machine": "web", "name": "*.d.lab.example", "target_port": 8443}, alice)
+	call("dl", "domain_create", D{"machine": "web", "name": "x.d.lab.example", "target_port": 8443}, alice)
+	call("dl", "domain_create", D{"machine": "web", "name": "*.d.lab.example", "target_port": 8443}, alice)
 	ask("dl", "x.d.lab.example")
 	ask("dl", "x.d.lab.example")
 	ask("dl", "a.b.d.lab.example")
@@ -265,9 +265,9 @@ func specialDomainScenario(g *goldenRun, dns *statefulDNS) {
 	call("p", "request_approve", D{"id": requestID(mc), "adopt": true}, admin)
 	call("p", "request_approve", D{"id": requestID(mc)}, admin)
 	call("p", "port_list", D{}, alice)
-	call("p", "port_open", D{"machine": "bweb", "port": 25565, "proto": "tcp", "public_port": 25565}, bob)
-	opened := call("p", "port_open", D{"machine": "web", "port": 25565, "proto": "tcp", "public_port": 25565}, alice)
-	call("p", "port_open", D{"machine": "web", "port": 25566, "proto": "tcp", "public_port": 25565}, alice)
+	call("p", "port_create", D{"machine": "bweb", "port": 25565, "proto": "tcp", "public_port": 25565}, bob)
+	opened := call("p", "port_create", D{"machine": "web", "port": 25565, "proto": "tcp", "public_port": 25565}, alice)
+	call("p", "port_create", D{"machine": "web", "port": 25566, "proto": "tcp", "public_port": 25565}, alice)
 	srv := call("p", "domain_request", D{"name": "_minecraft._tcp.mc.winlab.tw", "kind": "srv", "reason": "minecraft"}, alice)
 	call("p", "domain_request", D{"name": "_minecraft._tcp.winlab.tw", "kind": "srv", "reason": "the zone apex"}, alice)
 	// An SRV record speaks for its name: not under another tenant's grant.
@@ -277,8 +277,8 @@ func specialDomainScenario(g *goldenRun, dns *statefulDNS) {
 	dns.records["mc2.winlab.tw"] = []D{{"id": "old3", "type": "A", "name": "mc2.winlab.tw", "content": "140.113.194.231"}}
 	call("p", "domain_request", D{"name": "_minecraft._tcp.mc2.winlab.tw", "kind": "srv", "reason": "foreign base", "dry_run": true}, alice)
 	call("p", "request_approve", D{"id": requestID(srv)}, admin)
-	call("p", "domain_add", D{"machine": "web", "name": "_minecraft._tcp.mc.winlab.tw", "target_port": 25566}, alice)
-	call("p", "domain_add", D{"machine": "web", "name": "_minecraft._tcp.mc.winlab.tw", "target_port": 25565}, alice)
+	call("p", "domain_create", D{"machine": "web", "name": "_minecraft._tcp.mc.winlab.tw", "target_port": 25566}, alice)
+	call("p", "domain_create", D{"machine": "web", "name": "_minecraft._tcp.mc.winlab.tw", "target_port": 25565}, alice)
 	// Nor may another tenant take the name an SRV record speaks for.
 	call("p", "domain_request", D{"name": "mc.winlab.tw", "reason": "over alice's SRV"}, bob)
 	do("p", func() { g.p.execution(bg).MaintainGrants() })
@@ -291,15 +291,15 @@ func specialDomainScenario(g *goldenRun, dns *statefulDNS) {
 		g.lines = append(g.lines, step+" record _minecraft._tcp.mc.winlab.tw "+normalize(encoded(dns.records["_minecraft._tcp.mc.winlab.tw"])))
 	}
 	srvRecords("p")
-	call("p", "domain_remove", D{"name": "_minecraft._tcp.mc.winlab.tw"}, alice)
+	call("p", "domain_delete", D{"name": "_minecraft._tcp.mc.winlab.tw"}, alice)
 	srvRecords("p")
 	call("p", "domain_transfer", D{"name": "_minecraft._tcp.mc.winlab.tw", "tenant": "bob"}, admin)
 	srvRecords("p")
 	call("p", "domain_transfer", D{"name": "_minecraft._tcp.mc.winlab.tw", "tenant": "alice"}, admin)
-	call("p", "domain_add", D{"machine": "web", "name": "_minecraft._tcp.mc.winlab.tw", "target_port": 25565}, alice)
+	call("p", "domain_create", D{"machine": "web", "name": "_minecraft._tcp.mc.winlab.tw", "target_port": 25565}, alice)
 	srvRecords("p")
 	call("p", "port_list", D{}, alice)
-	call("p", "port_close", D{"id": obj(obj(obj(opened["operation"])["result"])["port"])["id"]}, alice)
+	call("p", "port_delete", D{"id": obj(obj(obj(opened["operation"])["result"])["port"])["id"]}, alice)
 	do("p", func() { g.p.execution(bg).MaintainGrants() })
 	do("p", func() { g.p.execution(bg).MaintainSpecialPorts() })
 	call("p", "port_list", D{}, alice)
@@ -307,7 +307,7 @@ func specialDomainScenario(g *goldenRun, dns *statefulDNS) {
 	// m: maintenance keeps records in place; a removed domain leaves the
 	// grant unused; an unused grant is released after 30 days.
 	do("m", func() { g.p.execution(bg).MaintainGrants() })
-	call("m", "domain_remove", D{"name": "video.winlab.tw"}, alice)
+	call("m", "domain_delete", D{"name": "video.winlab.tw"}, alice)
 	do("m", func() { g.p.execution(bg).MaintainGrants() })
 	call("m", "domain_list", D{}, alice)
 	records("m")

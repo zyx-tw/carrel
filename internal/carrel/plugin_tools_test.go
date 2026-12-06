@@ -382,7 +382,7 @@ func TestABadPluginOperationIsLeftOutWithAReason(t *testing.T) {
 	p, b := fixture(t)
 	withPlugin(t, p, b)
 	reportPlugins(p, []PluginInfo{{Name: "port", Contract: 1, Supported: true, Operations: []PluginOperation{
-		{Name: "open", Params: json.RawMessage(`{"type":"object"}`)},
+		{Name: "create", Params: json.RawMessage(`{"type":"object"}`)},
 		{Name: "steal", Params: json.RawMessage(`{"type":"object","properties":{"tenant":{"type":"string"}}}`)},
 		{Name: "peek", Params: json.RawMessage(`{"type":"object","properties":{"x":{"$ref":"file:///etc/passwd"}}}`)},
 		{Name: "loose", Member: true, Params: json.RawMessage(`{"type":"object","properties":{"vmid":{"type":"integer"}}}`)},
@@ -390,7 +390,7 @@ func TestABadPluginOperationIsLeftOutWithAReason(t *testing.T) {
 	}}})
 	cat := p.pluginCatalog(p.home())
 	left := obj(cat["left_out"])
-	for name, want := range map[string]string{"port_open": "core tool", "port_steal": `"tenant"`, "port_peek": "may not refer to file", "port_loose": `require a top-level "machine"`} {
+	for name, want := range map[string]string{"port_create": "core tool", "port_steal": `"tenant"`, "port_peek": "may not refer to file", "port_loose": `require a top-level "machine"`} {
 		if !strings.Contains(str(left[name]), want) {
 			t.Fatalf("%s: %q", name, left[name])
 		}

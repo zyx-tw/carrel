@@ -774,7 +774,7 @@ func TestResizeDuringAFreezeIsHeld(t *testing.T) {
 	var resized D
 	intercept(b, func(r D) (any, error, bool) {
 		if r["op"] == "freeze" {
-			resized = member(p, "machine_resize", D{"machine": "box", "disk_gb": 40, "wait_seconds": 0})
+			resized = member(p, "machine_update", D{"machine": "box", "disk_gb": 40, "wait_seconds": 0})
 			time.Sleep(300 * time.Millisecond)
 		}
 		return nil, nil, false

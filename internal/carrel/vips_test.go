@@ -11,7 +11,7 @@ func TestAFailedVIPRemovalCanBeRetried(t *testing.T) {
 	seedMachine(p, "cp1", 10100)
 	runQueue(p)
 	ctx, who := context.Background(), person("alice", false)
-	r := p.Execute(ctx, "vip_add", D{"name": "api", "machines": []any{"cp1"}}, who)
+	r := p.Execute(ctx, "vip_create", D{"name": "api", "machines": []any{"cp1"}}, who)
 	if obj(r["operation"])["state"] != "succeeded" {
 		t.Fatal(r)
 	}
@@ -22,16 +22,16 @@ func TestAFailedVIPRemovalCanBeRetried(t *testing.T) {
 		}
 		return D{}, nil
 	}
-	r = p.Execute(ctx, "vip_remove", D{"name": "api"}, who)
+	r = p.Execute(ctx, "vip_delete", D{"name": "api"}, who)
 	if obj(r["operation"])["state"] != "failed" || p.Store.Objects("vips", 1)[0]["state"] != "deleting" {
 		t.Fatal("the failed removal must leave the address visible", r)
 	}
-	if r := p.Execute(ctx, "vip_add", D{"name": "api", "machines": []any{"cp1"}}, who); obj(obj(r["operation"])["error"])["recovery"] != "finish_cleanup" {
+	if r := p.Execute(ctx, "vip_create", D{"name": "api", "machines": []any{"cp1"}}, who); obj(obj(r["operation"])["error"])["recovery"] != "finish_cleanup" {
 		t.Fatal("the name came back while it was being removed", r)
 	}
 	settleGateway(t, p)
 	b.call = nil
-	r = p.Execute(ctx, "vip_remove", D{"name": "api"}, who)
+	r = p.Execute(ctx, "vip_delete", D{"name": "api"}, who)
 	if obj(r["operation"])["state"] != "succeeded" || len(p.Store.Objects("vips", 1)) != 0 {
 		t.Fatal("a second removal must finish", r)
 	}

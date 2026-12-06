@@ -119,8 +119,8 @@ func TestServiceDeployBuildRollbackRemove(t *testing.T) {
 		t.Fatalf("rollback %v", r)
 	}
 
-	assertCode(t, call("service_remove", D{"service": "hook", "confirm": "nope"}), "invalid")
-	assertOK(t, call("service_remove", D{"service": "hook", "confirm": "hook"}))
+	assertCode(t, call("service_delete", D{"service": "hook", "confirm": "nope"}), "invalid")
+	assertOK(t, call("service_delete", D{"service": "hook", "confirm": "hook"}))
 	if fns := arr(hostState(t, a)["services"]); len(fns) != 0 {
 		t.Fatalf("removed service still desired: %v", fns)
 	}
@@ -223,7 +223,7 @@ func TestServiceVersionsAreNeverReused(t *testing.T) {
 	call := func(tool string, args D) D { return a.Call(context.Background(), tool, args, alice) }
 	assertOK(t, call("service_deploy", D{"name": "hook", "image": "x/old:1"}))
 	report(t, a, `{"services":[{"id":"t1-hook","versions":[{"version":"v1","state":"ready"}]}]}`)
-	assertOK(t, call("service_remove", D{"service": "hook", "confirm": "hook"}))
+	assertOK(t, call("service_delete", D{"service": "hook", "confirm": "hook"}))
 	r := call("service_deploy", D{"name": "hook", "image": "x/new:1"})
 	assertOK(t, r)
 	if pending := obj(r["service"])["pending"]; pending == "v1" {
@@ -274,7 +274,7 @@ func TestServiceLogsAskTheHost(t *testing.T) {
 	assertOK(t, a.Call(context.Background(), "service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
 	done := make(chan D, 1)
 	go func() {
-		done <- a.Call(context.Background(), "service_logs", D{"service": "hook", "since_seconds": 60, "max_bytes": 100}, alice)
+		done <- a.Call(context.Background(), "service_logs_get", D{"service": "hook", "since_seconds": 60, "max_bytes": 100}, alice)
 	}()
 	code, asked := hostCall(t, a, "GET", "/services/v1/agent/logs", testHostToken, "")
 	reqs := arr(asked["requests"])
@@ -307,7 +307,7 @@ func TestServiceLogsWhenTheHostIsAway(t *testing.T) {
 	defer func() { serviceLogWait = old }()
 	alice := person("alice", false)
 	assertOK(t, a.Call(context.Background(), "service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
-	assertCode(t, a.Call(context.Background(), "service_logs", D{"service": "hook"}, alice), "unavailable")
+	assertCode(t, a.Call(context.Background(), "service_logs_get", D{"service": "hook"}, alice), "unavailable")
 	// The unanswered request is gone, not handed to the next poll.
 	if len(p.fnLogs.waiting["fn01"]) != 0 || len(p.fnLogs.asked) != 0 {
 		t.Fatalf("stale request %v", p.fnLogs.waiting)
@@ -344,7 +344,7 @@ func TestServiceLogsLargestAnswerFits(t *testing.T) {
 	assertOK(t, a.Call(context.Background(), "service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
 	done := make(chan D, 1)
 	go func() {
-		done <- a.Call(context.Background(), "service_logs", D{"service": "hook", "max_bytes": serviceLogMax}, alice)
+		done <- a.Call(context.Background(), "service_logs_get", D{"service": "hook", "max_bytes": serviceLogMax}, alice)
 	}()
 	_, asked := hostCall(t, a, "GET", "/services/v1/agent/logs", testHostToken, "")
 	text := strings.Repeat("<\x1b", serviceLogMax/2)
@@ -365,7 +365,7 @@ func TestServiceLogsHideTheHostError(t *testing.T) {
 	alice := person("alice", false)
 	assertOK(t, a.Call(context.Background(), "service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
 	done := make(chan D, 1)
-	go func() { done <- a.Call(context.Background(), "service_logs", D{"service": "hook"}, alice) }()
+	go func() { done <- a.Call(context.Background(), "service_logs_get", D{"service": "hook"}, alice) }()
 	_, asked := hostCall(t, a, "GET", "/services/v1/agent/logs", testHostToken, "")
 	body, _ := json.Marshal(D{"id": obj(arr(asked["requests"])[0])["id"], "error": "openat2 /srv/services/t1-hook/log: permission denied"})
 	if code, out := hostCall(t, a, "POST", "/services/v1/agent/logs", testHostToken, string(body)); code != 200 {
@@ -480,7 +480,7 @@ func TestServiceEnvUploadBuildsAVersion(t *testing.T) {
 	}
 	// A link dies with its service, even if one of the same name follows.
 	stale := str(call("service_env", D{"service": "hook"})["url"])
-	assertOK(t, call("service_remove", D{"service": "hook", "confirm": "hook"}))
+	assertOK(t, call("service_delete", D{"service": "hook", "confirm": "hook"}))
 	assertOK(t, call("service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}))
 	if code, _ := putEnv(t, a, stale, "A=1\n"); code != 404 {
 		t.Fatalf("stale link: %d", code)

@@ -578,7 +578,7 @@ func (e *Execution) ImportedMachineSpec(t, a D, m D) D {
 		}
 	}
 	if a["public_ssh"] == true {
-		fail("invalid", "This image runs no SSH; reach its ports through the jump host or port_open", D{"recovery": "revise_request"})
+		fail("invalid", "This image runs no SSH; reach its ports through the jump host or port_create", D{"recovery": "revise_request"})
 	}
 	if a["user_data"] != nil {
 		if s, ok := a["user_data"].(string); !ok || len(s) > 65536 {
@@ -599,7 +599,7 @@ func (e *Execution) ImportedMachineSpec(t, a D, m D) D {
 	}
 	// The tunnel needs a saved key: the jump host admits saved keys only here.
 	if e.jumpEnabled() && len(rowsOf[sshKey](e.S, "keys", integer(t["n"]))) == 0 && !boolean(a["dry_run"]) {
-		fail("invalid", "Save an SSH public key with ssh_key_add first: the jump host tunnel to this machine needs one", D{"recovery": "resolve_prerequisite"})
+		fail("invalid", "Save an SSH public key with ssh_key_create first: the jump host tunnel to this machine needs one", D{"recovery": "resolve_prerequisite"})
 	}
 	m["service_ports"], m["guest_management"], m["public_ssh"], m["swap_mb"], m["ssh_keys"] = ports, 0, false, 0, []any{}
 	delete(m, "readiness_token")

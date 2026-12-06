@@ -103,48 +103,48 @@ func usable(p *Platform, n int) []string {
 	return out
 }
 
-// site_access_set writes the rule, a dry run writes nothing, a list left out
+// site_access_update writes the rule, a dry run writes nothing, a list left out
 // stays, and a member cannot call it (#1417).
 func TestSiteAccessSet(t *testing.T) {
 	p, app := siteRequestApp(t)
 	ctx := context.Background()
 	args := D{"site": "gpu", "mode": "limited", "tenants": []any{"alice"}}
-	assertCode(t, app.Call(ctx, "site_access_set", args, person("alice", false)), "forbidden")
-	assertOK(t, app.Call(ctx, "site_access_set", merge(args, D{"dry_run": true}), person("alice", true)))
+	assertCode(t, app.Call(ctx, "site_access_update", args, person("alice", false)), "forbidden")
+	assertOK(t, app.Call(ctx, "site_access_update", merge(args, D{"dry_run": true}), person("alice", true)))
 	if p.Store.SiteGet(siteAccessKind, "gpu") != nil {
 		t.Fatal("a dry run wrote the rule")
 	}
-	assertOK(t, app.Call(ctx, "site_access_set", args, person("alice", true)))
+	assertOK(t, app.Call(ctx, "site_access_update", args, person("alice", true)))
 	e := &Execution{P: p, S: p.Store}
 	if r := e.siteAccessOf("gpu"); r.Mode != siteLimited || !equal(r.Tenants, []int{1}) || len(r.Groups) != 0 {
 		t.Fatalf("rule: %+v", r)
 	}
-	assertOK(t, app.Call(ctx, "site_access_set", D{"site": "gpu", "mode": "request"}, person("alice", true)))
+	assertOK(t, app.Call(ctx, "site_access_update", D{"site": "gpu", "mode": "request"}, person("alice", true)))
 	if r := e.siteAccessOf("gpu"); r.Mode != siteRequest || !equal(r.Tenants, []int{1}) {
 		t.Fatalf("a list left out stays: %+v", r)
 	}
-	assertOK(t, app.Call(ctx, "site_access_set", D{"site": "gpu", "mode": "request", "tenants": []any{}}, person("alice", true)))
+	assertOK(t, app.Call(ctx, "site_access_update", D{"site": "gpu", "mode": "request", "tenants": []any{}}, person("alice", true)))
 	if r := e.siteAccessOf("gpu"); len(r.Tenants) != 0 {
 		t.Fatalf("an empty list clears: %+v", r)
 	}
-	assertCode(t, app.Call(ctx, "site_access_set", D{"site": "nope", "mode": "open"}, person("alice", true)), "invalid")
-	assertCode(t, app.Call(ctx, "site_access_set", D{"site": "gpu", "mode": "limited", "tenants": []any{"ghost"}}, person("alice", true)), "not_found")
+	assertCode(t, app.Call(ctx, "site_access_update", D{"site": "nope", "mode": "open"}, person("alice", true)), "invalid")
+	assertCode(t, app.Call(ctx, "site_access_update", D{"site": "gpu", "mode": "limited", "tenants": []any{"ghost"}}, person("alice", true)), "not_found")
 }
 
 // A group rule would match nobody, because tenant records carry no groups,
-// so site_access_set refuses a non-empty groups list and keeps the stored
+// so site_access_update refuses a non-empty groups list and keeps the stored
 // rule; an empty list still clears stored groups (#1417 review).
 func TestSiteAccessSetRefusesGroups(t *testing.T) {
 	p, app := siteRequestApp(t)
 	ctx := context.Background()
 	admin := person("alice", true)
-	assertCode(t, app.Call(ctx, "site_access_set", D{"site": "gpu", "mode": "limited", "groups": []any{"/lab/*"}}, admin), "invalid")
-	assertCode(t, app.Call(ctx, "site_access_set", D{"site": "gpu", "mode": "limited", "groups": []any{"/lab/*"}, "dry_run": true}, admin), "invalid")
+	assertCode(t, app.Call(ctx, "site_access_update", D{"site": "gpu", "mode": "limited", "groups": []any{"/lab/*"}}, admin), "invalid")
+	assertCode(t, app.Call(ctx, "site_access_update", D{"site": "gpu", "mode": "limited", "groups": []any{"/lab/*"}, "dry_run": true}, admin), "invalid")
 	if p.Store.SiteGet(siteAccessKind, "gpu") != nil {
 		t.Fatal("a refused group rule was written")
 	}
 	p.Store.SitePut(siteAccessKind, "gpu", D{"mode": "limited", "tenants": []int{1}, "groups": []string{"lab/*"}})
-	assertOK(t, app.Call(ctx, "site_access_set", D{"site": "gpu", "mode": "limited", "groups": []any{}}, admin))
+	assertOK(t, app.Call(ctx, "site_access_update", D{"site": "gpu", "mode": "limited", "groups": []any{}}, admin))
 	e := &Execution{P: p, S: p.Store}
 	if r := e.siteAccessOf("gpu"); len(r.Groups) != 0 || !equal(r.Tenants, []int{1}) {
 		t.Fatalf("an empty groups list clears only the groups: %+v", r)

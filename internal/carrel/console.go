@@ -18,7 +18,7 @@ import (
 	"github.com/coder/websocket"
 )
 
-// The browser console (PLAN 7.8): machine_console_url gives a single-use
+// The browser console (PLAN 7.8): machine_console_create gives a single-use
 // link valid for 15 minutes. Opening it needs a WinLab login as the member
 // who asked for it, so a forwarded link is useless to anyone else. The
 // session that follows is a __Host- cookie, and the page talks over a

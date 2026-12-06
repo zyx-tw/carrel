@@ -3,7 +3,7 @@
 # GitHub Actions or GitLab self-hosted runner on this machine. The runner
 # token comes in on standard input, so no command line carries it. Jobs run
 # as the unprivileged user carrel-runner, never as root.
-# Served by carrel at /apps/v1/runner.sh; runner_add gives the full line.
+# Served by carrel at /apps/v1/runner.sh; runner_create gives the full line.
 set -eu
 provider= url= name= labels= remove=
 while [ $# -gt 0 ]; do

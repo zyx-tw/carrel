@@ -80,12 +80,12 @@ func jumpAuthorizedKeys(s *Store) string {
 
 func (e *Execution) jumpEnabled() bool { return e.P.Config.SSHJump }
 
-// maxSavedKeys bounds ssh_key_add, which also keeps the jump answer small.
+// maxSavedKeys bounds ssh_key_create, which also keeps the jump answer small.
 const maxSavedKeys = 50
 
 // jumpCertificates maps each principal a lab certificate may carry to the
 // SSH address of every machine whose principals file names it: the creator
-// or project:<name>, then the machine_access grants. jumpCertLine joins the
+// or project:<name>, then the machine_access_update grants. jumpCertLine joins the
 // addresses of all the principals in one certificate into a single line,
 // because sshd uses only the first line that matches. Only machines that
 // trust the site's CA and serve SSH count. Without a CA it is nil.

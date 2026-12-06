@@ -17,7 +17,7 @@ func TestNoPublicAddressRefusesPublicEntry(t *testing.T) {
 	ctx, alice := context.Background(), person("alice", false)
 	tcp := D{"publications": []any{D{"machine": "web", "protocol": "tcp", "port": 22}}}
 	for what, r := range map[string]D{
-		"port_open":         app.Call(ctx, "port_open", D{"machine": "web", "port": 22, "proto": "tcp"}, alice),
+		"port_create":       app.Call(ctx, "port_create", D{"machine": "web", "port": 22, "proto": "tcp"}, alice),
 		"public_ip_request": app.Call(ctx, "public_ip_request", D{"reason": "a talk"}, alice),
 		"deployment_plan":   app.Call(ctx, "deployment_plan", obj(copyValue(tcp)), alice),
 		"deployment_apply":  app.Call(ctx, "deployment_apply", obj(copyValue(tcp)), alice),

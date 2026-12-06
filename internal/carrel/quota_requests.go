@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// quotaSite is the site a quota_set or quota_request names (#1044): empty
+// quotaSite is the site a quota_update or quota_request names (#1044): empty
 // for the tenant-wide limit, else a configured site and a dimension that is
 // held per site. Omitting it never needs a choice, so a call written before
 // sites keeps working on a platform with several. A private site counts only

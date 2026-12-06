@@ -150,7 +150,7 @@ func TestPullRequestPreviews(t *testing.T) {
 		t.Fatalf("foreign close: %d", code)
 	}
 	// Removing the parent removes its previews.
-	assertOK(t, call("service_remove", D{"service": "hook", "confirm": "hook"}))
+	assertOK(t, call("service_delete", D{"service": "hook", "confirm": "hook"}))
 	if p.Store.Get("services", serviceID(1, "pr-8-hook")) != nil {
 		t.Fatal("pr-8 outlived its parent")
 	}
@@ -181,7 +181,7 @@ func TestIdlePreviewsAreReaped(t *testing.T) {
 	}
 }
 
-// A special-domain grant domain added to a preview (domain_add with name:)
+// A special-domain grant domain added to a preview (domain_create with name:)
 // goes with the preview, and the grant is left to MaintainGrants to release.
 func TestClosingPreviewRemovesItsGrantDomain(t *testing.T) {
 	p, a := serviceFixture(t)
@@ -196,7 +196,7 @@ func TestClosingPreviewRemovesItsGrantDomain(t *testing.T) {
 	if code, _ := do(t, a, "POST", "/services/v1/deploy/alice/hook", "pr7", strings.NewReader(`{"image":"`+img+`"}`)); code != 200 {
 		t.Fatalf("preview: %d", code)
 	}
-	// What domain_add name: leaves behind: a grant and a domain under it that
+	// What domain_create name: leaves behind: a grant and a domain under it that
 	// points at the preview.
 	grant := domainGrant{ID: "g1", Kind: "exact", Name: "demo.winlab.tw", RequestID: "r1", TenantN: 1, GrantedAt: time.Now().Unix()}
 	p.Store.Put("domain_grants", grant.ID, 1, grant.D())

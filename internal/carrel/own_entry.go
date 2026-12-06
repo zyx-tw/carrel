@@ -56,13 +56,13 @@ func (e *Execution) ownEntryOpen(a, t D) D {
 	for _, x := range e.ownEntries(n) {
 		if x.ID == entry.ID {
 			if x.Address != address || x.Port != port {
-				fail("conflict", "This machine already records another target on this public port; close it with port_close first", D{"recovery": "resolve_prerequisite"})
+				fail("conflict", "This machine already records another target on this public port; close it with port_delete first", D{"recovery": "resolve_prerequisite"})
 			}
 			return D{"port": e.publicOwnEntry(x, n), "quota_after": e.Quota(t, "")}
 		}
 	}
 	if len(e.ownEntries(n)) >= ownEntryLimit {
-		fail("quota_exceeded", fmt.Sprintf("At most %d records on your own addresses; close one with port_close first", ownEntryLimit), D{"recovery": "resolve_prerequisite"})
+		fail("quota_exceeded", fmt.Sprintf("At most %d records on your own addresses; close one with port_delete first", ownEntryLimit), D{"recovery": "resolve_prerequisite"})
 	}
 	if !dry {
 		e.Put(ownEntryKind, entry.ID, n, entry)

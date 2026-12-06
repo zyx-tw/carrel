@@ -4,11 +4,11 @@ package carrel
 // bindings persist before slow DNS/ACME work and are checked again on return.
 func (e *Execution) PreparePublication() {
 	op := e.Op
-	if op["tool"] != "deployment_apply" && op["tool"] != "domain_add" {
+	if op["tool"] != "deployment_apply" && op["tool"] != "domain_create" {
 		return
 	}
 	ids := arr(obj(obj(op["deployment"])["grants"])["domains"])
-	if op["tool"] == "domain_add" {
+	if op["tool"] == "domain_create" {
 		ref := arr(op["domain_target"])
 		if len(ref) != 2 {
 			fail("conflict", "Missing reserved domain identity")
@@ -32,7 +32,7 @@ func (e *Execution) PreparePublication() {
 			if !ok || d.State == "deleting" || d.TenantN != integer(tenant["n"]) {
 				fail("conflict", "Publication removed during preparation")
 			}
-			if op["tool"] == "domain_add" && !equal([]any{d.ID, orNil(d.OperationID)}, op["domain_target"]) {
+			if op["tool"] == "domain_create" && !equal([]any{d.ID, orNil(d.OperationID)}, op["domain_target"]) {
 				fail("conflict", "Publication replaced during preparation")
 			}
 		}
@@ -101,6 +101,6 @@ func (e *Execution) PreparePublication() {
 func init() {
 	registerPhases(Phases{Prepare: (*Execution).PreparePublication, Finish: (*Execution).FinishDeployment}, "deployment_apply")
 	registerPhases(Phases{Prepare: (*Execution).PreparePublication, Finish: func(e *Execution, t D) D {
-		return e.DomainAction("domain_add", obj(e.Op["args"]), t)
-	}}, "domain_add")
+		return e.DomainAction("domain_create", obj(e.Op["args"]), t)
+	}}, "domain_create")
 }

@@ -18,14 +18,14 @@ func TestMachineWithWebsiteSuggestsAppLinkUntilLinked(t *testing.T) {
 	r := a.Call(ctx, "machine_get", D{"machine": "web"}, alice)
 	assertOK(t, r)
 	s := dicts(r["suggestions"])
-	if len(s) != 1 || s[0]["tool"] != "app_link" || obj(s[0]["args"])["machine"] != "web" || integer(obj(s[0]["args"])["port"]) != 3000 {
-		t.Fatalf("want one app_link suggestion, got %s", encoded(r["suggestions"]))
+	if len(s) != 1 || s[0]["tool"] != "app_create" || obj(s[0]["args"])["machine"] != "web" || integer(obj(s[0]["args"])["port"]) != 3000 {
+		t.Fatalf("want one app_create suggestion, got %s", encoded(r["suggestions"]))
 	}
 	// An SRV record is no website.
 	if r := a.Call(ctx, "machine_get", D{"machine": "plain"}, alice); r["suggestions"] != nil {
 		t.Fatalf("SRV-only machine got %s", encoded(r["suggestions"]))
 	}
-	assertOK(t, a.Call(ctx, "app_link", D{"machine": "web", "name": "site", "repo": "alice/site", "start": "x", "port": 3000}, alice))
+	assertOK(t, a.Call(ctx, "app_create", D{"machine": "web", "name": "site", "repo": "alice/site", "start": "x", "port": 3000}, alice))
 	if r := a.Call(ctx, "machine_get", D{"machine": "web"}, alice); r["suggestions"] != nil {
 		t.Fatalf("linked machine still got %s", encoded(r["suggestions"]))
 	}
@@ -40,10 +40,10 @@ func TestSuccessfulDomainAddSuggestsAppLink(t *testing.T) {
 	seedMachine(p, "web", 10100)
 	p.Store.Put("domains", "d1", 1, domainRecord{ID: "d1", TenantN: 1, VMID: 10100, Slug: "alice", Sub: "web", Name: "web.alice.winlab.tw", TargetPort: 8080, State: "ready"}.D())
 	e := p.execution(context.Background())
-	op := D{"tool": "domain_add", "state": "succeeded", "result": D{"domain": D{"name": "web.alice.winlab.tw"}}}
+	op := D{"tool": "domain_create", "state": "succeeded", "result": D{"domain": D{"name": "web.alice.winlab.tw"}}}
 	r := D{"ok": true, "operation": op}
-	e.addSuggestions("domain_add", D{}, 1, r)
-	if s := dicts(r["suggestions"]); len(s) != 1 || s[0]["tool"] != "app_link" {
+	e.addSuggestions("domain_create", D{}, 1, r)
+	if s := dicts(r["suggestions"]); len(s) != 1 || s[0]["tool"] != "app_create" {
 		t.Fatalf("got %s", encoded(r))
 	}
 	// Pending operations, dry runs and failures carry nothing.
@@ -51,11 +51,11 @@ func TestSuccessfulDomainAddSuggestsAppLink(t *testing.T) {
 		a D
 		r D
 	}{
-		{D{}, D{"ok": true, "operation": D{"tool": "domain_add", "state": "waiting", "result": op["result"]}}},
+		{D{}, D{"ok": true, "operation": D{"tool": "domain_create", "state": "waiting", "result": op["result"]}}},
 		{D{"dry_run": true}, D{"ok": true, "operation": op}},
 		{D{}, D{"ok": false, "operation": op}},
 	} {
-		e.addSuggestions("domain_add", c.a, 1, c.r)
+		e.addSuggestions("domain_create", c.a, 1, c.r)
 		if c.r["suggestions"] != nil {
 			t.Fatalf("unexpected suggestion in %s", encoded(c.r))
 		}
@@ -68,7 +68,7 @@ func TestInlineKeySuggestsSavingIt(t *testing.T) {
 	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAlice"
 	done := D{"ok": true, "operation": D{"tool": "machine_create", "state": "succeeded"}}
 	e.addSuggestions("machine_create", D{"ssh_keys": []any{key + " laptop"}}, 1, done)
-	if s := dicts(done["suggestions"]); len(s) != 1 || s[0]["tool"] != "ssh_key_add" {
+	if s := dicts(done["suggestions"]); len(s) != 1 || s[0]["tool"] != "ssh_key_create" {
 		t.Fatalf("got %s", encoded(done))
 	}
 	p.Store.Put("keys", "1-k", 1, D{"id": "k", "key": key + " other-comment"})

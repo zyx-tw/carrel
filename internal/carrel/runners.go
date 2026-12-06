@@ -31,7 +31,7 @@ func publicRunner(r D) D {
 	return pick(r, "name", "machine", "provider", "url", "scope", "labels", "created_at")
 }
 
-// runnerTarget reads runner_add's url. GitHub: a repository or an
+// runnerTarget reads runner_create's url. GitHub: a repository or an
 // organization. GitLab: any page of the instance; the runner registers with
 // the instance, and the token decides the project or group.
 func runnerTarget(provider, raw string) (target, scope string) {
@@ -101,7 +101,7 @@ func (e *Execution) RunnerTool(tool string, a, t D) D {
 			out = append(out, publicRunner(r))
 		}
 		return D{"runners": out}
-	case "runner_add":
+	case "runner_create":
 		m := e.Machine(t, a["machine"])
 		provider := str(a["provider"])
 		target, scope := runnerTarget(provider, str(a["url"]))
@@ -140,10 +140,10 @@ func (e *Execution) RunnerTool(tool string, a, t D) D {
 		r["next_steps"] = []string{
 			"Run token_command from the client. It asks " + map[string]string{forgeGitHub: "GitHub", forgeGitLab: "GitLab"}[provider] + " for a runner token and pipes it into install on the machine over SSH, so the token appears in no tool call, no output and no command line. install needs sudo.",
 			"Jobs pick the runner with runs-on: [self-hosted" + labelSuffix(labels) + "] on GitHub, or tags on GitLab when the runner was created with tags.",
-			"Deploy from a job on this runner as from a hosted one: the app_link workflow works unchanged.",
+			"Deploy from a job on this runner as from a hosted one: the app_create workflow works unchanged.",
 		}
 		return r
-	case "runner_remove":
+	case "runner_delete":
 		runner := e.S.Get("runners", runnerID(n, str(a["runner"])))
 		if runner == nil {
 			fail("not_found", "Runner not found in this tenant")

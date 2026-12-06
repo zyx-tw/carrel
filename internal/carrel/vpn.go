@@ -69,7 +69,7 @@ func (e *Execution) VPNAction(tool string, a, t D) D {
 			out = append(out, e.publicVPNClient(c, t))
 		}
 		return D{"vpn_clients": out}
-	case "vpn_client_remove":
+	case "vpn_client_delete":
 		if !found {
 			fail("not_found", "VPN client not found")
 		}

@@ -57,7 +57,7 @@ func TestSourceAdd(t *testing.T) {
 	p.Config.SourceDir = t.TempDir()
 	srv, fp := proxmoxFake(t, "carrel@pve!import", testSourceSecret)
 	admin, alice := person("root", true), person("alice", false)
-	run := func(a, who D) D { return p.Execute(context.Background(), "source_add", a, who) }
+	run := func(a, who D) D { return p.Execute(context.Background(), "source_create", a, who) }
 
 	// A member is refused, and nothing is stored.
 	if r := run(sourceArgs(srv, fp), alice); r["ok"] == true || obj(r["error"])["code"] != "forbidden" {
@@ -102,7 +102,7 @@ func TestSourceAdd(t *testing.T) {
 	// The real call stores the record and the secret file.
 	r = run(sourceArgs(srv, fp), admin)
 	if r["ok"] != true {
-		t.Fatalf("source_add: %v", r)
+		t.Fatalf("source_create: %v", r)
 	}
 	src := obj(r["source"])
 	if src["version"] != "8.4.1" || fmt.Sprint(src["storage_types"]) != "[dir zfspool]" {

@@ -67,7 +67,7 @@
         "schema": {
           "type": "string"
         },
-        "description": "A link token from app_link",
+        "description": "A link token from app_create",
         "service_env or service_registry.": null
       },
       "id": {
@@ -392,7 +392,7 @@
       "get": {
         "x-carrel-audience": "public",
         "summary": "The machine console page and its websocket",
-        "opened from machine_console_url": null,
+        "opened from machine_console_create": null,
         "responses": {
           "200": {
             "description": "HTML page"
@@ -425,7 +425,7 @@
     "/apps/v1/runner.sh": {
       "get": {
         "x-carrel-audience": "public",
-        "summary": "Installer for a CI runner (runner_add)",
+        "summary": "Installer for a CI runner (runner_create)",
         "responses": {
           "200": {
             "$ref": "#/components/responses/Script"
@@ -901,7 +901,7 @@
             "agentToken": []
           }
         ],
-        "summary": "Answer an app_logs request with the end of the app unit's journal",
+        "summary": "Answer an app_logs_get request with the end of the app unit's journal",
         "requestBody": {
           "required": true,
           "content": {

@@ -13,7 +13,7 @@ import (
 
 // Special domains (PLAN 6.10): a name outside the tenant's own subtree
 // *.<slug>.winlab.tw. A member files domain_request, an admin approves it,
-// and the approved name becomes a grant of the tenant. domain_add with name
+// and the approved name becomes a grant of the tenant. domain_create with name
 // then routes the granted name, or a name one label under a granted
 // wildcard, to a machine like any other domain.
 //
@@ -65,7 +65,7 @@ func (g domainGrant) lineage() string { return "_grant-" + g.ID }
 // own base.
 func (g domainGrant) base() string { return strings.TrimPrefix(g.Name, "*.") }
 
-// covers reports whether domain_add may publish name under this grant: the
+// covers reports whether domain_create may publish name under this grant: the
 // exact name, or for a wildcard the catch-all itself or one label under it.
 func (g domainGrant) covers(name string) bool {
 	if name == g.Name {
@@ -84,7 +84,7 @@ func (e *Execution) grants(n ...int) []domainGrant {
 	return rowsOf[domainGrant](e.S, "domain_grants", n...)
 }
 
-// grantCovering finds the tenant's grant that lets domain_add publish name:
+// grantCovering finds the tenant's grant that lets domain_create publish name:
 // an exact grant of the name before a wildcard that covers it.
 func (e *Execution) grantCovering(n int, name string) domainGrant {
 	for _, g := range e.grants(n) {
@@ -102,7 +102,7 @@ func (e *Execution) grantCovering(n int, name string) domainGrant {
 }
 
 // specialZone is the site's own zone (config "domain"). Tenant slugs and
-// platform names live in it; other zones are added with zone_add
+// platform names live in it; other zones are added with zone_create
 // (zones.go). publicHost is the control plane's public name (config
 // "public_host"). NewPlatform sets both once, before anything reads them;
 // there is no default zone (#1251).
@@ -246,7 +246,7 @@ func (e *Execution) checkName(t D, kind, name, ignore, ignoreGrant string) (stri
 			fail("conflict", "This name is under another tenant's domain", D{"recovery": "revise_request"})
 		}
 		if name != owner && kind != "srv" {
-			fail("invalid", "Names under "+owner+" need no request; use domain_add with sub", D{"recovery": "revise_request"})
+			fail("invalid", "Names under "+owner+" need no request; use domain_create with sub", D{"recovery": "revise_request"})
 		}
 	}
 	return zone, e.checkGrantOverlap(t, kind, name, ignore, ignoreGrant, zone)
@@ -476,7 +476,7 @@ func (e *Execution) GrantRecord(g domainGrant, remove bool) {
 	if len(ours) == 1 && len(foreign) == 0 && ours[0]["type"] == "A" && ours[0]["content"] == address && boolean(ours[0]["proxied"]) == g.Proxied {
 		return
 	}
-	// A proxied record has Cloudflare's automatic TTL (domain_proxy).
+	// A proxied record has Cloudflare's automatic TTL (domain_update).
 	ttl := 120
 	if g.Proxied {
 		ttl = 1
@@ -649,7 +649,7 @@ func (e *Execution) DomainTransfer(a, w D) D {
 	}
 	for _, d := range e.domains(g.TenantN) {
 		if d.Grant == g.ID {
-			fail("conflict", "The grant still has domains; remove them with domain_remove first", D{"recovery": "resolve_prerequisite", "domain": d.Name})
+			fail("conflict", "The grant still has domains; remove them with domain_delete first", D{"recovery": "resolve_prerequisite", "domain": d.Name})
 		}
 	}
 	e.checkName(to, g.Kind, g.Name, "", g.ID)
@@ -658,7 +658,7 @@ func (e *Execution) DomainTransfer(a, w D) D {
 	if dry {
 		return out
 	}
-	// domain_remove leaves an SRV record to maintenance, and it still
+	// domain_delete leaves an SRV record to maintenance, and it still
 	// names the old tenant's public port: it goes before the grant moves,
 	// and a failure leaves the grant where it was.
 	if g.Kind == "srv" {

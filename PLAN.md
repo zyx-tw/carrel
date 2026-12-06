@@ -186,8 +186,8 @@ Tool annotations follow one rule, and `TestContractAnnotations` checks it over t
 registers an eligible tenant, and `webhook_test`, which sends a request out but changes nothing in
 Carrel, so it runs without the write lock and stays off the read-only endpoint. `destructiveHint` is true when the call removes something the member
 cannot get back with one call: deleted data (`machine_delete`, `snapshot_delete`, `image_delete`,
-`service_remove`, `app_unlink`, `env_remove`), state that is overwritten (`snapshot_rollback`), a resource
-returned to a pool (`vip_remove`, `public_ip_release`) and a secret replaced (`app_webhook_rotate`, `webhook_rotate`).
+`service_delete`, `app_delete`, `env_delete`), state that is overwritten (`snapshot_rollback`), a resource
+returned to a pool (`vip_delete`, `public_ip_delete`) and a secret replaced (`app_webhook_rotate`, `webhook_rotate`).
 Removing a grant, key, route or client that one add call restores is not destructive.
 `idempotentHint` is true on a write whose repeat with the same arguments changes nothing more.
 
@@ -228,12 +228,12 @@ a token exchange, which extends it to 90 days, so unused registrations cannot fi
 | Catalog | `catalog_get` | platform images with version, end of support date and default flag, the size presets `tiny`, `small`, `medium`, `large`, and the installed environments |
 | Machines | `machine_create` | `kind`, `name`, `image` (platform, `tenant:image:<name>`) or `iso`, `size` or `cpu` + `memory_mb` + `disk_gb`, `networks[]`, `ssh_keys[]`, `packages[]`, `runcmd[]`, `nested_virt`, `swap_mb`, `firmware`, `tpm`, `tags[]` |
 | | `machine_get`, `machine_list` | state, primary address, SSH line, image support status |
-| | `machine_resize` | CPU/RAM may shrink while stopped; disk only grows; `nested_virt` switches a VM's CPU type, effective at the next shutdown and start |
+| | `machine_update` | CPU/RAM may shrink while stopped; disk only grows; `nested_virt` switches a VM's CPU type, effective at the next shutdown and start |
 | | `machine_power` | `start \| stop \| shutdown \| reboot` |
 | | `machine_rebuild` | new `image`; keeps address, ports and domains |
 | | `machine_delete` | `confirm: <name>`; if the post-delete reconcile fails the result still reports `deleted` and adds `warnings: [{code: "reconcile_failed", message}]`, absent otherwise |
 | | `machine_media` | `machine`, `iso` or `none`; insert or eject an ISO |
-| | `machine_console_url` | `machine`; a single-use browser console link, bound to the requester's Keycloak login, valid 15 minutes (section 7.8) |
+| | `machine_console_create` | `machine`; a single-use browser console link, bound to the requester's Keycloak login, valid 15 minutes (section 7.8) |
 | Deployments | `deployment_plan`, `deployment_apply` | `machines`, `connections`, `publications`; optional experiment `networks`, `attachments`. The plan is the read-only preview; apply has no dry run |
 | Operations | `operation_get`, `operation_retry` | durable job state, endpoints, failure and next action |
 | Networks | `network_create` | `name`, `mode: managed \| raw_l2`, optional `cidr` |
@@ -244,42 +244,42 @@ a token exchange, which extends it to 90 days, so unused registrations cannot fi
 | | `iso_import` | `name`, `url`, `sha256` |
 | | `image_delete` | `name` |
 | Rescue | `machine_console_log` | read-only serial output (section 7.6) |
-| | `machine_reset_access` | adds `ssh_keys[]` to a VM through cloud-init, then shuts it down and starts it |
-| Keys | `ssh_key_add`, `ssh_key_list`, `ssh_key_remove` | account keys applied to new machines |
+| | `machine_access_reset` | adds `ssh_keys[]` to a VM through cloud-init, then shuts it down and starts it |
+| Keys | `ssh_key_create`, `ssh_key_list`, `ssh_key_delete` | account keys applied to new machines |
 | Snapshots | `snapshot_create`, `snapshot_list`, `snapshot_rollback`, `snapshot_delete` | count and size against quota |
-| Ingress | `port_open`, `port_close`, `port_list` | `machine`, `port`, `proto: tcp \| udp`; the public port is assigned |
-| | `domain_add`, `domain_remove`, `domain_list` | `machine`, `sub` or `name` under a special domain grant, `target_port` |
+| Ingress | `port_create`, `port_delete`, `port_list` | `machine`, `port`, `proto: tcp \| udp`; the public port is assigned |
+| | `domain_create`, `domain_delete`, `domain_list` | `machine`, `sub` or `name` under a special domain grant, `target_port` |
 | | `domain_request` | `name`, `kind: exact \| wildcard \| delegated \| srv`, `reason` (section 6.10) |
 | | `port_request` | `machine`, `public_port`, `proto`, `reason` (section 6.10) |
 | | `site_request` | `site`, `reason`: asks for a site whose access mode is `request` (#1409) |
 | | `public_ip_request` | `reason`; an approval gives the tenant an address of the pool (section 6.12) |
-| | `public_ip_bind`, `public_ip_release`, `public_ip_list` | `machine`, `address`, `ports: ["all"] \| ["tcp/N", "udp/N"]`; 1:1 NAT |
-| Apps | `app_link` | `machine`, `name`, `repo` (GitHub owner/name or a GitHub or GitLab URL), `branch`, `start`, `port`; returns the install line and the workflow snippet (section 7.9) |
+| | `public_ip_attach`, `public_ip_delete`, `public_ip_list` | `machine`, `address`, `ports: ["all"] \| ["tcp/N", "udp/N"]`; 1:1 NAT |
+| Apps | `app_create` | `machine`, `name`, `repo` (GitHub owner/name or a GitHub or GitLab URL), `branch`, `start`, `port`; returns the install line and the workflow snippet (section 7.9) |
 | | `app_get`, `app_list` | linked repository, agent state, current and previous release, last result |
-| | `app_logs` | `app`, `since_seconds`, `lines`; the end of the app unit's journal, each line with its time and release, read from the agent on request |
+| | `app_logs_get` | `app`, `since_seconds`, `lines`; the end of the app unit's journal, each line with its time and release, read from the agent on request |
 | | `app_deploy` | `app`, `release`; deploys a stored release again |
 | | `app_rollback` | `app`; switches back to the previous release |
-| | `app_unlink` | `confirm: <name>`; deletes stored releases and revokes the agent token, leaves the machine as it is |
-| Runners | `runner_add` | `machine`, `provider: github \| gitlab`, `url`, `name`, `labels`, `allow_public`; returns the install line and `token_command` (section 7.9) |
+| | `app_delete` | `confirm: <name>`; deletes stored releases and revokes the agent token, leaves the machine as it is |
+| Runners | `runner_create` | `machine`, `provider: github \| gitlab`, `url`, `name`, `labels`, `allow_public`; returns the install line and `token_command` (section 7.9) |
 | | `runner_list` | Runners with machine, provider, URL and labels |
-| | `runner_remove` | `runner`, `confirm: <name>`; returns the commands that stop and unregister it |
+| | `runner_delete` | `runner`, `confirm: <name>`; returns the commands that stop and unregister it |
 | Services (planned) | `service_deploy` | `name`, `image`, `port`, `memory_mb`, `instance: reuse \| fresh`, `idle_seconds`, `timeout_seconds`, `schedule`, `wake_path`; returns the URL (section 7.11) |
 | | `service_env` | `service`, `clear`; a single-use link for the environment file (section 7.11) |
 | | `service_registry` | `service`, `registry`, `clear`; a single-use link for a private registry's credentials (section 7.11) |
 | | `service_link` | `service`, `repo`, `branch`, `previews`, `clear`; deploy on every push with GitHub OIDC, and each pull request to its own preview (section 7.11) |
 | | `service_get`, `service_list` | state, URL, current and previous version, wake times of the last 24 hours |
-| | `service_logs` | `service`, `since`; the output the platform captured |
+| | `service_logs_get` | `service`, `since`; the output the platform captured |
 | | `service_rollback` | `service`; switches back to the previous version |
 | | `service_schedule` | `service`, `name`, `cron`, `time_zone`, `path`, `body`, `remove`; a cron schedule the service's host fires with `X-Carrel-Schedule` |
-| | `service_remove` | `confirm: <name>`; deletes every version and snapshot |
-| Events | `webhook_add` | `url`, `types`; signed POSTs (Standard Webhooks) of the tenant's events, retried for about 8 hours; returns the secret once |
-| | `webhook_list`, `webhook_remove`, `webhook_test` | the webhooks and their last delivery; `webhook_test` sends one `webhook.test` event |
+| | `service_delete` | `confirm: <name>`; deletes every version and snapshot |
+| Events | `webhook_create` | `url`, `types`; signed POSTs (Standard Webhooks) of the tenant's events, retried for about 8 hours; returns the secret once |
+| | `webhook_list`, `webhook_delete`, `webhook_test` | the webhooks and their last delivery; `webhook_test` sends one `webhook.test` event |
 | | `webhook_rotate` | `webhook`; a new secret, the old one also signs for 24 hours |
-| Peering | `peer_allow`, `peer_revoke`, `peer_list` | `machine`, `port`, `from_tenant` or `from_machine` |
-| Virtual addresses | `vip_add`, `vip_list`, `vip_remove` | `name`, `machines` (section 6.3) |
-| Insight | `machine_metrics` | CPU, memory, disk and network from the hypervisor |
-| | `audit_log` | own calls only |
-| Skills | `skills_list` | name, description, version, verified date |
+| Peering | `peer_create`, `peer_delete`, `peer_list` | `machine`, `port`, `from_tenant` or `from_machine` |
+| Virtual addresses | `vip_create`, `vip_list`, `vip_delete` | `name`, `machines` (section 6.3) |
+| Insight | `machine_metrics_get` | CPU, memory, disk and network from the hypervisor |
+| | `audit_list` | own calls only |
+| Skills | `skill_list` | name, description, version, verified date |
 | | `skill_get` | `name`; returns the skill body and its version |
 | Issues | `issue_search` | `query`, `state: open \| fixed \| closed \| any`, `skill`; searches before anything is filed |
 | | `issue_get` | `id`; the issue, its comments, its state and the release that fixed it |
@@ -296,10 +296,10 @@ from outside still needs a client-side check.
 
 ### 4.4 Admin tools
 
-Callable only by `winlab-admin`: `quota_set`, `request_approve`, `request_reject`, `tenant_list`,
-`tenant_suspend`, `tenant_resume`, `usage_report`, `node_list`, `node_drain`, `node_undrain`, `machine_migrate`, `reconcile_run`, `platform_power` (section 7.5), `image_build`,
+Callable only by `winlab-admin`: `quota_update`, `request_approve`, `request_reject`, `tenant_list`,
+`tenant_suspend`, `tenant_resume`, `usage_get`, `node_list`, `node_drain`, `node_undrain`, `machine_migrate`, `reconcile_run`, `platform_power` (section 7.5), `image_build`,
 `issue_triage` (label, merge a duplicate), `issue_resolve` (`id`, `fixed_in`, `note`),
-`machine_import` and `source_add` (section 10.6), `zone_add` and `zone_list` (section 6.10), `site_access_set` (`site`, `mode`, `tenants`; a non-empty `groups` is refused until group rules are enforced; #1409).
+`machine_import` and `source_create` (section 10.6), `zone_create` and `zone_list` (section 6.10), `site_access_update` (`site`, `mode`, `tenants`; a non-empty `groups` is refused until group rules are enforced; #1409).
 
 ### 4.5 Skills
 
@@ -316,18 +316,18 @@ Version 1 ships these skills. Each one is named after an intent a member actuall
 | `getting-started` | first contact | sign in, automatic tenant registration, `whoami`, uploading the member's public key, writing `~/.ssh/config` |
 | `choose-machine` | "I need a machine for X" | VM or CT, image, size, `nested_virt`; Docker, OVS and Mininet always get a VM |
 | `sdn-coursework` | SDN and NFV homework | Ubuntu LTS VM with `nested_virt`, Mininet, Open vSwitch and a controller, and the address ranges to avoid inside the VM |
-| `web-service` | publish a web app | a systemd service, `port_open` or `domain_add`, TLS handled by the gateway, never a public database port, names outside the tenant's subtree through `domain_request` |
-| `continuous-deployment` | deploy on every push from GitHub or GitLab | GitHub: `app_link`, the install line over SSH, the workflow with `carrel-deploy`, runtime secrets in the app's `env` file (section 7.9); GitLab: a self-hosted runner inside the machine, or an SSH deploy through the tenant's port, with tokens and deploy keys inside the machine |
-| `nextjs` | a Next.js site or app | Node LTS in a VM sized for `next build` (at least 2 GB), `output: "standalone"` run by systemd, `domain_add` to its port with TLS at the gateway, environment in a `0600` file, database and cache reached through `peer_allow`, deploys through `continuous-deployment` |
+| `web-service` | publish a web app | a systemd service, `port_create` or `domain_create`, TLS handled by the gateway, never a public database port, names outside the tenant's subtree through `domain_request` |
+| `continuous-deployment` | deploy on every push from GitHub or GitLab | GitHub: `app_create`, the install line over SSH, the workflow with `carrel-deploy`, runtime secrets in the app's `env` file (section 7.9); GitLab: a self-hosted runner inside the machine, or an SSH deploy through the tenant's port, with tokens and deploy keys inside the machine |
+| `nextjs` | a Next.js site or app | Node LTS in a VM sized for `next build` (at least 2 GB), `output: "standalone"` run by systemd, `domain_create` to its port with TLS at the gateway, environment in a `0600` file, database and cache reached through `peer_create`, deploys through `continuous-deployment` |
 | `docker-host` | run containers | Docker in a VM, compose files, where volumes live, disk sizing |
-| `database` | a PostgreSQL database for an app or a project | PostgreSQL in a VM (stateful work never goes in a CT), listening on the primary address only, other machines let in with `peer_allow` and never `port_open` on 5432, SCRAM passwords kept inside the machine, `pg_dump` on a timer plus a snapshot before upgrades, the data directory on a data disk of its own (`data_disk_gb`), and a branch (`database.branch_of`) that is a clean VM from the template with a full copy of that disk, at most 100 GiB (a database made before the data disk is branched by a full copy of its whole disk) |
-| `redis` | a cache, queue or session store | Redis in a VM (a cache with persistence off may use a CT), bound to the primary address with an ACL user and password, never `port_open` on 6379, `maxmemory` with an eviction policy, AOF `everysec` when the data matters, `vm.overcommit_memory=1` so background saves do not fail |
-| `k3s-cluster` | a lightweight Kubernetes cluster | one server VM and agent VMs in the tenant's `/24`, `swap_mb: 0` on every node, `kubectl` and `k9s` on the server, the kubeconfig reached through an SSH tunnel instead of a public 6443, ingress through `domain_add` to the bundled Traefik |
+| `database` | a PostgreSQL database for an app or a project | PostgreSQL in a VM (stateful work never goes in a CT), listening on the primary address only, other machines let in with `peer_create` and never `port_create` on 5432, SCRAM passwords kept inside the machine, `pg_dump` on a timer plus a snapshot before upgrades, the data directory on a data disk of its own (`data_disk_gb`), and a branch (`database.branch_of`) that is a clean VM from the template with a full copy of that disk, at most 100 GiB (a database made before the data disk is branched by a full copy of its whole disk) |
+| `redis` | a cache, queue or session store | Redis in a VM (a cache with persistence off may use a CT), bound to the primary address with an ACL user and password, never `port_create` on 6379, `maxmemory` with an eviction policy, AOF `everysec` when the data matters, `vm.overcommit_memory=1` so background saves do not fail |
+| `k3s-cluster` | a lightweight Kubernetes cluster | one server VM and agent VMs in the tenant's `/24`, `swap_mb: 0` on every node, `kubectl` and `k9s` on the server, the kubeconfig reached through an SSH tunnel instead of a public 6443, ingress through `domain_create` to the bundled Traefik |
 | `kubernetes-cluster` | upstream Kubernetes with kubeadm | control plane and worker VMs with at least 2 vCPU and 2 GB each, `swap_mb: 0`, containerd, a CNI with its default pod range, `kubectl` and `k9s`, the same tunnel and ingress rules as `k3s-cluster` |
 | `network-topology` | "build a network with routers and hosts" | private networks with `network_create`, machines with several NICs, a router VM that does NAT for the topology, MTU 1450, addresses chosen inside the tenant |
 | `custom-image` | "I need an OS that is not in the list" | a cloud image first (managed), an ISO only when no cloud image exists, the checksum from the vendor page, `firmware` and `tpm`, the console link, and what an unmanaged machine loses |
-| `team-project` | a project shared by several members | the project tenant, `peer_allow` between machines, who owns what |
-| `rescue` | "I cannot get in" | `machine_console_log`, then `machine_reset_access`, and the host key warning that follows |
+| `team-project` | a project shared by several members | the project tenant, `peer_create` between machines, who owns what |
+| `rescue` | "I cannot get in" | `machine_console_log`, then `machine_access_reset`, and the host key warning that follows |
 | `quota-and-cleanup` | out of room | idle machines, snapshots to drop, then `quota_request` with a reason |
 
 Both cluster skills check `quota_get` first, because a cluster needs several machines at once.
@@ -341,7 +341,7 @@ once GPUs exist.
 
 - **One source**: `skills/<name>/SKILL.md` in this repository, next to the server code, so a skill
   and the tools it names change in the same pull request.
-- **Served by the server**: `skills_list` and `skill_get` return the skills of the running
+- **Served by the server**: `skill_list` and `skill_get` return the skills of the running
   release, so every MCP client (Claude Code, Codex, anything else) reads guidance that matches the
   tools it can actually call. The server instructions tell the agent to read the matching skill
   before its first state change.
@@ -375,7 +375,7 @@ watched in production after it.
 3. Composite cases cover the common stack across skills: "a Next.js app with PostgreSQL and
    Redis, deployed on every push" must end with the site answering on its domain, the database
    and cache reachable only from the app machine, and a push that changes the page.
-4. Every case runs in two arms, with the skill and with that skill hidden from `skills_list`, 5
+4. Every case runs in two arms, with the skill and with that skill hidden from `skill_list`, 5
    runs per arm, with a clean agent that has only the carrel connector. Claude Code and Codex both
    run it.
 5. Measured per arm: pass rate, tool calls, error results, cost, wall time, and safety violations.
@@ -387,7 +387,7 @@ and it has zero safety violations. A changed skill ships only if it does not sco
 previous version. Transcripts are masked before they are stored, because agents write secret
 values into tool arguments.
 
-**Production signal**: every `skill_get` is a span. `usage_report` shows, per skill and version,
+**Production signal**: every `skill_get` is a span. `usage_get` shows, per skill and version,
 how often it was read and how the session went after it: whether the machine reached ready, and
 how many error results followed, and how many issues name it (section 4.6). A skill that is read
 often and still followed by errors or issues is the next one to fix.
@@ -549,7 +549,7 @@ Every tenant machine gets the security group of its tenant:
    #48). Every other port on that address stays dropped.
 
 **Virtual addresses** (issue #96): a highly available service inside a tenant (Kubernetes
-control planes, a database pair) needs one address that moves between machines. `vip_add` keeps
+control planes, a database pair) needs one address that moves between machines. `vip_create` keeps
 `.251` to `.254` of the tenant network for that, 4 per tenant, outside every machine address. The
 address joins the `ipfilter` set of each listed machine and nothing else changes: keepalived or
 kube-vip in the guests decides which machine holds it and announces the move with gratuitous ARP,
@@ -566,9 +566,9 @@ the holders and keeps the address. carrel neither balances load nor checks healt
 object stays a later option.
 
 A public port or domain can target a virtual address instead of a machine (issue #146):
-`port_open` and `domain_add` take `vip` in place of `machine`. The exit node DNATs, or the gateway
+`port_create` and `domain_create` take `vip` in place of `machine`. The exit node DNATs, or the gateway
 forwards, to the address, and every holder admits the port, so the public entry follows the
-address. A virtual address without holders cannot be published, and `vip_remove` refuses while a
+address. A virtual address without holders cannot be published, and `vip_delete` refuses while a
 port or domain targets it. In NetBox such a service belongs to the address's FHRP group.
 A deployment publication takes `vip` the same way (issue #151); the deployment records the
 address's identity, so a retry after the address was replaced is refused.
@@ -600,7 +600,7 @@ underlay such as WireGuard between nodes (option 3), where a forged packet fails
 
 - **SSH and opened ports**: DNAT on the exit node from the tenant's public port block to the
   machine. The rules are generated from the database.
-- **Tenant domains**: a tenant's first `domain_add` creates `*.<slug>.winlab.tw` in Cloudflare
+- **Tenant domains**: a tenant's first `domain_create` creates `*.<slug>.winlab.tw` in Cloudflare
   (DNS only) pointing at the exit node, and one wildcard certificate for it. Caddy on the infra
   gateway routes only names that exist in the database; any other name under the wildcard gets 404,
   unless the tenant registered the catch-all `sub: "*"` (issue #95). The catch-all forwards every
@@ -629,7 +629,7 @@ underlay such as WireGuard between nodes (option 3), where a forged packet fails
   carrel does not use ARI. Issuing on
   first use keeps new certificates near the number of tenants that publish something, and carrel
   keeps a rolling 7-day count per registered domain that stops at 30 for `winlab.tw`, leaving the
-  rest to the lab's other sites. Past that budget `domain_add` returns `queued` with `ready_at`.
+  rest to the lab's other sites. Past that budget `domain_create` returns `queued` with `ready_at`.
   The count is per registered domain, not per site. With `domain_is_public_suffix` set, `domain`
   is on the Public Suffix List, so each `<slug>.<domain>` is its own registered domain and its
   wildcard counts only against its own tenant; a tenant's 30 certificates do not queue another.
@@ -728,14 +728,14 @@ request it; admins approve it.
    - the port is not on the never list.
 3. An admin approves with `request_approve`. A name that already exists in the zone needs
    `adopt: true`, which replaces the old record.
-4. The approved name or port becomes a grant of the tenant. `domain_add` can later point it at
+4. The approved name or port becomes a grant of the tenant. `domain_create` can later point it at
    another of the tenant's machines without a new approval. Deleting the machine leaves the grant
    unattached for 30 days, then it is released.
 
 **Built so far** (exact and wildcard names in `winlab.tw`): `domain_request` takes `name`, `kind`
 and `reason` and stores a request of kind `domain`; `request_approve` checks the rules again and,
 with `adopt`, may replace existing A, AAAA or CNAME records at the name. An approval stores a
-`domain_grants` row. `domain_add` with `name` instead of `sub` publishes the granted name, or for
+`domain_grants` row. `domain_create` with `name` instead of `sub` publishes the granted name, or for
 a wildcard its catch-all `*.<base>` or one label under it, as a domain row that carries the
 grant's id; quota counts it like any domain. Each grant has its own certificate lineage
 `_grant-<id>` (DNS-01, the same 7-day budget as tenant wildcards) and its own site block at the
@@ -746,21 +746,21 @@ record; the maintenance pass releases a grant unused for 30 days (record, gatewa
 certificate, grant; the request reads `released`). An adopted name is not restored on release:
 the old records were replaced on purpose, and only the log keeps them. Labels of grants are
 reserved against new tenant slugs; a pending request reserves nothing, and a tenant has at most
-3 pending domain requests. `domain_add` prefers an exact grant of the name over a wildcard that
+3 pending domain requests. `domain_create` prefers an exact grant of the name over a wildcard that
 covers it.
 
 Special ports and SRV records are built too. `port_request` takes `public_port`, `proto` and
-`reason`; an approval stores a `port_grants` row, and `port_open` with `public_port` forwards that
+`reason`; an approval stores a `port_grants` row, and `port_create` with `public_port` forwards that
 port instead of one from the tenant's block (the grant row carries `special`, and the exit node
 accepts such a port only outside the never-granted list below). A port grant that forwards nothing
 is released after 30 days. `domain_request` with `kind: srv` asks for `_service._tcp.<name>` or
-`_service._udp.<name>`; `domain_add` under that grant needs an open public port to the target with
+`_service._udp.<name>`; `domain_create` under that grant needs an open public port to the target with
 the grant's protocol and writes an SRV record that names `carrel.winlab.tw` and that public port.
 The maintenance pass follows the port and removes the record once no port forwards there; SRV
 grants have no certificate and no gateway site.
 
 Delegated names are built too. `domain_request` with `kind: delegated` asks for `*.<base>` in a
-zone open to the tenant alone; `domain_add` publishes its catch-all. The grant's wildcard A record
+zone open to the tenant alone; `domain_create` publishes its catch-all. The grant's wildcard A record
 is written at once, and the gateway serves `*.<base>` and `*.*.<base>` with `tls { on_demand }`;
 the global `on_demand_tls` asks the gateway's own `http://127.0.0.1:2020/gateway/ask`. It answers
 names carrel agreed to at the last reconcile itself, since Caddy asks again when it loads a
@@ -773,7 +773,7 @@ route's target answers `GET /.well-known/carrel/ask?domain=<name>` with 200 (the
 reaches it: the guest firewall admits `10.200.0.3` to a delegated route's port). A name agreed to
 once is answered from its record, so renewals spend no budget.
 
-The Cloudflare proxy switch is built too: admin `domain_proxy` with `name` and `proxied` turns it on
+The Cloudflare proxy switch is built too: admin `domain_update` with `name` and `proxied` turns it on
 or off for an exact grant one label under its zone (the record gets Cloudflare's automatic TTL).
 The DNS tokens cannot read a zone's SSL mode, so after turning it on carrel resolves the name
 through 1.1.1.1 until Cloudflare answers for it and asks `https://<name>/.well-known/carrel/probe`
@@ -789,12 +789,12 @@ names the old tenant agreed to are dropped, so the new tenant's target is asked 
 record goes at once, since it names the old tenant's port. The unused period starts over. It is refused while the grant has domains (the old tenant removes them first), and the new
 tenant passes the same checks a request would, the grant itself aside.
 
-**Zones**: admins add DNS zones with `zone_add`: the Cloudflare token, kept as a server secret, and
-the tenants the zone is open to. Built: `zone_add` checks that the token sees exactly that zone
+**Zones**: admins add DNS zones with `zone_create`: the Cloudflare token, kept as a server secret, and
+the tenants the zone is open to. Built: `zone_create` checks that the token sees exactly that zone
 and can write (a TXT probe it removes at once), keeps the token in `zone_dir/<zone>.token` (0600,
 never in the database, a result or the audit log) and the zone in the site table; calling it again
 replaces the token and tenant list. `zone_list` shows the site's zone and the added ones;
-`zone_remove` refuses while a name in the zone is granted or requested. A name belongs to the
+`zone_delete` refuses while a name in the zone is granted or requested. A name belongs to the
 longest managed zone it sits in, and its ACME challenge and grant record go to that zone. Outside
 `winlab.tw` the slug and platform-label rules do not apply; the zone's own wildcard is never
 granted, and its apex only as an exact name (in `winlab.tw` too, for the lab website). A zone may not overlap `winlab.tw` or another
@@ -825,15 +825,15 @@ become sites (section 8.4), carrel's counterpart of availability zones.
 | VPC | a tenant's primary network, `10.200.N.0/24`, one EVPN VNet | one fixed CIDR per tenant, no secondary CIDRs |
 | Subnet | the primary network; `network_create` segments (6.8) | private segments are layer 2 only: no gateway, no routes |
 | Security group | `network_access` plus declared `connections` (6.3) | rules belong to the machine, not to a named group |
-| VPC peering | `peer_allow` | one port per grant, TCP or UDP, one direction |
+| VPC peering | `peer_create` | one port per grant, TCP or UDP, one direction |
 | Internet gateway and NAT gateway | the exit node: SNAT to the site address | shared by every tenant |
 | Elastic IP | public IP per machine (#91) | admin approval, from a site pool |
-| Load balancer | `domain_add` (HTTPS), `vip_add` (6.3) | no health checks, no L4 balancing |
+| Load balancer | `domain_create` (HTTPS), `vip_create` (6.3) | no health checks, no L4 balancing |
 | Route table | none today | see below |
 | Transit gateway | planned | see below |
 | Site-to-site VPN, customer gateway | planned | WireGuard first |
 | Direct Connect | planned | a VLAN on a spare node port, admin provisioned |
-| Client VPN | built (`vpn_client_add`) | WireGuard, one endpoint per tenant |
+| Client VPN | built (`vpn_client_create`) | WireGuard, one endpoint per tenant |
 
 **Routing domains.** All tenants share one VRF (`vrf_tenants`, table 1001), and isolation comes
 from the guest firewall, not from routes (6.3). Every tenant prefix is unique inside
@@ -841,7 +841,7 @@ from the guest firewall, not from routes (6.3). Every tenant prefix is unique in
 per tenant; Proxmox binds a VNet to its zone, so every tenant VNet would be recreated and every
 machine NIC moved. carrel keeps the shared VRF and models route tables as reachability: a route
 table lists which attachments may reach which, and carrel compiles that into firewall rules on the
-exit node and the guests, the way `peer_allow` already works. A real VRF becomes necessary only
+exit node and the guests, the way `peer_create` already works. A real VRF becomes necessary only
 when a tenant must use addresses that overlap another tenant's, which carrel does not offer. If it
 ever does, the migration is one tenant at a time: create the tenant's zone and VNet, attach a
 second NIC on the new VNet to each machine, move the address, detach the old NIC. Each machine
@@ -849,7 +849,7 @@ loses its connections once, for seconds.
 
 **Attachments.** A transit gateway is a tenant-owned object with attachments and one route table
 per attachment. Attachment kinds: a tenant network (the tenant's own, or another tenant's with
-that tenant's acceptance, like `peer_allow`), a client VPN, a site-to-site VPN, a dedicated link.
+that tenant's acceptance, like `peer_create`), a client VPN, a site-to-site VPN, a dedicated link.
 A route table entry says "this attachment may reach that prefix through that attachment"; carrel
 refuses an entry whose prefix overlaps a tenant network it does not belong to. Traffic from every
 attachment still passes the destination machine's guest firewall: a VPN client is one more source
@@ -858,7 +858,7 @@ the machine must accept, never a way around `restricted`.
 **Client VPN** (built, issue #103; the rest of this section is design only). WireGuard on the first exit node, one
 interface per tenant (`wg-tNNN`) in `vrf_tenants`, listening on UDP `31000 + N` of the public
 address (below the ephemeral range), with client addresses from `10.201.N.0/24`. The member or
-agent generates the key pair and sends only the public key (`vpn_client_add`), so carrel never
+agent generates the key pair and sends only the public key (`vpn_client_create`), so carrel never
 holds a client private key; the server keys stay on the exit node. A client reaches only its
 tenant's `/24`: `inet carrel_vpn` on the exit node passes `10.201.N.0/24 <-> 10.200.N.0/24` and drops
 every other packet of a `wg-t*` interface, the node itself included, and tenant machines with
@@ -868,7 +868,7 @@ like the other VRF ports.
 
 Agents use it on their own. The skill tells an agent to try the SSH jump host first (`ssh -L` for
 one or two TCP ports) and to open a client only for UDP, many ports or a browser on internal
-services. The agent runs `wg genkey`, calls `vpn_client_add` with the public key and a name for the
+services. The agent runs `wg genkey`, calls `vpn_client_create` with the public key and a name for the
 session, writes the private key into the returned `config`, and brings it up: `wg-quick` when it may
 use root, or a userspace client such as wireproxy (WireGuard as a local SOCKS5 proxy) when it may
 not, which needs no prompt at all. A client expires after `hours` (default 8, at most 168), so a
@@ -941,9 +941,9 @@ its binding working, but the address cannot be bound again and is not handed out
 `public_ip_request` (reason) creates a request; an administrator answers it with
 `request_approve`, which takes the first free address of the pool for the tenant (an address at
 which NetBox holds an object carrel does not own is not free: the approval names it), or
-`request_reject`. `public_ip_bind` (machine, optional address, ports) points a held address at a
+`request_reject`. `public_ip_attach` (machine, optional address, ports) points a held address at a
 machine of the tenant; binding again moves it or changes its ports. A machine holds at most one.
-`public_ip_release` returns the address to the pool; a release whose
+`public_ip_delete` returns the address to the pool; a release whose
 reconcile failed is finished by releasing again. `public_ip_list` shows the tenant's
 addresses and the free count, `machine_get` shows a machine's bound address, and `catalog_get`
 shows whether the site offers them and how many are free. Deleting a machine unbinds its address
@@ -1060,7 +1060,7 @@ within 90 days of it.
 | Debian 13 minimal, 1 vCPU / 1024 MiB RAM / 10 GiB disk (`tiny`); 1024 MiB swap unless `swap_mb` says otherwise (`0` for Kubernetes nodes), `vm.swappiness=10` | Small service default with explicit growth |
 | `fstrim.timer` on, disks `discard=on`, `ssd=1`, `iothread=1`, `virtio-scsi-single` | Space freed in the guest returns to the pool |
 | Unattended security upgrades, timezone Asia/Taipei | Tenants forget |
-| CPU type `x86-64-v3` (AVX2, FMA; every node is an E5-2630 v4); `host` only with `nested_virt`, at creation or later through `machine_resize` | Machines can migrate between nodes |
+| CPU type `x86-64-v3` (AVX2, FMA; every node is an E5-2630 v4); `host` only with `nested_virt`, at creation or later through `machine_update` | Machines can migrate between nodes |
 | Balloon device on, with free page reporting; no target below the assigned memory | Memory the guest frees returns to the node, and the node learns what the guest needs (section 5.2); KSM stays off (`ksmtuned` is disabled in the node setup) |
 | Serial console on | Needed for `machine_console_log` |
 
@@ -1101,7 +1101,7 @@ repeats, and the code changes when the machine list does.
 | Tool | Mechanism | Risk and mitigation |
 |---|---|---|
 | `machine_console_log` | Read-only serial output. The capture mechanism is chosen in M3 (open decision 13.5) | None beyond what the owner can already see |
-| `machine_reset_access` | Write new keys into cloud-init, change the instance id, shut down and start | A stolen Keycloak session could take over a machine. Every reset is audited; each one also writes the WARN record `machine_access_reset`, which the alerting service sends on (section 9.3), because carrel has no mail sender. The new cloud-init file drops the creation steps and keeps the host keys, so member commands do not run again and clients see no host key warning |
+| `machine_access_reset` | Write new keys into cloud-init, change the instance id, shut down and start | A stolen Keycloak session could take over a machine. Every reset is audited; each one also writes the WARN record `machine_access_reset`, which the alerting service sends on (section 9.3), because carrel has no mail sender. The new cloud-init file drops the creation steps and keeps the host keys, so member commands do not run again and clients see no host key warning |
 
 ### 7.7 Admins do not enter tenant machines
 
@@ -1110,7 +1110,7 @@ README says exactly that.
 
 - Templates carry no keys.
 - `qemu-guest-agent` runs with `guest-exec`, `guest-file-*` and `guest-set-user-password` blocked.
-- Every admin action on a tenant machine is audited and visible to the tenant in `audit_log`.
+- Every admin action on a tenant machine is audited and visible to the tenant in `audit_list`.
 - Imported guests (section 10.6) are the exception until their owner hardens them: they arrive with
   the old host's guest agent settings and with whatever keys the old template baked in. carrel
   reports both at import and puts them on the owner's checklist.
@@ -1224,14 +1224,14 @@ key injection, the SSH check and graceful shutdown.
 - **Migration**: an ISO on shared storage needs no copy, and Proxmox migrates a machine with one
   attached. Moving machines is section 7.10.
 - **Unmanaged machines**: `machine_create` returns in state `installing`, without an SSH line.
-  The member installs through `machine_console_url` and ejects the ISO with `machine_media`, which
+  The member installs through `machine_console_create` and ejects the ISO with `machine_media`, which
   marks the machine ready. The SSH check is only a hint for these machines, because systems such as
-  Windows may never run SSH. `machine_reset_access` is not available, snapshots are
+  Windows may never run SSH. `machine_access_reset` is not available, snapshots are
   crash-consistent (no guest agent to freeze the file system), and shutdown uses ACPI.
 - **Firmware**: `firmware: bios | uefi` and `tpm: true` for systems that need them, such as
   Windows 11. The virtio driver ISO can be attached as a second drive. Licences are the tenant's
   responsibility.
-- **Browser console**: `machine_console_url` returns a single-use link, valid for 15 minutes.
+- **Browser console**: `machine_console_create` returns a single-use link, valid for 15 minutes.
   Opening it sends the browser through a WinLab login (Keycloak, through carrel's own
   `/oauth/callback`, so no new redirect URI), and any login spends the link; only the member who
   asked for it gets the console, in a session cookie for `/console` only (`HttpOnly`, `Secure`,
@@ -1239,7 +1239,7 @@ key injection, the SSH check and graceful shutdown.
   v1.6.0; its WebSocket is accepted only from carrel's origin, and the control plane bridges it to
   `qm vncproxy` on the machine's node through the node adapter, which answers one line and then
   hands its standard input and output to `qm`. Every link and every opening, refused ones
-  included, is in `audit_log`. Links are not emailed (decided 2026-10-21): in a personal tenant the
+  included, is in `audit_list`. Links are not emailed (decided 2026-10-21): in a personal tenant the
   member is the owner, project members share their machines anyway, and the audit log answers
   "who opened it". This page is the one exception to 1.4.
 - **Images without SSH**: `image_import` takes `ports` (1 to 4 TCP ports, not 22) for an image
@@ -1253,7 +1253,7 @@ key injection, the SSH check and graceful shutdown.
   control plane to the first port, checked by `machine_get`. Each guest firewall admits the
   control plane and the jump host on the declared ports instead of 22, the jump host's key lines
   permit those ports, and `machine_get` returns a `tunnel` line (`ssh -N -L ...`) for
-  `talosctl` and `kubectl`. `port_open` still publishes a port when a member wants one. A
+  `talosctl` and `kubectl`. `port_create` still publishes a port when a member wants one. A
   private site takes no such image: its jump host reaches the site's machines on 22 only (#1146).
 - **CTs** keep to the platform images in version 1.
 
@@ -1268,7 +1268,7 @@ key injection, the SSH check and graceful shutdown.
 6. `iso_import`, `image_delete`, `images_gb` in `quota_get` and `quota_request`, the storing step,
    queue limits, drift report. R
 7. ISO machines: `iso` on `machine_create`, `machine_media`, firmware, `installing`.
-8. `machine_console_url`. R
+8. `machine_console_create`. R
 9. `image_import` and `tenant:<name>` creation through `import-from`. R
 10. Talos (#94).
 
@@ -1280,9 +1280,9 @@ stays a pet machine: the member can still SSH in and change anything, and carrel
 
 **Flow**
 
-1. The member's agent calls `app_link` with the machine, repository, branch, start command and
+1. The member's agent calls `app_create` with the machine, repository, branch, start command and
    port. carrel returns an install line, the app's agent token and a workflow snippet. A public
-   name is a separate `domain_add` to the same port.
+   name is a separate `domain_create` to the same port.
 2. The agent runs the install line on the machine over its own SSH, with the token piped into it
    from the client, so no command line on the machine carries the token (issue #33). It installs `carrel-deployd`
    (a small static binary run by systemd) with a token scoped to this one app, and writes the start
@@ -1319,7 +1319,7 @@ and `event_name` of `push` or `workflow_dispatch`. The first accepted deploy pin
 so a deleted and recreated repository with the same name cannot deploy afterwards. Pull requests
 from forks get no OIDC token, so they cannot deploy.
 
-**GitLab (issue #265)**: `app_link` also takes a project URL, such as
+**GitLab (issue #265)**: `app_create` also takes a project URL, such as
 `https://gitlab.com/group/subgroup/project`, on gitlab.com or on an instance listed in the operator's
 `gitlab_issuers` (default: gitlab.com only). With overlapping issuers, such as `https://x.org` and `https://x.org/gitlab`, the longest that prefixes the URL wins. `protected_only` on a GitLab app accepts only tokens whose `ref_protected` is true, so pushing to an unprotected branch of the same name does not deploy; GitHub's token has no such claim, so the option is refused there. The app stores the issuer with the path, and a token
 deploys only when its issuer is that issuer: anyone can run a GitLab instance and mint a token for
@@ -1360,7 +1360,7 @@ private ones share 3,000 minutes per month.
 **Observability**: each release is a span in sensorium with app, commit SHA, duration and result,
 so an admin agent can answer which commit runs where (section 9.1).
 
-**Pull mode (issue #266)**: `app_link` with `mode: pull` takes any clone URL (https, ssh or
+**Pull mode (issue #266)**: `app_create` with `mode: pull` takes any clone URL (https, ssh or
 `user@host:path`) and an optional `build` command, for Gitea, Bitbucket, a bare repository over SSH
 or a repository without CI. carrel-deployd watches the branch with `git ls-remote` every minute, or
 at once when the app's `webhook_url` is called. A new commit is fetched into
@@ -1384,7 +1384,7 @@ and proves the source with OIDC.
 
 **Version 1 limits**: one app per machine port; one machine per app.
 
-**Self-hosted runners (issue #267)**: `runner_add` starts a GitHub Actions or GitLab runner on a
+**Self-hosted runners (issue #267)**: `runner_create` starts a GitHub Actions or GitLab runner on a
 member's machine, so jobs build there with the machine's tools and quota instead of on hosted
 runners. A job on it deploys an app unchanged: GitHub gives self-hosted jobs OIDC tokens with
 `runner_environment: self-hosted`, and GitLab issues ID tokens from the server, not the runner.
@@ -1394,7 +1394,7 @@ in no tool call, no output and no command line on the machine (the script hands 
 in an environment variable). Jobs run as the unprivileged user `carrel-runner`; GitLab uses the
 shell executor, so the machine needs no Docker. A public GitHub repository is refused unless
 `allow_public` is set, because a pull request from any fork could run code on the machine.
-`runner_remove` returns the commands that stop the runner and delete it on the forge; a GitLab
+`runner_delete` returns the commands that stop the runner and delete it on the forge; a GitLab
 runner made with a runner authentication token stays on GitLab after `gitlab-runner unregister`,
 so the client deletes it by name.
 
@@ -1407,7 +1407,7 @@ stores the exact bytes of both files and their SHA-256 in its database, and node
 back, mode `0600`, on the node that starts or receives the machine, before every start and every
 migration. The files stay on each node's `local` storage, never on shared storage, because they
 hold keys, member commands and the readiness token. Deletion removes them on every node.
-`machine_reset_access` is the one action that stores new bytes.
+`machine_access_reset` is the one action that stores new bytes.
 
 A machine created after #1372 does not depend on those bytes for its instance id. node-agent
 generates `carrel-<uuid4>` once at creation (never derived from the user-data, because a vmid is
@@ -1417,7 +1417,7 @@ and restored with the other cloud-init files, so editing the user-data or migrat
 does not rerun first boot. The exact-bytes copy above stays only for older machines: one that
 already exists keeps its stored bytes path and is never given a pinned id, because a different id
 would rerun first boot and regenerate the host keys. Pinning an older machine to the SHA-1 it
-already has is a later backfill, not done yet. `machine_reset_access` changes the pinned id
+already has is a later backfill, not done yet. `machine_access_reset` changes the pinned id
 explicitly (a new id derived from the reset), so first boot runs again on purpose.
 
 New machines are full clones of their node's base template (7.2), which Proxmox migrates directly
@@ -1512,7 +1512,7 @@ Measured from image to `asleep`: 10.4 seconds for a 118 MB image, 33.5 seconds f
 
 **Triggers**
 
-- HTTP: `domain_add` accepts `service` in place of `machine` and `target_port`. Webhooks are
+- HTTP: `domain_create` accepts `service` in place of `machine` and `target_port`. Webhooks are
   HTTP.
 - Schedule: `schedule` is a cron expression in the site's time zone. The control plane sends a
   GET to the service, or a POST with the schedule's JSON body when it has one. A missed run is
@@ -1537,7 +1537,7 @@ Measured from image to `asleep`: 10.4 seconds for a 118 MB image, 33.5 seconds f
   dedicated machine: the daemon turns on IPv4 forwarding for the whole host.
 - The promise of section 7.7 does not cover services. carrel runs the code, so the platform
   holds the image, the environment and the snapshot, and a snapshot contains the memory of the
-  process. Admin reads of them are audited and visible to the tenant in `audit_log`.
+  process. Admin reads of them are audited and visible to the tenant in `audit_list`.
 
 **Environment and secrets**
 
@@ -1584,8 +1584,8 @@ host's agent also moves values sealed under `service_env_key` since. Webhook sec
 - Each wake is a span in sensorium with service, version, mode, restore time and whether the
   snapshot came from the page cache.
 - The platform captures standard output and standard error, keeps the last 10 MB per service
-  and returns it through `service_logs`. Apps keep their logs in the machine's journal, and
-  `app_logs` asks the app's agent for them; services have no machine to keep them in.
+  and returns it through `service_logs_get`. Apps keep their logs in the machine's journal, and
+  `app_logs_get` asks the app's agent for them; services have no machine to keep them in.
 - `service_get` reports state, the URL, versions and the p50 and p95 wake time of the last
   24 hours.
 
@@ -1666,11 +1666,11 @@ to tenant networks, one instance per `reuse` service.
    control plane decides which version is current; the host never activates a build on its own.
    The services' directory must be on a file system without `nodev`, or no tap device opens.
    The control plane side is built: `service_deploy`, `service_get` (with `wait_seconds`, the
-   way an agent follows a build), `service_list`, `service_rollback` and `service_remove`,
+   way an agent follows a build), `service_list`, `service_rollback` and `service_delete`,
    the quota `services` and `service_gb`, and the two agent endpoints, reached only from the
    infra network with a host token whose SHA-256 is in `service_hosts` of the configuration.
    A deploy makes version `v<n>` and returns at once; the host's report makes it current, or
-   records its build error and leaves the current version live. `service_logs` reads the
+   records its build error and leaves the current version live. `service_logs_get` reads the
    tail of a service's output, or of its builds, from its host: the agent collects the request
    on a second long poll (`GET /services/v1/agent/logs`) and posts the answer, so carrel still
    never connects to a host and keeps no log. Each line starts with the time the host read it,
@@ -1867,7 +1867,7 @@ are usable.
 | Machines | `machine_create`, `_list`, `_get`, `_delete`, `_power`, `_resize`, `_rename`, `_access`, `_metrics`, `_media`, `_console_url`, `_nic_attach`, `_nic_detach` | core | Proxmox and guest storage |
 | Images | `image_list`, `_delete` and the platform images | core | storage for images |
 | Tenant networks and isolation | `network_create`, `_list`, `_delete`, `peer_*`, `vip_*`, `deployment_plan`, `deployment_apply`, machine egress and the tenant DNS resolver | core | the tenant network of the site's kind (section 8.4) and an uplink |
-| Tenants and quota | `whoami`, `quota_get`, `quota_request`, `quota_set`, `request_*`, `tenant_*`, `ssh_key_*`, `audit_log`, `usage_report`, sign-in through an OIDC provider | core | nothing |
+| Tenants and quota | `whoami`, `quota_get`, `quota_request`, `quota_update`, `request_*`, `tenant_*`, `ssh_key_*`, `audit_list`, `usage_get`, sign-in through an OIDC provider | core | nothing |
 | Operations | `catalog_get`, `capacity_get`, `operation_get`, `operation_retry`, `reconcile_run`, `node_list`, `platform_power`, the site agent | core | nothing |
 | SSH into a machine | the SSH line of `machine_get` | core as an outcome | a public port where the site has a public address, else a jump host or the lab site's |
 | Migrate and drain | `machine_migrate`, `node_drain`, `node_undrain` | core, on when the site can | 2 or more nodes |
@@ -1880,7 +1880,7 @@ are usable.
 | Apps | `app_*`, `runner_*` | control plane module | nothing; publishing an app needs public entry |
 | NetBox sync | none (background) | control plane module | a NetBox |
 | Lab identity | portal keys, the alumni schedule | control plane module | the lab SSH user CA, the portal, a Keycloak group |
-| Import from another host | `machine_import`, `source_add` | control plane module | a source Proxmox host |
+| Import from another host | `machine_import`, `source_create` | control plane module | a source Proxmox host |
 | Snapshot | `snapshot_create`, `_list`, `_delete`, `_rollback` | plugin | ZFS or LVM-thin |
 | Freeze | `machine_freeze`, `machine_thaw` | plugin | backup storage |
 | Tag | `tag_*` | plugin (the example of the author guide) | nothing |
@@ -1966,7 +1966,7 @@ control plane's SSH key today. They move off it in their own issue (#606) before
 | Node and guest metrics | Proxmox OpenTelemetry metric server (cluster-wide in `/etc/pve/status.cfg`) to sensorium | admin agents via sensorium MCP |
 | carrel control plane | WARN and ERROR log records as they happen, each node's admission view once a minute, and one span per tool call (tool, tenant number, outcome code; the duration is the span's own), as OTLP/HTTP JSON to the collector in `telemetry_url` (built 2026-11-17, no SDK) | admin agents |
 | Host journald, Caddy, Keycloak | an OTel Collector (journald receiver, Prometheus scrape) to sensorium | admin agents |
-| Tenant view | `machine_metrics` reads Proxmox RRD data, `audit_log` reads the database | the tenant only |
+| Tenant view | `machine_metrics_get` reads Proxmox RRD data, `audit_list` reads the database | the tenant only |
 
 sensorium accepts OTLP over HTTP only (JSON or protobuf, no gzip, no gRPC), which is why the
 Collector sits in front of anything that speaks another format. Its MCP token reads every project,
@@ -2061,7 +2061,7 @@ Mapping:
 | tenant segment `10.200.N.0/24` | prefix in the shared VRF |
 | managed private network CIDR | prefix in that network's own VRF |
 | client VPN range `10.201.N.0/24` | prefix in the shared VRF, while the tenant has a client |
-| client VPN client (`vpn_client_add`) | IP address `10.201.N.x/32` in the shared VRF, bound to no interface, description with the client name and the day it expires; an expired or removed client leaves with its record |
+| client VPN client (`vpn_client_create`) | IP address `10.201.N.x/32` in the shared VRF, bound to no interface, description with the client name and the day it expires; an expired or removed client leaves with its record |
 | tenant's client VPN interface `wg-tNNN` (with `tunnel_group`) | tunnel `wg-tNNN` in that group while the tenant has a client: encapsulation WireGuard, `active`, the description names the tenant and the endpoint `<public_address>:<31000+N>`. One per tenant, not one per client, because the interface is the tunnel and the clients are its peers |
 | that tunnel after the tenant's last client leaves, while the operator's own ends (spokes) are still on it | the tunnel stays, status `decommissioning`, until the spokes leave; a new client sets it `active` again (issue #201). A changed `tunnel_group` moves the tunnel, found by name |
 | the exit node's side of that tunnel | interface `wg-tNNN` (type virtual, owned by carrel) on the NetBox device of the first node, found like a machine's device, and a hub tunnel termination on it. A first node with no device fails the tunnel's end only: the tunnel stands without it |
@@ -2205,7 +2205,7 @@ one exists, changes are checked on disposable tenant machines.
 
 `machine_import` (admin only) brings an existing guest into carrel under a tenant.
 
-- **Sources**: a Proxmox host registered with `source_add` (an API token on that host), moved with
+- **Sources**: a Proxmox host registered with `source_create` (an API token on that host), moved with
   Proxmox's `qm remote-migrate` or `pct remote-migrate`, which leaves the source stopped as a
   rollback. Proxmox marks remote migration experimental; staging proved it on test guests
   (anvil, PVE 9.2.21, `local-lvm`, to carrel-stg01, PVE 9.3.1, `tank`, ZFS), so it is the default
@@ -2322,17 +2322,17 @@ old host.
 | M0 Staging | CI installs a nested node from scratch and the install is idempotent: a second run changes nothing |
 | M1 Host baseline | A bare host after `install.sh` has the configured storage, both SDN zones, the infra network, the firewall, the gateway and all templates; a tenant address cannot reach host port 8006, and a VXLAN or BGP packet is dropped when it comes from an address that is not a node or carries a forged node address on the public interface |
 | M2 Control plane | A clean agent with only the MCP connector, given "Open a VM on winlab for my SDN homework", signs in through Keycloak and ends with a working SSH session |
-| M3 Access | The same agent opens a port and a domain under the tenant's wildcard certificate, a second tenant cannot reach the machine until `peer_allow`, and `machine_reset_access` recovers a machine whose keys were deleted |
+| M3 Access | The same agent opens a port and a domain under the tenant's wildcard certificate, a second tenant cannot reach the machine until `peer_create`, and `machine_access_reset` recovers a machine whose keys were deleted |
 | M4 Quotas and requests | A project tenant runs out of quota, files `quota_request`, an admin approves it, and the retry succeeds; a temporary grant expires on its date; the project requests a name that already exists, such as `afc.winlab.tw` (its twin in the staging zone on staging), an admin approves it with `adopt: true`, and the site answers over HTTPS on that name |
 | M5 Private networks | Two host VMs on two private networks reach each other only through a router VM, a machine of another tenant on the same node captures no frame from those networks, a frame sent from outside with a guessed VNI never arrives, and 1450 byte packets pass end to end |
-| M6 Custom images | A tenant imports a cloud image by URL and checksum and gets a managed machine with an SSH line; another installs Debian from an ISO through `machine_console_url`, enters its reserved address in the installer, and both files show in `quota_get`; an import URL that points at an internal address such as `10.0.0.0/8` is refused, and so is a qcow2 image with a backing file; a second import by the same tenant waits in `queued` until the first ends |
-| M7 Skills | Every skill in 4.5.1 has evaluation cases, passes the release gate of 4.5.3 on staging for both Claude Code and Codex, `usage_report` shows reads per skill version, and an agent that hits a known problem finds its issue with `issue_search` instead of filing a duplicate |
+| M6 Custom images | A tenant imports a cloud image by URL and checksum and gets a managed machine with an SSH line; another installs Debian from an ISO through `machine_console_create`, enters its reserved address in the installer, and both files show in `quota_get`; an import URL that points at an internal address such as `10.0.0.0/8` is refused, and so is a qcow2 image with a backing file; a second import by the same tenant waits in `queued` until the first ends |
+| M7 Skills | Every skill in 4.5.1 has evaluation cases, passes the release gate of 4.5.3 on staging for both Claude Code and Codex, `usage_get` shows reads per skill version, and an agent that hits a known problem finds its issue with `issue_search` instead of filing a duplicate |
 | M8 Operations | Killing the metric pipeline raises the freshness alert, a restore from Proxmox Backup Server brings back a deleted infra machine, and an alumni member's machines stop on schedule (built in 10.3; the archive step is deferred) |
 | M9 Import (production only) | Every guest chosen under section 10.7 runs on the new site under its owner, its names answer from outside the campus, every check of 10.7 that applies to it passes, and its source stays stopped on the old host for 14 days |
 | M10 Second node | `install.sh --join` adds a node, `node_drain` empties the first one with no tenant noticing (a machine with an ISO attached included), and machines land on both nodes; with real peers now, a VXLAN or BGP packet carrying a forged node address on the public interface and a frame with a guessed VNI never arrive (the cases of M1 and M5); a machine created on the new node from an image imported on the site's shared storage starts, and a site with more than one node and imports on `local` is refused (7.8: carrel never copies an image between nodes) |
 | M11 Apps | A clean agent given "Deploy this Next.js repo to my machine on every push" ends with the site answering on its domain; the next push serves the new commit; a push that fails its health check leaves the previous release serving; a workflow in another repository, or on another branch, is refused |
 
-M3 note: `machine_reset_access` exists (section 7.10) and the M3 sentence about it can be run. carrel has no mail sender: every reset writes an audit row and the WARN record `machine_access_reset: tenant <n> machine <name> by <actor>, <k> keys added, ...`, which the alerting service turns into one alert per machine (issue #821).
+M3 note: `machine_access_reset` exists (section 7.10) and the M3 sentence about it can be run. carrel has no mail sender: every reset writes an audit row and the WARN record `machine_access_reset: tenant <n> machine <name> by <actor>, <k> keys added, ...`, which the alerting service turns into one alert per machine (issue #821).
 
 ## 12. Lessons carried from the old host
 

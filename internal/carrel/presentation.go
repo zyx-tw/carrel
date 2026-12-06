@@ -41,7 +41,7 @@ func memberResponse(tool string, args, result D) D {
 		}
 		r["machines"] = out
 	}
-	if tool == "ssh_key_add" || tool == "ssh_key_remove" {
+	if tool == "ssh_key_create" || tool == "ssh_key_delete" {
 		return without(r, "quota_before", "quota_after", "delta", "dry_run")
 	}
 	for _, kind := range []string{"ports", "domains", "peers", "networks", "vips"} {
@@ -91,7 +91,7 @@ func operationSummary(op D) D {
 		result["port"] = pick(obj(port), "id", "machine", "address", "public_port", "port", "proto", "endpoint", "state", "verification", "own_address")
 	} else if ok {
 		pub := grantSummary("ports", obj(port))
-		if op["tool"] == "port_open" {
+		if op["tool"] == "port_create" {
 			pub["endpoint"] = fmt.Sprintf("%s:%d", publicHost, integer(pub["public_port"]))
 			pub["verification"] = "routing_configured"
 		}
@@ -99,7 +99,7 @@ func operationSummary(op D) D {
 	}
 	if domain, ok := result["domain"]; ok {
 		pub := grantSummary("domains", obj(domain))
-		if op["tool"] == "domain_add" {
+		if op["tool"] == "domain_create" {
 			if pub["sub"] != "*" && !strings.HasPrefix(str(pub["name"]), "*.") && !strings.HasPrefix(str(pub["name"]), "_") {
 				pub["url"] = "https://" + str(pub["name"])
 			}

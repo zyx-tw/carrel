@@ -11,7 +11,7 @@ func networkScenario(g *goldenRun) {
 	alice := person("alice", false)
 	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGold golden"
 	call := g.call
-	call("s", "ssh_key_add", D{"key": key}, alice)
+	call("s", "ssh_key_create", D{"key": key}, alice)
 	call("s", "machine_create", D{"name": "web"}, alice)
 	call("s", "machine_create", D{"name": "db"}, alice)
 	call("s", "machine_create", D{"name": "box", "kind": "ct"}, alice)
@@ -67,7 +67,7 @@ func networkScenario(g *goldenRun) {
 	call("p", "snapshot_create", D{"machine": "db", "name": "sc"}, alice)
 	call("p", "snapshot_create", D{"machine": "db", "name": "sd"}, alice)
 	call("p", "quota_get", D{}, alice)
-	call("p", "machine_resize", D{"machine": "web", "cpu": 2}, alice)
+	call("p", "machine_update", D{"machine": "web", "cpu": 2}, alice)
 	call("p", "snapshot_rollback", D{"machine": "web", "name": "s1", "confirm": "s1"}, alice)
 
 	// Deleting machines drops their NICs and snapshots; then the networks go.

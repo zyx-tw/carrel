@@ -384,7 +384,7 @@ func (e *Execution) planPluginObject(pl PluginInfo, op PluginOperation, a, t, m 
 	}
 	k, _ := pl.kind(op.ObjectKind)
 	if m["resize_from"] != nil && (k.Disk && op.ObjectEffect == "create" || op.Rewinds) {
-		fail("conflict", fmt.Sprintf("Finish the pending machine_resize before %s operations", op.ObjectKind), D{"recovery": "resolve_prerequisite"})
+		fail("conflict", fmt.Sprintf("Finish the pending machine_update before %s operations", op.ObjectKind), D{"recovery": "resolve_prerequisite"})
 	}
 	id := pluginObjectID(pl.Name, op.ObjectKind, m["vmid"], name)
 	row, found := rowOf[pluginObject](e.S, pluginObjectRows, id)

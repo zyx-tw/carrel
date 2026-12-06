@@ -97,7 +97,7 @@ func TestSavedKeysComeBeforeThePortal(t *testing.T) {
 	ctx := context.Background()
 	reads := portal(t, p, http.StatusOK)
 	alice := person("alice", false)
-	assertOK(t, app.Call(ctx, "ssh_key_add", D{"key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAsavedKeyOfTheTenant saved"}, alice))
+	assertOK(t, app.Call(ctx, "ssh_key_create", D{"key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAsavedKeyOfTheTenant saved"}, alice))
 	e := p.execution(ctx)
 	m := e.MachineSpec(p.Store.Tenant("user:alice"), e.withPortalKeys("machine_create", D{"name": "box"}, alice), false)
 	if keys := string(encoded(m["ssh_keys"])); !strings.Contains(keys, "savedKeyOfTheTenant") || strings.Contains(keys, "PortalKey") {

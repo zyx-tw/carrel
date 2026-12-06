@@ -17,7 +17,7 @@ func publicIPScenario(g *goldenRun) {
 	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGold golden"
 	call := g.call
 	g.p.Store.SitePut("public_pool", "netbox", D{"ranges": []any{D{"start": "203.0.113.10/24", "end": "203.0.113.11/24"}}})
-	call("s", "ssh_key_add", D{"key": key}, alice)
+	call("s", "ssh_key_create", D{"key": key}, alice)
 	call("s", "machine_create", D{"name": "mail"}, alice)
 	call("s", "machine_create", D{"name": "dns"}, alice)
 	for range 2 {
@@ -26,10 +26,10 @@ func publicIPScenario(g *goldenRun) {
 	}
 	r := call("r", "public_ip_request", D{"reason": "a third one"}, alice)
 	call("r", "request_approve", D{"id": obj(r["request"])["id"]}, admin)
-	call("b", "public_ip_bind", D{"machine": "mail"}, alice)
-	call("b", "public_ip_bind", D{"address": "203.0.113.10", "machine": "mail", "ports": []any{"tcp/25"}}, alice)
-	call("b", "public_ip_bind", D{"address": "203.0.113.11", "machine": "mail"}, alice)
-	call("b", "public_ip_bind", D{"address": "203.0.113.11", "machine": "dns", "ports": []any{"all"}}, alice)
+	call("b", "public_ip_attach", D{"machine": "mail"}, alice)
+	call("b", "public_ip_attach", D{"address": "203.0.113.10", "machine": "mail", "ports": []any{"tcp/25"}}, alice)
+	call("b", "public_ip_attach", D{"address": "203.0.113.11", "machine": "mail"}, alice)
+	call("b", "public_ip_attach", D{"address": "203.0.113.11", "machine": "dns", "ports": []any{"all"}}, alice)
 	call("b", "public_ip_list", D{}, alice)
 	call("d", "machine_delete", D{"machine": "mail", "confirm": "mail"}, alice)
 	call("d", "public_ip_list", D{}, alice)
@@ -53,16 +53,16 @@ func TestPublicIPReleaseRetriesAndPoolRevocation(t *testing.T) {
 	p.Store.Put("public_ips", "b", 1, publicIP{ID: "b", TenantN: 1, Address: "203.0.113.10", RequestID: "r", State: "deleting"}.D())
 	t1 := p.Store.TenantN(1)
 	e := p.execution(ctx)
-	if f := attempt(func() { e.PublicIPAction("public_ip_bind", D{"machine": "web"}, t1) }); f == nil {
+	if f := attempt(func() { e.PublicIPAction("public_ip_attach", D{"machine": "web"}, t1) }); f == nil {
 		t.Fatal("bound an address being released")
 	}
-	e.PublicIPAction("public_ip_release", D{}, t1)
+	e.PublicIPAction("public_ip_delete", D{}, t1)
 	if len(e.publicIPs()) != 0 {
 		t.Fatal("a second release did not finish", e.publicIPs())
 	}
 	p.Store.Put("public_ips", "c", 1, publicIP{ID: "c", TenantN: 1, Address: "203.0.113.10", RequestID: "r"}.D())
 	p.Store.SitePut("public_pool", "netbox", D{"ranges": []any{}})
-	f := attempt(func() { e.PublicIPAction("public_ip_bind", D{"machine": "web"}, t1) })
+	f := attempt(func() { e.PublicIPAction("public_ip_attach", D{"machine": "web"}, t1) })
 	if f == nil || !strings.Contains(describe(f), "no longer assigns") {
 		t.Fatal("bound an address NetBox took back", f)
 	}

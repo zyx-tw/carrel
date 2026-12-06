@@ -62,7 +62,7 @@ func TestDNSOwnerTagNamesTheSite(t *testing.T) {
 		t.Fatalf("rewrote a grant record that already has the site's tag: %v", dns.log)
 	}
 	if e.gatewayRecord(e.zoneNamed(g.zone()), g) == nil {
-		t.Fatal("domain_proxy does not find the grant's record")
+		t.Fatal("domain_update does not find the grant's record")
 	}
 	for _, foreign := range []string{"carrel:b09:grant:g1", "carrel:other:grant:g1", "carrel:stg:grant:g2"} {
 		dns.records[g.Name] = []D{{"id": "x", "type": "A", "name": g.Name, "content": address, "comment": foreign}}

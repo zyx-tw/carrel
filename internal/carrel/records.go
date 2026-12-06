@@ -172,7 +172,7 @@ type domainRecord struct {
 
 func (d domainRecord) D() D { return decode(string(encoded(d))) }
 
-// target is the domain_add argument that names the domain's target again.
+// target is the domain_create argument that names the domain's target again.
 func (d domainRecord) target() D {
 	if d.Service != "" {
 		_, name, _ := strings.Cut(d.Service, "-")
@@ -184,7 +184,7 @@ func (d domainRecord) target() D {
 	return D{"machine": str(d.VMID)}
 }
 
-// again is the domain_add request that publishes this domain once more.
+// again is the domain_create request that publishes this domain once more.
 func (d domainRecord) again() D {
 	if d.Service != "" {
 		if d.Grant != "" {
@@ -264,7 +264,7 @@ func at(m D, vip vipRecord, vmid int, address string) bool {
 // may hold. An existing one is kept: its holders can come back.
 func requireHolder(vip vipRecord) {
 	if vip.ID != "" && len(vip.VMIDs) == 0 {
-		fail("invalid", "Add a machine to the virtual address with vip_add first", D{"recovery": "resolve_prerequisite"})
+		fail("invalid", "Add a machine to the virtual address with vip_create first", D{"recovery": "resolve_prerequisite"})
 	}
 }
 

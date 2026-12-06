@@ -53,7 +53,7 @@ func databaseFixture(t *testing.T) (*Platform, *Execution) {
 // database a server certificate for its address, both from the CA.
 func TestADatabaseGrantIssuesCertificates(t *testing.T) {
 	p, e := databaseFixture(t)
-	r := member(p, "database_access", D{"machine": "db", "grant": []any{D{"machine": "app"}}})
+	r := member(p, "database_access_update", D{"machine": "db", "grant": []any{D{"machine": "app"}}})
 	if r["ok"] != true || len(arr(r["access"])) != 1 || obj(arr(r["access"])[0])["role"] != "shop" {
 		t.Fatalf("grant: %s", encoded(r))
 	}
@@ -92,7 +92,7 @@ func TestADatabaseGrantIssuesCertificates(t *testing.T) {
 		t.Fatalf("other: %s", encoded(out))
 	}
 	// A revoke drops the rule and the client's entry.
-	member(p, "database_access", D{"machine": "db", "revoke": []any{D{"machine": "app"}}})
+	member(p, "database_access_update", D{"machine": "db", "revoke": []any{D{"machine": "app"}}})
 	db, app = p.Store.Get("machines", "10101"), p.Store.Get("machines", "10100")
 	if rules := arr(obj(e.databaseReport(db, D{})["database"])["rules"]); len(rules) != 0 {
 		t.Fatalf("revoked rule: %v", rules)
@@ -106,7 +106,7 @@ func TestADatabaseGrantIssuesCertificates(t *testing.T) {
 // is not let in, and a suspended tenant gets nothing signed.
 func TestADatabaseGrantFollowsTheMachine(t *testing.T) {
 	p, e := databaseFixture(t)
-	member(p, "database_access", D{"machine": "db", "grant": []any{D{"machine": "app", "role": "reader"}}})
+	member(p, "database_access_update", D{"machine": "db", "grant": []any{D{"machine": "app", "role": "reader"}}})
 	app := p.Store.Get("machines", "10100")
 	app["allocation_id"] = "a-later-machine"
 	p.Store.Put("machines", 10100, 1, app)
@@ -133,7 +133,7 @@ func TestDatabaseAccessRefusals(t *testing.T) {
 		{"machine": "db", "grant": []any{D{"machine": "app", "role": "all"}}},
 		{"machine": "db", "grant": []any{D{"machine": "app", "role": "pg_monitor"}}},
 	} {
-		if f := failure(member(p, "database_access", a)); f["code"] != "invalid" {
+		if f := failure(member(p, "database_access_update", a)); f["code"] != "invalid" {
 			t.Fatalf("%v: %v", a, f)
 		}
 	}
@@ -141,7 +141,7 @@ func TestDatabaseAccessRefusals(t *testing.T) {
 	db := seedMachine(q, "db", 10101)
 	db["database"] = D{"name": "shop", "user": "shop", "port": 5432, "certificates": true}
 	q.Store.Put("machines", 10101, 1, db)
-	if f := failure(member(q, "database_access", D{"machine": "db"})); f["code"] != "unsupported" {
+	if f := failure(member(q, "database_access_update", D{"machine": "db"})); f["code"] != "unsupported" {
 		t.Fatalf("no CA: %v", f)
 	}
 }
@@ -184,7 +184,7 @@ func TestAnOlderDatabaseIsRefused(t *testing.T) {
 	db := p.Store.Get("machines", "10101")
 	delete(obj(db["database"]), "certificates")
 	p.Store.Put("machines", 10101, 1, db)
-	if f := failure(member(p, "database_access", D{"machine": "db", "grant": []any{D{"machine": "app"}}})); f["code"] != "invalid" || !strings.Contains(str(f["message"]), "password") {
+	if f := failure(member(p, "database_access_update", D{"machine": "db", "grant": []any{D{"machine": "app"}}})); f["code"] != "invalid" || !strings.Contains(str(f["message"]), "password") {
 		t.Fatalf("older database: %v", f)
 	}
 }
@@ -208,11 +208,11 @@ func TestDatabaseAnswersStaySmall(t *testing.T) {
 		if i >= 20 {
 			target = "db2"
 		}
-		if r := member(p, "database_access", D{"machine": target, "grant": grants(i, i+20)}); r["ok"] != true {
+		if r := member(p, "database_access_update", D{"machine": target, "grant": grants(i, i+20)}); r["ok"] != true {
 			t.Fatalf("grant %d: %s", i, encoded(r))
 		}
 	}
-	if f := failure(member(p, "database_access", D{"machine": "db", "grant": grants(40, 41)})); f["code"] != "invalid" {
+	if f := failure(member(p, "database_access_update", D{"machine": "db", "grant": grants(40, 41)})); f["code"] != "invalid" {
 		t.Fatalf("41st grant: %v", f)
 	}
 	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -239,11 +239,11 @@ func TestDatabaseAnswersStaySmall(t *testing.T) {
 // new machine on the VMID can be let in again.
 func TestADatabaseGrantForAGoneMachineIsDropped(t *testing.T) {
 	p, e := databaseFixture(t)
-	member(p, "database_access", D{"machine": "db", "grant": []any{D{"machine": "app"}}})
+	member(p, "database_access_update", D{"machine": "db", "grant": []any{D{"machine": "app"}}})
 	app := p.Store.Get("machines", "10100")
 	app["allocation_id"] = "a-later-machine"
 	p.Store.Put("machines", 10100, 1, app)
-	r := member(p, "database_access", D{"machine": "db", "grant": []any{D{"machine": "app"}}})
+	r := member(p, "database_access_update", D{"machine": "db", "grant": []any{D{"machine": "app"}}})
 	if access := arr(r["access"]); len(access) != 1 {
 		t.Fatalf("regrant: %s", encoded(r))
 	}
@@ -260,17 +260,17 @@ func TestADatabaseGrantNeedsAReporterThatAsksForCertificates(t *testing.T) {
 	p, e := databaseFixture(t)
 	report := D{"vmid": 10100, "token": "test-token", "boot_id": "00000000-0000-0000-0000-000000000001", "initialization_status": "complete", "application_status": "not_checked"}
 	e.GuestReport(report, "10.200.1.10")
-	r := member(p, "database_access", D{"machine": "db", "grant": []any{D{"machine": "app"}}})
+	r := member(p, "database_access_update", D{"machine": "db", "grant": []any{D{"machine": "app"}}})
 	if r["ok"] != false || !strings.Contains(str(obj(r["error"])["message"]), "predates database certificates") {
 		t.Fatalf("old reporter: %s", encoded(r))
 	}
 	e.GuestReport(merge(report, D{"features": []any{"database_certificates"}}), "10.200.1.10")
-	if r := member(p, "database_access", D{"machine": "db", "grant": []any{D{"machine": "app"}}}); r["ok"] != true {
+	if r := member(p, "database_access_update", D{"machine": "db", "grant": []any{D{"machine": "app"}}}); r["ok"] != true {
 		t.Fatalf("current reporter: %s", encoded(r))
 	}
 	// Not reported yet: a machine made now runs the current reporter.
 	seedMachine(p, "fresh", 10103)
-	if r := member(p, "database_access", D{"machine": "db", "grant": []any{D{"machine": "fresh"}}}); r["ok"] != true {
+	if r := member(p, "database_access_update", D{"machine": "db", "grant": []any{D{"machine": "fresh"}}}); r["ok"] != true {
 		t.Fatalf("fresh machine: %s", encoded(r))
 	}
 }

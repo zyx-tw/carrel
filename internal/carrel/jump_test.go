@@ -59,7 +59,7 @@ func TestSavedKeysAreBounded(t *testing.T) {
 	ctx, alice := context.Background(), person("alice", false)
 	for i := range maxSavedKeys + 1 {
 		key := fmt.Sprintf("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI%040d", i)
-		r := p.Execute(ctx, "ssh_key_add", D{"key": key}, alice)
+		r := p.Execute(ctx, "ssh_key_create", D{"key": key}, alice)
 		if (i < maxSavedKeys) != (r["ok"] == true) {
 			t.Fatalf("key %d: %v", i, r)
 		}

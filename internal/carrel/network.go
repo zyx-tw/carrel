@@ -28,7 +28,7 @@ func (e *Execution) NetworkAction(tool string, a, t D) D {
 		return D{"peers": e.PublicGrants("peers", n)}
 	case "vip_list":
 		return D{"vips": e.PublicGrants("vips", n)}
-	case "vip_add", "vip_remove":
+	case "vip_create", "vip_delete":
 		return e.VIPAction(tool, a, t)
 	case "network_create":
 		return e.networkCreate(a, t)
@@ -38,13 +38,13 @@ func (e *Execution) NetworkAction(tool string, a, t D) D {
 		return e.nicAttach(a, t)
 	case "machine_nic_detach":
 		return e.nicDetach(a, t)
-	case "port_open":
+	case "port_create":
 		return e.portOpen(a, t)
-	case "port_close":
+	case "port_delete":
 		return e.portClose(a, t)
-	case "peer_allow":
+	case "peer_create":
 		return e.peerAllow(a, t)
-	case "peer_revoke":
+	case "peer_delete":
 		return e.peerRevoke(a, t)
 	}
 	fail("invalid", "Unknown network tool")
@@ -216,7 +216,7 @@ func (e *Execution) portOpen(a, t D) D {
 	}
 	for _, p := range e.ports(n) {
 		if special && p.PublicPort == reserved.PublicPort && p.Proto == reserved.Proto && (p.VMID != vmid || p.VIP != vip.ID || float64(p.Port) != num(a["port"])) {
-			fail("conflict", "This special port already forwards to another target; close it with port_close first", D{"recovery": "resolve_prerequisite"})
+			fail("conflict", "This special port already forwards to another target; close it with port_delete first", D{"recovery": "resolve_prerequisite"})
 		}
 		if p.VMID == vmid && p.VIP == vip.ID && float64(p.Port) == num(a["port"]) && p.Proto == a["proto"] && p.Special == special && (!special || p.PublicPort == reserved.PublicPort) {
 			if p.State == "deleting" {
@@ -359,7 +359,7 @@ func (e *Execution) VIPAction(tool string, a, t D) D {
 			vip, found = v, true
 		}
 	}
-	if tool == "vip_add" {
+	if tool == "vip_create" {
 		if found && vip.State == "deleting" {
 			fail("conflict", "Finish removing this address before reusing its name", D{"recovery": "finish_cleanup"})
 		}
@@ -401,24 +401,24 @@ func (e *Execution) VIPAction(tool string, a, t D) D {
 		// A public port or domain at the address would point nowhere (issue #146).
 		for _, p := range e.ports(n) {
 			if p.VIP == vip.ID {
-				fail("conflict", fmt.Sprintf("Public port %d targets this address; close it with port_close first", p.PublicPort), D{"recovery": "resolve_prerequisite"})
+				fail("conflict", fmt.Sprintf("Public port %d targets this address; close it with port_delete first", p.PublicPort), D{"recovery": "resolve_prerequisite"})
 			}
 		}
 		for _, d := range e.domains(n) {
 			if d.VIP == vip.ID {
-				fail("conflict", d.Name+" targets this address; remove it with domain_remove first", D{"recovery": "resolve_prerequisite"})
+				fail("conflict", d.Name+" targets this address; remove it with domain_delete first", D{"recovery": "resolve_prerequisite"})
 			}
 		}
 		vip.State = "deleted"
 	}
 	if dry {
 		vip.State = "planned"
-		if tool == "vip_remove" {
+		if tool == "vip_delete" {
 			vip.State = "deleted"
 		}
 		return D{"vip": e.PublicGrant("vips", without(vip.D(), "id", "tenant_n", "operation_id"), n), "dry_run": true, "quota_after": e.Quota(t, "")}
 	}
-	if tool == "vip_add" {
+	if tool == "vip_create" {
 		e.Put("vips", vip.ID, n, vip)
 		e.Reconcile()
 	} else {

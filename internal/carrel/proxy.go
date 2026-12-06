@@ -45,7 +45,7 @@ func (e *Execution) DomainProxy(a, w D) D {
 	z := e.zoneNamed(g.zone())
 	record := e.gatewayRecord(z, g)
 	if record == nil {
-		fail("conflict", "The name does not point at the gateway yet; publish it with domain_add first", D{"recovery": "resolve_prerequisite"})
+		fail("conflict", "The name does not point at the gateway yet; publish it with domain_create first", D{"recovery": "resolve_prerequisite"})
 	}
 	// The record in DNS, not the stored flag, says whether there is work.
 	if dry || (boolean(record["proxied"]) == want && g.Proxied == want) {

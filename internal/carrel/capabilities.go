@@ -46,7 +46,7 @@ var features = []feature{
 	}, false, ""},
 	// Every published name is served by the HTTPS gateway, a name in an
 	// added zone too. Listing and removing stay open.
-	{"domains", []string{"domain_add", "domain_request", "domain_transfer", "domain_proxy", "zone_add"}, func(p *Platform, s site) string {
+	{"domains", []string{"domain_create", "domain_request", "domain_transfer", "domain_update", "zone_create"}, func(p *Platform, s site) string {
 		if s.PublicAddress == "" {
 			return noPublicAddress
 		}
@@ -57,7 +57,7 @@ var features = []feature{
 	}, false, "Public entry"},
 	// An SRV name points at a public port the node forwards: it needs the
 	// public address and DNS, not the gateway (#1005). domain_request with
-	// kind srv and domain_add of a name under an SRV grant use this one
+	// kind srv and domain_create of a name under an SRV grant use this one
 	// instead of domains (srvCall).
 	{"srv_names", []string{}, func(p *Platform, s site) string {
 		if s.PublicAddress == "" {
@@ -66,7 +66,7 @@ var features = []feature{
 		return ""
 	}, false, "Public entry"},
 	// No tool is closed by this one: a name in a zone an admin added
-	// (zone_add) needs no site zone, and a name that does fails where it
+	// (zone_create) needs no site zone, and a name that does fails where it
 	// is refused where it is planned (requireSiteNames).
 	{"site_names", []string{}, func(p *Platform, s site) string {
 		if p.Config.dnsOff() {
@@ -89,7 +89,7 @@ var features = []feature{
 	}, false, "IPv6"},
 	// Every site with a public address serves client VPNs: there is no
 	// setting, only the UDP ports an upstream firewall may drop.
-	{"client_vpn", []string{"vpn_client_add"}, func(p *Platform, s site) string {
+	{"client_vpn", []string{"vpn_client_create"}, func(p *Platform, s site) string {
 		if s.PublicAddress == "" {
 			return noPublicAddress
 		}
@@ -97,7 +97,7 @@ var features = []feature{
 	}, false, "Client VPN"},
 	// Ports and public addresses forward from the public address (#1252).
 	// Listing and closing stay open.
-	{"public_entry", []string{"port_open", "port_request", "public_ip_request", "public_ip_bind"}, func(p *Platform, s site) string {
+	{"public_entry", []string{"port_create", "port_request", "public_ip_request", "public_ip_attach"}, func(p *Platform, s site) string {
 		if s.PublicAddress == "" {
 			return noPublicAddress
 		}
@@ -272,13 +272,13 @@ func sshHostHasName(lines *bufio.Scanner, alias string) bool {
 var siteChoices = map[string]bool{"domains": true, "srv_names": true, "site_names": true, "public_entry": true, "client_vpn": true}
 
 // srvCall is a call the gate checks against srv_names, not domains: a
-// domain_request of kind srv, or a domain_add by name, whose grant's kind
+// domain_request of kind srv, or a domain_create by name, whose grant's kind
 // domainName checks once the tenant is known (#1005).
 func srvCall(tool string, a D) bool {
 	switch tool {
 	case "domain_request":
 		return str(a["kind"]) == "srv"
-	case "domain_add":
+	case "domain_create":
 		return a["name"] != nil && a["sub"] == nil
 	}
 	return false
@@ -355,7 +355,7 @@ func GatewayConflict(s *Store, c Config) string {
 		}
 	}
 	if n := len(filter(s.Objects("domains"), func(d D) bool { return !srv[str(d["grant"])] })); n > 0 {
-		return fmt.Sprintf("no_gateway is set and %d published names remain; remove them with domain_remove first, or unset no_gateway", n)
+		return fmt.Sprintf("no_gateway is set and %d published names remain; remove them with domain_delete first, or unset no_gateway", n)
 	}
 	return ""
 }

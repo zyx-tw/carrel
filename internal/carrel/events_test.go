@@ -49,11 +49,11 @@ func TestWebhookURLMustBePublicHTTPS(t *testing.T) {
 	p.Config.ServiceEnvKey = testEnvKey
 	a, alice := NewApp(p, nil), person("alice", false)
 	for _, url := range []string{"http://example.com/hook", "https://10.0.0.5/hook", "https://127.0.0.1/hook", "https://[::1]/hook", "https://100.64.1.1/x", "https://u:p@example.com/", "ftp://example.com/"} {
-		if r := a.Call(context.Background(), "webhook_add", D{"url": url}, alice); r["ok"] != false {
+		if r := a.Call(context.Background(), "webhook_create", D{"url": url}, alice); r["ok"] != false {
 			t.Errorf("%s accepted: %s", url, encoded(r))
 		}
 	}
-	r := a.Call(context.Background(), "webhook_add", D{"url": "https://example.com/hook", "types": []any{"app.release.failed"}}, alice)
+	r := a.Call(context.Background(), "webhook_create", D{"url": "https://example.com/hook", "types": []any{"app.release.failed"}}, alice)
 	assertOK(t, r)
 	if !strings.HasPrefix(str(r["secret"]), "whsec_") {
 		t.Fatalf("no secret: %s", encoded(r))
@@ -68,7 +68,7 @@ func TestWebhookURLMustBePublicHTTPS(t *testing.T) {
 	}
 	// Another tenant's member does not see or reach it.
 	id := obj(r["webhook"])["id"]
-	if r := a.Call(context.Background(), "webhook_remove", D{"webhook": id}, person("bob", false)); r["ok"] != false {
+	if r := a.Call(context.Background(), "webhook_delete", D{"webhook": id}, person("bob", false)); r["ok"] != false {
 		t.Fatalf("bob removed alice's webhook: %s", encoded(r))
 	}
 }
@@ -105,7 +105,7 @@ func TestReleaseEventsAreSignedAndDelivered(t *testing.T) {
 	webhookBackoff = []time.Duration{0, 0, 0}
 	t.Cleanup(func() { webhookBackoff = backoff })
 	ctx, alice := context.Background(), person("alice", false)
-	added := a.Call(ctx, "webhook_add", D{"url": srv.URL + "/hook"}, alice)
+	added := a.Call(ctx, "webhook_create", D{"url": srv.URL + "/hook"}, alice)
 	assertOK(t, added)
 	secret := str(added["secret"])
 
@@ -176,7 +176,7 @@ func TestBuildAndServiceEvents(t *testing.T) {
 	p, a, _ := appFixture(t)
 	seedMachine(p, "pull", 10102)
 	ctx, alice := context.Background(), person("alice", false)
-	r := a.Call(ctx, "app_link", D{"machine": "pull", "name": "gitea", "mode": "pull", "repo": "git@git.example.org:alice/site.git", "build": "make", "start": "./run", "port": 8000}, alice)
+	r := a.Call(ctx, "app_create", D{"machine": "pull", "name": "gitea", "mode": "pull", "repo": "git@git.example.org:alice/site.git", "build": "make", "start": "./run", "port": 8000}, alice)
 	assertOK(t, r)
 	if code, _ := do(t, a, "POST", "/apps/v1/agent/report", str(r["agent_token"]), strings.NewReader(`{"sha":"`+strings.Repeat("a", 40)+`","state":"failed","error":"build failed"}`)); code != 200 {
 		t.Fatalf("report: %d", code)
@@ -310,13 +310,13 @@ func TestWebhookRemovalStopsDeliveryAndTestTakesNoLock(t *testing.T) {
 			}
 			held <- !locked
 		} else {
-			assertOK(t, a.Call(ctx, "webhook_remove", D{"webhook": id}, alice))
+			assertOK(t, a.Call(ctx, "webhook_delete", D{"webhook": id}, alice))
 		}
 		rcv.ServeHTTP(w, r)
 	}))
 	defer srv.Close()
 	allowLoopback(t, srv)
-	added := a.Call(ctx, "webhook_add", D{"url": srv.URL}, alice)
+	added := a.Call(ctx, "webhook_create", D{"url": srv.URL}, alice)
 	assertOK(t, added)
 	id = obj(added["webhook"])["id"]
 
@@ -347,7 +347,7 @@ func TestBrokenWebhookDoesNotStopTheOthers(t *testing.T) {
 	e := p.execution(ctx)
 	ns := []int{}
 	for _, who := range []string{"alice", "bob"} {
-		assertOK(t, a.Call(ctx, "webhook_add", D{"url": srv.URL}, person(who, false)))
+		assertOK(t, a.Call(ctx, "webhook_create", D{"url": srv.URL}, person(who, false)))
 		n := integer(e.Tenant(person(who, false), "")["n"])
 		ns = append(ns, n)
 	}
@@ -370,7 +370,7 @@ func TestWebhookURLRefusesQueryAndBlockedRanges(t *testing.T) {
 	p, _ := fixture(t)
 	p.Config.ServiceEnvKey = testEnvKey
 	a, alice := NewApp(p, nil), person("alice", false)
-	if r := a.Call(context.Background(), "webhook_add", D{"url": "https://example.com/hook?token=abc"}, alice); r["ok"] != false {
+	if r := a.Call(context.Background(), "webhook_create", D{"url": "https://example.com/hook?token=abc"}, alice); r["ok"] != false {
 		t.Errorf("query accepted: %s", encoded(r))
 	}
 	old := webhookBlocked
@@ -388,8 +388,8 @@ func TestMachineOperationAndQuotaEvents(t *testing.T) {
 	runQueue(p)
 	ctx, alice, root := context.Background(), person("alice", false), person("root", true)
 	// The machine's memory is all of the limit: the next operation warns once.
-	if r := p.Execute(ctx, "quota_set", D{"tenant": "alice", "dimension": "memory_mb", "amount": 2048}, root); !boolean(r["ok"]) {
-		t.Fatalf("quota_set: %s", encoded(r))
+	if r := p.Execute(ctx, "quota_update", D{"tenant": "alice", "dimension": "memory_mb", "amount": 2048}, root); !boolean(r["ok"]) {
+		t.Fatalf("quota_update: %s", encoded(r))
 	}
 	events := func() []D {
 		out := []D{}

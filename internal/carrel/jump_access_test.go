@@ -161,13 +161,13 @@ func TestJumpAccessCertificateLineFollowsTheStore(t *testing.T) {
 // call at once.
 //
 // The machine here holds no copy of the key in its record. A key some machine
-// was created with stays in the answer after ssh_key_remove: #1464.
+// was created with stays in the answer after ssh_key_delete: #1464.
 func TestARemovedSavedKeyOpensNothingAtTheNextLogin(t *testing.T) {
 	p, _ := jumpAccessFixture(t)
 	app := NewApp(p, nil)
 	alice := groupMember("alice")
 	const body = "AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAlic"
-	r := app.Call(context.Background(), "ssh_key_add", D{"tenant": "shared", "key": "ssh-ed25519 " + body}, alice)
+	r := app.Call(context.Background(), "ssh_key_create", D{"tenant": "shared", "key": "ssh-ed25519 " + body}, alice)
 	assertOK(t, r)
 	n := integer(p.Store.Tenant("winlab-projects/shared")["n"])
 	p.Store.Put("machines", 10300, n, D{"name": "box", "vmid": 10300, "tenant_n": n, "ip": "10.200.3.10", "state": "ready"})
@@ -181,7 +181,7 @@ func TestARemovedSavedKeyOpensNothingAtTheNextLogin(t *testing.T) {
 	if text := ask(); !strings.Contains(text, body) || !strings.Contains(text, `permitopen="10.200.3.10:22"`) {
 		t.Fatalf("the saved key opens nothing: %q", text)
 	}
-	assertOK(t, app.Call(context.Background(), "ssh_key_remove", D{"tenant": "shared", "id": r["id"]}, alice))
+	assertOK(t, app.Call(context.Background(), "ssh_key_delete", D{"tenant": "shared", "id": r["id"]}, alice))
 	if text := ask(); text != "" {
 		t.Fatalf("the removed key is still answered: %q", text)
 	}
@@ -214,7 +214,7 @@ func TestARevokedGrantOpensNothingAtTheNextCertificateLogin(t *testing.T) {
 		t.Fatalf("the granted member's certificate opens nothing: %q", text)
 	}
 	app := NewApp(p, nil)
-	assertOK(t, app.Call(context.Background(), "machine_access", D{"machine": "box", "revoke": []any{"bob"}}, person("alice", false)))
+	assertOK(t, app.Call(context.Background(), "machine_access_update", D{"machine": "box", "revoke": []any{"bob"}}, person("alice", false)))
 	if text := ask(); text != "" {
 		t.Fatalf("the revoked member's certificate is still answered: %q", text)
 	}

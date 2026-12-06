@@ -257,7 +257,7 @@ func (x *OperationType) GetConfirm() bool {
 }
 
 // A quota dimension the plugin's objects are charged to. Tenants' quota
-// holds it as any other; an admin sets it with quota_set.
+// holds it as any other; an admin sets it with quota_update.
 type QuotaDimension struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// a-z, 0-9 and _, and not a dimension carrel counts itself.

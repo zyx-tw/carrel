@@ -10,7 +10,7 @@ import (
 )
 
 // service_link binds a GitHub repository branch to a service (PLAN 7.11),
-// the way app_link does for a machine (PLAN 7.9). The workflow builds and
+// the way app_create does for a machine (PLAN 7.9). The workflow builds and
 // pushes the image in GitHub Actions, then NYCU-WinLab/carrel-deploy sends its
 // digest with the job's OIDC token. carrel checks the token as for an app and
 // builds a version from the service's current settings with that image. The

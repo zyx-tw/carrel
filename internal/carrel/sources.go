@@ -22,7 +22,7 @@ import (
 )
 
 // Sources (PLAN 10.6): Proxmox hosts outside carrel that machine_import can
-// bring guests from. An admin registers one with source_add and an API token
+// bring guests from. An admin registers one with source_create and an API token
 // on that host. The token secret is a server secret, kept in a 0600 file
 // under source_dir and never in the database, the audit log, a log line or a
 // result. The host's TLS certificate is pinned by its SHA-256 fingerprint,
@@ -167,7 +167,7 @@ func (e *Execution) sourceProbe(s *sourceRecord, secret string) {
 	s.Version, s.StorageTypes = version, types
 }
 
-// SourceAction runs source_add.
+// SourceAction runs source_create.
 func (e *Execution) SourceAction(a, w D) D {
 	dry := boolean(a["dry_run"])
 	name := str(a["name"])

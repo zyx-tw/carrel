@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// app_logs asks an app's agent (carrel-deployd) for the end of its unit's
-// journal, the way service_logs asks a service host (#640). The agent
+// app_logs_get asks an app's agent (carrel-deployd) for the end of its unit's
+// journal, the way service_logs_get asks a service host (#640). The agent
 // collects the request with its next long poll (AgentNext) and posts the
 // answer to /apps/v1/agent/logs. Nothing is stored here.
 
@@ -34,7 +34,7 @@ func (e *Execution) appLogs(app D, a D) D {
 	}
 	answer, ok := e.P.appLogs.ask(e.Ctx, appLogKey(app), req)
 	if !ok {
-		fail("unavailable", "The app's agent did not answer. An agent installed before app_logs existed does not serve logs: run the app's install line on the machine again", D{"retryable": true})
+		fail("unavailable", "The app's agent did not answer. An agent installed before app_logs_get existed does not serve logs: run the app's install line on the machine again", D{"retryable": true})
 	}
 	if msg := str(answer["error"]); msg != "" {
 		slog.Warn("app_log_read_failed", "app", app["id"], "detail", truncate(msg, 300))

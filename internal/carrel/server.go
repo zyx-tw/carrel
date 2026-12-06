@@ -450,7 +450,7 @@ func (e *Execution) MaintainDomains() {
 				}
 				active := func() bool {
 					return find(e.S.ActiveOperations(n), func(o D) bool {
-						return (original.OperationID != "" && o["id"] == original.OperationID) || (o["tool"] == "domain_add" && len(arr(o["domain_target"])) > 0 && arr(o["domain_target"])[0] == original.ID)
+						return (original.OperationID != "" && o["id"] == original.OperationID) || (o["tool"] == "domain_create" && len(arr(o["domain_target"])) > 0 && arr(o["domain_target"])[0] == original.ID)
 					}) != nil
 				}
 				if active() || t["status"] != "active" || e.siteNamePaused(original) {
@@ -476,7 +476,7 @@ func (e *Execution) MaintainDomains() {
 					}
 					d.State = "configuring"
 					e.Put("domains", d.ID, n, d)
-					e.DomainAction("domain_add", d.again(), t)
+					e.DomainAction("domain_create", d.again(), t)
 				}()
 			}
 			// The tenant's wildcard certificate and record are site names.

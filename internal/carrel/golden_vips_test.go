@@ -10,25 +10,25 @@ func vipScenario(g *goldenRun) {
 	alice, bob := person("alice", false), person("bob", false)
 	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGold golden"
 	call := g.call
-	call("s", "ssh_key_add", D{"key": key}, alice)
+	call("s", "ssh_key_create", D{"key": key}, alice)
 	call("s", "machine_create", D{"name": "cp1"}, alice)
 	call("s", "machine_create", D{"name": "cp2"}, alice)
 	call("s", "machine_create", D{"name": "cp3"}, alice)
-	call("s", "ssh_key_add", D{"key": key}, bob)
+	call("s", "ssh_key_create", D{"key": key}, bob)
 	call("s", "machine_create", D{"name": "other"}, bob)
 
 	// Add: preview, create, list, replace the holders, bad requests.
-	call("a", "vip_add", D{"name": "api", "machines": []any{"cp1", "cp2"}, "dry_run": true}, alice)
-	call("a", "vip_add", D{"name": "api", "machines": []any{"cp2", "cp1"}, "detail": "full"}, alice)
+	call("a", "vip_create", D{"name": "api", "machines": []any{"cp1", "cp2"}, "dry_run": true}, alice)
+	call("a", "vip_create", D{"name": "api", "machines": []any{"cp2", "cp1"}, "detail": "full"}, alice)
 	call("a", "vip_list", D{}, alice)
-	call("a", "vip_add", D{"name": "api", "machines": []any{"cp1", "cp2", "cp3"}}, alice)
-	call("a", "vip_add", D{"name": "dup", "machines": []any{"cp1", "cp1"}}, alice)
-	call("a", "vip_add", D{"name": "theirs", "machines": []any{"other"}}, alice)
+	call("a", "vip_create", D{"name": "api", "machines": []any{"cp1", "cp2", "cp3"}}, alice)
+	call("a", "vip_create", D{"name": "dup", "machines": []any{"cp1", "cp1"}}, alice)
+	call("a", "vip_create", D{"name": "theirs", "machines": []any{"other"}}, alice)
 	call("a", "vip_list", D{}, bob)
 
 	// Four per tenant.
 	for _, name := range []string{"b", "c", "d", "e"} {
-		call("l", "vip_add", D{"name": name, "machines": []any{"cp3"}}, alice)
+		call("l", "vip_create", D{"name": name, "machines": []any{"cp3"}}, alice)
 	}
 
 	// Deleting a holder keeps the address for the others.
@@ -36,12 +36,12 @@ func vipScenario(g *goldenRun) {
 	call("x", "vip_list", D{}, alice)
 
 	// Remove: preview, remove, missing, and the freed address is reused.
-	call("r", "vip_remove", D{"name": "api", "dry_run": true}, alice)
-	call("r", "vip_remove", D{"name": "api", "detail": "full"}, alice)
-	call("r", "vip_remove", D{"name": "api"}, alice)
-	call("r", "vip_add", D{"name": "web", "machines": []any{"cp1"}}, alice)
+	call("r", "vip_delete", D{"name": "api", "dry_run": true}, alice)
+	call("r", "vip_delete", D{"name": "api", "detail": "full"}, alice)
+	call("r", "vip_delete", D{"name": "api"}, alice)
+	call("r", "vip_create", D{"name": "web", "machines": []any{"cp1"}}, alice)
 	for _, name := range []string{"b", "c", "d", "web"} {
-		call("r", "vip_remove", D{"name": name}, alice)
+		call("r", "vip_delete", D{"name": name}, alice)
 	}
 	call("r", "vip_list", D{}, alice)
 }
