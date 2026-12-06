@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.44.1](https://github.com/zyx-tw/carrel/compare/v0.44.0...v0.44.1) (2026-12-06)
+
+
+### Bug fixes
+
+* keep the name of an unreported plugin tool on its span ([#1510](https://github.com/zyx-tw/carrel/issues/1510)) ([f990bc5](https://github.com/zyx-tw/carrel/commit/f990bc58ab9cf214abe010dc7a5c14d7574cc9f5)), closes [#1489](https://github.com/zyx-tw/carrel/issues/1489)
+* wait for carrel's own certificate, not for one this host trusts ([#1511](https://github.com/zyx-tw/carrel/issues/1511)) ([3b598bc](https://github.com/zyx-tw/carrel/commit/3b598bcf2fdadb72baa2f5068feabaeb2c9598b8))
+
 ## [0.44.0](https://github.com/zyx-tw/carrel/compare/v0.43.0...v0.44.0) (2026-12-06)
 
 
