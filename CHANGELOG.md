@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.1](https://github.com/zyx-tw/carrel/compare/v0.40.0...v0.40.1) (2026-12-06)
+
+
+### Bug fixes
+
+* say machine_resize changes nested_virt in the create descriptions ([#1486](https://github.com/zyx-tw/carrel/issues/1486)) ([01e2883](https://github.com/zyx-tw/carrel/commit/01e2883856d5c77e38f4e65e2c312d749f5e3f62))
+
 ## [0.40.0](https://github.com/zyx-tw/carrel/compare/v0.39.1...v0.40.0) (2026-12-05)
 
 
