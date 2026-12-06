@@ -172,8 +172,8 @@ func TestOperationGetHidesAdminOperationsFromMembers(t *testing.T) {
 	if boolean(byID["ok"]) || str(obj(byID["error"])["code"]) != "not_found" {
 		t.Fatalf("member read an admin operation: %s", encoded(byID))
 	}
-	list := app.Call(context.Background(), "operation_get", D{}, alice)
-	if len(dicts(list["operations"])) != 0 {
+	list := app.Call(context.Background(), "operation_list", D{}, alice)
+	if !boolean(list["ok"]) || len(dicts(list["operations"])) != 0 {
 		t.Fatalf("member listed an admin operation: %s", encoded(list))
 	}
 	seen := app.Call(context.Background(), "operation_get", D{"operation_id": "suspend", "wait_seconds": 0}, admin)

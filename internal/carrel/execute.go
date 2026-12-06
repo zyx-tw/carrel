@@ -194,24 +194,16 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 	dry, n := boolean(a["dry_run"]), integer(t["n"])
 	switch tool {
 	case "operation_get":
-		var ops []D
-		if a["operation_id"] != nil {
-			if old := e.S.Get("operations", str(a["operation_id"])); old != nil && adminOnly(old) && !boolean(w["admin"]) {
-				fail("not_found", "Operation not found in this tenant")
-			}
-			e.P.Operations.Wait(e.Ctx, t, str(a["operation_id"]), intAt(a, "wait_seconds", 55))
-			ops = []D{e.P.Operations.Find(t, str(a["operation_id"]))}
-		} else {
-			ops = e.S.RecentOperations(n, 50)
+		if a["operation_id"] == nil {
+			panic(Failure{D{"ok": false, "error": operationGetWithoutID()}})
 		}
-		out := []D{}
-		for _, o := range ops {
-			if adminOnly(o) && !boolean(w["admin"]) {
-				continue
-			}
-			out = append(out, publicOperation(o))
+		if old := e.S.Get("operations", str(a["operation_id"])); old != nil && adminOnly(old) && !boolean(w["admin"]) {
+			fail("not_found", "Operation not found in this tenant")
 		}
-		return D{"operations": out}
+		e.P.Operations.Wait(e.Ctx, t, str(a["operation_id"]), intAt(a, "wait_seconds", 55))
+		return D{"operations": []D{publicOperation(e.P.Operations.Find(t, str(a["operation_id"])))}}
+	case "operation_list":
+		return e.operationList(n, textAt(a, "state", "all"), boolean(w["admin"]))
 	case "operation_retry":
 		// A member must not read or reset an admin's operation (#758).
 		if old := e.S.Get("operations", str(a["operation_id"])); old != nil && adminOnly(old) && !boolean(w["admin"]) {

@@ -588,6 +588,9 @@ func goldenScenario(g *goldenRun) {
 	call("operations", "operation_retry", D{"operation_id": id}, alice)
 	// A finished operation cannot be cancelled (#584).
 	call("operations", "operation_cancel", D{"operation_id": id}, alice)
+	// Nothing is left unfinished here; the old way to list is refused (#1520).
+	call("operations", "operation_list", D{"state": "unfinished"}, alice)
+	call("operations", "operation_get", D{}, alice)
 
 	call("audit", "audit_list", D{}, alice)
 	call("keys", "ssh_key_delete", D{"ssh_key_id": added["id"]}, alice)
