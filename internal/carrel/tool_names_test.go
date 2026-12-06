@@ -147,6 +147,15 @@ func TestTheAdminToolsetListsRequestList(t *testing.T) {
 	if !contains(obj(Contract["toolsets"])["admin"], "request_list") || !contains(obj(Contract["toolsets"])["core"], "request_list") {
 		t.Fatal("request_list must be in the core and the admin toolsets")
 	}
+	definition := find(dicts(Contract["tools"]), func(d D) bool { return d["name"] == "request_list" })
+	admin, core := selection{sets: []string{"admin"}}, selection{sets: []string{"core"}}
+	if !admin.lists(definition, true) || !core.lists(definition, false) {
+		t.Fatal("an admin with the admin toolset, and a member with core, find request_list")
+	}
+	// A member who names the admin toolset gets nothing from it, as before.
+	if admin.lists(definition, false) {
+		t.Fatal("the admin toolset listed a tool for a member")
+	}
 }
 
 // request_list with all is the admin's list of every tenant's requests: the

@@ -566,11 +566,16 @@ func parseSelection(readOnly, admin bool, values ...string) (selection, error) {
 
 // lists reports whether tools/list shows a tool. The read-only endpoint
 // without toolsets lists every readOnlyHint tool.
-func (s selection) lists(definition D) bool {
+func (s selection) lists(definition D, admin bool) bool {
 	if len(s.sets) == 0 {
 		return true
 	}
 	for _, set := range s.sets {
+		// The admin toolset is the admins': a member who names it gets
+		// nothing from it, not the member tools it also holds.
+		if set == "admin" && !admin {
+			continue
+		}
 		if contains(obj(Contract["toolsets"])[set], definition["name"]) {
 			return true
 		}
@@ -618,7 +623,7 @@ func (a *App) mcpServer(admin bool, sel selection) *mcp.Server {
 		if !admin && named("admin_tools", name) || sel.readOnly && name != "whoami" && !boolean(obj(definition["annotations"])["readOnlyHint"]) {
 			continue
 		}
-		listed[name] = sel.lists(definition)
+		listed[name] = sel.lists(definition, admin)
 		var tool mcp.Tool
 		must(json.Unmarshal(encoded(definition), &tool))
 		server.AddTool(&tool, func(ctx context.Context, request *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
