@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.44.0](https://github.com/zyx-tw/carrel/compare/v0.43.0...v0.44.0) (2026-12-06)
+
+
+### Features
+
+* pin the guest template image in the install image ([#1506](https://github.com/zyx-tw/carrel/issues/1506)) ([0edd520](https://github.com/zyx-tw/carrel/commit/0edd52046c15a6e2e4dc16ab52e3265ee865b5a4))
+
+
+### Bug fixes
+
+* harden how carrel-setup looks up the issuer's hosts ([#1505](https://github.com/zyx-tw/carrel/issues/1505)) ([f20d43d](https://github.com/zyx-tw/carrel/commit/f20d43d934b37bdb3449b09917d636ef0ca1de84))
+* let an issued certificate take the place of a placed pair ([#1507](https://github.com/zyx-tw/carrel/issues/1507)) ([48d6522](https://github.com/zyx-tw/carrel/commit/48d6522829e8473085dfaed179a7bd71f286d8c4))
+* log a token exchange the provider refuses ([#1504](https://github.com/zyx-tw/carrel/issues/1504)) ([1f6a56e](https://github.com/zyx-tw/carrel/commit/1f6a56ee1b135e941aa0d60f104424daf16536b7))
+
 ## [0.43.0](https://github.com/zyx-tw/carrel/compare/v0.42.0...v0.43.0) (2026-12-06)
 
 
