@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.43.0](https://github.com/zyx-tw/carrel/compare/v0.42.0...v0.43.0) (2026-12-06)
+
+
+### Features
+
+* let the control plane reach an issuer on a private address ([#1501](https://github.com/zyx-tw/carrel/issues/1501)) ([ae44f19](https://github.com/zyx-tw/carrel/commit/ae44f1973e242e89e3850a0cc386eb79d40e327f))
+
 ## [0.42.0](https://github.com/zyx-tw/carrel/compare/v0.41.0...v0.42.0) (2026-12-06)
 
 
