@@ -426,7 +426,7 @@ db audit id=<id> at=<at> actor=bob tenant=null tool=domain_request args={"kind":
 db audit id=<id> at=<at> actor=alice tenant=1 tool=domain_create args={"machine":"web","name":"video.winlab.tw","target_port":3000} outcome=queued
 db audit id=<id> at=<at> actor=alice tenant=1 tool=operation_finished args={"operation":"a9a14a16dbb0d8f37b89167c1f1aacdf","tool":"domain_create"} outcome=failed
 db audit id=<id> at=<at> actor=alice tenant=1 tool=request_list args={} outcome=ok
-db audit id=<id> at=<at> actor=root tenant=null tool=request_list_all args={} outcome=ok
+db audit id=<id> at=<at> actor=root tenant=null tool=request_list args={"all":true} outcome=ok
 db audit id=<id> at=<at> actor=root tenant=null tool=request_approve args={"request_id":"e318b27a145c857b"} outcome=conflict
 db audit id=<id> at=<at> actor=root tenant=1 tool=request_approve args={"adopt":true,"dry_run":true,"request_id":"e318b27a145c857b"} outcome=ok
 db audit id=<id> at=<at> actor=root tenant=1 tool=request_approve args={"adopt":true,"request_id":"e318b27a145c857b"} outcome=ok

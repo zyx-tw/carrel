@@ -92,6 +92,7 @@ Ask your agent for a machine, get an SSH line back, and never touch Proxmox.
 | 2026-11-29 | A private site takes only its owner's personal tenant, never a project tenant the owner belongs to (section 8.4) |
 | 2026-11-29 | A standalone install by another organization is a goal. The licence and the handbook's audience change with that work (section 8.4, issue #570) |
 | 2026-11-29 | A control plane feature that not every shape needs is a module that a setting switches. The control plane gets no plugin point (section 8.5) |
+| 2026-12-06 | Tool names follow one vocabulary: `<noun>_<verb>` with a closed verb list, `create` and `delete` for every kind of thing, and arguments named after the thing they select. The old names are not accepted, with no alias period, since the API is still in development (section 4.7, issue #1490) |
 
 ### 1.6 Current core and deferred work
 
@@ -224,7 +225,7 @@ a token exchange, which extends it to 90 days, so unused registrations cannot fi
 | Account | `whoami` | none; returns tenants the member can act for |
 | | `quota_get` | `tenant` |
 | | `quota_request` | `tenant`, `dimension`, `amount`, `reason`, `until` |
-| | `request_list` | own requests and their state |
+| | `request_list` | own requests and their state; `all: true` lists every tenant's, for an admin |
 | Catalog | `catalog_get` | platform images with version, end of support date and default flag, the size presets `tiny`, `small`, `medium`, `large`, and the installed environments |
 | Machines | `machine_create` | `kind`, `name`, `image` (platform, `tenant:image:<name>`) or `iso`, `size` or `cpu` + `memory_mb` + `disk_gb`, `networks[]`, `ssh_keys[]`, `packages[]`, `runcmd[]`, `nested_virt`, `swap_mb`, `firmware`, `tpm`, `tags[]` |
 | | `machine_get`, `machine_list` | state, primary address, SSH line, image support status |
@@ -232,7 +233,7 @@ a token exchange, which extends it to 90 days, so unused registrations cannot fi
 | | `machine_power` | `start \| stop \| shutdown \| reboot` |
 | | `machine_rebuild` | new `image`; keeps address, ports and domains |
 | | `machine_delete` | `confirm: <name>`; if the post-delete reconcile fails the result still reports `deleted` and adds `warnings: [{code: "reconcile_failed", message}]`, absent otherwise |
-| | `machine_media` | `machine`, `iso` or `none`; insert or eject an ISO |
+| | `machine_iso_attach`, `machine_iso_detach` | `machine`, and `iso` to attach; insert one of the tenant's ISOs or eject the one attached |
 | | `machine_console_create` | `machine`; a single-use browser console link, bound to the requester's Keycloak login, valid 15 minutes (section 7.8) |
 | Deployments | `deployment_plan`, `deployment_apply` | `machines`, `connections`, `publications`; optional experiment `networks`, `attachments`. The plan is the read-only preview; apply has no dry run |
 | Operations | `operation_get`, `operation_retry` | durable job state, endpoints, failure and next action |
@@ -263,14 +264,12 @@ a token exchange, which extends it to 90 days, so unused registrations cannot fi
 | Runners | `runner_create` | `machine`, `provider: github \| gitlab`, `url`, `name`, `labels`, `allow_public`; returns the install line and `token_command` (section 7.9) |
 | | `runner_list` | Runners with machine, provider, URL and labels |
 | | `runner_delete` | `runner`, `confirm: <name>`; returns the commands that stop and unregister it |
-| Services (planned) | `service_deploy` | `name`, `image`, `port`, `memory_mb`, `instance: reuse \| fresh`, `idle_seconds`, `timeout_seconds`, `schedule`, `wake_path`; returns the URL (section 7.11) |
-| | `service_env` | `service`, `clear`; a single-use link for the environment file (section 7.11) |
-| | `service_registry` | `service`, `registry`, `clear`; a single-use link for a private registry's credentials (section 7.11) |
-| | `service_link` | `service`, `repo`, `branch`, `previews`, `clear`; deploy on every push with GitHub OIDC, and each pull request to its own preview (section 7.11) |
+| Services (planned) | `service_deploy` | `service`, `image`, `port`, `memory_mb`, `instance: reuse \| fresh`, `idle_seconds`, `timeout_seconds`, `schedule`, `wake_path`; returns the URL (section 7.11) |
+| | `service_update` | `service`, and one or more of `env: {}` (a single-use link for the environment file), `registry: {registry}` (a single-use link for a private registry's credentials) and `link: {repo, branch, previews}` (deploy on every push with GitHub OIDC, and each pull request to its own preview); `clear: [env, registry, link]` removes them. Every part is checked before one is applied (section 7.11) |
 | | `service_get`, `service_list` | state, URL, current and previous version, wake times of the last 24 hours |
 | | `service_logs_get` | `service`, `since`; the output the platform captured |
 | | `service_rollback` | `service`; switches back to the previous version |
-| | `service_schedule` | `service`, `name`, `cron`, `time_zone`, `path`, `body`, `remove`; a cron schedule the service's host fires with `X-Carrel-Schedule` |
+| | `service_schedule_create`, `service_schedule_delete` | `service`, then `name`, `cron`, `time_zone`, `path`, `body` to add or replace a cron schedule the service's host fires with `X-Carrel-Schedule`, or `schedule` to remove one |
 | | `service_delete` | `confirm: <name>`; deletes every version and snapshot |
 | Events | `webhook_create` | `url`, `types`; signed POSTs (Standard Webhooks) of the tenant's events, retried for about 8 hours; returns the secret once |
 | | `webhook_list`, `webhook_delete`, `webhook_test` | the webhooks and their last delivery; `webhook_test` sends one `webhook.test` event |
@@ -415,6 +414,34 @@ search first, read how it was solved, and file only what is new.
 - **Categories**: `bug`, `question`, `skill` (the guidance was wrong or missing), `capacity`,
   `request`. `skill` issues are labelled with the skill name and feed the production signal of
   4.5.3.
+
+### 4.7 Names
+
+Tool names follow one vocabulary (#1490), and `TestEveryToolNameUsesTheVocabulary` checks it over
+the whole contract. A tool is `<noun>_<verb>`, and the verb comes from the closed list `toolVerbs`
+in `internal/carrel/tool_names.go`:
+
+| Verbs | Use |
+|---|---|
+| `get`, `list` | read one thing or many; a read that needs a qualifier keeps the verb last, as in `machine_metrics_get` |
+| `create`, `delete` | make a thing and remove it, whatever the thing is: a machine, a port, a domain, a key, a webhook |
+| `update` | change settings of a thing that exists. One tool per thing: `machine_update`, `service_update`, `quota_update` |
+| `attach`, `detach` | join two things that both stay: a NIC, an ISO, a public address |
+| `request`, `approve`, `reject` | ask for something an admin decides |
+| named actions | what a thing is told to do, such as `machine_power`, `app_deploy`, `operation_retry`, `webhook_rotate` |
+
+Arguments follow the same idea. A tool that selects a thing takes the thing's noun (`machine`,
+`domain`, `vip`, `zone`, `image`, `service`, `env`), or `<noun>_id` for an id carrel made
+(`operation_id`, `request_id`, `port_id`, `peer_id`, `ssh_key_id`). `name` is only for a tool that
+gives a new name: the `create`, `import`, `request` and `rename` tools. No tool takes a bare `id`.
+`TestSelectorArgumentsAreNamedAfterTheThing` checks this.
+
+A new verb is added to the list only when none of these says what the tool does. The names from
+before the vocabulary are not accepted: a call with one is refused, and the refusal says what the
+tool is called now (`renamedTools`). Stored operations were renamed by schema 7; the audit log and
+the event log keep the names of their time. A plugin names its own tools (`snapshot_*`,
+`backup_*`): they are outside this check and keep their names and arguments until their plugins
+release.
 
 ## 5. Resources and quotas
 
@@ -1201,7 +1228,7 @@ key injection, the SSH check and graceful shutdown.
   imports stay private to the tenant: two tenants who import the same file store it twice, so
   neither learns what the other imported. A machine created from a cloud image gets its own copy
   on the guest storage, so `image_delete` frees the file at once. An ISO stays while a machine
-  has it attached; `image_delete` refuses it until `machine_media` ejects it.
+  has it attached; `image_delete` refuses it until `machine_iso_detach` ejects it.
 - **Names** (issue #182): a machine's `image` has two axes, scope and kind. A catalog image is
   bare (`debian-13`); a tenant's is `tenant:image:<name>` (a cloud image, `image_import`) or
   `tenant:iso:<name>` (an ISO, `iso_import`, which a machine gets through `iso`, never through
@@ -1215,7 +1242,7 @@ key injection, the SSH check and graceful shutdown.
   the action returns `storage_unavailable` and nothing is created. A creation that fails after the
   check removes the machine it started, under the existing creation manifest. Running machines do
   not depend on the storage, except that reads from an attached ISO wait until the server
-  returns. A machine with an ISO can always start once `machine_media` ejects it.
+  returns. A machine with an ISO can always start once `machine_iso_detach` ejects it.
 - **Who can read the files**: the export accepts only the site's node addresses, and its
   directories are `0755 root` (they were `0777` until 2026-10-21; the export does not squash
   root). Tenant machines, the infra CTs and the fetcher cannot reach the NAS (section 6.3). The NAS
@@ -1224,7 +1251,7 @@ key injection, the SSH check and graceful shutdown.
 - **Migration**: an ISO on shared storage needs no copy, and Proxmox migrates a machine with one
   attached. Moving machines is section 7.10.
 - **Unmanaged machines**: `machine_create` returns in state `installing`, without an SSH line.
-  The member installs through `machine_console_create` and ejects the ISO with `machine_media`, which
+  The member installs through `machine_console_create` and ejects the ISO with `machine_iso_detach`, which
   marks the machine ready. The SSH check is only a hint for these machines, because systems such as
   Windows may never run SSH. `machine_access_reset` is not available, snapshots are
   crash-consistent (no guest agent to freeze the file system), and shutdown uses ACPI.
@@ -1267,7 +1294,7 @@ key injection, the SSH check and graceful shutdown.
    staging dataset, `qemu-img` sandbox. R
 6. `iso_import`, `image_delete`, `images_gb` in `quota_get` and `quota_request`, the storing step,
    queue limits, drift report. R
-7. ISO machines: `iso` on `machine_create`, `machine_media`, firmware, `installing`.
+7. ISO machines: `iso` on `machine_create`, `machine_iso_attach` and `machine_iso_detach`, firmware, `installing`.
 8. `machine_console_create`. R
 9. `image_import` and `tenant:<name>` creation through `import-from`. R
 10. Talos (#94).
@@ -1327,7 +1354,7 @@ any `project_path`, so the path alone proves nothing. The verifier reads the ins
 `<issuer>/oauth/discovery/keys` and maps `project_path` to the repository, `project_id` to the
 pinned id, `ref_path` to the ref and `pipeline_source` (`push` or `web`) to the event. The returned
 `workflow` is a `.gitlab-ci.yml` job with an ID token for carrel's audience that runs
-`/apps/v1/deploy.sh`, the counterpart of `carrel-deploy`. `service_link` stays GitHub only.
+`/apps/v1/deploy.sh`, the counterpart of `carrel-deploy`. The `link` of `service_update` stays GitHub only.
 
 **Why the build runs in GitHub Actions**: the default machine has 1 GiB of memory and cannot run
 `next build`. GitHub runners have 7 GB, cost carrel nothing to operate, and keep build tools and
@@ -1541,7 +1568,7 @@ Measured from image to `asleep`: 10.4 seconds for a 118 MB image, 33.5 seconds f
 
 **Environment and secrets**
 
-`service_env` returns a single-use upload link, valid for 15 minutes. The agent pipes an
+`service_update` with `env` returns a single-use upload link, valid for 15 minutes. The agent pipes an
 environment file to it (`PUT /services/v1/env/<link>`), so values never appear in tool
 arguments, in the audit log or in a transcript. The control plane stores them encrypted with
 AES-256-GCM under `service_env_key` of the configuration, bound to the service. A change of
@@ -1557,13 +1584,13 @@ answers 409, and the host fails that version instead of asking again.
 
 Sealed to the host (#639): `carrel-svcd` makes an HPKE key pair (the suite of environment sets,
 7.9) in `-env-key` (default `/etc/carrel-fn/env.key`, root, `0600`) and registers only the public
-key at `POST /services/v1/agent/key`. Once a host has a key, `service_env` seals to it, bound to
+key at `POST /services/v1/agent/key`. Once a host has a key, an environment upload is sealed to it, bound to
 the service's host id, and stores `hpke1:<base64>` in the version's `env`; the agent endpoint
 returns it as `env_box` and only the host opens it. When a host registers its first key, carrel
 seals that host's values under `service_env_key` again to the key, in the same transaction, and
 drops the old copies. A different key later is refused until an operator runs
 `carrel -trust-service-host-key <host>=<fingerprint>`; values sealed to the old key then fail
-their build, and members upload them again. `service_registry` credentials take the same path:
+their build, and members upload them again. Registry credentials (`service_update` with `registry`) take the same path:
 sealed to the host's key, bound to the service's host id and the registry, returned as `auth_box`
 with the registry, and moved from `service_env_key` when the host registers. Each start of the
 host's agent also moves values sealed under `service_env_key` since. Webhook secrets stay under
@@ -1675,8 +1702,8 @@ to tenant networks, one instance per `reuse` service.
    on a second long poll (`GET /services/v1/agent/logs`) and posts the answer, so carrel still
    never connects to a host and keeps no log. Each line starts with the time the host read it,
    which `since_seconds` filters on; Firecracker's own log is limited to errors so that the log
-   holds the service's output. `service_env` sets the environment through a single-use
-   upload link (see Environment and secrets). `service_registry` takes credentials for a private
+   holds the service's output. `service_update` with `env` sets the environment through a single-use
+   upload link (see Environment and secrets). Its `registry` takes credentials for a private
    registry the same way: a single-use link, sealed on the service and bound to one registry
    host. The desired state marks a version whose image is on that registry (`has_auth`), the host
    fetches the credentials from `GET /services/v1/agent/auth` to pull it, and an image on any
@@ -1688,7 +1715,7 @@ to tenant networks, one instance per `reuse` service.
    `traefik/whoami` from Docker Hub, 6.7 seconds for the 118 MB test image from a tarball, both
    from image to `asleep`.
 3. Gateway routes, domains and the OIDC deploy action. The deploy action is built:
-   `service_link` binds a repository branch to a service and returns a workflow that builds
+   `service_update` with `link` binds a repository branch to a service and returns a workflow that builds
    the image, pushes it to ghcr.io and runs `NYCU-WinLab/carrel-deploy@v2` with `service` and
    `image`. The action sends the image by digest to `POST /services/v1/deploy/<tenant>/<name>`
    with the job's OIDC token, checked as for apps (section 7.9), including the pinned

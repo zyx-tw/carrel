@@ -51,7 +51,7 @@ func (e *Execution) authorizePreview(f D, c CIClaims) {
 		fail("forbidden", "Token repository does not match the linked repository")
 	}
 	if !boolean(f["previews"]) {
-		fail("forbidden", "Previews are off for this service; call service_link with previews true")
+		fail("forbidden", "Previews are off for this service; call service_update with link and previews true")
 	}
 	if pinned := str(f["repo_id"]); pinned == "" || pinned != c.RepositoryID {
 		fail("forbidden", "Deploy the linked branch once before previews, so the repository id is pinned")
@@ -108,7 +108,7 @@ func (e *Execution) receivePreview(t, f D, c CIClaims, image string) D {
 	base := e.S.Get("service_versions", serviceVersionID(str(pf["id"]), str(pf["current"])))
 	env := D{}
 	if base != nil {
-		// The preview's own environment, set with service_env, carries on.
+		// The preview's own environment, set with service_update, carries on.
 		env = D{"env": str(base["env"]), "env_keys": base["env_keys"]}
 	} else {
 		base = e.S.Get("service_versions", serviceVersionID(str(f["id"]), str(f["current"])))

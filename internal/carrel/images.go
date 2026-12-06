@@ -130,7 +130,7 @@ func (e *Execution) ImageAction(tool string, a, t D) D {
 		}
 		for _, m := range e.S.Objects("machines", n) {
 			if m["iso"] == r.Name && m["iso_volume"] != nil {
-				fail("conflict", "Eject the ISO from "+str(m["name"])+" first (machine_media)", D{"recovery": "resolve_prerequisite"})
+				fail("conflict", "Eject the ISO from "+str(m["name"])+" first (machine_iso_detach)", D{"recovery": "resolve_prerequisite"})
 			}
 			// A VM still being created imports its disk from the image.
 			if m["import_volume"] == r.Volume && m["state"] == "provisioning" {
@@ -365,7 +365,7 @@ func (e *Execution) FinishImport() D {
 // ISOMachineSpec is a VM that installs from one of the tenant's ISOs (PLAN
 // 7.8): an empty disk, no cloud-init, no guest reports. carrel manages its
 // power, network and firewall; the member installs through the console and
-// ejects the ISO with machine_media.
+// ejects the ISO with machine_iso_detach.
 func (e *Execution) ISOMachineSpec(t, a D) D {
 	if textAt(a, "kind", "vm") != "vm" {
 		fail("invalid", "Only a VM installs from an ISO")
@@ -419,17 +419,18 @@ func bootState(m D) string {
 	return "ready"
 }
 
-// Media inserts or ejects a machine's ISO (machine_media).
-func (e *Execution) Media(m, a, t D) D {
+// Media inserts a machine's ISO (machine_iso_attach) or ejects it
+// (machine_iso_detach).
+func (e *Execution) Media(tool string, m, a, t D) D {
 	if !unmanaged(m) || len(servicePortsOf(m)) > 0 {
 		fail("invalid", "Only a machine installed from an ISO takes media")
 	}
 	n := integer(t["n"])
 	request := D{"op": "action", "machine": m, "action": "media"}
-	switch a["action"] {
-	case "eject":
+	switch tool {
+	case "machine_iso_detach":
 		delete(m, "iso_volume")
-	case "insert":
+	case "machine_iso_attach":
 		r, ok := e.imageNamed(n, str(a["iso"]))
 		if !ok || r.Kind != "iso" || r.State != "ready" {
 			fail("not_found", "No ready ISO with that name in this tenant")
@@ -437,8 +438,6 @@ func (e *Execution) Media(m, a, t D) D {
 		e.refuseForeignImage(t, D{"image": "tenant:iso:" + r.Name}, e.P.siteOf(m))
 		m["iso"], m["iso_volume"] = r.Name, r.Volume
 		request["iso_volume"] = r.Volume
-	default:
-		fail("invalid", "action is eject or insert")
 	}
 	if boolean(a["dry_run"]) {
 		return D{"dry_run": true, "machine": e.PublicMachine(m, e.ports(n))}

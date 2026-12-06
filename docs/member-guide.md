@@ -486,7 +486,7 @@ members is still in the lab. Copy what you need off your machines before the 30 
 `state: installing` with an `install` block. Carrel runs no DHCP on the primary network, so the
 installer finds no address by itself. In the installer choose manual network configuration and type
 the four values from `install`: `address` (for example `10.200.1.5/24`), `gateway`, `dns` and `mtu`.
-When the install finishes, eject the ISO with `machine_media` (`action: eject`).
+When the install finishes, eject the ISO with `machine_iso_detach`.
 
 ## Saved keys
 

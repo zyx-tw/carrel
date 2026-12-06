@@ -38,15 +38,16 @@ func TestPullRequestPreviews(t *testing.T) {
 	report(t, a, `{"revision":1,"services":[{"id":"t1-hook","current":"v1","versions":[{"version":"v1","state":"ready"}]}]}`)
 	// The parent has an environment and a schedule a preview must not get.
 	p.Store.Exec("UPDATE objects SET data=json_set(data,'$.env','sealed-production') WHERE kind='service_versions' AND id=?", serviceVersionID("1-hook", "v1"))
-	assertOK(t, call("service_schedule", D{"service": "hook", "name": "nightly", "cron": "0 3 * * *"}))
+	assertOK(t, call("service_schedule_create", D{"service": "hook", "name": "nightly", "cron": "0 3 * * *"}))
 
 	// Previews off: a pull request is refused.
-	assertOK(t, call("service_link", D{"service": "hook", "repo": "alice/hook"}))
+	assertOK(t, call("service_update", D{"service": "hook", "link": D{"repo": "alice/hook"}}))
 	if code, _ := deploy("pr7", image("a")); code != 403 {
 		t.Fatalf("previews off: %d", code)
 	}
-	r := call("service_link", D{"service": "hook", "repo": "alice/hook", "previews": true})
+	r := call("service_update", D{"service": "hook", "link": D{"repo": "alice/hook", "previews": true}})
 	assertOK(t, r)
+	r = obj(r["link"])
 	for _, want := range []string{"pull_request:", "close-preview: true", "head.repo.full_name == github.repository", "pull-requests: write"} {
 		if !strings.Contains(str(r["workflow"]), want) {
 			t.Fatalf("workflow lacks %q:\n%s", want, r["workflow"])
@@ -162,7 +163,7 @@ func TestIdlePreviewsAreReaped(t *testing.T) {
 	alice, ctx := person("alice", false), context.Background()
 	assertOK(t, a.Call(ctx, "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
 	report(t, a, `{"revision":1,"services":[{"id":"t1-hook","current":"v1","versions":[{"version":"v1","state":"ready"}]}]}`)
-	assertOK(t, a.Call(ctx, "service_link", D{"service": "hook", "repo": "alice/hook", "previews": true}, alice))
+	assertOK(t, a.Call(ctx, "service_update", D{"service": "hook", "link": D{"repo": "alice/hook", "previews": true}}, alice))
 	img := "ghcr.io/alice/hook@sha256:" + strings.Repeat("a", 64)
 	do(t, a, "POST", "/services/v1/deploy/alice/hook", "good", strings.NewReader(`{"image":"`+img+`"}`))
 	report(t, a, `{"revision":2,"services":[{"id":"t1-hook","current":"v2","versions":[{"version":"v2","state":"ready"}]}]}`)
@@ -189,7 +190,7 @@ func TestClosingPreviewRemovesItsGrantDomain(t *testing.T) {
 	alice, ctx := person("alice", false), context.Background()
 	assertOK(t, a.Call(ctx, "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
 	report(t, a, `{"revision":1,"services":[{"id":"t1-hook","current":"v1","versions":[{"version":"v1","state":"ready"}]}]}`)
-	assertOK(t, a.Call(ctx, "service_link", D{"service": "hook", "repo": "alice/hook", "previews": true}, alice))
+	assertOK(t, a.Call(ctx, "service_update", D{"service": "hook", "link": D{"repo": "alice/hook", "previews": true}}, alice))
 	img := "ghcr.io/alice/hook@sha256:" + strings.Repeat("a", 64)
 	do(t, a, "POST", "/services/v1/deploy/alice/hook", "good", strings.NewReader(`{"image":"`+img+`"}`))
 	report(t, a, `{"revision":2,"services":[{"id":"t1-hook","current":"v2","versions":[{"version":"v2","state":"ready"}]}]}`)

@@ -412,7 +412,7 @@ With `--release` and `--config`, `install.sh` also does step 4 and installs the 
    `cloudflare_token` runs without one: members register, machines, networks and public ports
    work, and `catalog_get` shows the feature `site_names` as unavailable. Names under `domain`
    (`domain_create` with `sub`, an HTTPS publication of `deployment_apply`, a service preview, a
-   `service_link` with `previews`, a request for a name in the site's zone) fail with
+   `service_update` with `link` and `previews`, a request for a name in the site's zone) fail with
    `unsupported` before anything is written, and carrel logs `dns_provider_off` when it starts. A
    zone added with `zone_create` brings its own token and keeps working. Carrel then neither issues
    nor renews the certificate of its own name and writes no record for it. The operator points the
@@ -439,7 +439,7 @@ With `--release` and `--config`, `install.sh` also does step 4 and installs the 
    in the site file before `bootstrap-platform.py` runs and in `config.json`. CT 101 is then
    the tenant resolver alone, with no Caddy; the node forwards no port 80 or 443 to it; carrel
    sends it the hosts file only; and `domain_create`, `domain_request`, `domain_transfer`,
-   `domain_update`, `zone_create`, an HTTPS publication, a service preview and `service_link` with
+   `domain_update`, `zone_create`, an HTTPS publication, a service preview and `service_update` with `link` and
    previews fail with `unsupported` (feature `domains`). An SRV name is the exception (feature
    `srv_names`, #1005): it points at a public port the node forwards, so `domain_request` with
    kind `srv`, its approval and `domain_create` under the grant still work, and the start check
@@ -1867,8 +1867,8 @@ Copy the old key exactly: a wrong old key passes validation, and the versions it
 A version no configured key opens fails when a service host builds it: the host reports
 `environment: ... cannot be decrypted with any configured key` (or `registry credentials: ...`),
 and the control plane logs `service_value_open_failed`. The member uploads the environment again
-with `service_env`, which builds a new version. For registry credentials, the member uploads
-them again with `service_registry`, then deploys again.
+with `service_update` and `env`, which builds a new version. For registry credentials, the member
+uploads them again with `service_update` and `registry`, then deploys again.
 
 ### Service host keys
 
@@ -1889,7 +1889,7 @@ the host's log, then on the control plane run:
 carrel -trust-service-host-key fn01=SHA256:...
 ```
 
-Members then upload each service's environment again with `service_env`, after the trust:
+Members then upload each service's environment again with `service_update` and `env`, after the trust:
 an upload before it is sealed to the old key and fails on the rebuilt host.
 
 Rolling carrel or `carrel-svcd` back to a release before host keys is one way for these values: an

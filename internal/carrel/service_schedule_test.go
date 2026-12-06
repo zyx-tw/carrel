@@ -8,7 +8,8 @@ import (
 func TestServiceSchedulesReachTheHost(t *testing.T) {
 	p, a := serviceFixture(t)
 	alice := person("alice", false)
-	call := func(args D) D { return a.Call(context.Background(), "service_schedule", args, alice) }
+	call := func(args D) D { return a.Call(context.Background(), "service_schedule_create", args, alice) }
+	remove := func(args D) D { return a.Call(context.Background(), "service_schedule_delete", args, alice) }
 	assertOK(t, a.Call(context.Background(), "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
 	before := p.Store.serviceRevision()
 
@@ -31,22 +32,22 @@ func TestServiceSchedulesReachTheHost(t *testing.T) {
 	}
 	// The same name replaces; a dry run changes nothing.
 	assertOK(t, call(D{"service": "hook", "name": "beat", "cron": "0 * * * *"}))
-	assertOK(t, call(D{"service": "hook", "name": "beat", "remove": true, "dry_run": true}))
+	assertOK(t, remove(D{"service": "hook", "schedule": "beat", "dry_run": true}))
 	if s := arr(obj(a.Call(context.Background(), "service_get", D{"service": "hook"}, alice)["service"])["schedules"]); len(s) != 2 || obj(s[0])["cron"] != "0 * * * *" {
 		t.Fatalf("schedules: %s", encoded(s))
 	}
-	assertOK(t, call(D{"service": "hook", "name": "beat", "remove": true}))
-	assertOK(t, call(D{"service": "hook", "name": "nightly", "remove": true}))
+	assertOK(t, remove(D{"service": "hook", "schedule": "beat"}))
+	assertOK(t, remove(D{"service": "hook", "schedule": "nightly"}))
 	if s := obj(arr(hostState(t, a)["services"])[0])["schedules"]; s != nil {
 		t.Fatalf("removed schedules still reach the host: %s", encoded(s))
 	}
-	assertCode(t, call(D{"service": "hook", "name": "nightly", "remove": true}), "not_found")
+	assertCode(t, remove(D{"service": "hook", "schedule": "nightly"}), "not_found")
 }
 
 func TestServiceScheduleChecks(t *testing.T) {
 	_, a := serviceFixture(t)
 	alice := person("alice", false)
-	call := func(args D) D { return a.Call(context.Background(), "service_schedule", args, alice) }
+	call := func(args D) D { return a.Call(context.Background(), "service_schedule_create", args, alice) }
 	assertOK(t, a.Call(context.Background(), "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
 	for _, bad := range []D{
 		{"cron": "* * * *"},
@@ -61,7 +62,7 @@ func TestServiceScheduleChecks(t *testing.T) {
 	}
 	assertCode(t, call(D{"service": "hook", "name": "eleventh", "cron": "* * * * *"}), "conflict")
 	// Another tenant cannot name the service.
-	r := a.Call(context.Background(), "service_schedule", D{"service": "hook", "name": "x", "cron": "* * * * *"}, person("bob", false))
+	r := a.Call(context.Background(), "service_schedule_create", D{"service": "hook", "name": "x", "cron": "* * * * *"}, person("bob", false))
 	if boolean(r["ok"]) {
 		t.Fatalf("bob scheduled alice's service: %s", encoded(r))
 	}

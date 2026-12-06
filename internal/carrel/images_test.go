@@ -174,17 +174,31 @@ func TestAMachineInstalledFromAnISO(t *testing.T) {
 	if r := p.Execute(ctx, "image_delete", D{"image": "netinst", "confirm": "netinst"}, alice); r["ok"] != false {
 		t.Fatal("deleted an ISO that is attached", r)
 	}
-	r = p.Execute(ctx, "machine_media", D{"machine": "win", "action": "eject"}, alice)
+	r = p.Execute(ctx, "machine_iso_detach", D{"machine": "win"}, alice)
 	op = awaitStateWithinMs(t, p, str(obj(r["operation"])["id"]), "succeeded")
 	if m := obj(obj(op["result"])["machine"]); m["state"] != "ready" || obj(m["install"])["media"] != "ejected" {
 		t.Fatal(m)
 	}
+	// Inserting it again, as for a rescue, holds the ISO until it is ejected.
+	r = p.Execute(ctx, "machine_iso_attach", D{"machine": "win", "iso": "netinst"}, alice)
+	op = awaitStateWithinMs(t, p, str(obj(r["operation"])["id"]), "succeeded")
+	if m := obj(obj(op["result"])["machine"]); obj(m["install"])["media"] != "inserted" {
+		t.Fatal(m)
+	}
+	if r := p.Execute(ctx, "image_delete", D{"image": "netinst", "confirm": "netinst"}, alice); r["ok"] != false {
+		t.Fatal("deleted an ISO that was inserted again", r)
+	}
+	if r := p.Execute(ctx, "machine_iso_attach", D{"machine": "win", "iso": "nope"}, alice); obj(obj(r["operation"])["error"])["code"] != "not_found" {
+		t.Fatal(r)
+	}
+	r = p.Execute(ctx, "machine_iso_detach", D{"machine": "win"}, alice)
+	awaitStateWithinMs(t, p, str(obj(r["operation"])["id"]), "succeeded")
 	if r := p.Execute(ctx, "image_delete", D{"image": "netinst", "confirm": "netinst"}, alice); r["ok"] != true {
 		t.Fatal(r)
 	}
 	// Managed machines take no media; an ISO needs a VM.
 	seedMachine(p, "web", 10150)
-	if r := p.Execute(ctx, "machine_media", D{"machine": "web", "action": "eject"}, alice); obj(obj(r["operation"])["error"])["code"] != "invalid" {
+	if r := p.Execute(ctx, "machine_iso_detach", D{"machine": "web"}, alice); obj(obj(r["operation"])["error"])["code"] != "invalid" {
 		t.Fatal(r)
 	}
 	if r := p.Execute(ctx, "machine_create", D{"name": "box", "kind": "ct", "iso": "netinst"}, alice); r["ok"] != false && obj(obj(r["operation"])["error"])["code"] == nil {

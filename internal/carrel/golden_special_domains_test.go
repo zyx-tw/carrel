@@ -117,7 +117,7 @@ func specialDomainScenario(g *goldenRun, dns *statefulDNS) {
 		return "a redirect to itself, as Flexible mode makes"
 	}
 	// a: approval.
-	call("a", "request_list_all", D{}, admin)
+	call("a", "request_list", D{"all": true}, admin)
 	call("a", "request_approve", D{"request_id": requestID(video)}, admin)
 	call("a", "request_approve", D{"request_id": requestID(video), "adopt": true, "dry_run": true}, admin)
 	call("a", "request_approve", D{"request_id": requestID(video), "adopt": true}, admin)

@@ -149,6 +149,17 @@ func (e *Execution) Dispatch(tool string, a, w D) (D, any) {
 			return e.P.Operations.Cancel(t, str(a["operation_id"]), w, dry), t["n"]
 		}
 	}
+	if tool == "request_list" && boolean(a["all"]) {
+		// Every tenant's requests: the caller's own tenant plays no part, so
+		// an admin without one is not registered for asking.
+		if !boolean(w["admin"]) {
+			fail("forbidden", "admin membership required")
+		}
+		if a["tenant"] != nil {
+			fail("invalid", "all lists every tenant; leave out tenant", D{"recovery": "revise_request"})
+		}
+		return D{"requests": publicRequests(e.S.Objects("requests"))}, nil
+	}
 	// A read-only endpoint must not write: a fresh identity is registered
 	// by its first call on /mcp, not by a read.
 	var onboarding []D
@@ -346,8 +357,8 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 		return e.FreezeMachine(a, t)
 	case "machine_thaw":
 		return e.ThawMachine(a, t)
-	case "machine_media":
-		return e.Media(e.Machine(t, a["machine"]), a, t)
+	case "machine_iso_attach", "machine_iso_detach":
+		return e.Media(tool, e.Machine(t, a["machine"]), a, t)
 	case "machine_rename":
 		return e.RenameMachine(a, t)
 	case "machine_access_update":
@@ -384,14 +395,10 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 		return e.PublicIPAction(tool, a, t)
 	case "app_create", "app_list", "app_get", "app_logs_get", "app_deploy", "app_rollback", "app_delete", "app_webhook_rotate":
 		return e.AppTool(tool, a, t)
-	case "service_deploy", "service_list", "service_get", "service_rollback", "service_schedule", "service_delete", "service_logs_get":
+	case "service_deploy", "service_list", "service_get", "service_rollback", "service_schedule_create", "service_schedule_delete", "service_delete", "service_logs_get":
 		return e.ServiceTool(tool, a, t)
-	case "service_env":
-		return e.serviceEnv(a, w, t)
-	case "service_registry":
-		return e.serviceRegistry(a, w, t)
-	case "service_link":
-		return e.serviceLink(a, t)
+	case "service_update":
+		return e.serviceUpdate(a, w, t)
 	case "runner_create", "runner_list", "runner_delete":
 		return e.RunnerTool(tool, a, t)
 	case "env_list", "env_upload", "env_access_update", "env_trust", "env_delete":

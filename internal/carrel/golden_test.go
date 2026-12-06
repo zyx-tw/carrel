@@ -493,7 +493,7 @@ func goldenScenario(g *goldenRun) {
 	call("requests", "domain_request", D{"name": "lab.winlab.tw", "reason": "golden special"}, alice)
 	call("requests", "port_request", D{"public_port": 25565, "reason": "golden special"}, alice)
 	call("requests", "request_list", D{}, alice)
-	call("admin", "request_list_all", D{}, admin)
+	call("admin", "request_list", D{"all": true}, admin)
 	call("admin", "request_approve", D{"request_id": obj(approved["request"])["id"]}, admin)
 	call("admin", "request_reject", D{"request_id": obj(rejected["request"])["id"]}, admin)
 	call("admin", "source_create", D{"name": "old-lab", "api_url": "https://old.example:8006", "token_id": "carrel@pve!import", "secret": "11111111-2222-3333-4444-555555555555", "fingerprint": "bad"}, admin)
@@ -559,11 +559,12 @@ func goldenScenario(g *goldenRun) {
 	call("services", "service_logs_get", D{"service": "hook", "build": true}, alice)
 	serviceLogWait = wait
 	// No service_env_key here: environments are unavailable.
-	call("services", "service_env", D{"service": "hook"}, alice)
-	call("services", "service_registry", D{"service": "hook"}, alice)
-	call("services", "service_link", D{"service": "hook", "repo": "alice/hook"}, alice)
+	call("services", "service_update", D{"service": "hook", "env": D{}}, alice)
+	call("services", "service_update", D{"service": "hook", "registry": D{}}, alice)
+	call("services", "service_update", D{"service": "hook", "link": D{"repo": "alice/hook"}}, alice)
 	call("services", "service_rollback", D{"service": "hook"}, alice)
-	call("services", "service_schedule", D{"service": "hook", "name": "nightly", "cron": "0 3 * * *", "time_zone": "Asia/Taipei"}, alice)
+	call("services", "service_schedule_create", D{"service": "hook", "name": "nightly", "cron": "0 3 * * *", "time_zone": "Asia/Taipei"}, alice)
+	call("services", "service_schedule_delete", D{"service": "hook", "schedule": "nightly", "dry_run": true}, alice)
 	call("services", "domain_create", D{"service": "hook", "sub": "hook", "dry_run": true}, alice)
 	call("services", "domain_create", D{"service": "hook", "sub": "hook"}, alice)
 	call("services", "domain_create", D{"service": "hook", "sub": "hook2", "target_port": 80}, alice)
@@ -638,7 +639,8 @@ func goldenScenario(g *goldenRun) {
 	call("images", "image_list", D{}, alice)
 	call("images", "image_delete", D{"image": "netinst", "confirm": "netinst"}, alice)
 	call("images", "image_import", D{"name": "cloud", "url": "https://example.com/x.qcow2", "sha256": strings.Repeat("a", 64), "format": "qcow2"}, alice)
-	call("images", "machine_media", D{"machine": "api", "action": "eject"}, alice)
+	call("images", "machine_iso_detach", D{"machine": "api"}, alice)
+	call("images", "machine_iso_attach", D{"machine": "api", "iso": "netinst"}, alice)
 
 	call("console", "machine_console_create", D{"machine": "api", "dry_run": true}, alice)
 

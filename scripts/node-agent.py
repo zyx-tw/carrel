@@ -3566,7 +3566,7 @@ def moving_iso(m, volume):
         raise ValueError("invalid ISO volume")
     entry = storage_entry(storage)
     if entry is None or "path" not in entry or not (entry["type"] in ("nfs", "cifs", "cephfs", "glusterfs") or entry.get("shared") == "1"):
-        raise StorageUnavailable(f"{rest} is on storage only one node reads; eject it with machine_media before moving the machine")
+        raise StorageUnavailable(f"{rest} is on storage only one node reads; eject it with machine_iso_detach before moving the machine")
     probe(Path(entry["path"]) / "template" / "iso" / rest)
 
 

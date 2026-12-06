@@ -29,9 +29,9 @@ func TestServiceLinkDeploysFromGitHub(t *testing.T) {
 	if code, _ := deploy("good", digestA); code != 404 {
 		t.Fatalf("unlinked: %d", code)
 	}
-	r := call("service_link", D{"service": "hook", "repo": "Alice/Hook"})
+	r := call("service_update", D{"service": "hook", "link": D{"repo": "Alice/Hook"}})
 	assertOK(t, r)
-	wf := str(r["workflow"])
+	wf := str(obj(r["link"])["workflow"])
 	for _, want := range []string{"branches: [main]", "id-token: write", "tenant: alice", "service: hook", "ghcr.io/alice/hook@${{ steps.image.outputs.digest }}", "concurrency: carrel-hook", "docker/setup-buildx-action@v3"} {
 		if !strings.Contains(wf, want) {
 			t.Fatalf("workflow lacks %q:\n%s", want, wf)
@@ -97,16 +97,16 @@ func TestServiceLinkDeploysFromGitHub(t *testing.T) {
 		t.Fatalf("service_get %v", fn)
 	}
 	// Unlinking stops deploys; linking again starts unpinned.
-	assertOK(t, call("service_link", D{"service": "hook", "clear": true}))
+	assertOK(t, call("service_update", D{"service": "hook", "clear": []any{"link"}}))
 	if code, _ := deploy("good", digestA); code != 404 {
 		t.Fatalf("after unlink: %d", code)
 	}
-	assertOK(t, call("service_link", D{"service": "hook", "repo": "alice/hook"}))
+	assertOK(t, call("service_update", D{"service": "hook", "link": D{"repo": "alice/hook"}}))
 	if code, _ := deploy("reborn", digestA); code != 200 {
 		t.Fatalf("relinked: %d", code)
 	}
 	// Another tenant's member cannot link it.
-	if r := a.Call(context.Background(), "service_link", D{"service": "hook", "repo": "bob/x"}, person("bob", false)); r["ok"] == true {
+	if r := a.Call(context.Background(), "service_update", D{"service": "hook", "link": D{"repo": "bob/x"}}, person("bob", false)); r["ok"] == true {
 		t.Fatalf("bob linked alice's service: %v", r)
 	}
 }

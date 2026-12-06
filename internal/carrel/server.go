@@ -288,7 +288,7 @@ func (a *App) call(ctx context.Context, name string, args, who D) D {
 		return memberResponse(name, args, a.Platform.Execute(ctx, name, without(args, "detail"), who))
 	}
 	if schema == nil {
-		return D{"ok": false, "error": D{"code": "invalid", "message": "Unknown tool or missing required field"}}
+		return D{"ok": false, "error": unknownTool(name)}
 	}
 	if err := schema.Validate(args); err != nil {
 		return D{"ok": false, "error": D{"code": "invalid", "message": "Invalid tool arguments", "details": err.Error()}}

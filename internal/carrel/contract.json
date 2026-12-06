@@ -356,7 +356,7 @@
           "iso": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$",
-            "description": "Install from one of this tenant's ISOs (iso_import) instead of an image: an empty disk with the ISO attached, no cloud-init, no SSH keys. The machine stays installing until machine_media ejects the ISO; machine_get shows the address, gateway and DNS to type into the installer (no DHCP). Default size small."
+            "description": "Install from one of this tenant's ISOs (iso_import) instead of an image: an empty disk with the ISO attached, no cloud-init, no SSH keys. The machine stays installing until machine_iso_detach ejects the ISO; machine_get shows the address, gateway and DNS to type into the installer (no DHCP). Default size small."
           },
           "firmware": {
             "enum": [
@@ -1020,8 +1020,8 @@
       }
     },
     {
-      "name": "machine_media",
-      "description": "Eject the installer ISO from a machine installed from an ISO, which marks it ready, or insert one of the tenant's ISOs again (rescue). Only for machines created with iso.",
+      "name": "machine_iso_attach",
+      "description": "Insert one of the tenant's ISOs into a machine installed from an ISO, such as to rescue it. Only for machines created with iso.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1030,15 +1030,10 @@
             "minLength": 1,
             "maxLength": 32
           },
-          "action": {
-            "enum": [
-              "eject",
-              "insert"
-            ]
-          },
           "iso": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "The ISO's name from image_list."
           },
           "tenant": {
             "type": "string",
@@ -1074,7 +1069,62 @@
         },
         "required": [
           "machine",
-          "action"
+          "iso"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "machine_iso_detach",
+      "description": "Eject the installer ISO from a machine installed from an ISO, which marks it ready. Only for machines created with iso.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "tenant": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128,
+            "description": "Reuse to retry a lost submission with identical arguments."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "description": "Preview only: no resource writes or reservations (audit is recorded). Returns quota_before, delta, quota_after, requirements and ready_to_apply. No follow-up list/quota/key checks are needed to prove it made no changes."
+          },
+          "wait_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 55,
+            "default": 55,
+            "description": "Seconds to wait for completion; 0 returns the job at once."
+          },
+          "detail": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "full"
+            ],
+            "default": "summary",
+            "description": "summary (default) or full."
+          }
+        },
+        "required": [
+          "machine"
         ],
         "additionalProperties": false
       },
@@ -2895,10 +2945,15 @@
     },
     {
       "name": "request_list",
-      "description": "List your quota, special domain and special port requests and decisions.",
+      "description": "List your tenant's quota, special domain, special port, site and public address requests and their decisions. Admin: all true lists every tenant's requests.",
       "inputSchema": {
         "type": "object",
         "properties": {
+          "all": {
+            "type": "boolean",
+            "default": false,
+            "description": "Admin only: list the requests of every tenant. Not combined with tenant."
+          },
           "tenant": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$"
@@ -3293,7 +3348,7 @@
           "site": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,62}$",
-            "description": "The private site's name, as request_list_all and node_list show it."
+            "description": "The private site's name, as request_list with all true and node_list show it."
           },
           "confirm": {
             "type": "string",
@@ -3443,21 +3498,6 @@
         "readOnlyHint": false,
         "destructiveHint": false,
         "idempotentHint": true,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "request_list_all",
-      "description": "Admin: list all pending and completed requests.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {},
-        "required": [],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
         "openWorldHint": false
       }
     },
@@ -4263,7 +4303,7 @@
     },
     {
       "name": "env_upload",
-      "description": "Store environment variables once for apps on machines, without passing the values through tool arguments. Creates the set when it is new and returns a single-use upload link valid for 15 minutes: run its upload line where the environment file is (same format as service_env). The values replace the whole set and are sealed to the public key of each granted app's carrel-deployd, so carrel itself cannot read them back; each app writes them to a root-only file its unit reads, and restarts. Grant apps first with env_access_update. Prefer OIDC federation (GitHub, AWS, GCP) over storing a long-lived key.",
+      "description": "Store environment variables once for apps on machines, without passing the values through tool arguments. Creates the set when it is new and returns a single-use upload link valid for 15 minutes: run its upload line where the environment file is (same format as the env of service_update). The values replace the whole set and are sealed to the public key of each granted app's carrel-deployd, so carrel itself cannot read them back; each app writes them to a root-only file its unit reads, and restarts. Grant apps first with env_access_update. Prefer OIDC federation (GitHub, AWS, GCP) over storing a long-lived key.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4881,8 +4921,8 @@
       }
     },
     {
-      "name": "service_env",
-      "description": "Set a service's environment variables without passing the values through tool arguments. Returns a single-use upload link valid for 15 minutes: run its upload line where the environment file is (UTF-8, one KEY=VALUE per line; whole-line # comments, export and one pair of quotes around a value are allowed; no inline comments, escapes or multi-line values). The values replace the whole environment, are kept encrypted, and a new version of the service builds with them; follow it with service_get and wait_seconds. A deploy keeps the environment; a rollback brings back the one its version was built with. clear builds a version without variables. service_get shows the variable names, never the values.",
+      "name": "service_update",
+      "description": "Change a service's settings: its environment (env), its private registry credentials (registry) or its GitHub link (link). Give one or more of the three, or name the ones to remove in clear. Every part is checked before any is applied, so a refused call changes nothing. The result has one entry per part. Secret values never pass through tool arguments: env and registry each return a single-use upload link valid for 15 minutes. service_get shows the variable names, the registry and the link, never a value.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4890,104 +4930,69 @@
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$"
           },
-          "clear": {
-            "type": "boolean",
-            "default": false
-          },
-          "dry_run": {
-            "type": "boolean",
-            "default": false
-          },
-          "tenant": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
-          }
-        },
-        "required": [
-          "service"
-        ],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "service_registry",
-      "description": "Let a service pull its image from a private registry, without passing the token through tool arguments. Returns a single-use upload link valid for 15 minutes and an upload line that reads REGISTRY_USER and REGISTRY_TOKEN from the shell. The credentials are kept encrypted and sent only to that registry (default: the registry of the service's current image), when the service's host builds a version. Deploy after uploading. clear removes them. service_get shows the registry, never the credentials.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "service": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          "env": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false,
+            "description": "Give {} to replace the environment variables. Returns a single-use upload link: run its upload line where the environment file is (UTF-8, one KEY=VALUE per line; whole-line # comments, export and one pair of quotes around a value are allowed; no inline comments, escapes or multi-line values). The values replace the whole environment, are kept encrypted, and a new version of the service builds with them; follow it with service_get and wait_seconds. A deploy keeps the environment; a rollback brings back the one its version was built with."
           },
           "registry": {
-            "type": "string",
-            "pattern": "^[a-z0-9.-]+(:[0-9]{1,5})?$",
-            "maxLength": 253,
-            "description": "Registry host, such as ghcr.io. Default: the registry of the service's current image."
+            "type": "object",
+            "properties": {
+              "registry": {
+                "type": "string",
+                "pattern": "^[a-z0-9.-]+(:[0-9]{1,5})?$",
+                "maxLength": 253,
+                "description": "Registry host, such as ghcr.io. Default: the registry of the service's current image."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Let the service pull its image from a private registry. Returns a single-use upload link and an upload line that reads REGISTRY_USER and REGISTRY_TOKEN from the shell. The credentials are kept encrypted and sent only to that registry, when the service's host builds a version. Deploy after uploading."
+          },
+          "link": {
+            "type": "object",
+            "properties": {
+              "repo": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+                "description": "GitHub owner/name."
+              },
+              "branch": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255,
+                "pattern": "^[A-Za-z0-9._/-]+$",
+                "default": "main"
+              },
+              "previews": {
+                "type": "boolean",
+                "default": false,
+                "description": "Also deploy each pull request from the repository itself to its own preview, pr-<number>-<service>, at https://pr-<number>-<service>.<tenant>.winlab.tw, removed when the pull request closes. A preview starts from the service's settings without its environment, schedules or registry credentials. At most 5 at once; they count against the services and domains quota. Needs one push deploy first."
+              }
+            },
+            "required": [
+              "repo"
+            ],
+            "additionalProperties": false,
+            "description": "Deploy the service on every push to a GitHub repository branch (PLAN 7.11). Returns workflow (commit to .github/workflows/carrel.yml): GitHub Actions builds the image, pushes it to ghcr.io and sends its digest to carrel with the job's OIDC token, so the repository holds no carrel secret. Each push builds a new version with the service's current settings and environment; deploy once with service_deploy first. Only the linked repository and branch, on push or workflow_dispatch, can deploy; with previews, each pull request from the repository itself also deploys to its own preview."
           },
           "clear": {
-            "type": "boolean",
-            "default": false
+            "type": "array",
+            "items": {
+              "enum": [
+                "env",
+                "registry",
+                "link"
+              ]
+            },
+            "uniqueItems": true,
+            "maxItems": 3,
+            "description": "The parts to remove: env builds a version without variables, registry removes the credentials, link unlinks the repository and removes the previews. A part is not both given and cleared."
           },
           "dry_run": {
-            "type": "boolean",
-            "default": false
-          },
-          "tenant": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
-          }
-        },
-        "required": [
-          "service"
-        ],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "service_link",
-      "description": "Deploy a service on every push to a GitHub repository branch (PLAN 7.11). Returns workflow (commit to .github/workflows/carrel.yml): GitHub Actions builds the image, pushes it to ghcr.io and sends its digest to carrel with the job's OIDC token, so the repository holds no carrel secret. Each push builds a new version with the service's current settings and environment; deploy once with service_deploy first. Only the linked repository and branch, on push or workflow_dispatch, can deploy; with previews, each pull request from the repository itself also deploys to its own preview. clear unlinks and removes the previews.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "service": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
-          },
-          "repo": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
-            "description": "GitHub owner/name."
-          },
-          "branch": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 255,
-            "pattern": "^[A-Za-z0-9._/-]+$",
-            "default": "main"
-          },
-          "previews": {
             "type": "boolean",
             "default": false,
-            "description": "Also deploy each pull request from the repository itself to its own preview, pr-<number>-<service>, at https://pr-<number>-<service>.<tenant>.winlab.tw, removed when the pull request closes. A preview starts from the service's settings without its environment, schedules or registry credentials. At most 5 at once; they count against the services and domains quota. Needs one push deploy first."
-          },
-          "clear": {
-            "type": "boolean",
-            "default": false
-          },
-          "dry_run": {
-            "type": "boolean",
-            "default": false
+            "description": "Preview only: every part is checked and nothing is written."
           },
           "tenant": {
             "type": "string",
@@ -5075,8 +5080,8 @@
       }
     },
     {
-      "name": "service_schedule",
-      "description": "Add, replace or remove one cron schedule of a service. At each minute the expression matches in time_zone, the service's host sends GET path (POST with body as application/json when body is set) to the service with the header X-Carrel-Schedule: <name>, which outside requests can never carry. A run still going when its schedule comes round is skipped; minutes missed during an outage are not replayed. Each run's status goes to service_logs_get. service_get lists the schedules. At most 10 per service.",
+      "name": "service_schedule_create",
+      "description": "Add one cron schedule to a service; a schedule with the same name is replaced. At each minute the expression matches in time_zone, the service's host sends GET path (POST with body as application/json when body is set) to the service with the header X-Carrel-Schedule: <name>, which outside requests can never carry. A run still going when its schedule comes round is skipped; minutes missed during an outage are not replayed. Each run's status goes to service_logs_get. service_get lists the schedules. At most 10 per service.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5111,10 +5116,43 @@
             "maxLength": 65536,
             "description": "Sent with POST; without it the request is a GET."
           },
-          "remove": {
+          "tenant": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          },
+          "dry_run": {
             "type": "boolean",
             "default": false,
-            "description": "Remove the named schedule."
+            "description": "Preview only: no resource writes or reservations (audit is recorded). Returns quota_before, delta, quota_after, requirements and ready_to_apply. No follow-up list/quota/key checks are needed to prove it made no changes."
+          }
+        },
+        "required": [
+          "service",
+          "name",
+          "cron"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "service_schedule_delete",
+      "description": "Remove one cron schedule of a service.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          },
+          "schedule": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "The schedule's name from service_get."
           },
           "tenant": {
             "type": "string",
@@ -5128,7 +5166,7 @@
         },
         "required": [
           "service",
-          "name"
+          "schedule"
         ],
         "additionalProperties": false
       },
@@ -6250,7 +6288,6 @@
     "reconcile_run",
     "platform_power",
     "request_approve",
-    "request_list_all",
     "request_reject",
     "tenant_list",
     "tenant_suspend",
@@ -6283,7 +6320,8 @@
     "machine_create",
     "machine_delete",
     "machine_freeze",
-    "machine_media",
+    "machine_iso_attach",
+    "machine_iso_detach",
     "machine_migrate",
     "machine_unfence",
     "plugin_record_delete",
@@ -6328,11 +6366,10 @@
     "zone_create",
     "zone_delete",
     "service_deploy",
-    "service_env",
-    "service_registry",
-    "service_link",
+    "service_update",
     "service_rollback",
-    "service_schedule",
+    "service_schedule_create",
+    "service_schedule_delete",
     "service_delete",
     "runner_create",
     "runner_delete",
@@ -6360,7 +6397,8 @@
     "machine_delete",
     "machine_freeze",
     "machine_import",
-    "machine_media",
+    "machine_iso_attach",
+    "machine_iso_detach",
     "machine_migrate",
     "machine_nic_attach",
     "machine_nic_detach",
@@ -6519,7 +6557,8 @@
     "machines": [
       "machine_freeze",
       "machine_thaw",
-      "machine_media",
+      "machine_iso_attach",
+      "machine_iso_detach",
       "machine_console_create",
       "machine_nic_attach",
       "machine_nic_detach",
@@ -6584,12 +6623,11 @@
       "service_deploy",
       "service_get",
       "service_logs_get",
-      "service_env",
-      "service_registry",
-      "service_link",
+      "service_update",
       "service_list",
       "service_rollback",
-      "service_schedule",
+      "service_schedule_create",
+      "service_schedule_delete",
       "service_delete"
     ],
     "admin": [
@@ -6605,7 +6643,6 @@
       "reconcile_run",
       "platform_power",
       "request_approve",
-      "request_list_all",
       "request_reject",
       "tenant_list",
       "tenant_suspend",

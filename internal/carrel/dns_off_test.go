@@ -190,7 +190,7 @@ func TestPreviewRefusedWithoutDNSProvider(t *testing.T) {
 	alice, ctx := person("alice", false), context.Background()
 	assertOK(t, a.Call(ctx, "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
 	report(t, a, `{"revision":1,"services":[{"id":"t1-hook","current":"v1","versions":[{"version":"v1","state":"ready"}]}]}`)
-	assertOK(t, a.Call(ctx, "service_link", D{"service": "hook", "repo": "alice/hook", "previews": true}, alice))
+	assertOK(t, a.Call(ctx, "service_update", D{"service": "hook", "link": D{"repo": "alice/hook", "previews": true}}, alice))
 	img := "ghcr.io/alice/hook@sha256:" + strings.Repeat("a", 64)
 	do(t, a, "POST", "/services/v1/deploy/alice/hook", "good", strings.NewReader(`{"image":"`+img+`"}`))
 	report(t, a, `{"revision":2,"services":[{"id":"t1-hook","current":"v2","versions":[{"version":"v2","state":"ready"}]}]}`)
@@ -199,8 +199,8 @@ func TestPreviewRefusedWithoutDNSProvider(t *testing.T) {
 	if code != 409 || obj(out["error"])["feature"] != "site_names" {
 		t.Fatalf("preview: %d %s", code, encoded(out))
 	}
-	assertCode(t, a.Call(ctx, "service_link", D{"service": "hook", "repo": "alice/hook", "previews": true}, alice), "unsupported")
-	assertOK(t, a.Call(ctx, "service_link", D{"service": "hook", "repo": "alice/hook"}, alice))
+	assertCode(t, a.Call(ctx, "service_update", D{"service": "hook", "link": D{"repo": "alice/hook", "previews": true}}, alice), "unsupported")
+	assertOK(t, a.Call(ctx, "service_update", D{"service": "hook", "link": D{"repo": "alice/hook"}}, alice))
 	if p.Store.Get("services", serviceID(1, "pr-7-hook")) != nil || len(p.Store.Objects("domains", 1)) != 0 {
 		t.Fatal("a refused preview left a service or a domain")
 	}

@@ -332,8 +332,8 @@ func (e *Execution) ServiceTool(tool string, a, t D) D {
 			})
 		}
 		return D{"dry_run": dry, "service": e.PublicService(f)}
-	case "service_schedule":
-		return e.serviceSchedule(e.Service(t, a["service"]), a, dry)
+	case "service_schedule_create", "service_schedule_delete":
+		return e.serviceSchedule(tool, e.Service(t, a["service"]), a, dry)
 	case "service_delete":
 		f := e.Service(t, a["service"])
 		if a["confirm"] != f["name"] {

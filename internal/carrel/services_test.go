@@ -380,7 +380,7 @@ func TestServiceLogsHideTheHostError(t *testing.T) {
 
 const testEnvKey = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=" // 32 bytes
 
-// putEnv uploads an environment file to a service_env link, from outside.
+// putEnv uploads an environment file to an env link of service_update, from outside.
 func putEnv(t *testing.T, a *App, link, body string) (int, D) {
 	t.Helper()
 	req := httptest.NewRequest("PUT", link, strings.NewReader(body))
@@ -400,8 +400,9 @@ func TestServiceEnvUploadBuildsAVersion(t *testing.T) {
 	assertOK(t, call("service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1", "port": 9000}))
 	report(t, a, `{"revision":1,"services":[{"id":"t1-hook","versions":[{"version":"v1","state":"ready","bytes":1073741824}]}]}`)
 
-	r := call("service_env", D{"service": "hook"})
+	r := call("service_update", D{"service": "hook", "env": D{}})
 	assertOK(t, r)
+	r = obj(r["env"])
 	link := str(r["url"])
 	if !strings.HasPrefix(link, "https://carrel.test/services/v1/env/cfe_") || !strings.Contains(str(r["upload"]), "--data-binary @.env") {
 		t.Fatalf("link %v", r)
@@ -468,7 +469,7 @@ func TestServiceEnvUploadBuildsAVersion(t *testing.T) {
 	// After a rollback to v2 (with the environment) from v3, and a clear in v4,
 	// rolling back to v3 and deploying again brings v3's values, not v4's none.
 	report(t, a, `{"revision":4,"services":[{"id":"t1-hook","current":"v3","versions":[{"version":"v2","state":"ready","bytes":1},{"version":"v3","state":"ready","bytes":1}]}]}`)
-	assertOK(t, call("service_env", D{"service": "hook", "clear": true}))
+	assertOK(t, call("service_update", D{"service": "hook", "clear": []any{"env"}}))
 	report(t, a, `{"revision":5,"services":[{"id":"t1-hook","current":"v4","versions":[{"version":"v3","state":"ready","bytes":1},{"version":"v4","state":"ready","bytes":1}]}]}`)
 	if got := obj(call("service_get", D{"service": "hook"})["service"]); len(strs(got["env_keys"])) != 0 {
 		t.Fatalf("after clear %v", got["env_keys"])
@@ -479,17 +480,17 @@ func TestServiceEnvUploadBuildsAVersion(t *testing.T) {
 		t.Fatalf("deploy after rollback took the wrong environment: %q", env)
 	}
 	// A link dies with its service, even if one of the same name follows.
-	stale := str(call("service_env", D{"service": "hook"})["url"])
+	stale := str(obj(call("service_update", D{"service": "hook", "env": D{}})["env"])["url"])
 	assertOK(t, call("service_delete", D{"service": "hook", "confirm": "hook"}))
 	assertOK(t, call("service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}))
 	if code, _ := putEnv(t, a, stale, "A=1\n"); code != 404 {
 		t.Fatalf("stale link: %d", code)
 	}
-	if code, _ := putEnv(t, a, str(call("service_env", D{"service": "hook"})["url"]), "A=\xff\n"); code != 400 {
+	if code, _ := putEnv(t, a, str(obj(call("service_update", D{"service": "hook", "env": D{}})["env"])["url"]), "A=\xff\n"); code != 400 {
 		t.Fatalf("not UTF-8: %d", code)
 	}
 	// Another tenant cannot ask for a link to it.
-	assertCode(t, a.Call(context.Background(), "service_env", D{"service": "hook"}, person("bob", false)), "not_found")
+	assertCode(t, a.Call(context.Background(), "service_update", D{"service": "hook", "env": D{}}, person("bob", false)), "not_found")
 }
 
 func hostEnv(t *testing.T, a *App, version string) []string {
@@ -505,7 +506,7 @@ func TestServiceEnvNeedsAKeyAndStaysWithItsService(t *testing.T) {
 	p, a := serviceFixture(t)
 	alice := person("alice", false)
 	assertOK(t, a.Call(context.Background(), "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
-	assertCode(t, a.Call(context.Background(), "service_env", D{"service": "hook"}, alice), "unavailable")
+	assertCode(t, a.Call(context.Background(), "service_update", D{"service": "hook", "env": D{}}, alice), "unavailable")
 	p.Config.ServiceEnvKey = testEnvKey
 	sealed := p.sealServiceEnv("1-hook", []string{"A=1"})
 	if got := p.openServiceEnv("1-hook", sealed); len(got) != 1 || got[0] != "A=1" {
@@ -576,14 +577,15 @@ func TestServiceRegistryCredentialsGoToTheirRegistryOnly(t *testing.T) {
 	alice := person("alice", false)
 	call := func(tool string, args D) D { return a.Call(context.Background(), tool, args, alice) }
 	assertOK(t, call("service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}))
-	r := call("service_registry", D{"service": "hook"})
+	r := call("service_update", D{"service": "hook", "registry": D{}})
 	assertOK(t, r)
+	r = obj(r["registry"])
 	link := str(r["url"])
 	if r["registry"] != "ghcr.io" || !strings.Contains(link, "/services/v1/registry/cfr_") || !strings.Contains(str(r["upload"]), "$REGISTRY_TOKEN") {
 		t.Fatalf("link %v", r)
 	}
 	// An environment link does not open the registry path, nor the reverse.
-	envLink := str(call("service_env", D{"service": "hook"})["url"])
+	envLink := str(obj(call("service_update", D{"service": "hook", "env": D{}})["env"])["url"])
 	if code, _ := putEnv(t, a, strings.Replace(envLink, "/env/", "/registry/", 1), `{"username":"u","password":"p"}`); code != 404 {
 		t.Fatalf("env link on the registry path: %d", code)
 	}
@@ -633,8 +635,8 @@ func TestServiceRegistryCredentialsGoToTheirRegistryOnly(t *testing.T) {
 		t.Fatalf("auth for another registry: %d", code)
 	}
 	// clear removes them, and a link not used yet.
-	unused := str(call("service_registry", D{"service": "hook", "registry": "ghcr.io"})["url"])
-	assertOK(t, call("service_registry", D{"service": "hook", "clear": true}))
+	unused := str(obj(call("service_update", D{"service": "hook", "registry": D{"registry": "ghcr.io"}})["registry"])["url"])
+	assertOK(t, call("service_update", D{"service": "hook", "clear": []any{"registry"}}))
 	if code, _ := putEnv(t, a, unused, `{"username":"alice","password":"x"}`); code != 404 {
 		t.Fatalf("link after clear: %d", code)
 	}

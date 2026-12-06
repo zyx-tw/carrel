@@ -148,6 +148,11 @@ UPDATE events SET data=json_set(json_remove(data,'$.function'),'$.service',json_
 CREATE INDEX paired_sites_tenant ON paired_sites(tenant);`)
 		return err
 	},
+	// 6 to 7: stored operations take the tool and argument names of the one
+	// vocabulary (#1490): store_schema_names.go.
+	func(tx *sql.Tx) error {
+		return schema7RenameOperations(tx)
+	},
 }
 
 // SchemaVersion is the version this release writes and reads.

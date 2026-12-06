@@ -189,7 +189,7 @@ func (a *App) serviceRoutes(mux *http.ServeMux) {
 		c := a.ciClaims(r)
 		return D{"version": p.ServiceImageStatus(r.Context(), r.PathValue("tenant"), r.PathValue("service"), r.PathValue("version"), c)}
 	}))
-	// A member's agent uploads an environment file to a service_env link.
+	// A member's agent uploads an environment file to an env link of service_update.
 	env := appHandler(func(w http.ResponseWriter, r *http.Request) D {
 		return p.ReceiveServiceEnv(r.Context(), r.PathValue("token"), r.Body)
 	})

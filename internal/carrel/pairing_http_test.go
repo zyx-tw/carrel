@@ -481,7 +481,7 @@ func TestPrivateSiteRequestDecisions(t *testing.T) {
 	srv, client := pairingServer(t, p, unlimited())
 	id := fileSite(t, p, client, srv.URL)
 	admin := person("root", true)
-	all := p.Execute(context.Background(), "request_list_all", D{}, admin)
+	all := p.Execute(context.Background(), "request_list", D{"all": true}, admin)
 	for _, r := range dicts(all["requests"]) {
 		if r["csr"] != nil {
 			t.Fatal("the list shows the CSR")

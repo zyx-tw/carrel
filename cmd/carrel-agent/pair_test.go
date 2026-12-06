@@ -110,7 +110,7 @@ func TestPairWaitsForApprovalAndSignsIn(t *testing.T) {
 	// The admin approves once the request is filed.
 	var approved carrel.D
 	for approved == nil && ctx.Err() == nil {
-		all := p.Execute(context.Background(), "request_list_all", carrel.D{}, member("root", true))
+		all := p.Execute(context.Background(), "request_list", carrel.D{"all": true}, member("root", true))
 		raw, _ := json.Marshal(all["requests"])
 		var list []carrel.D
 		_ = json.Unmarshal(raw, &list)

@@ -57,7 +57,7 @@ func TestServiceEnvironmentsAreSealedToTheHost(t *testing.T) {
 
 	// Before the host has a key: sealed under service_env_key, as before.
 	const old = "old-marker-value"
-	if code, out := putEnv(t, a, str(call("service_env", D{"service": "hook"})["url"]), "A="+old+"\n"); code != 200 {
+	if code, out := putEnv(t, a, str(obj(call("service_update", D{"service": "hook", "env": D{}})["env"])["url"]), "A="+old+"\n"); code != 200 {
 		t.Fatalf("upload: %d %s", code, encoded(out))
 	}
 	v2 := str(p.Store.Get("services", serviceID(1, "hook"))["pending"])
@@ -81,7 +81,7 @@ func TestServiceEnvironmentsAreSealedToTheHost(t *testing.T) {
 	// A new upload goes to the host's key, and works with no service_env_key.
 	p.Config.ServiceEnvKey = ""
 	const marker = "host-marker-value"
-	if code, out := putEnv(t, a, str(call("service_env", D{"service": "hook"})["url"]), "B="+marker+"\n"); code != 200 {
+	if code, out := putEnv(t, a, str(obj(call("service_update", D{"service": "hook", "env": D{}})["env"])["url"]), "B="+marker+"\n"); code != 200 {
 		t.Fatalf("upload: %d %s", code, encoded(out))
 	}
 	v3 := str(p.Store.Get("services", serviceID(1, "hook"))["pending"])
@@ -142,7 +142,7 @@ func TestRegistryCredentialsAreSealedToTheHost(t *testing.T) {
 	v1 := str(p.Store.Get("services", serviceID(1, "hook"))["pending"])
 	upload := func(secret string) {
 		t.Helper()
-		if code, out := putEnv(t, a, str(call("service_registry", D{"service": "hook"})["url"]), `{"username":"alice","password":"`+secret+`"}`); code != 200 {
+		if code, out := putEnv(t, a, str(obj(call("service_update", D{"service": "hook", "registry": D{}})["registry"])["url"]), `{"username":"alice","password":"`+secret+`"}`); code != 200 {
 			t.Fatalf("upload: %d %s", code, encoded(out))
 		}
 	}
@@ -236,7 +236,7 @@ func TestAnAgentThatOpensOnlyEnvironmentsKeepsOpenCredentials(t *testing.T) {
 	// An agent of #783 registers its key without naming registry.
 	key, _ := envSetKEM.GenerateKey()
 	registerHostKeyOpening(t, a, key)
-	if code, _ := putEnv(t, a, str(call("service_registry", D{"service": "hook"})["url"]), `{"username":"u","password":"p"}`); code != 200 {
+	if code, _ := putEnv(t, a, str(obj(call("service_update", D{"service": "hook", "registry": D{}})["registry"])["url"]), `{"username":"u","password":"p"}`); code != 200 {
 		t.Fatalf("upload: %d", code)
 	}
 	code, out := hostCall(t, a, "GET", "/services/v1/agent/auth?service=t1-hook&version="+v1, testHostToken, "")

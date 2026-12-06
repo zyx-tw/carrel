@@ -150,7 +150,7 @@ func (a *Agent) openBox(info []byte, box string, out any) error {
 	}
 	plain, err := hpke.Open(a.EnvKey, envKDF, envAEAD, info, raw)
 	if err != nil {
-		return fmt.Errorf("the value does not open with this host's key (%s); if the host was rebuilt, an operator trusts its new key first, then the member uploads it again with service_env or service_registry", Fingerprint(a.EnvKey.PublicKey().Bytes()))
+		return fmt.Errorf("the value does not open with this host's key (%s); if the host was rebuilt, an operator trusts its new key first, then the member uploads it again with service_update (env or registry)", Fingerprint(a.EnvKey.PublicKey().Bytes()))
 	}
 	if json.Unmarshal(plain, out) != nil {
 		return errors.New("the sealed value is damaged")

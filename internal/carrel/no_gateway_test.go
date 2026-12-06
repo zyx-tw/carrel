@@ -82,7 +82,7 @@ func TestNoGatewayOffersNoNames(t *testing.T) {
 		"zone_create":        app.Call(ctx, "zone_create", D{"name": "lab.example", "token": "zone-token-0123456789abcdef"}, admin),
 		"deployment_plan":    app.Call(ctx, "deployment_plan", obj(copyValue(https)), alice),
 		"deployment_apply":   app.Call(ctx, "deployment_apply", obj(copyValue(https)), alice),
-		"service_link":       app.Call(ctx, "service_link", D{"service": "hook", "repo": "alice/hook", "previews": true}, alice),
+		"service_update":     app.Call(ctx, "service_update", D{"service": "hook", "link": D{"repo": "alice/hook", "previews": true}}, alice),
 	} {
 		failure := obj(r["error"])
 		if queued := obj(obj(r["operation"])["error"]); len(queued) > 0 {
@@ -101,7 +101,7 @@ func TestNoGatewayOffersNoNames(t *testing.T) {
 	if r := app.Call(ctx, "domain_delete", D{"domain": "app.alice.winlab.tw"}, alice); obj(obj(r["operation"])["error"])["code"] != "not_found" {
 		t.Fatalf("domain_delete: %s", encoded(r))
 	}
-	assertOK(t, app.Call(ctx, "service_link", D{"service": "hook", "repo": "alice/hook"}, alice))
+	assertOK(t, app.Call(ctx, "service_update", D{"service": "hook", "link": D{"repo": "alice/hook"}}, alice))
 	feature := obj(obj(dicts(app.Call(ctx, "catalog_get", D{}, alice)["sites"])[0]["features"])["domains"])
 	if feature["available"] != false || !strings.Contains(str(feature["reason"]), "no_gateway") {
 		t.Fatalf("%s", encoded(feature))

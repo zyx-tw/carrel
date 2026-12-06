@@ -96,7 +96,11 @@ func (a *App) toolRoutes(mux *http.ServeMux, origin string) {
 		}
 		name := r.PathValue("name")
 		if !a.callable(name, who) {
-			jsonResponse(w, 404, D{"ok": false, "error": D{"code": "not_found", "message": "Unknown tool"}})
+			failure := D{"code": "not_found", "message": "Unknown tool"}
+			if _, renamed := renamedTools[name]; renamed {
+				failure = merge(unknownTool(name), D{"code": "not_found"})
+			}
+			jsonResponse(w, 404, D{"ok": false, "error": failure})
 			return
 		}
 		args := D{}

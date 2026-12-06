@@ -219,8 +219,6 @@ func (e *Execution) Admin(tool string, a, w D) D {
 		return e.DomainProxy(a, w)
 	case "domain_transfer":
 		return e.DomainTransfer(a, w)
-	case "request_list_all":
-		return D{"requests": publicRequests(e.S.Objects("requests"))}
 	case "request_approve", "request_reject":
 		r := e.S.Get("requests", str(a["request_id"]))
 		if r == nil {
