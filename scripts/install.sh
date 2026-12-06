@@ -7,7 +7,10 @@
 #   3. on the site's first exit node: bootstrap-platform.py (CT 100, CT 101);
 #      a site file with "private": true has none, so this step is skipped
 #   4. build-templates.py, from --prepared-dir, or with --release v0.30.0 or
-#      newer and no --prepared-dir, from the image the release carries
+#      newer and no --prepared-dir, from the image the release carries.
+#      --image-sums-sha256 pins that image: the SHA-256 its checksum file
+#      (debian-13-minimal.SHA256SUMS) must have, from a source other than
+#      the release (#1491)
 #   5. on a private site: carrel-agent and the node programs from the release
 #      archive (--agent-archive, checked against --agent-sha256), and the
 #      site's WireGuard key; the agent starts once it is paired (-pair)
@@ -31,7 +34,7 @@ set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 site="" admin_key="" join="" storage="" prepared="" vmid_base="" images=() agent_archive="" agent_sha256="" release="" config=""
-release_archive="" release_sha256=""
+release_archive="" release_sha256="" image_sums_sha256=""
 # CARREL_DRY_RUN=1 prints each change instead of making it; checks still run.
 run() {
 	if [[ ${CARREL_DRY_RUN:-} == 1 ]]; then
@@ -64,7 +67,8 @@ while (($#)); do
 	--config) config=$2; shift 2 ;;
 	--release-archive) release_archive=$2; shift 2 ;;
 	--release-sha256) release_sha256=$2; shift 2 ;;
-	-h | --help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	--image-sums-sha256) image_sums_sha256=$2; shift 2 ;;
+	-h | --help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	*) die "unknown argument $1" ;;
 	esac
 done
@@ -139,6 +143,14 @@ if [[ -n $release_archive || -n $release_sha256 ]]; then
 	[[ -n $release ]] || die "--release-archive needs --release"
 	[[ -f $release_archive ]] || die "--release-archive ${release_archive:-(none)} is not a file"
 	[[ $release_sha256 =~ ^[0-9a-f]{64}$ ]] || die "--release-sha256 must be the archive's SHA-256, 64 lowercase hex digits"
+fi
+if [[ -n $image_sums_sha256 ]]; then
+	# A digest that is given and then not used would look like a check that passed.
+	[[ -n $release ]] || die "--image-sums-sha256 needs --release"
+	[[ -z $prepared ]] || die "--image-sums-sha256 is for the image the release carries; --prepared-dir names another one"
+	at_least v0.30.0 "$release" || die "--image-sums-sha256: $release carries no image (v0.30.0 is the first that does)"
+	[[ $image_sums_sha256 =~ ^[0-9a-f]{64}$ ]] ||
+		die "--image-sums-sha256 must be the SHA-256 of debian-13-minimal.SHA256SUMS, 64 lowercase hex digits"
 fi
 if [[ -n $config ]]; then
 	[[ -n $release ]] || die "--config needs --release"
@@ -276,13 +288,26 @@ if [[ -n $release && -z $prepared ]] && at_least v0.30.0 "$release"; then
 	prepared=/var/lib/carrel/prepared/$release
 	base=https://github.com/zyx-tw/carrel/releases/download/$release
 	# A kept image that no longer matches its manifest is fetched again,
-	# not refused on every rerun.
-	if [[ -f $prepared/debian-13-minimal.qcow2 ]] && ! python3 - "$prepared" <<'PY'
+	# not refused on every rerun. With --image-sums-sha256 the kept checksum
+	# file must be the pinned one and the manifest must be the file it lists:
+	# the packed image is gone by then, so the manifest is what ties the kept
+	# image to the pin.
+	if [[ -f $prepared/debian-13-minimal.qcow2 ]] && ! python3 - "$prepared" "$image_sums_sha256" <<'PY'
 import hashlib, json, sys
 from pathlib import Path
-d = Path(sys.argv[1])
-with (d / "debian-13-minimal.qcow2").open("rb") as f:
-    sys.exit(hashlib.file_digest(f, "sha256").hexdigest() != json.loads((d / "debian-13-minimal.json").read_text())["sha256"])
+d, pin = Path(sys.argv[1]), sys.argv[2]
+try:
+    manifest = (d / "debian-13-minimal.json").read_bytes()
+    if pin:
+        sums = (d / "debian-13-minimal.SHA256SUMS").read_bytes()
+        if hashlib.sha256(sums).hexdigest() != pin:
+            sys.exit(1)
+        if (hashlib.sha256(manifest).hexdigest() + "  debian-13-minimal.json").encode() not in sums.splitlines():
+            sys.exit(1)
+    with (d / "debian-13-minimal.qcow2").open("rb") as f:
+        sys.exit(hashlib.file_digest(f, "sha256").hexdigest() != json.loads(manifest)["sha256"])
+except (OSError, ValueError, KeyError, TypeError):
+    sys.exit(1)
 PY
 	then
 		run rm -f "$prepared/debian-13-minimal.qcow2"
@@ -292,6 +317,12 @@ PY
 		for file in debian-13-minimal.SHA256SUMS debian-13-minimal.json debian-13-minimal.qcow2.zst; do
 			run curl -fsSLo "$prepared/$file" "$base/$file"
 		done
+		if [[ -n $image_sums_sha256 ]]; then
+			# The checksum file comes from the same place as the image: only a
+			# digest from elsewhere (the install image) says it is the one meant.
+			run sh -c "echo '$image_sums_sha256  $prepared/debian-13-minimal.SHA256SUMS' | sha256sum -c --strict --quiet 2>/dev/null" ||
+				die "debian-13-minimal.SHA256SUMS of $release is not the file this install was pinned to (its SHA-256 is not $image_sums_sha256): the release's image changed after the install image was made. Make a new install image, or ask who gave you this one"
+		fi
 		# Exactly one line for each file: a missing or doubled line must not pass.
 		run sh -c "cd '$prepared' && test \$(wc -l < debian-13-minimal.SHA256SUMS) = 2 && grep -qxE '[0-9a-f]{64}  debian-13-minimal\\.json' debian-13-minimal.SHA256SUMS && grep -qxE '[0-9a-f]{64}  debian-13-minimal\\.qcow2\\.zst' debian-13-minimal.SHA256SUMS && sha256sum -c --strict --quiet debian-13-minimal.SHA256SUMS"
 		# Unpacked beside, then renamed: a cut unpack is fetched again.
