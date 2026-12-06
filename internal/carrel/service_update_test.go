@@ -166,9 +166,8 @@ func TestServiceUpdateWritesItsPartsTogether(t *testing.T) {
 
 			p.Store.Exec("CREATE TRIGGER full BEFORE INSERT ON objects WHEN " + tc.fails + " BEGIN SELECT RAISE(ABORT,'database or disk is full'); END")
 			before := storedServices(t, p)
-			if r := call("service_update", tc.args); boolean(r["ok"]) {
-				t.Fatalf("the failed write was not reported: %s", encoded(r))
-			}
+			// Not a refusal: the store failed a write the checks had passed.
+			assertCode(t, call("service_update", tc.args), "internal")
 			if after := storedServices(t, p); after != before {
 				t.Fatalf("a failed update left some of its parts.\nbefore:\n%s\nafter:\n%s", before, after)
 			}

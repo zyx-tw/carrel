@@ -156,7 +156,8 @@ func (s *Store) RowsContext(ctx context.Context, q string, args ...any) []D {
 // all. Called on the store of an open transaction it joins that one: the
 // connection is the only one, so a second transaction would wait for it
 // forever. What f wrote is then kept or undone with the outer transaction,
-// and a failure in f must reach the outer one (#1498).
+// so a failure in f must reach the outer one: a caller that recovers from
+// it in between keeps what f wrote before it failed (#1498).
 func (s *Store) Transaction(f func(*Store)) {
 	if s.q != sqlAccess(s.DB) {
 		f(s)
