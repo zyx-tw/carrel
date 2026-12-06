@@ -62,7 +62,8 @@ Carrel needs a certificate for its own name. Pick one:
   [no public address](../sites/example/README.md#no-public-address), at the first exit node's
   underlay address, in your own DNS), and after step 4 place a certificate
   (from any certificate authority) as `fullchain.pem` and `privkey.pem` under
-  `/var/lib/carrel/certificates/live/_origin/` in CT 100 (owner `carrel`, mode 0600 for the key).
+  `/var/lib/carrel/certificates/live/_origin/` in CT 100 (owner `carrel`, mode 0600 for the key;
+  the directories above it are `carrel`'s too, mode 0700).
 
 The details are under step 4 of [Install a site](#install-a-site).
 
@@ -244,6 +245,18 @@ name only the lab's own DNS or this machine's `/etc/hosts` knows does not work y
 
 Run it again to correct a value: its values replace the ones in CT 100's `config.json`, and every
 other key there stays.
+
+Run it again to change where the certificate comes from:
+
+- **From a placed pair to a Cloudflare zone**: the placed pair moves to
+  `/var/lib/carrel/certificates/placed/_origin-<time>` in CT 100, and carrel gets a certificate of
+  its own. The command waits until the name serves that certificate.
+  - With no tenant yet, the name serves the placed pair until then. With tenants, it serves no
+    certificate in between (about a minute).
+  - When carrel gets no certificate in 5 minutes (a wrong zone or token), the command puts the
+    placed pair back, says so and ends with an error. Correct the value and run it again.
+- **From a Cloudflare zone to a placed pair**: the zone and its token leave `config.json`, and the
+  pair you name is served. carrel no longer renews it: replace it before it ends.
 
 It installs the control plane from the archive the first start checked against the image's digest.
 Only the guest template image is fetched now, from the same release. Its checksum file must be
@@ -443,9 +456,13 @@ With `--release` and `--config`, `install.sh` also does step 4 and installs the 
    nor renews the certificate of its own name and writes no record for it. The operator points the
    name at `public_address` and places a certificate for it (from any certificate authority) as
    `<certificate_dir>/live/_origin/fullchain.pem` and `privkey.pem` (default `certificate_dir`
-   `/var/lib/carrel/certificates`; owner `carrel`, mode 0600 for the key). The next reconcile gives
+   `/var/lib/carrel/certificates`; owner `carrel`, mode 0600 for the key). Make the directories
+   as `carrel` too (`install -d -o carrel -g carrel -m 700` on each): carrel keeps the pairs it
+   issues beside it, and cannot once they are root's. The next reconcile gives
    the pair to the gateway, which then serves the origin, with or without tenants (#994). To
-   replace it, write the new files and run `reconcile_run`. The maintenance pass logs
+   replace it, write the new files and run `reconcile_run`. A site that gets a provider later keeps
+   the placed pair until a third of its lifetime is left: carrel then issues its own and moves the
+   placed one to `<certificate_dir>/placed/` (#1492). The maintenance pass logs
    `origin_certificate_missing` while there is no pair and `origin_certificate_expiring` (with
    `days_left`) once fewer than 30 days remain, at most once a day. Setting only one of the two keys is
    a mistake: registration stays paused, as before. Decide before the first tenant registers:

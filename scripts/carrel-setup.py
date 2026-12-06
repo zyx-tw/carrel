@@ -43,6 +43,8 @@ import json
 import os
 import re
 import shutil
+import socket
+import ssl
 import subprocess
 import sys
 import time
@@ -55,7 +57,9 @@ WORK = Path("/var/lib/carrel/setup")
 CONTROL = "100"
 CONFIG = "/etc/carrel/config.json"
 ISSUE = Path("/etc/issue.d/carrel.issue")
-ORIGIN_PAIR = "/var/lib/carrel/certificates/live/_origin"
+CERTIFICATES = "/var/lib/carrel/certificates"
+ORIGIN_PAIR = f"{CERTIFICATES}/live/_origin"
+PLACED_PAIRS = f"{CERTIFICATES}/placed"
 MAIN_SITE = "the main site provides it from step 2 of #1479 on; until then give your own"
 
 SIGN_IN = ("issuer", "admin_group", "member_group")
@@ -226,11 +230,91 @@ def replace_config(path):
     run("pct", "exec", CONTROL, "--", "mv", incoming, CONFIG)
 
 
+def own_directories(*last):
+    """carrel's certificate directories and `last`, all carrel's own.
+
+    install -d gives the owner it is told to the directories it is given, not to the ones it
+    makes above them: those were root's, and carrel, which keeps its account and the pairs it
+    issues beside a placed one, could then never get a certificate itself (#1492)."""
+    made = (CERTIFICATES, f"{CERTIFICATES}/live", *last)
+    run("pct", "exec", CONTROL, "--", "install", "-d", "-o", "carrel", "-g", "carrel", "-m", "700", *made)
+
+
 def place_certificate(certificate, key):
     """The origin's pair, placed where the gateway reads it (handbook, Minimal install, step 3)."""
-    run("pct", "exec", CONTROL, "--", "install", "-d", "-o", "carrel", "-g", "carrel", "-m", "700", ORIGIN_PAIR)
+    if inside("test", "-L", ORIGIN_PAIR).returncode == 0:
+        # A pair carrel issued is a link into its archive. Written through the link, the
+        # placed pair would look issued to the next run, and to carrel (#1492). carrel is
+        # stopped first: it must not issue again into the gap. The restart below starts it.
+        run("pct", "exec", CONTROL, "--", "systemctl", "stop", "carrel")
+        run("pct", "exec", CONTROL, "--", "rm", ORIGIN_PAIR)
+    own_directories(ORIGIN_PAIR)
     for source, name, mode in ((certificate, "fullchain.pem", "644"), (key, "privkey.pem", "600")):
         run("pct", "push", CONTROL, source, f"{ORIGIN_PAIR}/{name}", "--user", "carrel", "--group", "carrel", "--perms", mode)
+
+
+def set_placed_pair_aside():
+    """Move a pair placed before out of the way of the one carrel gets itself: where it went, or None.
+
+    carrel keeps the pair that is there until a third of its lifetime is left, whoever
+    made it (#1492). A placed pair is a directory; one carrel issued is a link."""
+    if inside("sh", "-c", f'test -d "{ORIGIN_PAIR}" && ! test -L "{ORIGIN_PAIR}"').returncode:
+        return None
+    kept = f"{PLACED_PAIRS}/_origin-{time.strftime('%Y%m%dT%H%M%S')}"
+    # An earlier version of this command left the directories above the pair to root.
+    own_directories(PLACED_PAIRS)
+    # -T: a second run in the same second fails here, and does not move into the first one's directory.
+    run("pct", "exec", CONTROL, "--", "mv", "-T", ORIGIN_PAIR, kept)
+    return kept
+
+
+def served_certificate(host, address):
+    """The certificate the name serves on this machine's address, as DER, or None."""
+    context = ssl.create_default_context()
+    # Which certificate, not whether this machine trusts it.
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    try:
+        with (
+            socket.create_connection((address, 443), timeout=5) as raw,
+            context.wrap_socket(raw, server_hostname=host) as tls,
+        ):
+            return tls.getpeercert(binary_form=True)
+    except OSError:
+        return None
+
+
+def issued_certificate():
+    """The certificate carrel issued for its own name, as DER, or None while it has none."""
+    if inside("test", "-L", ORIGIN_PAIR).returncode:
+        return None
+    first = re.search(
+        r"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----",
+        inside("cat", f"{ORIGIN_PAIR}/fullchain.pem").stdout,
+        re.DOTALL,
+    )
+    try:
+        return ssl.PEM_cert_to_DER_cert(first.group(0)) if first else None
+    except ValueError:
+        # Not base64 between the markers: no certificate yet, as far as this wait can tell.
+        return None
+
+
+def wait_issued(host, address, seconds=300):
+    """Wait for carrel's own certificate after a placed pair was set aside: "served", "issued" or "".
+
+    /healthz says nothing here: a gateway with no tenant keeps serving the pair it
+    was given last, so the name answers whether carrel got a certificate or not."""
+    deadline = time.monotonic() + seconds
+    state = ""
+    while time.monotonic() < deadline:
+        issued = issued_certificate()
+        if issued:
+            state = "issued"
+            if served_certificate(host, address) == issued:
+                return "served"
+        time.sleep(5)
+    return state
 
 
 def discovery(issuer, fetch):
@@ -456,15 +540,43 @@ def setup(args):
     finally:
         # It can hold the DNS provider's token, and CT 100 has its copy.
         path.unlink(missing_ok=True)
+    aside = None
     if certificate:
         place_certificate(certificate, key)
-    if certificate or changed:
+    elif config.get("cloudflare_zone"):
+        # The source named now is the DNS provider: a pair placed by an earlier run would stay in use.
+        aside = set_placed_pair_aside()
+        if aside:
+            say(f"the certificate placed before is now at {aside} in CT {CONTROL}: carrel gets a new one through Cloudflare")
+    if certificate or changed or aside:
         # carrel reads config.json at start, and sends a placed pair to the
         # gateway on a maintenance pass: one runs at start, the next 5 minutes
         # later. The install started carrel before its user existed to own the pair.
         run("pct", "exec", CONTROL, "--", "systemctl", "restart", "carrel")
     address = site["nodes"][0]["address"]
     host = urlsplit(config["origin"]).hostname
+    if aside:
+        got = wait_issued(host, address)
+        log = f"pct exec {CONTROL} -- journalctl -u carrel -n 50"
+        if not got and issued_certificate():
+            # It came between the last look and now: the placed pair has no place to go back to.
+            got = "issued"
+        if not got:
+            # Nothing is lost by going back: the name serves the placed pair again, and a
+            # corrected zone or token is one more run of this command.
+            run("pct", "exec", CONTROL, "--", "mv", "-T", aside, ORIGIN_PAIR)
+            run("pct", "exec", CONTROL, "--", "systemctl", "restart", "carrel")
+            raise SystemExit(
+                f"carrel-setup: carrel got no certificate through Cloudflare within 5 minutes: see why with {log}. "
+                "The certificate placed before is back in its place and is served as before. "
+                "Correct the zone or the token file and run this again"
+            )
+        if got == "issued":
+            raise SystemExit(
+                f"carrel-setup: carrel has a certificate of its own, but {host} does not serve it on {address} "
+                f"after 5 minutes: see {log}. The certificate placed before is at {aside} in CT {CONTROL}"
+            )
+        say(f"{host} serves the certificate carrel got through Cloudflare")
     health = wait_healthy(config["origin"], address)
     if not health:
         raise SystemExit(

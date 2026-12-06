@@ -199,6 +199,7 @@ var ErrInvalidPair = errors.New("certificate files do not form a valid pair")
 
 // Store writes a new generation of name under base and points live/<name>
 // at it. The two generations before it stay for a reader's current copy.
+// A placed pair found at live/<name> is moved to placed/<name>-<generation>.
 func Store(base, name string, fullchain, key []byte) error {
 	if _, err := tls.X509KeyPair(fullchain, key); err != nil {
 		return ErrInvalidPair
@@ -222,6 +223,18 @@ func Store(base, name string, fullchain, key []byte) error {
 	_ = os.Remove(next)
 	if err := os.Symlink(filepath.Join("..", "archive", name, generation), next); err != nil {
 		return err
+	}
+	// A pair an operator placed is a plain directory, and a link cannot be
+	// renamed over one: every issuance would end here, after the certificate
+	// authority counted it (#1492). The placed pair steps aside, kept.
+	if info, err := os.Lstat(link); err == nil && info.IsDir() {
+		aside := filepath.Join(base, "placed")
+		if err := os.MkdirAll(aside, 0700); err != nil {
+			return err
+		}
+		if err := os.Rename(link, filepath.Join(aside, name+"-"+generation)); err != nil {
+			return err
+		}
 	}
 	if err := os.Rename(next, link); err != nil {
 		return err

@@ -349,6 +349,38 @@ func TestResumedDeploymentStopsWithoutDNSProvider(t *testing.T) {
 	}
 }
 
+// A pair the operator placed is a plain directory, and a pair carrel issues is
+// a link: when the site gets a DNS provider later, the issued pair must take
+// the name, and the placed one is kept beside it (#1492).
+func TestAnIssuedPairTakesThePlaceOfAPlacedOne(t *testing.T) {
+	p, _ := dnsOffFixture(t)
+	e := p.execution(context.Background())
+	dir := filepath.Join(p.Config.CertificateDir, "live", originLineage)
+	must(os.MkdirAll(dir, 0o700))
+	placed, placedKey := testPair(t)
+	must(os.WriteFile(filepath.Join(dir, "fullchain.pem"), placed, 0o600))
+	must(os.WriteFile(filepath.Join(dir, "privkey.pem"), placedKey, 0o600))
+	issued, issuedKey := testPair(t)
+	e.storeCertificate(originLineage, issued, issuedKey)
+	path, _, ok := e.originFiles()
+	if got, err := os.ReadFile(path); !ok || err != nil || string(got) != string(issued) {
+		t.Fatal("the live pair is not the issued one", ok, err)
+	}
+	kept, _ := filepath.Glob(filepath.Join(p.Config.CertificateDir, "placed", originLineage+"-*", "fullchain.pem"))
+	if len(kept) != 1 {
+		t.Fatal("the placed pair was not kept", kept)
+	}
+	if got, _ := os.ReadFile(kept[0]); string(got) != string(placed) {
+		t.Fatal("the kept pair is not the placed one")
+	}
+	// The next generation replaces a link, as before.
+	again, againKey := testPair(t)
+	e.storeCertificate(originLineage, again, againKey)
+	if kept, _ := filepath.Glob(filepath.Join(p.Config.CertificateDir, "placed", "*")); len(kept) != 1 {
+		t.Fatal("an issued pair was set aside", kept)
+	}
+}
+
 // With no DNS provider the operator places the origin pair in
 // certificate_dir/live/_origin, a plain directory; the gateway serves it on
 // the next build, with no tenant too, and the maintenance pass warns once a
