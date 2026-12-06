@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.41.0](https://github.com/zyx-tw/carrel/compare/v0.40.1...v0.41.0) (2026-12-06)
+
+
+### Features
+
+* install carrel from a stick ([#1487](https://github.com/zyx-tw/carrel/issues/1487)) ([f33b87a](https://github.com/zyx-tw/carrel/commit/f33b87af55bb0f74ce6e455672f0fc0b4a3c2de6))
+
 ## [0.40.1](https://github.com/zyx-tw/carrel/compare/v0.40.0...v0.40.1) (2026-12-06)
 
 
