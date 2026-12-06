@@ -441,7 +441,9 @@ def test_a_firewall_that_does_not_load_leaves_the_site_file_as_it_was(tmp_path, 
     def outside(*argv):
         # The rules are loaded again from the file that is back in place.
         again.append((argv, json.loads(module.SITE.read_text())))
-        return subprocess.CompletedProcess(argv, 0 if len(again) == 1 else 1, "", "")
+        return subprocess.CompletedProcess(
+            argv, 0 if len(again) == 1 else 1, "", "Traceback\nnft: no such table\n"
+        )
 
     monkeypatch.setattr(module, "run", run)
     monkeypatch.setattr(module, "outside", outside)
@@ -452,7 +454,8 @@ def test_a_firewall_that_does_not_load_leaves_the_site_file_as_it_was(tmp_path, 
     assert again == [(("python3", Path("/opt/scripts/bootstrap-platform.py"), "--firewall"), site)]
     # When that fails too, the message names the command that brings the rules back.
     with pytest.raises(
-        SystemExit, match="may hold the new opening: run python3 /opt/scripts/bootstrap-platform.py"
+        SystemExit,
+        match=r"may hold the new opening \(nft: no such table\): run python3 /opt/scripts/bootstrap-platform.py",
     ):
         module.open_issuer(dict(site), ["192.168.1.30:443"], Path("/opt/scripts"))
     assert json.loads(module.SITE.read_text()) == site
@@ -469,7 +472,8 @@ def test_a_firewall_that_does_not_load_leaves_the_site_file_as_it_was(tmp_path, 
         "sso.example.123",
         "a b",
         "",
-        "sso_.example.org",
+        "sso.example.org\n",
+        "sso..example.org",
     ],
 )
 def test_a_host_that_is_no_name_is_not_looked_up(monkeypatch, host):
@@ -480,6 +484,12 @@ def test_a_host_that_is_no_name_is_not_looked_up(monkeypatch, host):
     lookups(module, monkeypatch, {"sso.example.org": ["203.0.113.5"], host: ["10.0.0.1"]})
     document = dict(DOCUMENT, token_endpoint=f"https://{host}/token")
     assert module.dropped_addresses(OWN["issuer"], document) == []
+
+
+def test_a_name_with_an_underscore_is_looked_up_as_carrel_would(monkeypatch):
+    module = load()
+    asked = lookups(module, monkeypatch, {"sso_1.example.org": ["10.0.0.1"]})
+    assert module.resolved("sso_1.example.org") == ["10.0.0.1"] and asked == ["sso_1.example.org"]
 
 
 def test_a_container_that_does_not_answer_is_not_a_missing_name(monkeypatch):

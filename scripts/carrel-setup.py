@@ -256,8 +256,9 @@ def issuer_answers(issuer):
 
 # A DNS name as carrel (Go) would look it up. glibc also reads 10.1 and 0x0a000001 as
 # addresses, which Go does not: a last label of digits or hex is no name (#1500).
-NAME = re.compile(r"^(?!-)[A-Za-z0-9-]{1,63}(?<!-)(\.(?!-)[A-Za-z0-9-]{1,63}(?<!-))*\.?$")
-NUMERIC = re.compile(r"^(\d+|0[xX][0-9a-fA-F]*)$")
+# An underscore is no hostname character, but Go looks such a name up, so it stays.
+NAME = re.compile(r"(?!-)[A-Za-z0-9_-]{1,63}(?<!-)(\.(?!-)[A-Za-z0-9_-]{1,63}(?<!-))*\.?")
+NUMERIC = re.compile(r"\d+|0[xX][0-9a-fA-F]*")
 
 
 def resolved(host):
@@ -266,12 +267,14 @@ def resolved(host):
         return [str(ipaddress.IPv4Address(host))]
     except ValueError:
         pass
-    if not NAME.match(host) or NUMERIC.match(host.rstrip(".").rsplit(".", 1)[-1]):
+    if not NAME.fullmatch(host) or NUMERIC.fullmatch(host.rstrip(".").rsplit(".", 1)[-1]):
         return []
     # "--": a host from the issuer's document is never an option of getent.
     got = inside("getent", "ahostsv4", "--", host)
     if got.returncode not in (0, 2):
-        # 2 is getent's "no such name". Anything else is CT 100 itself, such as a stopped container.
+        # 2 is getent with no answer: a name that does not exist, or a resolver that gave none in
+        # time. Both end as "no address", which opens nothing. Anything else is CT 100 itself,
+        # such as a stopped container.
         raise SystemExit(
             f"carrel-setup: could not ask carrel (CT {CONTROL}) for the address of {host} "
             f"(exit {got.returncode}): {got.stderr.strip() or 'no reason given'}. Is CT {CONTROL} running? (pct status {CONTROL})"
@@ -335,10 +338,11 @@ def open_issuer(site, addresses, scripts):
         shutil.copy2(kept, SITE)
         # The new rules may have loaded before the step that failed.
         back = outside("python3", scripts / "bootstrap-platform.py", "--firewall")
+        said = (back.stderr.strip().splitlines() or ["no reason given"])[-1]
         rules = (
             "and so are the rules"
             if back.returncode == 0
-            else f"but the rules may hold the new opening: run python3 {scripts}/bootstrap-platform.py --firewall"
+            else f"but the rules may hold the new opening ({said}): run python3 {scripts}/bootstrap-platform.py --firewall"
         )
         raise SystemExit(
             f"carrel-setup: the firewall step failed (see above). {SITE} is back to what it was, {rules}"
