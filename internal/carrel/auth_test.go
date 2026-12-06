@@ -311,6 +311,9 @@ func TestOAuthRefusedExchangeLogsNoPartOfABrokenReply(t *testing.T) {
 			if err != nil {
 				return
 			}
+			// After the request: bytes that arrive before one are no reply
+			// to it, and net/http logs their first line itself.
+			_, _ = conn.Read(make([]byte, 4096))
 			_, _ = conn.Write([]byte("leaked-in-the-first-line\r\n\r\n"))
 			_ = conn.Close()
 		}
