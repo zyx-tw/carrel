@@ -189,6 +189,8 @@ def drive(
     linked, got, log = flags.pop("linked", False), flags.pop("got", "served"), flags.pop("log", None)
     # health: what the wait for /healthz at carrel's name ends with.
     health = flags.pop("health", ("healthy", '{"status":"ok"}'))
+    # fault, key_fault: what the look at the pair named on the command line finds.
+    fault, key_fault = flags.pop("fault", ""), flags.pop("key_fault", "")
     for name in ("fullchain.pem", "privkey.pem"):
         (tmp_path / name).write_text("pem")
     install = {
@@ -210,6 +212,8 @@ def drive(
     monkeypatch.setattr(module, "ISSUE", tmp_path / "issue.d" / "carrel.issue")
     monkeypatch.setattr(module.os, "geteuid", lambda: 0)
     monkeypatch.setattr(module, "wait_healthy", lambda origin, address: health)
+    monkeypatch.setattr(module, "certificate_fault", lambda path, host: fault)
+    monkeypatch.setattr(module, "key_fault", lambda certificate, key: key_fault)
     monkeypatch.setattr(module, "held_config", lambda: held)
     calls, pushed = [] if log is None else log, []
     monkeypatch.setattr(
@@ -545,6 +549,7 @@ def waiting(module, monkeypatch, looks, linked=False):
     monkeypatch.setattr(module.time, "sleep", lambda seconds: None)
     looks, asked = iter(looks), []
     monkeypatch.setattr(module, "origin_certificate", lambda: b"held")
+    monkeypatch.setattr(module, "held_fault", lambda held, host: "")
     monkeypatch.setattr(
         module, "healthz", lambda host, address, held: asked.append((host, address, held)) or next(looks)
     )
@@ -582,6 +587,71 @@ def test_a_certificate_carrel_issued_is_waited_for_while_it_renews(monkeypatch):
     asked = waiting(module, monkeypatch, [("refused", "has expired")] * 2 + [("healthy", "{}")], linked=True)
     assert module.wait_healthy(OWN["origin"], "192.168.1.20") == ("healthy", "{}")
     assert len(asked) == 3
+
+
+def test_a_held_certificate_the_gateway_would_not_take_is_refused_unasked(monkeypatch):
+    """The gateway serves no pair for another name or out of date: no answer of the name tells (#1508)."""
+    module = load()
+    asked = waiting(module, monkeypatch, [("silent", "")] * 9)
+    monkeypatch.setattr(
+        module, "held_fault", lambda held, host: (host == HOST and held == b"held") * "has expired"
+    )
+    assert module.wait_healthy(OWN["origin"], "192.168.1.20") == ("refused", "has expired")
+    assert not asked
+
+
+@pytest.mark.parametrize(
+    ("change", "why"),
+    [
+        ({}, ""),
+        ({"authority": True}, ""),
+        ({"name": "*.example.org"}, ""),
+        ({"name": "other.example.org"}, "is not a certificate for this name"),
+        ({"dates": ("20200101000000Z", "20200102000000Z")}, "has expired"),
+        ({"dates": ("20990101000000Z", "20990102000000Z")}, "is not valid yet by this machine's clock"),
+    ],
+)
+def test_a_certificate_is_looked_at_before_it_is_placed(tmp_path, change, why):
+    module = load()
+    if change.get("authority"):
+        change = {"authority": pair(tmp_path, "lab-authority")}
+    key, certificate = pair(tmp_path, "placed", **change)
+    assert module.certificate_fault(certificate, HOST) == why
+    assert module.held_fault(der(certificate), HOST) == why
+    assert module.key_fault(certificate, key) == ""
+
+
+def test_a_file_that_is_no_certificate_and_a_key_that_is_anothers(tmp_path):
+    module = load()
+    key, certificate = pair(tmp_path, "placed")
+    other, _ = pair(tmp_path, "other")
+    unreadable = "is no private key this machine can read (PEM, with no passphrase)"
+    (tmp_path / "text").write_bytes(b"not PEM \xff\xfe")
+    assert (
+        module.certificate_fault(tmp_path / "text", HOST) == "is no certificate this machine can read (PEM)"
+    )
+    assert module.key_fault(certificate, other) == f"is not the key of {certificate}"
+    assert module.key_fault(certificate, tmp_path / "text") == unreadable
+    locked = tmp_path / "locked.key"
+    openssl("pkey", "-in", key, "-aes256", "-passout", "pass:secret", "-out", locked)
+    assert module.key_fault(certificate, locked) == unreadable
+
+
+@pytest.mark.parametrize(
+    ("found", "message"),
+    [
+        (
+            {"fault": "has expired"},
+            r"fullchain\.pem has expired: carrel\.example\.org needs .* Nothing was placed",
+        ),
+        ({"key_fault": "is not the key of x"}, r"privkey\.pem is not the key of x\. Nothing was placed"),
+    ],
+)
+def test_a_pair_the_gateway_would_not_take_changes_nothing(tmp_path, monkeypatch, found, message):
+    log = []
+    with pytest.raises(SystemExit, match=message):
+        drive(tmp_path, monkeypatch, held=None, log=log, **found)
+    assert not [c for c in log if "install.sh" in str(c[0]) or c[:2] == ["pct", "push"]]
 
 
 def test_a_second_run_reads_the_pair_placed_before(tmp_path, monkeypatch):

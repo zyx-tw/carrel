@@ -48,6 +48,7 @@ import socket
 import ssl
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -198,12 +199,15 @@ def run(*argv):
 
 def inside(*argv):
     """A command in the control plane's container, not checked."""
-    return subprocess.run(["pct", "exec", CONTROL, "--", *argv], capture_output=True, text=True, check=False)
+    # errors: a file a person placed can hold any bytes.
+    return subprocess.run(
+        ["pct", "exec", CONTROL, "--", *argv], capture_output=True, text=True, errors="replace", check=False
+    )
 
 
 def outside(*argv):
     """A command on this host, not checked."""
-    return subprocess.run([str(a) for a in argv], capture_output=True, text=True, check=False)
+    return subprocess.run([str(a) for a in argv], capture_output=True, text=True, errors="replace", check=False)
 
 
 def held_config():
@@ -454,13 +458,50 @@ def console(*lines):
     subprocess.run(["agetty", "--reload"], check=False)
 
 
-# What a certificate that is in place and served can still fail on, by OpenSSL's number for it
-# (X509_V_ERR_*). None of the 3 mends itself while this waits.
+# What a certificate can fail on whoever signed it, by OpenSSL's number for it (X509_V_ERR_*).
 REFUSED = {
     9: "is not valid yet by this machine's clock",
     10: "has expired",
     62: "is not a certificate for this name",
 }
+
+
+def certificate_fault(path, host):
+    """Why the first certificate in the PEM file `path` cannot serve `host`: "" when it can.
+
+    The name and the dates, with the certificate itself as the anchor: who signed it is not
+    asked. The gateway takes no pair that fails here, so the name would never serve it
+    and a wait would only say that something else answers, or nothing (#1508)."""
+    if not shutil.which("openssl"):
+        return ""
+    got = outside("openssl", "verify", "-partial_chain", "-trusted", path, "-verify_hostname", host, path)
+    if got.returncode == 0:
+        return ""
+    code = re.search(r"error (\d+) at", got.stderr + got.stdout)
+    if not code:
+        return "is no certificate this machine can read (PEM)"
+    # Another number is nothing this check is about: the wait says what the name then serves.
+    return REFUSED.get(int(code.group(1)), "")
+
+
+def key_fault(certificate, key):
+    """Why `key` cannot serve with `certificate`: "" when it is the certificate's own key."""
+    if not shutil.which("openssl"):
+        return ""
+    of_certificate = outside("openssl", "x509", "-in", certificate, "-noout", "-pubkey").stdout
+    # -passin: a key behind a passphrase must not ask for it on the console.
+    of_key = outside("openssl", "pkey", "-in", key, "-pubout", "-passin", "pass:").stdout
+    if not of_key:
+        return "is no private key this machine can read (PEM, with no passphrase)"
+    return "" if of_certificate == of_key else f"is not the key of {certificate}"
+
+
+def held_fault(held, host):
+    """certificate_fault() of a certificate held as DER."""
+    with tempfile.NamedTemporaryFile("w", suffix=".pem") as file:
+        file.write(ssl.DER_cert_to_PEM_cert(held))
+        file.flush()
+        return certificate_fault(file.name, host)
 
 
 def healthz(host, address, held, port=443):
@@ -501,7 +542,8 @@ def healthz(host, address, held, port=443):
     except ssl.SSLCertVerificationError as e:
         why = REFUSED.get(e.verify_code)
         return ("refused", why) if why else ("other certificate", "")
-    except OSError:
+    except (OSError, ValueError):
+        # ValueError: a name TLS cannot ask for (a label over 63 characters).
         return "silent", ""
 
 
@@ -515,10 +557,17 @@ def wait_healthy(origin, address, seconds=300):
     state, detail = "silent", ""
     while time.monotonic() < deadline:
         held = origin_certificate()
-        state, detail = healthz(host, address, held) if held else ("no certificate", "")
+        why = held_fault(held, host) if held else ""
+        if not held:
+            state, detail = "no certificate", ""
+        elif why:
+            # The gateway serves no such pair: no answer of the name would ever be this one.
+            state, detail = "refused", why
+        else:
+            state, detail = healthz(host, address, held)
         if state == "healthy":
             break
-        if state == "refused" and inside("test", "-L", ORIGIN_PAIR).returncode:
+        if state == "refused" and inside("test", "-L", ORIGIN_PAIR).returncode == 1:
             # A placed pair stays as it is. One carrel issued (a link) it replaces itself: wait for that.
             break
         time.sleep(5)
@@ -569,6 +618,18 @@ def setup(args):
     held = held_config()
     if held is not None:
         config = merged(held, config, bool(certificate))
+    if certificate:
+        # Before anything is installed or placed: the gateway takes no such pair, and with
+        # tenants it then takes no other change either.
+        fault = certificate_fault(certificate, urlsplit(config["origin"]).hostname)
+        if fault:
+            raise SystemExit(
+                f"carrel-setup: {certificate} {fault}: {urlsplit(config['origin']).hostname} needs "
+                "a certificate for its name that is in date. Nothing was placed"
+            )
+        fault = key_fault(certificate, key)
+        if fault:
+            raise SystemExit(f"carrel-setup: {key} {fault}. Nothing was placed")
     WORK.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = WORK / "config.json"
     path.touch(mode=0o600)
@@ -644,7 +705,7 @@ def setup(args):
             "silent": f"{config['origin']}/healthz did not answer on {address} within 5 minutes",
             "no certificate": f"carrel holds no certificate for {host} after 5 minutes ({pair})",
             "other certificate": f"{host} answers on {address}, but after 5 minutes not with the certificate at {pair}: "
-            "carrel gives the gateway a pair only when the key is the certificate's",
+            "the gateway has not taken that pair",
             "refused": f"the certificate at {pair} {health}: {host} needs one for its name that is in date "
             "(--certificate and --key place another)",
             "unhealthy": f"{config['origin']}/healthz answers on {address} with the right certificate, "

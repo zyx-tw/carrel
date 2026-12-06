@@ -273,8 +273,11 @@ Make a new install image and compare the digests it prints with the old ones bef
 Check: it prints the answer of `/healthz`, then the DNS record to add and the line that connects
 an agent. When the name does not answer within 5 minutes, the error says which way: nothing
 answers on the address, carrel holds no certificate, the name answers with another certificate
-than the one in CT 100, or `/healthz` answers with another status. A placed certificate for another
-name, or one out of date, ends the command at once.
+than the one in CT 100, or `/healthz` answers with another status.
+
+A certificate for another name, one out of date, or a key that is not the certificate's own is
+refused before anything is installed or placed: the gateway takes no such pair. A placed pair
+that goes out of date later ends a second run at once, with that reason.
 
 ```
 {"modified":false,"release":true,"revision":"...","service":"carrel","status":"ok","version":"0.41.0"}
