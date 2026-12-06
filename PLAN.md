@@ -265,7 +265,7 @@ a token exchange, which extends it to 90 days, so unused registrations cannot fi
 | | `runner_list` | Runners with machine, provider, URL and labels |
 | | `runner_delete` | `runner`, `confirm: <name>`; returns the commands that stop and unregister it |
 | Services (planned) | `service_deploy` | `service`, `image`, `port`, `memory_mb`, `instance: reuse \| fresh`, `idle_seconds`, `timeout_seconds`, `schedule`, `wake_path`; returns the URL (section 7.11) |
-| | `service_update` | `service`, and one or more of `env: {}` (a single-use link for the environment file), `registry: {registry}` (a single-use link for a private registry's credentials) and `link: {repo, branch, previews}` (deploy on every push with GitHub OIDC, and each pull request to its own preview); `clear: [env, registry, link]` removes them. Every part is checked before one is applied (section 7.11) |
+| | `service_update` | `service`, and one or more of `env: {}` (a single-use link for the environment file), `registry: {registry}` (a single-use link for a private registry's credentials) and `link: {repo, branch, previews}` (deploy on every push with GitHub OIDC, and each pull request to its own preview); `clear: [env, registry, link]` removes them. Every part is checked before one is applied, and the parts are written in one transaction: all of them, or none (section 7.11) |
 | | `service_get`, `service_list` | state, URL, current and previous version, wake times of the last 24 hours |
 | | `service_logs_get` | `service`, `since`; the output the platform captured |
 | | `service_rollback` | `service`; switches back to the previous version |

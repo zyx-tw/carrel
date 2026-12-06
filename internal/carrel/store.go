@@ -151,7 +151,18 @@ func (s *Store) RowsContext(ctx context.Context, q string, args ...any) []D {
 	readFailed(rows.Err())
 	return result
 }
+
+// Transaction runs f on a store whose writes are kept together or not at
+// all. Called on the store of an open transaction it joins that one: the
+// connection is the only one, so a second transaction would wait for it
+// forever. What f wrote is then kept or undone with the outer transaction,
+// so a failure in f must reach the outer one: a caller that recovers from
+// it in between keeps what f wrote before it failed (#1498).
 func (s *Store) Transaction(f func(*Store)) {
+	if s.q != sqlAccess(s.DB) {
+		f(s)
+		return
+	}
 	tx, e := s.DB.BeginTx(context.Background(), nil)
 	must(e)
 	defer tx.Rollback()
