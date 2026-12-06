@@ -534,7 +534,7 @@ func (p *Platform) AgentNext(ctx context.Context, token string) D {
 				return D{"release": D{"id": r["id"], "sha": r["sha"], "sha256": r["sha256"], "size": r["size"], "url": p.appOrigin() + "/apps/v1/agent/releases/" + id}}
 			}
 		}
-		// app_logs_get requests ride on the same poll (app_logs_get.go).
+		// app_logs_get requests ride on the same poll (app_logs.go).
 		if asks := p.appLogs.collect(ctx, appLogKey(app), 0); len(asks) > 0 {
 			return D{"logs": asks}
 		}
