@@ -13,7 +13,7 @@ The name and the sign-in are 2 separate sets of values, and each is your own or
 the main site's (PLAN 8.4, Federation):
 
 - The name: --origin, with a certificate you place (--certificate and --key) or
-  a Cloudflare zone carrel gets one from (--cloudflare-zone and
+  a Cloudflare zone carrel gets one from (--cloudflare-zone, the zone's ID, and
   --cloudflare-token-file).
 - The sign-in: --issuer with --admin-group and --member-group.
 
@@ -31,6 +31,7 @@ host. It changes nothing.
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -51,7 +52,7 @@ ASK = {
     "origin": "The URL people reach this carrel at, such as https://carrel.example.org",
     "certificate": "The certificate chain of that name, as a PEM file (empty: carrel gets one from a Cloudflare zone)",
     "key": "The private key of that certificate, as a PEM file",
-    "cloudflare_zone": "The Cloudflare zone that holds the name",
+    "cloudflare_zone": "The ID of the Cloudflare zone that holds the name (32 hex digits, on the zone's Overview page)",
     "cloudflare_token_file": "A file with a token that edits that zone's DNS",
     "issuer": "The OpenID Connect issuer people sign in with, as an https URL",
     "admin_group": "The issuer's group whose members are admins",
@@ -128,6 +129,8 @@ def control_config(site, values):
     zone, token = values.get("cloudflare_zone"), values.get("cloudflare_token")
     if bool(zone) != bool(token):
         raise SystemExit("--cloudflare-zone and --cloudflare-token-file go together")
+    if zone and not re.fullmatch(r"[0-9a-f]{32}", zone):
+        raise SystemExit("--cloudflare-zone is the zone's ID, 32 hex digits, not its name: see the zone's Overview page")
     if zone:
         config["cloudflare_zone"], config["cloudflare_token"] = zone, token
     return config
@@ -328,7 +331,7 @@ def main(argv=None):
     parser.add_argument("--domain", help="The DNS zone carrel names hosts under (default: the origin's host without its first label)")
     parser.add_argument("--certificate", type=Path, help="The origin's certificate chain, as a PEM file")
     parser.add_argument("--key", type=Path, help="The private key of --certificate, as a PEM file")
-    parser.add_argument("--cloudflare-zone", help="The Cloudflare zone that holds --domain")
+    parser.add_argument("--cloudflare-zone", help=ASK["cloudflare_zone"])
     parser.add_argument("--cloudflare-token-file", type=Path, help="A file with a token that edits that zone's DNS")
     parser.add_argument("--issuer", help=ASK["issuer"])
     parser.add_argument("--admin-group", help=ASK["admin_group"])

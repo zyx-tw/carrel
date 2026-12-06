@@ -202,7 +202,8 @@ Write the password down, or sign in and change it with `passwd`: the console sto
 Sign in on the console, or over SSH, and run `carrel-setup`. It takes 2 sets of values:
 
 - The name: `--origin`, and how its certificate comes: `--certificate` and `--key` for a pair you
-  place, or `--cloudflare-zone` and `--cloudflare-token-file` for a zone carrel gets one from.
+  place, or `--cloudflare-zone` (the zone's ID) and `--cloudflare-token-file` for a zone carrel
+  gets one from.
 - The sign-in: `--issuer`, `--admin-group` and `--member-group`, with `--client-id` and `--audience`
   when the issuer's client is not called `carrel-mcp`.
 

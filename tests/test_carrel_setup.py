@@ -15,6 +15,7 @@ OWN = {
     "admin_group": "carrel-admin",
     "member_group": "carrel-member",
 }
+ZONE = "0123456789abcdef0123456789abcdef"
 
 
 def load():
@@ -55,13 +56,13 @@ def test_config_carries_the_client_and_the_dns_provider():
         OWN,
         client_id="carrel-lab",
         audience="carrel-lab",
-        cloudflare_zone="example.org",
+        cloudflare_zone=ZONE,
         cloudflare_token="t",
     )
     config = module.control_config(module.site_file("pve1", "192.168.1.20"), values)
     assert config["oidc"]["client_id"] == "carrel-lab"
     assert config["oidc"]["audience"] == "carrel-lab"
-    assert (config["cloudflare_zone"], config["cloudflare_token"]) == ("example.org", "t")
+    assert (config["cloudflare_zone"], config["cloudflare_token"]) == (ZONE, "t")
 
 
 @pytest.mark.parametrize(
@@ -72,7 +73,8 @@ def test_config_carries_the_client_and_the_dns_provider():
         {"origin": "https://carrel.example.org:8443"},
         {"origin": "https://example"},
         {"domain": "other.org"},
-        {"cloudflare_zone": "example.org"},
+        {"cloudflare_zone": ZONE},
+        {"cloudflare_zone": "example.org", "cloudflare_token": "t"},
     ],
 )
 def test_config_refuses_what_carrel_would_refuse(change):
@@ -87,7 +89,7 @@ PAIR = {"certificate": "fullchain.pem", "key": "privkey.pem"}
 def test_the_two_sets_are_told_apart():
     module = load()
     assert module.missing(dict(OWN, **PAIR)) == ([], [])
-    zone = {"cloudflare_zone": "example.org", "cloudflare_token_file": "token"}
+    zone = {"cloudflare_zone": ZONE, "cloudflare_token_file": "token"}
     assert module.missing(dict(OWN, **zone)) == ([], [])
     assert module.missing(dict(PAIR, origin=OWN["origin"])) == ([], ["issuer", "admin_group", "member_group"])
     assert module.missing({k: v for k, v in OWN.items() if k != "origin"} | PAIR) == (["origin"], [])
@@ -98,7 +100,7 @@ def test_a_name_needs_where_its_certificate_comes_from():
     module = load()
     assert module.missing(dict(OWN)) == (["certificate"], [])
     assert module.missing(dict(OWN, certificate="fullchain.pem")) == (["certificate"], [])
-    assert module.missing(dict(OWN, cloudflare_zone="example.org")) == (["certificate"], [])
+    assert module.missing(dict(OWN, cloudflare_zone=ZONE)) == (["certificate"], [])
 
 
 def test_a_missing_set_names_the_main_site():
@@ -120,7 +122,7 @@ def test_a_missing_set_names_the_main_site():
 
 def test_the_console_asks_for_one_certificate_source():
     module = load()
-    answers = {"certificate": "", "cloudflare zone": "example.org", "cloudflare token file": "/root/token"}
+    answers = {"certificate": "", "cloudflare zone": ZONE, "cloudflare token file": "/root/token"}
     asked = []
 
     def read(prompt):
@@ -145,7 +147,7 @@ def test_a_second_run_keeps_what_it_does_not_set():
         "issuer": "https://sso.example.org/realms/lab",
         "oidc": {"admin_groups": ["typo"], "member_groups": ["carrel-member"], "project_group_prefix": "p/"},
         "backup_target": "kept",
-        "cloudflare_zone": "example.org",
+        "cloudflare_zone": ZONE,
         "cloudflare_token": "t",
     }
     new = module.control_config(module.site_file("pve1", "192.168.1.20"), OWN)
