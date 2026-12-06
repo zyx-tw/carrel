@@ -176,6 +176,8 @@ def drive(tmp_path, monkeypatch, held, refused=False, at=("203.0.113.5",), opene
     The issuer's names resolve to `at`, the site file already holds `opened`,
     and curl on the host ends with `found` when it asks for the discovery document."""
     module = load()
+    # issued: this run names a Cloudflare zone and no pair; placed: an earlier run placed one.
+    issued, placed = flags.pop("issued", False), flags.pop("placed", False)
     for name in ("fullchain.pem", "privkey.pem"):
         (tmp_path / name).write_text("pem")
     install = {
@@ -217,6 +219,9 @@ def drive(tmp_path, monkeypatch, held, refused=False, at=("203.0.113.5",), opene
             return subprocess.CompletedProcess(argv, 0, "".join(f"{a}  STREAM {argv[2]}\n" for a in at), "")
         calls.append(["inside", *argv])
         code = 1 if refused and "-check-config" in argv else 0
+        if argv[:2] == ("sh", "-c") and "test -L" in argv[2]:
+            # Whether live/_origin is a directory an earlier run placed.
+            code = 0 if placed else 1
         return subprocess.CompletedProcess(argv, code, "", "admin_groups: bad pattern")
 
     monkeypatch.setattr(module, "run", run)
@@ -225,6 +230,9 @@ def drive(tmp_path, monkeypatch, held, refused=False, at=("203.0.113.5",), opene
     values = dict(
         OWN, certificate=str(tmp_path / "fullchain.pem"), key=str(tmp_path / "privkey.pem"), **flags
     )
+    if issued:
+        (tmp_path / "token").write_text("t\n")
+        values = dict(OWN, cloudflare_zone=ZONE, cloudflare_token_file=str(tmp_path / "token"), **flags)
     argv = [x for k, v in values.items() for x in ("--" + k.replace("_", "-"), v)]
     module.main(argv)
     return module, calls, pushed
@@ -255,6 +263,31 @@ def test_a_second_run_changes_the_config_that_is_there(tmp_path, monkeypatch):
     assert pushed[0]["oidc"]["admin_groups"] == ["carrel-admin"] and pushed[0]["backup_target"] == "kept"
     order = [c for c in calls if c[-1] == "/etc/carrel/config.json" or "-check-config" in c or "restart" in c]
     assert [c[0] for c in order] == ["inside", "pct", "pct"] and order[1][4] == "mv" and "restart" in order[2]
+
+
+def test_a_change_to_the_dns_provider_sets_the_placed_pair_aside(tmp_path, monkeypatch, capsys):
+    module = load()
+    held = module.control_config(module.site_file("pve1", "192.168.1.20"), OWN)
+    module, calls, pushed = drive(tmp_path, monkeypatch, held=held, issued=True, placed=True)
+    assert pushed[0]["cloudflare_zone"] == ZONE
+    moved = [c for c in calls if c[:5] == ["pct", "exec", "100", "--", "mv"] and c[5] == module.ORIGIN_PAIR]
+    assert len(moved) == 1
+    assert moved[0][6].startswith("/var/lib/carrel/certificates/placed/_origin-")
+    # carrel starts again after the pair is gone: only then does it ask for its own.
+    restart = ["pct", "exec", "100", "--", "systemctl", "restart", "carrel"]
+    assert calls.index(moved[0]) < calls.index(restart) and calls.count(restart) == 1
+    assert f"the certificate placed before is now at {moved[0][6]} in CT 100" in capsys.readouterr().out
+
+
+def test_a_pair_carrel_issued_itself_stays(tmp_path, monkeypatch):
+    module = load()
+    held = module.control_config(
+        module.site_file("pve1", "192.168.1.20"), dict(OWN, cloudflare_zone=ZONE, cloudflare_token="t")
+    )
+    _, calls, pushed = drive(tmp_path, monkeypatch, held=held, issued=True, placed=False)
+    # The same values, and a pair that is a link: nothing moves, nothing restarts.
+    assert not pushed and not [c for c in calls if "mv" in c and "/etc/carrel/config.json" not in c]
+    assert ["pct", "exec", "100", "--", "systemctl", "restart", "carrel"] not in calls
 
 
 def test_a_second_run_with_the_same_values_replaces_nothing(tmp_path, monkeypatch):

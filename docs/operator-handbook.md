@@ -238,6 +238,15 @@ name only the lab's own DNS or this machine's `/etc/hosts` knows does not work y
 Run it again to correct a value: its values replace the ones in CT 100's `config.json`, and every
 other key there stays.
 
+Run it again to change where the certificate comes from:
+
+- **From a placed pair to a Cloudflare zone**: the placed pair moves to
+  `/var/lib/carrel/certificates/placed/_origin-<time>` in CT 100, and carrel gets a certificate of
+  its own. Until it has one (about a minute), the name serves no certificate. When it gets none,
+  run the command again with `--certificate` and `--key` to go back.
+- **From a Cloudflare zone to a placed pair**: the zone and its token leave `config.json`, and the
+  pair you name is served. carrel no longer renews it: replace it before it ends.
+
 It installs the control plane from the archive the first start checked against the image's digest.
 Only the guest template image is fetched now, from the same release, and checked against that
 release's own checksum file.
@@ -433,7 +442,9 @@ With `--release` and `--config`, `install.sh` also does step 4 and installs the 
    `<certificate_dir>/live/_origin/fullchain.pem` and `privkey.pem` (default `certificate_dir`
    `/var/lib/carrel/certificates`; owner `carrel`, mode 0600 for the key). The next reconcile gives
    the pair to the gateway, which then serves the origin, with or without tenants (#994). To
-   replace it, write the new files and run `reconcile_run`. The maintenance pass logs
+   replace it, write the new files and run `reconcile_run`. A site that gets a provider later keeps
+   the placed pair until a third of its lifetime is left: carrel then issues its own and moves the
+   placed one to `<certificate_dir>/placed/` (#1492). The maintenance pass logs
    `origin_certificate_missing` while there is no pair and `origin_certificate_expiring` (with
    `days_left`) once fewer than 30 days remain, at most once a day. Setting only one of the two keys is
    a mistake: registration stays paused, as before. Decide before the first tenant registers:

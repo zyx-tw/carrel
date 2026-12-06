@@ -56,6 +56,7 @@ CONTROL = "100"
 CONFIG = "/etc/carrel/config.json"
 ISSUE = Path("/etc/issue.d/carrel.issue")
 ORIGIN_PAIR = "/var/lib/carrel/certificates/live/_origin"
+PLACED_PAIRS = "/var/lib/carrel/certificates/placed"
 MAIN_SITE = "the main site provides it from step 2 of #1479 on; until then give your own"
 
 SIGN_IN = ("issuer", "admin_group", "member_group")
@@ -231,6 +232,19 @@ def place_certificate(certificate, key):
     run("pct", "exec", CONTROL, "--", "install", "-d", "-o", "carrel", "-g", "carrel", "-m", "700", ORIGIN_PAIR)
     for source, name, mode in ((certificate, "fullchain.pem", "644"), (key, "privkey.pem", "600")):
         run("pct", "push", CONTROL, source, f"{ORIGIN_PAIR}/{name}", "--user", "carrel", "--group", "carrel", "--perms", mode)
+
+
+def set_placed_pair_aside():
+    """Move a pair placed before out of the way of the one carrel gets itself: where it went, or None.
+
+    carrel keeps the pair that is there until a third of its lifetime is left, whoever
+    made it (#1492). A placed pair is a directory; one carrel issued is a link."""
+    if inside("sh", "-c", f'test -d "{ORIGIN_PAIR}" && ! test -L "{ORIGIN_PAIR}"').returncode:
+        return None
+    kept = f"{PLACED_PAIRS}/_origin-{time.strftime('%Y%m%dT%H%M%S')}"
+    run("pct", "exec", CONTROL, "--", "install", "-d", "-o", "carrel", "-g", "carrel", "-m", "700", PLACED_PAIRS)
+    run("pct", "exec", CONTROL, "--", "mv", ORIGIN_PAIR, kept)
+    return kept
 
 
 def discovery(issuer, fetch):
@@ -411,9 +425,15 @@ def setup(args):
     finally:
         # It can hold the DNS provider's token, and CT 100 has its copy.
         path.unlink(missing_ok=True)
+    aside = None
     if certificate:
         place_certificate(certificate, key)
-    if certificate or changed:
+    elif config.get("cloudflare_zone"):
+        # The source named now is the DNS provider: a pair placed by an earlier run would stay in use.
+        aside = set_placed_pair_aside()
+        if aside:
+            say(f"the certificate placed before is now at {aside} in CT {CONTROL}: carrel gets a new one through Cloudflare")
+    if certificate or changed or aside:
         # carrel reads config.json at start, and sends a placed pair to the
         # gateway on a maintenance pass: one runs at start, the next 5 minutes
         # later. The install started carrel before its user existed to own the pair.
@@ -422,9 +442,10 @@ def setup(args):
     host = urlsplit(config["origin"]).hostname
     health = wait_healthy(config["origin"], address)
     if not health:
+        back = " To go back to the certificate placed before, run this again with --certificate and --key." if aside else ""
         raise SystemExit(
             f"carrel-setup: {config['origin']}/healthz did not answer on {address} within 5 minutes: "
-            "see journalctl -u carrel in CT 100 (pct exec 100 -- journalctl -u carrel -n 50)"
+            f"see journalctl -u carrel in CT 100 (pct exec 100 -- journalctl -u carrel -n 50).{back}"
         )
     # The console showed the root password until here: the person who ran this is signed in.
     console(f"carrel answers at {config['origin']}, on this machine's address {address}.")
