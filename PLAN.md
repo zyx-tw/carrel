@@ -215,6 +215,10 @@ a token exchange, which extends it to 90 days, so unused registrations cannot fi
 - Finished operations stay 30 days for `operation_get`, `operation_retry` and idempotent
   resubmission, then the maintenance loop deletes them; the audit log keeps the history.
   `cleanup_failed` operations stay until their retry releases what they hold.
+- `operation_list` is how an agent in a new conversation finds work an earlier one left. Every
+  operation that still needs attention is in its answer, however old: the ones that are not done,
+  and the `cleanup_failed` ones. The latest 50 finished ones follow. `operation_get` reads one
+  operation and needs `operation_id`; without it the refusal names `operation_list` (#1520).
 - Every call is written to the audit log with arguments, and values named like secrets are masked
   before the write.
 - `tenant` is optional. It defaults to the member and may name a project the member belongs to.
@@ -237,7 +241,9 @@ a token exchange, which extends it to 90 days, so unused registrations cannot fi
 | | `machine_iso_attach`, `machine_iso_detach` | `machine`, and `iso` to attach; insert one of the tenant's ISOs or eject the one attached |
 | | `machine_console_create` | `machine`; a single-use browser console link, bound to the requester's Keycloak login, valid 15 minutes (section 7.8) |
 | Deployments | `deployment_plan`, `deployment_apply` | `machines`, `connections`, `publications`; optional experiment `networks`, `attachments`. The plan is the read-only preview; apply has no dry run |
-| Operations | `operation_get`, `operation_retry` | durable job state, endpoints, failure and next action |
+| Operations | `operation_get`, `operation_retry` | `operation_id`; durable job state, endpoints, failure and next action |
+| | `operation_list` | `state: all \| unfinished`; every operation that still needs attention, then the latest 50 finished |
+| | `operation_cancel` | `operation_id`; ends an operation that has changed nothing yet |
 | Networks | `network_create` | `name`, `mode: managed \| raw_l2`, optional `cidr` |
 | | `network_list`, `network_delete` | `network_delete` needs `confirm: <name>` and no attached NIC |
 | | `machine_nic_attach` | `machine`, `network`, `ip` (optional static address through cloud-init) |
@@ -1985,7 +1991,7 @@ are usable.
 | Images | `image_list`, `_delete` and the platform images | core | storage for images |
 | Tenant networks and isolation | `network_create`, `_list`, `_delete`, `peer_*`, `vip_*`, `deployment_plan`, `deployment_apply`, machine egress and the tenant DNS resolver | core | the tenant network of the site's kind (section 8.4) and an uplink |
 | Tenants and quota | `whoami`, `quota_get`, `quota_request`, `quota_update`, `request_*`, `tenant_*`, `ssh_key_*`, `audit_list`, `usage_get`, sign-in through an OIDC provider | core | nothing |
-| Operations | `catalog_get`, `capacity_get`, `operation_get`, `operation_retry`, `reconcile_run`, `node_list`, `platform_power`, the site agent | core | nothing |
+| Operations | `catalog_get`, `capacity_get`, `operation_get`, `operation_list`, `operation_retry`, `reconcile_run`, `node_list`, `platform_power`, the site agent | core | nothing |
 | SSH into a machine | the SSH line of `machine_get` | core as an outcome | a public port where the site has a public address, else a jump host or the lab site's |
 | Migrate and drain | `machine_migrate`, `node_drain`, `node_undrain` | core, on when the site can | 2 or more nodes |
 | Control plane backup | none (a timer) | core, where a control plane runs | a backup target outside the cluster |

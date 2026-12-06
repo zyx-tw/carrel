@@ -290,6 +290,10 @@ func (a *App) call(ctx context.Context, name string, args, who D) D {
 	if schema == nil {
 		return D{"ok": false, "error": unknownTool(name)}
 	}
+	if name == "operation_get" && args["operation_id"] == nil {
+		// Before the schema check, whose answer would not name operation_list.
+		return D{"ok": false, "error": operationGetWithoutID()}
+	}
 	if err := schema.Validate(args); err != nil {
 		return D{"ok": false, "error": D{"code": "invalid", "message": "Invalid tool arguments", "details": err.Error()}}
 	}
