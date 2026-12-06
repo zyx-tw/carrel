@@ -146,12 +146,14 @@ are given afterwards with one command.
 On a Debian or Proxmox VE host with `proxmox-auto-install-assistant` and `xorriso`:
 
 ```sh
-tag=v0.40.0
+tag=v0.41.0
 curl -fsSLO https://enterprise.proxmox.com/iso/proxmox-ve_9.3-1.iso
 scripts/make-install-image.sh --iso proxmox-ve_9.3-1.iso --release $tag
 ```
 
-Check: it prints `carrel-v0.40.0.iso`, the SHA-256 of the release archive the image is pinned to and
+The release must be v0.41.0 or newer: an older one has no `carrel-setup`, and the script refuses it.
+
+Check: it prints `carrel-v0.41.0.iso`, the SHA-256 of the release archive the image is pinned to and
 the SHA-256 of the image. Check the Proxmox ISO against
 [its published checksum](https://enterprise.proxmox.com/iso/SHA256SUMS) first.
 
@@ -186,7 +188,7 @@ CT 102 (the jump host).
 Check: the console shows
 
 ```
-carrel v0.40.0 is installed on this machine, at 192.168.1.20.
+carrel v0.41.0 is installed on this machine, at 192.168.1.20.
 Sign in here as root with the password <4 groups of 6 letters and digits>
 Next: run carrel-setup. It asks for the name and the sign-in of this site.
 ```
@@ -231,7 +233,7 @@ Check: it prints the answer of `/healthz`, then the DNS record to add and the li
 an agent:
 
 ```
-{"modified":false,"release":true,"revision":"...","service":"carrel","status":"ok","version":"0.40.0"}
+{"modified":false,"release":true,"revision":"...","service":"carrel","status":"ok","version":"0.41.0"}
 Point carrel.example.org at 192.168.1.20 in your DNS, then connect an agent:
   claude mcp add --transport http carrel https://carrel.example.org/mcp
 ```
