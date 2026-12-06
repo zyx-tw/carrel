@@ -177,7 +177,8 @@ When the install is done the machine turns itself off. Pull the stick and turn t
 
 On its first start the machine runs `first-boot.sh`: it sets a root password of this machine's own,
 fetches the pinned release, checks its digest, derives the site file from the host and runs
-`install.sh` for the network, CT 100 and CT 101.
+`install.sh` for the network and the 3 containers: CT 100 (carrel), CT 101 (the gateway) and
+CT 102 (the jump host).
 
 Check: the console shows
 
