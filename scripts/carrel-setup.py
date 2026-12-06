@@ -38,6 +38,7 @@ host, with the issuer_addresses of the one in place. It changes nothing.
 """
 
 import argparse
+import http.client
 import ipaddress
 import json
 import os
@@ -284,10 +285,8 @@ def served_certificate(host, address):
         return None
 
 
-def issued_certificate():
-    """The certificate carrel issued for its own name, as DER, or None while it has none."""
-    if inside("test", "-L", ORIGIN_PAIR).returncode:
-        return None
+def origin_certificate():
+    """The certificate of the pair CT 100 holds for carrel's own name, placed or issued, as DER, or None."""
     first = re.search(
         r"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----",
         inside("cat", f"{ORIGIN_PAIR}/fullchain.pem").stdout,
@@ -296,8 +295,15 @@ def issued_certificate():
     try:
         return ssl.PEM_cert_to_DER_cert(first.group(0)) if first else None
     except ValueError:
-        # Not base64 between the markers: no certificate yet, as far as this wait can tell.
+        # Not base64 between the markers: no certificate yet, as far as a wait can tell.
         return None
+
+
+def issued_certificate():
+    """The certificate carrel issued for its own name, as DER, or None while it has none."""
+    if inside("test", "-L", ORIGIN_PAIR).returncode:
+        return None
+    return origin_certificate()
 
 
 def wait_issued(host, address, seconds=300):
@@ -448,21 +454,75 @@ def console(*lines):
     subprocess.run(["agetty", "--reload"], check=False)
 
 
+# What a certificate that is in place and served can still fail on, by OpenSSL's number for it
+# (X509_V_ERR_*). None of the 3 mends itself while this waits.
+REFUSED = {
+    9: "is not valid yet by this machine's clock",
+    10: "has expired",
+    62: "is not a certificate for this name",
+}
+
+
+def healthz(host, address, held, port=443):
+    """One request for /healthz at carrel's name on this machine's address: a state and its detail.
+
+    The only certificate that passes is `held`, the one CT 100 holds, when it is for this name and
+    in date. Which certificate answers, not whether this machine trusts who signed it: a placed
+    pair may come from a certificate authority only the members' machines know (#1508).
+
+    "silent" (no TLS there), "no certificate" (`held` is none), "other certificate", "refused"
+    (with why), "unhealthy" (with the status) or "healthy" (with the body)."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    # The certificate itself is the anchor: its issuer need not be known here.
+    context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
+    try:
+        context.load_verify_locations(cadata=held)
+    except ssl.SSLError:
+        # Base64 between the markers, and no certificate.
+        return "no certificate", ""
+    try:
+        with (
+            socket.create_connection((address, port), timeout=5) as raw,
+            context.wrap_socket(raw, server_hostname=host) as tls,
+        ):
+            if tls.getpeercert(binary_form=True) != held:
+                # Signed by the held one, which is then no certificate for a server.
+                return "other certificate", ""
+            connection = http.client.HTTPConnection(host, timeout=5)
+            # The request goes over the connection whose certificate was just checked.
+            connection.sock = tls
+            try:
+                connection.request("GET", "/healthz", headers={"Connection": "close"})
+                reply = connection.getresponse()
+                body = reply.read(65536).decode(errors="replace").strip()
+            except (OSError, http.client.HTTPException):
+                return "unhealthy", "no answer"
+            return ("healthy", body) if reply.status == 200 else ("unhealthy", str(reply.status))
+    except ssl.SSLCertVerificationError as e:
+        why = REFUSED.get(e.verify_code)
+        return ("refused", why) if why else ("other certificate", "")
+    except OSError:
+        return "silent", ""
+
+
 def wait_healthy(origin, address, seconds=300):
-    """carrel's own answer at its name, reached on this host's address."""
+    """Wait until carrel answers /healthz at its name with the certificate it holds: a state and its detail.
+
+    "healthy" with the body, or what the last look found: "no certificate" (CT 100 holds none
+    yet) or another state of healthz()."""
     host = urlsplit(origin).hostname
     deadline = time.monotonic() + seconds
+    state, detail = "silent", ""
     while time.monotonic() < deadline:
-        got = subprocess.run(
-            ["curl", "-fsS", "--max-time", "5", "--resolve", f"{host}:443:{address}", f"{origin}/healthz"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if got.returncode == 0:
-            return got.stdout.strip()
+        held = origin_certificate()
+        state, detail = healthz(host, address, held) if held else ("no certificate", "")
+        if state == "healthy":
+            break
+        if state == "refused" and inside("test", "-L", ORIGIN_PAIR).returncode:
+            # A placed pair stays as it is. One carrel issued (a link) it replaces itself: wait for that.
+            break
         time.sleep(5)
-    return ""
+    return state, detail
 
 
 def setup(args):
@@ -577,11 +637,21 @@ def setup(args):
                 f"after 5 minutes: see {log}. The certificate placed before is at {aside} in CT {CONTROL}"
             )
         say(f"{host} serves the certificate carrel got through Cloudflare")
-    health = wait_healthy(config["origin"], address)
-    if not health:
+    state, health = wait_healthy(config["origin"], address)
+    if state != "healthy":
+        pair = f"{ORIGIN_PAIR} in CT {CONTROL}"
+        why = {
+            "silent": f"{config['origin']}/healthz did not answer on {address} within 5 minutes",
+            "no certificate": f"carrel holds no certificate for {host} after 5 minutes ({pair})",
+            "other certificate": f"{host} answers on {address}, but after 5 minutes not with the certificate at {pair}: "
+            "carrel gives the gateway a pair only when the key is the certificate's",
+            "refused": f"the certificate at {pair} {health}: {host} needs one for its name that is in date "
+            "(--certificate and --key place another)",
+            "unhealthy": f"{config['origin']}/healthz answers on {address} with the right certificate, "
+            f"but not with 200 ({health}) after 5 minutes",
+        }[state]
         raise SystemExit(
-            f"carrel-setup: {config['origin']}/healthz did not answer on {address} within 5 minutes: "
-            "see journalctl -u carrel in CT 100 (pct exec 100 -- journalctl -u carrel -n 50)"
+            f"carrel-setup: {why}. See journalctl -u carrel in CT 100 (pct exec 100 -- journalctl -u carrel -n 50)"
         )
     # The console showed the root password until here: the person who ran this is signed in.
     console(f"carrel answers at {config['origin']}, on this machine's address {address}.")
