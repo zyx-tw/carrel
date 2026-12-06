@@ -99,6 +99,7 @@ rm -f "$work/$name.tar.gz"
 
 keys=""
 if [[ -n $ssh_key ]]; then
+	grep -qvE '^\s*(#|$)' "$ssh_key" || die "--ssh-key $ssh_key holds no key"
 	keys="root-ssh-keys = [$(grep -vE '^\s*(#|$)' "$ssh_key" | sed 's/["\\]/\\&/g; s/.*/"&"/' | paste -sd, -)]"
 fi
 # Nobody learns this password: first-boot.sh replaces it with the host's own.

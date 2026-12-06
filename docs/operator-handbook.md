@@ -137,9 +137,9 @@ Check: ask the agent to run `whoami`. It answers with your username; a member of
 ## Install from a stick
 
 A stick installs Proxmox VE and the node side of carrel on a blank machine, with no shell. It suits
-one host on a network that has DHCP and reaches the internet, with no public address. The steps
-of [Minimal install](#minimal-install) up to its step 4 are done by the stick; the name and the
-sign-in are given afterwards with one command.
+one host on a network that has DHCP and reaches the internet, with no public address. The stick
+does what [Minimal install](#minimal-install) does on the host by hand; the name and the sign-in
+are given afterwards with one command.
 
 ### 1. Make the image
 
@@ -155,7 +155,9 @@ Check: it prints `carrel-v0.40.0.iso`, the SHA-256 of the release archive the im
 the SHA-256 of the image. Check the Proxmox ISO against
 [its published checksum](https://enterprise.proxmox.com/iso/SHA256SUMS) first.
 
-Write the image to a stick of 2 GB or more (`dd`, or any tool that writes an ISO image).
+Write the image to a stick of 2 GB or more as a raw image: `dd`, or the "DD image" mode of a
+writing tool. A tool that copies the files onto its own file system (Rufus in ISO mode, Ventoy)
+makes a stick the installer can take for the machine's first disk.
 `--ssh-key root.pub` adds a public key that signs in as root; `--country`, `--timezone`,
 `--keyboard` and `--fqdn` set what the Proxmox installer would ask.
 
@@ -167,7 +169,8 @@ until someone chooses it. The other entries are the Proxmox installers, unchange
 The install asks nothing:
 
 - It uses the first disk of the machine (ext4, with the LVM thin pool `local-lvm` for guests) and
-  leaves other disks alone.
+  leaves other disks alone. The first disk is the first one the installer finds, and an external
+  drive counts: unplug every drive that must keep its data before choosing the entry.
 - It takes the address from DHCP and keeps it as a static one. Reserve that address for the machine
   on the DHCP server, so no other device is given it later.
 
@@ -191,6 +194,9 @@ Next: run carrel-setup. It asks for the name and the sign-in of this site.
 If it says that carrel could not finish installing, the reason is at the end of
 `/var/log/carrel-first-boot.log`, and the message names the command that runs the step again.
 
+Write the password down, or sign in and change it with `passwd`: the console stops showing it once
+`carrel-setup` is done.
+
 ### 4. Give the name and the sign-in
 
 Sign in on the console, or over SSH, and run `carrel-setup`. It takes 2 sets of values:
@@ -212,6 +218,9 @@ callback is `<origin>/oauth/callback` (see [Identity provider](#identity-provide
 must reach it: `carrel-setup` checks that first. Carrel reaches public addresses only, so an issuer
 on a private network does not work yet (#1485). A set left out is meant to come from the main site
 (PLAN 8.4, Federation), which does not exist yet, so today both sets are required.
+
+Run it again to correct a value: its values replace the ones in CT 100's `config.json`, and every
+other key there stays.
 
 It installs the control plane from the archive the first start checked against the image's digest.
 Only the guest template image is fetched now, from the same release, and checked against that

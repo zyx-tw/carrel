@@ -22,19 +22,25 @@ archive_url=@ARCHIVE_URL@
 log=/var/log/carrel-first-boot.log
 home=/usr/local/lib/carrel-install
 issue=/etc/issue.d/carrel.issue
+# Run again by hand, it still says on the terminal how it ended.
+exec 3>&1
 exec >>"$log" 2>&1
 echo "== $(date -Is) first-boot.sh $tag"
 
 # The console is the only screen this host has: say what is going on there.
+credential=""
 say() {
 	install -d -m 755 /etc/issue.d
 	# It can hold the root password: the login prompt reads it as root.
 	(umask 077 && printf '%s\n' "$@" "" >"$issue")
 	agetty --reload || true
+	if [[ -t 3 ]]; then printf '%s\n' "$@" >&3; fi
 }
 failed() {
+	# The password stays on the console: without it nobody could sign in to try again.
 	say "carrel could not finish installing on this machine." \
 		"The reason is at the end of $log." \
+		${credential:+"$credential"} \
 		"To try again, sign in as root and run: bash $home/first-boot.sh"
 }
 trap failed ERR
@@ -44,8 +50,11 @@ install -d -m 755 "$home"
 [[ $0 -ef $home/first-boot.sh ]] || install -m 700 "$0" "$home/first-boot.sh"
 
 if [[ ! -f $home/root-password ]]; then
-	(umask 077 && head -c 15 /dev/urandom | base32 | tr '[:upper:]' '[:lower:]' | sed 's/.\{6\}/&-/g; s/-$//' >"$home/root-password")
-	echo "root:$(cat "$home/root-password")" | chpasswd
+	# Kept under its name only once it is the password: a run that failed
+	# between the 2 steps must not show one that does not sign in.
+	(umask 077 && head -c 15 /dev/urandom | base32 | tr '[:upper:]' '[:lower:]' | sed 's/.\{6\}/&-/g; s/-$//' >"$home/root-password.new")
+	echo "root:$(cat "$home/root-password.new")" | chpasswd
+	mv "$home/root-password.new" "$home/root-password"
 fi
 credential="Sign in here as root with the password $(cat "$home/root-password")"
 say "carrel is installing on this machine. This takes a few minutes." "$credential"

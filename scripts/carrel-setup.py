@@ -21,6 +21,9 @@ Leave a set out and the main site provides it. The main site does not exist
 yet (#1479, step 2), so today both sets are required. On a terminal, a missing
 value is asked for.
 
+Run it again to correct a value: the values of this command replace the ones
+in CT 100's config.json, and every other key there stays.
+
 `carrel-setup site-file` prints the site file first-boot.sh derives from the
 host. It changes nothing.
 """
@@ -38,17 +41,23 @@ INSTALL = Path("/etc/carrel/install.json")
 SITE = Path("/etc/carrel/site.json")
 WORK = Path("/var/lib/carrel/setup")
 CONTROL = "100"
+CONFIG = "/etc/carrel/config.json"
+ISSUE = Path("/etc/issue.d/carrel.issue")
 ORIGIN_PAIR = "/var/lib/carrel/certificates/live/_origin"
 MAIN_SITE = "the main site provides it from step 2 of #1479 on; until then give your own"
 
-NAME = ("origin",)
 SIGN_IN = ("issuer", "admin_group", "member_group")
 ASK = {
     "origin": "The URL people reach this carrel at, such as https://carrel.example.org",
+    "certificate": "The certificate chain of that name, as a PEM file (empty: carrel gets one from a Cloudflare zone)",
+    "key": "The private key of that certificate, as a PEM file",
+    "cloudflare_zone": "The Cloudflare zone that holds the name",
+    "cloudflare_token_file": "A file with a token that edits that zone's DNS",
     "issuer": "The OpenID Connect issuer people sign in with, as an https URL",
     "admin_group": "The issuer's group whose members are admins",
     "member_group": "The issuer's group whose members may sign in",
 }
+FLAGS = {"certificate": "--certificate with --key (or --cloudflare-zone with --cloudflare-token-file)"}
 
 
 def site_file(node, address, bridge="vmbr0", storage="local-lvm", site="lab"):
@@ -82,8 +91,16 @@ def default_domain(origin):
 
 
 def missing(values):
-    """The values of each set that are not given, as (name set, sign-in set)."""
-    return [k for k in NAME if not values.get(k)], [k for k in SIGN_IN if not values.get(k)]
+    """The values of each set that are not given, as (name set, sign-in set).
+
+    The name is a URL and where its certificate comes from: without a pair the
+    gateway serves no origin, so a name alone would never answer."""
+    name = [] if values.get("origin") else ["origin"]
+    placed = values.get("certificate") and values.get("key")
+    issued = values.get("cloudflare_zone") and values.get("cloudflare_token_file")
+    if not placed and not issued:
+        name.append("certificate")
+    return name, [k for k in SIGN_IN if not values.get(k)]
 
 
 def control_config(site, values):
@@ -116,16 +133,71 @@ def control_config(site, values):
     return config
 
 
-def ask(values):
+def ask(values, read=input):
     """On a terminal, ask for each missing value. A set left empty stays empty."""
     for key, question in ASK.items():
-        if not values.get(key):
-            values[key] = input(f"{question}\n{key.replace('_', ' ')}: ").strip()
+        if values.get(key):
+            continue
+        # One certificate source: a pair asks for no zone, and no pair asks for no key.
+        if key == "key" and not values.get("certificate"):
+            continue
+        if key in ("cloudflare_zone", "cloudflare_token_file") and values.get("certificate"):
+            continue
+        answer = read(f"{question}\n{key.replace('_', ' ')}: ").strip()
+        if answer:
+            values[key] = Path(answer) if key in ("certificate", "key", "cloudflare_token_file") else answer
     return values
+
+
+def merged(current, new, placed):
+    """An existing config.json with this command's values in it: every other key stays.
+
+    A placed pair takes the DNS provider out: it was this command's other way to
+    get the certificate."""
+    out = dict(current)
+    for key in ("origin", "domain", "issuer"):
+        out[key] = new[key]
+    out["oidc"] = {**current.get("oidc", {}), **new["oidc"]}
+    for key in ("cloudflare_zone", "cloudflare_token"):
+        if key in new:
+            out[key] = new[key]
+        elif placed:
+            out.pop(key, None)
+    return out
 
 
 def run(*argv):
     subprocess.run([str(a) for a in argv], check=True)
+
+
+def inside(*argv):
+    """A command in the control plane's container, not checked."""
+    return subprocess.run(["pct", "exec", CONTROL, "--", *argv], capture_output=True, text=True, check=False)
+
+
+def held_config():
+    """CT 100's config.json, or None when it has none."""
+    found = inside("test", "-e", CONFIG).returncode
+    if found == 1:
+        return None
+    if found:
+        raise SystemExit(f"carrel-setup: could not look for {CONFIG} in CT {CONTROL} (exit {found})")
+    return json.loads(inside("cat", CONFIG).stdout)
+
+
+def replace_config(path):
+    """Put path in place of CT 100's config.json, once the installed carrel accepts it."""
+    incoming = CONFIG + ".incoming"
+    run("pct", "push", CONTROL, path, incoming, "--perms", "0600")
+    checked = inside("/usr/local/bin/carrel", "-check-config", "-config", incoming)
+    if checked.returncode:
+        inside("rm", "-f", incoming)
+        why = (checked.stderr + checked.stdout).strip()[-600:]
+        raise SystemExit(f"carrel-setup: carrel refuses the new values, so nothing changed: {why}")
+    # The owner and the mode of the file it replaces: carrel reads it through its group.
+    for change in ("chown", "chmod"):
+        run("pct", "exec", CONTROL, "--", change, f"--reference={CONFIG}", incoming)
+    run("pct", "exec", CONTROL, "--", "mv", incoming, CONFIG)
 
 
 def place_certificate(certificate, key):
@@ -133,17 +205,27 @@ def place_certificate(certificate, key):
     run("pct", "exec", CONTROL, "--", "install", "-d", "-o", "carrel", "-g", "carrel", "-m", "700", ORIGIN_PAIR)
     for source, name, mode in ((certificate, "fullchain.pem", "644"), (key, "privkey.pem", "600")):
         run("pct", "push", CONTROL, source, f"{ORIGIN_PAIR}/{name}", "--user", "carrel", "--group", "carrel", "--perms", mode)
-    # carrel sends a placed pair to the gateway on a maintenance pass: one runs
-    # at start, the next 5 minutes later. The install started carrel before
-    # its user existed to own the pair, so start it again now.
-    run("pct", "exec", CONTROL, "--", "systemctl", "restart", "carrel")
 
 
 def issuer_answers(issuer):
-    """Whether the control plane's container gets an answer from the issuer, with curl's reason."""
-    fetch = ["curl", "-sS", "-o", "/dev/null", "--max-time", "10", f"{issuer}/.well-known/openid-configuration"]
-    got = subprocess.run(["pct", "exec", CONTROL, "--", *fetch], capture_output=True, text=True, check=False)
-    return got.returncode == 0, got.stderr.strip()
+    """Whether the control plane's container gets the issuer's discovery document, with the reason when not."""
+    got = inside("curl", "-fsS", "--max-time", "10", f"{issuer}/.well-known/openid-configuration")
+    if got.returncode:
+        return False, got.stderr.strip()
+    try:
+        named = json.loads(got.stdout).get("issuer", "")
+    except (ValueError, AttributeError):
+        return False, "its discovery document is not JSON"
+    if str(named).rstrip("/") != issuer:
+        return False, f"its discovery document names the issuer {named!r}"
+    return True, ""
+
+
+def console(*lines):
+    """The message above the console's login prompt, as first-boot.sh writes it."""
+    ISSUE.parent.mkdir(mode=0o755, exist_ok=True)
+    ISSUE.write_text("\n".join(lines) + "\n\n")
+    subprocess.run(["agetty", "--reload"], check=False)
 
 
 def wait_healthy(origin, address, seconds=300):
@@ -169,14 +251,20 @@ def setup(args):
         values = ask(values)
     name, sign_in = missing(values)
     if name or sign_in:
-        lacking = ", ".join("--" + k.replace("_", "-") for k in name + sign_in)
+        lacking = ", ".join(FLAGS.get(k, "--" + k.replace("_", "-")) for k in name + sign_in)
         raise SystemExit(f"carrel-setup: {lacking} missing: {MAIN_SITE}")
-    if bool(args.certificate) != bool(args.key):
+    certificate, key = values.get("certificate"), values.get("key")
+    if bool(certificate) != bool(key):
         raise SystemExit("carrel-setup: --certificate and --key go together")
+    if certificate and (values.get("cloudflare_zone") or values.get("cloudflare_token_file")):
+        raise SystemExit("carrel-setup: give a certificate pair or a Cloudflare zone, not both")
+    for file in (certificate, key, values.get("cloudflare_token_file")):
+        if file and not Path(file).is_file():
+            raise SystemExit(f"carrel-setup: {file} is not a file")
     if os.geteuid() != 0:
         raise SystemExit("carrel-setup: run as root")
-    if args.cloudflare_token_file:
-        values["cloudflare_token"] = args.cloudflare_token_file.read_text().strip()
+    if values.get("cloudflare_token_file"):
+        values["cloudflare_token"] = Path(values["cloudflare_token_file"]).read_text().strip()
     if not INSTALL.exists() or not SITE.exists():
         raise SystemExit("carrel-setup: this host was not installed by first-boot.sh: see /var/log/carrel-first-boot.log")
     install = json.loads(INSTALL.read_text())
@@ -186,9 +274,15 @@ def setup(args):
     answers, why = issuer_answers(config["issuer"])
     if not answers:
         raise SystemExit(
-            f"carrel-setup: carrel (CT {CONTROL}) gets no answer from {config['issuer']}: {why or 'no reason given'}. "
-            "Check the URL. carrel reaches public addresses only: an issuer on a private network is out of its reach (#1485)"
+            f"carrel-setup: carrel (CT {CONTROL}) does not get {config['issuer']}/.well-known/openid-configuration: "
+            f"{why or 'no reason given'}. Check the URL. carrel reaches public addresses only: "
+            "an issuer on a private network is out of its reach (#1485)"
         )
+    # install.sh writes CT 100's config.json only when it has none. A second run
+    # corrects a value, so it must change the file that is there.
+    held = held_config()
+    if held is not None:
+        config = merged(held, config, bool(certificate))
     WORK.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = WORK / "config.json"
     path.touch(mode=0o600)
@@ -196,9 +290,22 @@ def setup(args):
     scripts = Path(install["scripts"])
     # The archive first-boot.sh checked against the image's digest: no second download by tag alone.
     pinned = ("--release-archive", install["archive"], "--release-sha256", install["sha256"])
-    run(scripts / "install.sh", "--site", SITE, "--release", install["release"], "--config", path, *pinned)
-    if args.certificate:
-        place_certificate(args.certificate, args.key)
+    try:
+        run(scripts / "install.sh", "--site", SITE, "--release", install["release"], "--config", path, *pinned)
+        changed = held is not None and config != held
+        if changed:
+            replace_config(path)
+            print("carrel-setup: CT 100's config.json now holds the new values")
+    finally:
+        # It can hold the DNS provider's token, and CT 100 has its copy.
+        path.unlink(missing_ok=True)
+    if certificate:
+        place_certificate(certificate, key)
+    if certificate or changed:
+        # carrel reads config.json at start, and sends a placed pair to the
+        # gateway on a maintenance pass: one runs at start, the next 5 minutes
+        # later. The install started carrel before its user existed to own the pair.
+        run("pct", "exec", CONTROL, "--", "systemctl", "restart", "carrel")
     address = site["nodes"][0]["address"]
     host = urlsplit(config["origin"]).hostname
     health = wait_healthy(config["origin"], address)
@@ -207,6 +314,8 @@ def setup(args):
             f"carrel-setup: {config['origin']}/healthz did not answer on {address} within 5 minutes: "
             "see journalctl -u carrel in CT 100 (pct exec 100 -- journalctl -u carrel -n 50)"
         )
+    # The console showed the root password until here: the person who ran this is signed in.
+    console(f"carrel answers at {config['origin']}, on this machine's address {address}.")
     print(health)
     print(f"Point {host} at {address} in your DNS, then connect an agent:")
     print(f"  claude mcp add --transport http carrel {config['origin']}/mcp")
