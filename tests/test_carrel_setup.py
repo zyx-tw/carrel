@@ -162,8 +162,19 @@ def test_a_second_run_keeps_what_it_does_not_set():
     assert held["oidc"]["admin_groups"] == ["typo"]
 
 
-def drive(tmp_path, monkeypatch, held, refused=False, **flags):
-    """Run setup() with the host stubbed: what it ran, and what it printed on the console."""
+DOCUMENT = {
+    "issuer": OWN["issuer"],
+    "jwks_uri": OWN["issuer"] + "/protocol/openid-connect/certs",
+    "token_endpoint": OWN["issuer"] + "/protocol/openid-connect/token",
+    "authorization_endpoint": "https://browser.example.org/auth",
+}
+
+
+def drive(tmp_path, monkeypatch, held, refused=False, at=("203.0.113.5",), opened=None, found=0, **flags):
+    """Run setup() with the host stubbed: what it ran, and what it printed on the console.
+
+    The issuer's names resolve to `at`, the site file already holds `opened`,
+    and curl on the host ends with `found` when it asks for the discovery document."""
     module = load()
     for name in ("fullchain.pem", "privkey.pem"):
         (tmp_path / name).write_text("pem")
@@ -174,16 +185,25 @@ def drive(tmp_path, monkeypatch, held, refused=False, **flags):
         "sha256": "a" * 64,
     }
     (tmp_path / "install.json").write_text(json.dumps(install))
-    (tmp_path / "site.json").write_text(json.dumps(module.site_file("pve1", "192.168.1.20")))
+    site = module.site_file("pve1", "192.168.1.20")
+    if opened:
+        site["issuer_addresses"] = opened
+    (tmp_path / "site.json").write_text(json.dumps(site))
     monkeypatch.setattr(module, "INSTALL", tmp_path / "install.json")
     monkeypatch.setattr(module, "SITE", tmp_path / "site.json")
     monkeypatch.setattr(module, "WORK", tmp_path / "work")
     monkeypatch.setattr(module, "ISSUE", tmp_path / "issue.d" / "carrel.issue")
     monkeypatch.setattr(module.os, "geteuid", lambda: 0)
     monkeypatch.setattr(module, "wait_healthy", lambda origin, address: '{"status":"ok"}')
-    monkeypatch.setattr(module, "issuer_answers", lambda issuer: (True, ""))
     monkeypatch.setattr(module, "held_config", lambda: held)
     calls, pushed = [], []
+    monkeypatch.setattr(
+        module, "issuer_answers", lambda issuer: (calls.append(["asked from CT 100"]) or True, "")
+    )
+    body = subprocess.CompletedProcess(
+        [], found, json.dumps(DOCUMENT), "curl: (22) The requested URL returned error: 404"
+    )
+    monkeypatch.setattr(module, "outside", lambda *argv: body)
 
     def run(*argv):
         argv = [str(a) for a in argv]
@@ -192,6 +212,9 @@ def drive(tmp_path, monkeypatch, held, refused=False, **flags):
             pushed.append(json.loads(Path(argv[3]).read_text()))
 
     def inside(*argv):
+        if argv[0] == "getent":
+            # CT 100's own resolver.
+            return subprocess.CompletedProcess(argv, 0, "".join(f"{a}  STREAM {argv[2]}\n" for a in at), "")
         calls.append(["inside", *argv])
         code = 1 if refused and "-check-config" in argv else 0
         return subprocess.CompletedProcess(argv, code, "", "admin_groups: bad pattern")
@@ -209,7 +232,8 @@ def drive(tmp_path, monkeypatch, held, refused=False, **flags):
 
 def test_a_first_run_installs_from_the_pinned_archive_and_leaves_no_token(tmp_path, monkeypatch, capsys):
     module, calls, pushed = drive(tmp_path, monkeypatch, held=None)
-    installed = calls[0]
+    assert calls[0] == ["asked from CT 100"]
+    installed = calls[1]
     assert installed[0] == "/opt/scripts/install.sh"
     assert installed[-4:] == [
         "--release-archive",
@@ -285,3 +309,158 @@ def test_the_issuer_must_name_itself(monkeypatch, document, answers):
     body = document if isinstance(document, str) else json.dumps(document)
     monkeypatch.setattr(module, "inside", lambda *argv: subprocess.CompletedProcess(argv, 0, body, ""))
     assert module.issuer_answers(OWN["issuer"])[0] is answers
+
+
+FIREWALL = ["python3", "/opt/scripts/bootstrap-platform.py", "--firewall"]
+
+
+def test_a_private_issuer_is_opened_before_carrel_is_asked(tmp_path, monkeypatch, capsys):
+    module, calls, _ = drive(tmp_path, monkeypatch, held=None, at=("192.168.1.30",))
+    assert json.loads(module.SITE.read_text())["issuer_addresses"] == ["192.168.1.30:443"]
+    assert calls[:2] == [FIREWALL, ["asked from CT 100"]] and calls[2][0] == "/opt/scripts/install.sh"
+    # The file it replaced is kept, as install.sh keeps one.
+    kept = [p for p in tmp_path.glob("site.json.*")]
+    assert len(kept) == 1 and "issuer_addresses" not in json.loads(kept[0].read_text())
+    assert (
+        "the private address 192.168.1.30: carrel (CT 100) may now reach its port 443"
+        in capsys.readouterr().out
+    )
+
+
+def test_a_public_issuer_opens_nothing(tmp_path, monkeypatch):
+    module, calls, _ = drive(tmp_path, monkeypatch, held=None)
+    assert "issuer_addresses" not in json.loads(module.SITE.read_text())
+    assert FIREWALL not in calls and not list(tmp_path.glob("site.json.*"))
+
+
+def test_a_second_run_with_the_issuer_in_place_writes_no_firewall(tmp_path, monkeypatch):
+    _, calls, _ = drive(tmp_path, monkeypatch, held=None, at=("192.168.1.30",), opened=["192.168.1.30:443"])
+    assert FIREWALL not in calls and not list(tmp_path.glob("site.json.*"))
+
+
+@pytest.mark.parametrize(("at", "left"), [(("203.0.113.5",), None), (("10.0.0.9",), ["10.0.0.9:443"])])
+def test_an_issuer_that_moved_closes_the_address_it_left(tmp_path, monkeypatch, capsys, at, left):
+    module, calls, _ = drive(tmp_path, monkeypatch, held=None, at=at, opened=["192.168.1.30:443"])
+    assert json.loads(module.SITE.read_text()).get("issuer_addresses") == left
+    assert calls[0] == FIREWALL
+    assert "no longer at 192.168.1.30:443" in capsys.readouterr().out
+
+
+def test_a_url_that_is_no_issuer_opens_nothing(tmp_path, monkeypatch):
+    with pytest.raises(SystemExit, match="this machine does not get .*returned error: 404"):
+        drive(tmp_path, monkeypatch, held=None, at=("192.168.1.30",), found=22)
+    assert not list(tmp_path.glob("site.json.*"))
+    assert "issuer_addresses" not in (tmp_path / "site.json").read_text()
+
+
+def lookups(module, monkeypatch, at):
+    """CT 100 resolves each host to `at[host]`; the hosts it was asked for."""
+    asked = []
+
+    def inside(*argv):
+        assert argv[:2] == ("getent", "ahostsv4")
+        asked.append(argv[2])
+        lines = "".join(f"{a}  STREAM\n{a}  DGRAM\n" for a in at.get(argv[2], []))
+        return subprocess.CompletedProcess(argv, 0, lines, "")
+
+    monkeypatch.setattr(module, "inside", inside)
+    return asked
+
+
+def test_every_host_carrel_asks_is_opened_and_the_browsers_is_not(monkeypatch):
+    module = load()
+    at = {
+        "sso.example.org": ["192.168.1.30", "203.0.113.5"],
+        "keys.example.org": ["100.64.0.7"],
+        "browser.example.org": ["10.9.9.9"],
+    }
+    asked = lookups(module, monkeypatch, at)
+    document = dict(DOCUMENT, jwks_uri="https://keys.example.org:8443/certs", revocation_endpoint=None)
+    assert module.dropped_addresses(OWN["issuer"], document) == ["100.64.0.7:8443", "192.168.1.30:443"]
+    # The names are resolved in CT 100, and the browser's endpoint is not asked for.
+    assert set(asked) == {"sso.example.org", "keys.example.org"}
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "http://192.168.1.1/token",
+        "https://user:secret@10.1.2.3:8006/token",
+        "//10.9.9.9:25/token",
+        "https://10.1.2.3:99999/token",
+        "https://[fd00::1]/token",
+        12,
+    ],
+)
+def test_an_endpoint_carrel_would_not_ask_opens_nothing(monkeypatch, endpoint):
+    module = load()
+    lookups(module, monkeypatch, {"sso.example.org": ["203.0.113.5"]})
+    assert module.dropped_addresses(OWN["issuer"], dict(DOCUMENT, token_endpoint=endpoint)) == []
+
+
+def test_an_endpoint_at_an_address_needs_no_lookup(monkeypatch):
+    module = load()
+    asked = lookups(module, monkeypatch, {"sso.example.org": ["203.0.113.5"]})
+    document = dict(DOCUMENT, token_endpoint="https://192.168.1.31:8443/token")
+    assert module.dropped_addresses(OWN["issuer"], document) == ["192.168.1.31:8443"]
+    assert "192.168.1.31" not in asked
+
+
+def test_a_name_only_this_machine_resolves_stops_with_the_reason(tmp_path, monkeypatch, capsys):
+    module = load()
+    lookups(module, monkeypatch, {})
+    with pytest.raises(
+        SystemExit, match=r"CT 100\) finds no address for sso.example.org.*infra_nameserver.*#1497"
+    ):
+        module.dropped_addresses(OWN["issuer"], DOCUMENT)
+    # Another host the issuer names is told, not fatal: carrel asked nothing there before either.
+    lookups(module, monkeypatch, {"sso.example.org": ["203.0.113.5"]})
+    document = dict(DOCUMENT, jwks_uri="https://keys.example.org/certs")
+    assert module.dropped_addresses(OWN["issuer"], document) == []
+    assert (
+        "finds no address for keys.example.org, the host of the issuer's jwks_uri" in capsys.readouterr().out
+    )
+    with pytest.raises(SystemExit, match="finds no address"):
+        drive(tmp_path, monkeypatch, held=None, at=())
+    assert not list(tmp_path.glob("site.json.*"))
+
+
+def test_a_firewall_that_does_not_load_leaves_the_site_file_as_it_was(tmp_path, monkeypatch):
+    module = load()
+    site = module.site_file("pve1", "192.168.1.20")
+    monkeypatch.setattr(module, "SITE", tmp_path / "site.json")
+    module.SITE.write_text(json.dumps(site))
+
+    def run(*argv):
+        raise subprocess.CalledProcessError(1, argv)
+
+    monkeypatch.setattr(module, "run", run)
+    with pytest.raises(SystemExit, match="the firewall did not load"):
+        module.open_issuer(dict(site), ["192.168.1.30:443"], Path("/opt/scripts"))
+    # The next run sees no key, so it tries the firewall again.
+    assert json.loads(module.SITE.read_text()) == site
+
+
+def test_an_entry_written_by_hand_is_the_same_address(tmp_path, monkeypatch):
+    _, calls, _ = drive(tmp_path, monkeypatch, held=None, at=("192.168.1.30",), opened=["192.168.1.30"])
+    assert FIREWALL not in calls and not list(tmp_path.glob("site.json.*"))
+
+
+def test_setup_and_the_firewall_name_the_same_private_ranges():
+    spec = importlib.util.spec_from_file_location(
+        "bootstrap_platform", ROOT / "scripts" / "bootstrap-platform.py"
+    )
+    platform = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(platform)
+    assert load().DROPPED == platform.INFRA_DROPPED
+
+
+def test_the_derived_site_file_keeps_the_issuer_addresses(tmp_path, monkeypatch, capsys):
+    module = load()
+    monkeypatch.setattr(module, "SITE", tmp_path / "site.json")
+    monkeypatch.setattr(module, "host_facts", lambda: ("pve1", "192.168.1.20"))
+    module.main(["site-file"])
+    assert "issuer_addresses" not in json.loads(capsys.readouterr().out)
+    module.SITE.write_text(json.dumps({"issuer_addresses": ["192.168.1.30:443"]}))
+    module.main(["site-file"])
+    assert json.loads(capsys.readouterr().out)["issuer_addresses"] == ["192.168.1.30:443"]

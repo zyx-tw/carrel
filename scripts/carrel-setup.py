@@ -24,14 +24,25 @@ value is asked for.
 Run it again to correct a value: the values of this command replace the ones
 in CT 100's config.json, and every other key there stays.
 
+An issuer on a private address (a lab's Keycloak, a campus single sign-on) is
+out of the control plane's reach: the infra firewall keeps CT 100 from every
+private range. When CT 100 resolves the issuer's name to such an address, the
+site file gets it under issuer_addresses and the firewall admits that address
+and port from CT 100, and nothing else (#1485). Run it again when the issuer
+moves. CT 100 asks the resolver in the site file's infra_nameserver (1.1.1.1
+by default), not this host's: a name only the lab's own DNS knows is out of its
+reach (#1497).
+
 `carrel-setup site-file` prints the site file first-boot.sh derives from the
-host. It changes nothing.
+host, with the issuer_addresses of the one in place. It changes nothing.
 """
 
 import argparse
+import ipaddress
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -58,6 +69,13 @@ ASK = {
     "admin_group": "The issuer's group whose members are admins",
     "member_group": "The issuer's group whose members may sign in",
 }
+# What the infra firewall keeps from CT 100: INFRA_DROPPED in bootstrap-platform.py.
+DROPPED = [
+    ipaddress.IPv4Network(n)
+    for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "169.254.0.0/16")
+]
+# What carrel itself asks the issuer for. The browser goes to the rest.
+SERVER_SIDE = ("jwks_uri", "token_endpoint", "revocation_endpoint")
 FLAGS = {"certificate": "--certificate with --key (or --cloudflare-zone with --cloudflare-token-file)"}
 
 
@@ -178,6 +196,11 @@ def inside(*argv):
     return subprocess.run(["pct", "exec", CONTROL, "--", *argv], capture_output=True, text=True, check=False)
 
 
+def outside(*argv):
+    """A command on this host, not checked."""
+    return subprocess.run([str(a) for a in argv], capture_output=True, text=True, check=False)
+
+
 def held_config():
     """CT 100's config.json, or None when it has none."""
     found = inside("test", "-e", CONFIG).returncode
@@ -210,18 +233,99 @@ def place_certificate(certificate, key):
         run("pct", "push", CONTROL, source, f"{ORIGIN_PAIR}/{name}", "--user", "carrel", "--group", "carrel", "--perms", mode)
 
 
+def discovery(issuer, fetch):
+    """The issuer's discovery document as fetch (this host, or CT 100) gets it, or None and the reason."""
+    got = fetch("curl", "-fsS", "--max-time", "10", f"{issuer}/.well-known/openid-configuration")
+    if got.returncode:
+        return None, got.stderr.strip()
+    try:
+        document = json.loads(got.stdout)
+        named = document.get("issuer", "")
+    except (ValueError, AttributeError):
+        return None, "its discovery document is not JSON"
+    if str(named).rstrip("/") != issuer:
+        return None, f"its discovery document names the issuer {named!r}"
+    return document, ""
+
+
 def issuer_answers(issuer):
     """Whether the control plane's container gets the issuer's discovery document, with the reason when not."""
-    got = inside("curl", "-fsS", "--max-time", "10", f"{issuer}/.well-known/openid-configuration")
-    if got.returncode:
-        return False, got.stderr.strip()
+    document, why = discovery(issuer, inside)
+    return document is not None, why
+
+
+def resolved(host):
+    """The IPv4 addresses CT 100 gets for a host: its resolver decides where carrel goes, not this machine's."""
     try:
-        named = json.loads(got.stdout).get("issuer", "")
-    except (ValueError, AttributeError):
-        return False, "its discovery document is not JSON"
-    if str(named).rstrip("/") != issuer:
-        return False, f"its discovery document names the issuer {named!r}"
-    return True, ""
+        return [str(ipaddress.IPv4Address(host))]
+    except ValueError:
+        got = inside("getent", "ahostsv4", host)
+        return sorted({line.split()[0] for line in got.stdout.splitlines() if line.strip()})
+
+
+def dropped_addresses(issuer, document):
+    """Where carrel asks the issuer, as "address:port", for each address the infra firewall drops."""
+    home = urlsplit(issuer)
+    found = set()
+    for name in ("issuer", *SERVER_SIDE):
+        try:
+            parts = urlsplit(issuer if name == "issuer" else str(document.get(name) or ""))
+            port = parts.port or 443
+        except ValueError:
+            continue
+        # carrel drops an endpoint with another scheme, a user or no host, and asks under the issuer instead (oidc.go).
+        if parts.scheme != home.scheme or not parts.hostname or parts.username is not None or parts.password is not None:
+            continue
+        addresses = resolved(parts.hostname)
+        if not addresses and name == "issuer":
+            raise SystemExit(
+                f"carrel-setup: carrel (CT {CONTROL}) finds no address for {parts.hostname}, and this machine does. "
+                f"CT {CONTROL} asks the resolver in infra_nameserver of {SITE} (1.1.1.1 by default), not this machine's, "
+                "and reaches no resolver on a private address: a name only your own DNS knows does not work yet (#1497)"
+            )
+        if not addresses:
+            say(f"carrel (CT {CONTROL}) finds no address for {parts.hostname}, the host of the issuer's {name}")
+        for address in addresses:
+            if any(ipaddress.IPv4Address(address) in network for network in DROPPED):
+                found.add(f"{address}:{port}")
+    return sorted(found)
+
+
+def say(line):
+    """A line that stays ahead of what the next command prints, in a log as on a terminal."""
+    print(f"carrel-setup: {line}", flush=True)
+
+
+def open_issuer(site, addresses, scripts):
+    """Let the control plane reach the issuer's private addresses, and close the ones it left (#1485)."""
+    before = sorted(str(e) if ":" in str(e) else f"{e}:443" for e in site.get("issuer_addresses", []))
+    if addresses == before:
+        return
+    # As install.sh keeps the site file it replaces.
+    kept = SITE.with_name(f"{SITE.name}.{time.strftime('%Y%m%d%H%M%S')}")
+    shutil.copy2(SITE, kept)
+    if addresses:
+        site["issuer_addresses"] = addresses
+    else:
+        site.pop("issuer_addresses", None)
+    incoming = SITE.with_name(SITE.name + ".incoming")
+    incoming.write_text(json.dumps(site, indent=2) + "\n")
+    incoming.chmod(0o644)
+    incoming.replace(SITE)
+    try:
+        run("python3", scripts / "bootstrap-platform.py", "--firewall")
+    except subprocess.CalledProcessError:
+        # The file and the firewall stay a pair: the next run starts from the old one.
+        shutil.copy2(kept, SITE)
+        raise SystemExit(f"carrel-setup: the firewall did not load, so {SITE} is back to what it was: see above") from None
+    # A DNS answer decided a firewall opening here: say which.
+    for entry in addresses:
+        if entry not in before:
+            address, _, port = entry.partition(":")
+            say(f"the issuer is at the private address {address}: carrel (CT {CONTROL}) may now reach its port {port}")
+    for entry in before:
+        if entry not in addresses:
+            say(f"the issuer is no longer at {entry}: carrel (CT {CONTROL}) no longer reaches it")
 
 
 def console(*lines):
@@ -274,12 +378,18 @@ def setup(args):
     site = json.loads(SITE.read_text())
     config = control_config(site, values)
     # A wrong issuer shows only at the first sign-in, as a 503 with no reason.
+    # Asked from this host first: nothing is opened for a URL that is no issuer.
+    asked = f"{config['issuer']}/.well-known/openid-configuration"
+    document, why = discovery(config["issuer"], outside)
+    if document is None:
+        raise SystemExit(f"carrel-setup: this machine does not get {asked}: {why or 'no reason given'}. Check the URL")
+    scripts = Path(install["scripts"])
+    open_issuer(site, dropped_addresses(config["issuer"], document), scripts)
     answers, why = issuer_answers(config["issuer"])
     if not answers:
         raise SystemExit(
-            f"carrel-setup: carrel (CT {CONTROL}) does not get {config['issuer']}/.well-known/openid-configuration: "
-            f"{why or 'no reason given'}. Check the URL. carrel reaches public addresses only: "
-            "an issuer on a private network is out of its reach (#1485)"
+            f"carrel-setup: carrel (CT {CONTROL}) does not get {asked}, and this machine does: "
+            f"{why or 'no reason given'}. What CT {CONTROL} may reach is in nft list table inet carrel_infra"
         )
     # install.sh writes CT 100's config.json only when it has none. A second run
     # corrects a value, so it must change the file that is there.
@@ -290,7 +400,6 @@ def setup(args):
     path = WORK / "config.json"
     path.touch(mode=0o600)
     path.write_text(json.dumps(config, indent=2) + "\n")
-    scripts = Path(install["scripts"])
     # The archive first-boot.sh checked against the image's digest: no second download by tag alone.
     pinned = ("--release-archive", install["archive"], "--release-sha256", install["sha256"])
     try:
@@ -340,7 +449,11 @@ def main(argv=None):
     parser.add_argument("--audience", help="The audience of the issuer's tokens (default: the client)")
     args = parser.parse_args(argv)
     if args.command == "site-file":
-        print(json.dumps(site_file(*host_facts()), indent=2))
+        derived = site_file(*host_facts())
+        # What carrel-setup added to the file in place: a second first-boot.sh must not close the issuer.
+        if SITE.exists() and (kept := json.loads(SITE.read_text()).get("issuer_addresses")):
+            derived["issuer_addresses"] = kept
+        print(json.dumps(derived, indent=2))
         return
     setup(args)
 

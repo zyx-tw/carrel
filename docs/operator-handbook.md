@@ -146,14 +146,15 @@ are given afterwards with one command.
 On a Debian or Proxmox VE host with `proxmox-auto-install-assistant` and `xorriso`:
 
 ```sh
-tag=v0.41.0
+tag=v0.42.0
 curl -fsSLO https://enterprise.proxmox.com/iso/proxmox-ve_9.3-1.iso
 scripts/make-install-image.sh --iso proxmox-ve_9.3-1.iso --release $tag
 ```
 
 The release must be v0.41.0 or newer: an older one has no `carrel-setup`, and the script refuses it.
+An issuer on a private address needs v0.42.0 or newer (step 4).
 
-Check: it prints `carrel-v0.41.0.iso`, the SHA-256 of the release archive the image is pinned to and
+Check: it prints `carrel-v0.42.0.iso`, the SHA-256 of the release archive the image is pinned to and
 the SHA-256 of the image. Check the Proxmox ISO against
 [its published checksum](https://enterprise.proxmox.com/iso/SHA256SUMS) first.
 
@@ -188,7 +189,7 @@ CT 102 (the jump host).
 Check: the console shows
 
 ```
-carrel v0.41.0 is installed on this machine, at 192.168.1.20.
+carrel v0.42.0 is installed on this machine, at 192.168.1.20.
 Sign in here as root with the password <4 groups of 6 letters and digits>
 Next: run carrel-setup. It asks for the name and the sign-in of this site.
 ```
@@ -218,9 +219,21 @@ carrel-setup --origin https://carrel.example.org \
 
 Run on the console with a value left out, it asks for it. The issuer needs a client whose
 callback is `<origin>/oauth/callback` (see [Identity provider](#identity-provider)), and carrel
-must reach it: `carrel-setup` checks that first. Carrel reaches public addresses only, so an issuer
-on a private network does not work yet (#1485). A set left out is meant to come from the main site
-(PLAN 8.4, Federation), which does not exist yet, so today both sets are required.
+must reach it: `carrel-setup` checks that first, from this machine and then from CT 100. A set left
+out is meant to come from the main site (PLAN 8.4, Federation), which does not exist yet, so today
+both sets are required.
+
+From v0.42.0 on, an issuer on a private address (a Keycloak on the lab's network, a campus single
+sign-on) works when its name is in public DNS. Carrel reaches no private address by default, so `carrel-setup`
+opens the addresses carrel asks the issuer at: the issuer itself and its key, token and revocation
+endpoints, each for CT 100 and its own port only. It prints each address, and keeps them in the
+site file under `issuer_addresses`. Run `carrel-setup` again when the issuer moves to another
+address.
+
+CT 100 resolves the name itself, through `infra_nameserver` in the site file (`1.1.1.1` by
+default), not through this machine's resolver, and it reaches no resolver on a private address. A
+name only the lab's own DNS or this machine's `/etc/hosts` knows does not work yet (#1497):
+`carrel-setup` says so and stops.
 
 Run it again to correct a value: its values replace the ones in CT 100's `config.json`, and every
 other key there stays.
@@ -1529,6 +1542,8 @@ uses another scheme, gets Keycloak's paths under the issuer. `issuer` must be an
 trailing `/` is ignored. The sign-in callback requires `iss` (RFC 9207) only when discovery says
 `authorization_response_iss_parameter_supported` is true. A provider whose discovery lists no
 `revocation_endpoint` is not asked to revoke. Carrel refuses redirects from the provider.
+Carrel reaches no private address: a provider on one needs `issuer_addresses` in the site file (see
+[No public address](../sites/example/README.md#no-public-address)).
 Carrel asks for the scopes `openid`, `profile`, `email` and `offline_access`: the provider must
 allow all 4 to the client and to each member. A sign-in that ends with
 `503 temporarily_unavailable` at `/oauth/token` means the provider refused the exchange: its own
