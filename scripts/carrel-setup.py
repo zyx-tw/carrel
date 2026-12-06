@@ -57,8 +57,9 @@ WORK = Path("/var/lib/carrel/setup")
 CONTROL = "100"
 CONFIG = "/etc/carrel/config.json"
 ISSUE = Path("/etc/issue.d/carrel.issue")
-ORIGIN_PAIR = "/var/lib/carrel/certificates/live/_origin"
-PLACED_PAIRS = "/var/lib/carrel/certificates/placed"
+CERTIFICATES = "/var/lib/carrel/certificates"
+ORIGIN_PAIR = f"{CERTIFICATES}/live/_origin"
+PLACED_PAIRS = f"{CERTIFICATES}/placed"
 MAIN_SITE = "the main site provides it from step 2 of #1479 on; until then give your own"
 
 SIGN_IN = ("issuer", "admin_group", "member_group")
@@ -229,6 +230,16 @@ def replace_config(path):
     run("pct", "exec", CONTROL, "--", "mv", incoming, CONFIG)
 
 
+def own_directories(*last):
+    """carrel's certificate directories and `last`, all carrel's own.
+
+    install -d gives the owner it is told to the directories it is given, not to the ones it
+    makes above them: those were root's, and carrel, which keeps its account and the pairs it
+    issues beside a placed one, could then never get a certificate itself (#1492)."""
+    made = (CERTIFICATES, f"{CERTIFICATES}/live", *last)
+    run("pct", "exec", CONTROL, "--", "install", "-d", "-o", "carrel", "-g", "carrel", "-m", "700", *made)
+
+
 def place_certificate(certificate, key):
     """The origin's pair, placed where the gateway reads it (handbook, Minimal install, step 3)."""
     if inside("test", "-L", ORIGIN_PAIR).returncode == 0:
@@ -237,7 +248,7 @@ def place_certificate(certificate, key):
         # stopped first: it must not issue again into the gap. The restart below starts it.
         run("pct", "exec", CONTROL, "--", "systemctl", "stop", "carrel")
         run("pct", "exec", CONTROL, "--", "rm", ORIGIN_PAIR)
-    run("pct", "exec", CONTROL, "--", "install", "-d", "-o", "carrel", "-g", "carrel", "-m", "700", ORIGIN_PAIR)
+    own_directories(ORIGIN_PAIR)
     for source, name, mode in ((certificate, "fullchain.pem", "644"), (key, "privkey.pem", "600")):
         run("pct", "push", CONTROL, source, f"{ORIGIN_PAIR}/{name}", "--user", "carrel", "--group", "carrel", "--perms", mode)
 
@@ -250,7 +261,8 @@ def set_placed_pair_aside():
     if inside("sh", "-c", f'test -d "{ORIGIN_PAIR}" && ! test -L "{ORIGIN_PAIR}"').returncode:
         return None
     kept = f"{PLACED_PAIRS}/_origin-{time.strftime('%Y%m%dT%H%M%S')}"
-    run("pct", "exec", CONTROL, "--", "install", "-d", "-o", "carrel", "-g", "carrel", "-m", "700", PLACED_PAIRS)
+    # An earlier version of this command left the directories above the pair to root.
+    own_directories(PLACED_PAIRS)
     # -T: a second run in the same second fails here, and does not move into the first one's directory.
     run("pct", "exec", CONTROL, "--", "mv", "-T", ORIGIN_PAIR, kept)
     return kept
@@ -281,7 +293,11 @@ def issued_certificate():
         inside("cat", f"{ORIGIN_PAIR}/fullchain.pem").stdout,
         re.DOTALL,
     )
-    return ssl.PEM_cert_to_DER_cert(first.group(0)) if first else None
+    try:
+        return ssl.PEM_cert_to_DER_cert(first.group(0)) if first else None
+    except ValueError:
+        # Not base64 between the markers: no certificate yet, as far as this wait can tell.
+        return None
 
 
 def wait_issued(host, address, seconds=300):
@@ -497,6 +513,9 @@ def setup(args):
     if aside:
         got = wait_issued(host, address)
         log = f"pct exec {CONTROL} -- journalctl -u carrel -n 50"
+        if not got and issued_certificate():
+            # It came between the last look and now: the placed pair has no place to go back to.
+            got = "issued"
         if not got:
             # Nothing is lost by going back: the name serves the placed pair again, and a
             # corrected zone or token is one more run of this command.

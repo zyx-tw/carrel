@@ -280,6 +280,9 @@ def test_a_change_to_the_dns_provider_sets_the_placed_pair_aside(tmp_path, monke
     assert pushed[0]["cloudflare_zone"] == ZONE
     moved = [c for c in calls if c[:6] == ["pct", "exec", "100", "--", "mv", "-T"]]
     assert len(moved) == 1 and moved[0][6] == module.ORIGIN_PAIR
+    # A pair placed by an earlier version left the directories above it to root: carrel could not issue.
+    owned = [c[12:] for c in calls if c[:5] == ["pct", "exec", "100", "--", "install"]]
+    assert ["/var/lib/carrel/certificates", "/var/lib/carrel/certificates/live", module.PLACED_PAIRS] in owned
     assert moved[0][7].startswith("/var/lib/carrel/certificates/placed/_origin-")
     # carrel starts again after the pair is gone: only then does it ask for its own.
     restart = ["pct", "exec", "100", "--", "systemctl", "restart", "carrel"]
@@ -334,6 +337,14 @@ def test_a_pair_placed_over_an_issued_one_is_a_directory_of_its_own(tmp_path, mo
     )
     _, calls, pushed = drive(tmp_path, monkeypatch, held=held, linked=True)
     assert "cloudflare_zone" not in pushed[0]
+    made = [c for c in calls if c[:5] == ["pct", "exec", "100", "--", "install"]]
+    # The directories above the pair are carrel's too: it keeps what it issues beside it.
+    assert made[0][5:12] == ["-d", "-o", "carrel", "-g", "carrel", "-m", "700"]
+    assert made[0][12:] == [
+        "/var/lib/carrel/certificates",
+        "/var/lib/carrel/certificates/live",
+        module.ORIGIN_PAIR,
+    ]
     order = [
         c[4:6]
         for c in calls
