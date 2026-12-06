@@ -282,12 +282,19 @@ def test_a_held_release_archive_goes_to_the_deploy_with_its_digest(tmp_path):
     base = ("n1", "--admin-key", "KEY", "--release", "v0.40.0", "--config", config)
     r = install(tmp_path, *base, "--release-archive", held, "--release-sha256", digest)
     assert r.returncode == 0, r.stderr
-    assert f"deploy-go.py --local --release v0.40.0 --config {config} --archive {held} --archive-sha256 {digest}" in r.stdout
+    assert (
+        f"deploy-go.py --local --release v0.40.0 --config {config} --archive {held} --archive-sha256 {digest}"
+        in r.stdout
+    )
     short = install(tmp_path, *base, "--release-archive", held, "--release-sha256", "abc")
     assert short.returncode != 0 and "--release-sha256" in short.stderr
-    missing = install(tmp_path, *base, "--release-archive", tmp_path / "none.tar.gz", "--release-sha256", digest)
+    missing = install(
+        tmp_path, *base, "--release-archive", tmp_path / "none.tar.gz", "--release-sha256", digest
+    )
     assert missing.returncode != 0 and "is not a file" in missing.stderr
-    alone = install(tmp_path, "n1", "--admin-key", "KEY", "--release-archive", held, "--release-sha256", digest)
+    alone = install(
+        tmp_path, "n1", "--admin-key", "KEY", "--release-archive", held, "--release-sha256", digest
+    )
     assert alone.returncode != 0 and "--release-archive needs --release" in alone.stderr
 
 

@@ -207,7 +207,16 @@ def test_a_held_archive_needs_its_digest(monkeypatch, extra):
 
 def test_a_held_archive_is_for_a_local_deploy(monkeypatch):
     deploy = load("deploy-go.py")
-    argv = ["--host", "root@carrel01", "--release", "v0.40.0", "--archive", "a.tar.gz", "--archive-sha256", "a" * 64]
+    argv = [
+        "--host",
+        "root@carrel01",
+        "--release",
+        "v0.40.0",
+        "--archive",
+        "a.tar.gz",
+        "--archive-sha256",
+        "a" * 64,
+    ]
     monkeypatch.setattr(sys, "argv", ["deploy-go.py", *argv])
     with pytest.raises(SystemExit):
         deploy.main()
