@@ -289,18 +289,21 @@ def served_certificate(host, address):
         return None
 
 
-def origin_certificate():
-    """The certificate of the pair CT 100 holds for carrel's own name, placed or issued, as DER, or None."""
-    first = re.search(
-        r"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----",
-        inside("cat", f"{ORIGIN_PAIR}/fullchain.pem").stdout,
-        re.DOTALL,
-    )
+def first_certificate(text):
+    """The first PEM certificate in `text` as DER, or None: the one a server shows for its name.
+
+    Its first line starts a line, as carrel reads it: after a byte-order mark it is not found."""
+    first = re.search(r"^-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", text, re.DOTALL | re.MULTILINE)
     try:
         return ssl.PEM_cert_to_DER_cert(first.group(0)) if first else None
     except ValueError:
-        # Not base64 between the markers: no certificate yet, as far as a wait can tell.
+        # Not base64 between the markers.
         return None
+
+
+def origin_certificate():
+    """The certificate of the pair CT 100 holds for carrel's own name, placed or issued, as DER, or None."""
+    return first_certificate(inside("cat", f"{ORIGIN_PAIR}/fullchain.pem").stdout)
 
 
 def issued_certificate():
@@ -466,42 +469,74 @@ REFUSED = {
 }
 
 
-def certificate_fault(path, host):
-    """Why the first certificate in the PEM file `path` cannot serve `host`: "" when it can.
+def held_fault(held, host):
+    """Why the certificate `held` (DER) cannot serve `host`: "" when it can.
 
     The name and the dates, with the certificate itself as the anchor: who signed it is not
-    asked. The gateway takes no pair that fails here, so the name would never serve it
-    and a wait would only say that something else answers, or nothing (#1508)."""
+    asked, and no other certificate is looked at. The gateway takes no pair that fails here,
+    so the name would never serve it and a wait would only say that something else answers,
+    or nothing (#1508)."""
     if not shutil.which("openssl"):
         return ""
-    got = outside("openssl", "verify", "-partial_chain", "-trusted", path, "-verify_hostname", host, path)
-    if got.returncode == 0:
-        return ""
-    code = re.search(r"error (\d+) at", got.stderr + got.stdout)
-    if not code:
-        return "is no certificate this machine can read (PEM)"
-    # Another number is nothing this check is about: the wait says what the name then serves.
-    return REFUSED.get(int(code.group(1)), "")
-
-
-def key_fault(certificate, key):
-    """Why `key` cannot serve with `certificate`: "" when it is the certificate's own key."""
-    if not shutil.which("openssl"):
-        return ""
-    of_certificate = outside("openssl", "x509", "-in", certificate, "-noout", "-pubkey").stdout
-    # -passin: a key behind a passphrase must not ask for it on the console.
-    of_key = outside("openssl", "pkey", "-in", key, "-pubout", "-passin", "pass:").stdout
-    if not of_key:
-        return "is no private key this machine can read (PEM, with no passphrase)"
-    return "" if of_certificate == of_key else f"is not the key of {certificate}"
-
-
-def held_fault(held, host):
-    """certificate_fault() of a certificate held as DER."""
     with tempfile.NamedTemporaryFile("w", suffix=".pem") as file:
         file.write(ssl.DER_cert_to_PEM_cert(held))
         file.flush()
-        return certificate_fault(file.name, host)
+        leaf = file.name
+        got = outside("openssl", "verify", "-partial_chain", "-trusted", leaf, "-verify_hostname", host, leaf)
+        names = outside("openssl", "x509", "-in", leaf, "-noout", "-ext", "subjectAltName")
+    if got.returncode:
+        code = re.search(r"error (\d+) at", got.stderr + got.stdout)
+        if not code:
+            return "is no certificate this machine can read (PEM)"
+        # Another number is nothing this check is about: the wait says what the name then serves.
+        return REFUSED.get(int(code.group(1)), "")
+    # OpenSSL takes a name from the subject when the certificate lists none. carrel does not.
+    if names.returncode == 0 and "Subject Alternative Name" not in names.stdout:
+        return REFUSED[62]
+    return ""
+
+
+def certificate_fault(path, host):
+    """held_fault() of the first certificate in the PEM file `path`.
+
+    The certificates after it are the chain a member's machine checks: one of them out of
+    date does not keep the gateway from taking the pair."""
+    try:
+        first = first_certificate(Path(path).read_text(errors="replace"))
+    except OSError:
+        first = None
+    if first is None:
+        return "is no certificate this machine can read (PEM)"
+    return held_fault(first, host)
+
+
+# How OpenSSL names a key that is not the certificate's: another key of its kind, or one of another kind.
+NOT_ITS_KEY = {"KEY_VALUES_MISMATCH", "KEY_TYPE_MISMATCH", "NO_CERTIFICATE_ASSIGNED"}
+
+
+def key_fault(certificate, key):
+    """Why `key` cannot serve with the first certificate in `certificate`: "" when it is that one's own key."""
+    # -passin: a key behind a passphrase must not ask for it on the console.
+    if shutil.which("openssl") and outside("openssl", "pkey", "-in", key, "-noout", "-passin", "pass:").returncode:
+        return "is no private key this machine can read (PEM, with no passphrase)"
+    try:
+        first = first_certificate(Path(certificate).read_text(errors="replace"))
+    except OSError:
+        first = None
+    if first is None:
+        return ""
+    with tempfile.NamedTemporaryFile("w", suffix=".pem") as file:
+        file.write(ssl.DER_cert_to_PEM_cert(first))
+        file.flush()
+        try:
+            # As a server loads the pair: two keys are one key however each file writes it down.
+            ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain(file.name, key, password="")
+        except ssl.SSLError as e:
+            # Any other refusal is nothing this check is about: the wait says what the name then serves.
+            return f"is not the key of {certificate}" if e.reason in NOT_ITS_KEY else ""
+        except OSError:
+            return ""
+    return ""
 
 
 def healthz(host, address, held, port=443):
@@ -598,6 +633,18 @@ def setup(args):
     install = json.loads(INSTALL.read_text())
     site = json.loads(SITE.read_text())
     config = control_config(site, values)
+    if certificate:
+        # Before this command changes anything: the gateway takes no such pair, and with
+        # tenants it then takes no other change either.
+        fault = certificate_fault(certificate, urlsplit(config["origin"]).hostname)
+        if fault:
+            raise SystemExit(
+                f"carrel-setup: {certificate} {fault}: {urlsplit(config['origin']).hostname} needs "
+                "a certificate for its name that is in date. Nothing was changed"
+            )
+        fault = key_fault(certificate, key)
+        if fault:
+            raise SystemExit(f"carrel-setup: {key} {fault}. Nothing was changed")
     # A wrong issuer shows only at the first sign-in, as a 503 with no reason.
     # Asked from this host first: nothing is opened for a URL that is no issuer.
     asked = f"{config['issuer']}/.well-known/openid-configuration"
@@ -617,18 +664,6 @@ def setup(args):
     held = held_config()
     if held is not None:
         config = merged(held, config, bool(certificate))
-    if certificate:
-        # Before anything is installed or placed: the gateway takes no such pair, and with
-        # tenants it then takes no other change either.
-        fault = certificate_fault(certificate, urlsplit(config["origin"]).hostname)
-        if fault:
-            raise SystemExit(
-                f"carrel-setup: {certificate} {fault}: {urlsplit(config['origin']).hostname} needs "
-                "a certificate for its name that is in date. Nothing was placed"
-            )
-        fault = key_fault(certificate, key)
-        if fault:
-            raise SystemExit(f"carrel-setup: {key} {fault}. Nothing was placed")
     WORK.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = WORK / "config.json"
     path.touch(mode=0o600)

@@ -420,6 +420,9 @@ def pair(directory, label, name=HOST, authority=None, dates=None):
     """A key and a certificate for `name`: self-signed, from `authority`, or valid only between `dates`."""
     key, request, certificate = (directory / f"{label}.{kind}" for kind in ("key", "csr", "pem"))
     subject = ["-subj", f"/CN={label}", "-addext", f"subjectAltName=DNS:{name}"]
+    if dates:
+        # As `openssl req -x509` makes the others: a certificate that may sign another.
+        subject += ["-addext", "basicConstraints=critical,CA:TRUE"]
     fresh = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", key]
     if dates:
         # Only `openssl ca` takes both dates in every OpenSSL 3.
@@ -621,10 +624,46 @@ def test_a_file_that_is_no_certificate_and_a_key_that_is_anothers(tmp_path):
         module.certificate_fault(tmp_path / "text", HOST) == "is no certificate this machine can read (PEM)"
     )
     assert module.key_fault(certificate, other) == f"is not the key of {certificate}"
+    # A key of another kind is refused under another name than one of the same kind.
+    kind = tmp_path / "kind.key"
+    openssl("genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048", "-out", kind)
+    assert module.key_fault(certificate, kind) == f"is not the key of {certificate}"
     assert module.key_fault(certificate, tmp_path / "text") == unreadable
     locked = tmp_path / "locked.key"
     openssl("pkey", "-in", key, "-aes256", "-passout", "pass:secret", "-out", locked)
     assert module.key_fault(certificate, locked) == unreadable
+
+
+def test_only_the_first_certificate_of_a_file_is_looked_at(tmp_path):
+    """The gateway reads the name and the dates of the first one. The authority's own, after it
+    and out of date, is for the members' machines to refuse."""
+    module = load()
+    old = pair(tmp_path, "old-authority", dates=("20200101000000Z", "20200102000000Z"))
+    key, certificate = pair(tmp_path, "placed", authority=old)
+    assert module.certificate_fault(old[1], HOST) == "has expired"
+    assert module.certificate_fault(certificate, HOST) == ""
+    assert module.key_fault(certificate, key) == ""
+
+
+def test_a_certificate_carrel_cannot_read_a_name_from(tmp_path):
+    module = load()
+    key, certificate = pair(tmp_path, "placed")
+    marked = tmp_path / "marked.pem"
+    marked.write_bytes(b"\xef\xbb\xbf" + certificate.read_bytes())
+    assert module.certificate_fault(marked, HOST) == "is no certificate this machine can read (PEM)"
+    # The name only in the subject: OpenSSL takes it, carrel's gateway does not.
+    subject = tmp_path / "subject.pem"
+    openssl("req", "-x509", "-key", key, "-out", subject, "-days", "2", "-subj", f"/CN={HOST}")
+    assert module.certificate_fault(subject, HOST) == "is not a certificate for this name"
+
+
+def test_a_key_written_down_another_way_is_the_same_key(tmp_path):
+    module = load()
+    key, certificate = pair(tmp_path, "placed")
+    short = tmp_path / "short.key"
+    openssl("ec", "-in", key, "-conv_form", "compressed", "-out", short)
+    assert short.read_text() != key.read_text()
+    assert module.key_fault(certificate, short) == ""
 
 
 @pytest.mark.parametrize(
@@ -632,16 +671,17 @@ def test_a_file_that_is_no_certificate_and_a_key_that_is_anothers(tmp_path):
     [
         (
             {"fault": "has expired"},
-            r"fullchain\.pem has expired: carrel\.example\.org needs .* Nothing was placed",
+            r"fullchain\.pem has expired: carrel\.example\.org needs .* Nothing was changed",
         ),
-        ({"key_fault": "is not the key of x"}, r"privkey\.pem is not the key of x\. Nothing was placed"),
+        ({"key_fault": "is not the key of x"}, r"privkey\.pem is not the key of x\. Nothing was changed"),
     ],
 )
 def test_a_pair_the_gateway_would_not_take_changes_nothing(tmp_path, monkeypatch, found, message):
     log = []
     with pytest.raises(SystemExit, match=message):
         drive(tmp_path, monkeypatch, held=None, log=log, **found)
-    assert not [c for c in log if "install.sh" in str(c[0]) or c[:2] == ["pct", "push"]]
+    # Not the issuer's addresses in the site file and the firewall either.
+    assert log == []
 
 
 def test_a_second_run_reads_the_pair_placed_before(tmp_path, monkeypatch):
