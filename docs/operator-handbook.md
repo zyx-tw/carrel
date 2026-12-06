@@ -242,8 +242,11 @@ Run it again to change where the certificate comes from:
 
 - **From a placed pair to a Cloudflare zone**: the placed pair moves to
   `/var/lib/carrel/certificates/placed/_origin-<time>` in CT 100, and carrel gets a certificate of
-  its own. Until it has one (about a minute), the name serves no certificate. When it gets none,
-  run the command again with `--certificate` and `--key` to go back.
+  its own. The command waits until the name serves that certificate.
+  - With no tenant yet, the name serves the placed pair until then. With tenants, it serves no
+    certificate in between (about a minute).
+  - When carrel gets no certificate in 5 minutes (a wrong zone or token), the command puts the
+    placed pair back, says so and ends with an error. Correct the value and run it again.
 - **From a Cloudflare zone to a placed pair**: the zone and its token leave `config.json`, and the
   pair you name is served. carrel no longer renews it: replace it before it ends.
 

@@ -178,6 +178,8 @@ def drive(tmp_path, monkeypatch, held, refused=False, at=("203.0.113.5",), opene
     module = load()
     # issued: this run names a Cloudflare zone and no pair; placed: an earlier run placed one.
     issued, placed = flags.pop("issued", False), flags.pop("placed", False)
+    # linked: live/_origin is a pair carrel issued; got: what the wait for carrel's own certificate ends with.
+    linked, got, log = flags.pop("linked", False), flags.pop("got", "served"), flags.pop("log", None)
     for name in ("fullchain.pem", "privkey.pem"):
         (tmp_path / name).write_text("pem")
     install = {
@@ -198,7 +200,7 @@ def drive(tmp_path, monkeypatch, held, refused=False, at=("203.0.113.5",), opene
     monkeypatch.setattr(module.os, "geteuid", lambda: 0)
     monkeypatch.setattr(module, "wait_healthy", lambda origin, address: '{"status":"ok"}')
     monkeypatch.setattr(module, "held_config", lambda: held)
-    calls, pushed = [], []
+    calls, pushed = [] if log is None else log, []
     monkeypatch.setattr(
         module, "issuer_answers", lambda issuer: (calls.append(["asked from CT 100"]) or True, "")
     )
@@ -222,7 +224,13 @@ def drive(tmp_path, monkeypatch, held, refused=False, at=("203.0.113.5",), opene
         if argv[:2] == ("sh", "-c") and "test -L" in argv[2]:
             # Whether live/_origin is a directory an earlier run placed.
             code = 0 if placed else 1
+        if argv[:2] == ("test", "-L"):
+            code = 0 if linked else 1
         return subprocess.CompletedProcess(argv, code, "", "admin_groups: bad pattern")
+
+    monkeypatch.setattr(
+        module, "wait_issued", lambda host, address: calls.append(["waited", host, address]) or got
+    )
 
     monkeypatch.setattr(module, "run", run)
     monkeypatch.setattr(module, "inside", inside)
@@ -270,13 +278,87 @@ def test_a_change_to_the_dns_provider_sets_the_placed_pair_aside(tmp_path, monke
     held = module.control_config(module.site_file("pve1", "192.168.1.20"), OWN)
     module, calls, pushed = drive(tmp_path, monkeypatch, held=held, issued=True, placed=True)
     assert pushed[0]["cloudflare_zone"] == ZONE
-    moved = [c for c in calls if c[:5] == ["pct", "exec", "100", "--", "mv"] and c[5] == module.ORIGIN_PAIR]
-    assert len(moved) == 1
-    assert moved[0][6].startswith("/var/lib/carrel/certificates/placed/_origin-")
+    moved = [c for c in calls if c[:6] == ["pct", "exec", "100", "--", "mv", "-T"]]
+    assert len(moved) == 1 and moved[0][6] == module.ORIGIN_PAIR
+    assert moved[0][7].startswith("/var/lib/carrel/certificates/placed/_origin-")
     # carrel starts again after the pair is gone: only then does it ask for its own.
     restart = ["pct", "exec", "100", "--", "systemctl", "restart", "carrel"]
     assert calls.index(moved[0]) < calls.index(restart) and calls.count(restart) == 1
-    assert f"the certificate placed before is now at {moved[0][6]} in CT 100" in capsys.readouterr().out
+    # /healthz answers from the old pair too: the run waits for the certificate itself.
+    assert calls.index(restart) < calls.index(["waited", "carrel.example.org", "192.168.1.20"])
+    out = capsys.readouterr().out
+    assert f"the certificate placed before is now at {moved[0][7]} in CT 100" in out
+    assert "carrel.example.org serves the certificate carrel got through Cloudflare" in out
+
+
+def test_a_placed_pair_is_set_aside_when_the_config_already_names_the_zone(tmp_path, monkeypatch):
+    module = load()
+    held = module.control_config(
+        module.site_file("pve1", "192.168.1.20"), dict(OWN, cloudflare_zone=ZONE, cloudflare_token="t")
+    )
+    _, calls, pushed = drive(tmp_path, monkeypatch, held=held, issued=True, placed=True)
+    # No value changed, and carrel still starts again: it issues only once the pair is gone.
+    assert not pushed
+    assert calls.count(["pct", "exec", "100", "--", "systemctl", "restart", "carrel"]) == 1
+
+
+def test_no_certificate_from_the_provider_puts_the_placed_pair_back(tmp_path, monkeypatch):
+    module = load()
+    held = module.control_config(module.site_file("pve1", "192.168.1.20"), OWN)
+    calls = []
+    with pytest.raises(SystemExit, match="got no certificate through Cloudflare.*back in its place"):
+        drive(tmp_path, monkeypatch, held=held, issued=True, placed=True, got="", log=calls)
+    moves = [c[4:] for c in calls if c[:5] == ["pct", "exec", "100", "--", "mv"] and "-T" in c]
+    aside = moves[0][3]
+    assert moves == [["mv", "-T", module.ORIGIN_PAIR, aside], ["mv", "-T", aside, module.ORIGIN_PAIR]]
+    # carrel starts again with the pair back: a gateway that lost it gets it again.
+    restart = ["pct", "exec", "100", "--", "systemctl", "restart", "carrel"]
+    assert calls.count(restart) == 2 and calls.index(["pct", "exec", "100", "--", *moves[1]]) < len(calls) - 1
+
+
+def test_a_certificate_that_is_issued_and_not_served_stays(tmp_path, monkeypatch):
+    module = load()
+    held = module.control_config(module.site_file("pve1", "192.168.1.20"), OWN)
+    calls = []
+    with pytest.raises(
+        SystemExit, match="has a certificate of its own, but carrel.example.org does not serve it"
+    ):
+        drive(tmp_path, monkeypatch, held=held, issued=True, placed=True, got="issued", log=calls)
+    assert len([c for c in calls if c[:5] == ["pct", "exec", "100", "--", "mv"] and "-T" in c]) == 1
+
+
+def test_a_pair_placed_over_an_issued_one_is_a_directory_of_its_own(tmp_path, monkeypatch):
+    module = load()
+    held = module.control_config(
+        module.site_file("pve1", "192.168.1.20"), dict(OWN, cloudflare_zone=ZONE, cloudflare_token="t")
+    )
+    _, calls, pushed = drive(tmp_path, monkeypatch, held=held, linked=True)
+    assert "cloudflare_zone" not in pushed[0]
+    order = [
+        c[4:6]
+        for c in calls
+        if c[:4] == ["pct", "exec", "100", "--"] and c[4] in ("systemctl", "rm", "install")
+    ]
+    # carrel is stopped before the link goes: it must not issue into the gap.
+    assert order[:3] == [["systemctl", "stop"], ["rm", module.ORIGIN_PAIR], ["install", "-d"]]
+    assert order[-1] == ["systemctl", "restart"]
+
+
+def test_the_wait_for_carrels_certificate_tells_issued_from_served(monkeypatch):
+    module = load()
+    clock = iter(range(0, 10_000, 5))
+    monkeypatch.setattr(module.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(module.time, "sleep", lambda seconds: None)
+    held = iter([None, None, b"new", b"new", b"new"])
+    served = iter([b"old", b"old", b"new"])
+    monkeypatch.setattr(module, "issued_certificate", lambda: next(held))
+    monkeypatch.setattr(module, "served_certificate", lambda host, address: next(served))
+    assert module.wait_issued("carrel.example.org", "192.168.1.20") == "served"
+    monkeypatch.setattr(module, "issued_certificate", lambda: None)
+    assert module.wait_issued("carrel.example.org", "192.168.1.20", seconds=20) == ""
+    monkeypatch.setattr(module, "issued_certificate", lambda: b"new")
+    monkeypatch.setattr(module, "served_certificate", lambda host, address: b"old")
+    assert module.wait_issued("carrel.example.org", "192.168.1.20", seconds=20) == "issued"
 
 
 def test_a_pair_carrel_issued_itself_stays(tmp_path, monkeypatch):
