@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.45.0](https://github.com/zyx-tw/carrel/compare/v0.44.3...v0.45.0) (2026-12-06)
+
+
+### Features
+
+* operation_list always returns the operations that still need attention ([#1524](https://github.com/zyx-tw/carrel/issues/1524)) ([1b68afd](https://github.com/zyx-tw/carrel/commit/1b68afdefbc1c4b5096d923e3505d77a3f8857fc)), closes [#1520](https://github.com/zyx-tw/carrel/issues/1520)
+
 ## [0.44.3](https://github.com/zyx-tw/carrel/compare/v0.44.2...v0.44.3) (2026-12-06)
 
 
