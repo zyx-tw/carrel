@@ -1,7 +1,7 @@
 ---
 name: rescue
 description: Use when a member cannot get into a machine over SSH. Read the console log first, then reset access with new keys.
-version: 1.0.2
+version: 1.0.3
 requires_tools: [machine_get, machine_access_reset]
 verified:
 ---
