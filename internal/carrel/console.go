@@ -158,6 +158,7 @@ func (h consoleHandler) finish(w http.ResponseWriter, r *http.Request, txn D, co
 	tokens, status, err := h.o.upstream(r.Context(), "token_endpoint", body)
 	access, _ := tokens["access_token"].(string)
 	if err != nil || status != 200 || access == "" {
+		refusedExchange("authorization_code", tokens, status, err)
 		consolePage(w, 503, "登入服務暫時無法使用，請稍後再試。")
 		return
 	}

@@ -1546,8 +1546,10 @@ Carrel reaches no private address: a provider on one needs `issuer_addresses` in
 [No public address](../sites/example/README.md#no-public-address)).
 Carrel asks for the scopes `openid`, `profile`, `email` and `offline_access`: the provider must
 allow all 4 to the client and to each member. A sign-in that ends with
-`503 temporarily_unavailable` at `/oauth/token` means the provider refused the exchange: its own
-log has the reason (Keycloak without the `offline_access` role says `Offline tokens not allowed`).
+`503 temporarily_unavailable` at `/oauth/token` means the provider refused the exchange. Carrel's
+journal has a `token_exchange_refused` line with the provider's HTTP status and its error code
+(`journalctl -u carrel | grep token_exchange_refused` in CT 100); the provider's own log has the
+reason (Keycloak without the `offline_access` role says `Offline tokens not allowed`).
 
 The `oidc` block names the provider's claims and groups. With `issuer` set, `admin_groups` and
 `member_groups` are required: there is no default, and a config without them does not start. The
