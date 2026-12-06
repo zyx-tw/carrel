@@ -222,10 +222,17 @@ must reach it: `carrel-setup` checks that first, from this machine and then from
 out is meant to come from the main site (PLAN 8.4, Federation), which does not exist yet, so today
 both sets are required.
 
-An issuer on a private address (a Keycloak on the lab's network, a campus single sign-on) works:
-carrel reaches no private address by default, so `carrel-setup` opens the one the issuer's name
-resolves to, for CT 100 and that port only. It prints the address, and keeps it in the site file
-under `issuer_addresses`. Run `carrel-setup` again when the issuer moves to another address.
+An issuer on a private address (a Keycloak on the lab's network, a campus single sign-on) works
+when its name is in public DNS. Carrel reaches no private address by default, so `carrel-setup`
+opens the addresses carrel asks the issuer at: the issuer itself and its key, token and revocation
+endpoints, each for CT 100 and its own port only. It prints each address, and keeps them in the
+site file under `issuer_addresses`. Run `carrel-setup` again when the issuer moves to another
+address.
+
+CT 100 resolves the name itself, through `infra_nameserver` in the site file (`1.1.1.1` by
+default), not through this machine's resolver, and it reaches no resolver on a private address. A
+name only the lab's own DNS or this machine's `/etc/hosts` knows does not work yet (#1497):
+`carrel-setup` says so and stops.
 
 Run it again to correct a value: its values replace the ones in CT 100's `config.json`, and every
 other key there stays.

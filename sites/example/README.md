@@ -42,8 +42,11 @@ A site can run inside your own network, with no public address. Leave out `publi
 - Carrel reaches no private address, so an issuer on your own network needs an opening:
   `"issuer_addresses": ["192.168.1.30"]` in the site file lets the control plane (CT 100) reach that
   address on port 443 (`"address:port"` for another port), and nothing else there. Then run
-  `scripts/bootstrap-platform.py --firewall` on each exit node. On a host installed from the stick,
-  `carrel-setup` writes the key from the issuer's name.
+  `scripts/bootstrap-platform.py --firewall` on the first exit node. On a host installed from the
+  stick, `carrel-setup` writes the key from the issuer's name. The control plane resolves that name
+  through `infra_nameserver` (`1.1.1.1` by default) and reaches no resolver on a private address,
+  so the name must be in public DNS (#1497). A release before this key does not know it: its
+  `--firewall` closes the issuer again.
 - Machines cannot reach carrel's HTTPS or any host on the underlay network: it stays closed to
   tenants. So a machine cannot call carrel itself, as the install line of `app_link` and
   `runner_add` do. The closed networks are the ones the uplink and the underlay had when

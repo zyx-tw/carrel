@@ -204,9 +204,6 @@ def drive(tmp_path, monkeypatch, held, refused=False, at=("203.0.113.5",), opene
         [], found, json.dumps(DOCUMENT), "curl: (22) The requested URL returned error: 404"
     )
     monkeypatch.setattr(module, "outside", lambda *argv: body)
-    monkeypatch.setattr(
-        module.socket, "getaddrinfo", lambda host, port, **_: [(2, 1, 6, "", (a, port)) for a in at]
-    )
 
     def run(*argv):
         argv = [str(a) for a in argv]
@@ -215,6 +212,9 @@ def drive(tmp_path, monkeypatch, held, refused=False, at=("203.0.113.5",), opene
             pushed.append(json.loads(Path(argv[3]).read_text()))
 
     def inside(*argv):
+        if argv[0] == "getent":
+            # CT 100's own resolver.
+            return subprocess.CompletedProcess(argv, 0, "".join(f"{a}  STREAM {argv[2]}\n" for a in at), "")
         calls.append(["inside", *argv])
         code = 1 if refused and "-check-config" in argv else 0
         return subprocess.CompletedProcess(argv, code, "", "admin_groups: bad pattern")
@@ -353,6 +353,20 @@ def test_a_url_that_is_no_issuer_opens_nothing(tmp_path, monkeypatch):
     assert "issuer_addresses" not in (tmp_path / "site.json").read_text()
 
 
+def lookups(module, monkeypatch, at):
+    """CT 100 resolves each host to `at[host]`; the hosts it was asked for."""
+    asked = []
+
+    def inside(*argv):
+        assert argv[:2] == ("getent", "ahostsv4")
+        asked.append(argv[2])
+        lines = "".join(f"{a}  STREAM\n{a}  DGRAM\n" for a in at.get(argv[2], []))
+        return subprocess.CompletedProcess(argv, 0, lines, "")
+
+    monkeypatch.setattr(module, "inside", inside)
+    return asked
+
+
 def test_every_host_carrel_asks_is_opened_and_the_browsers_is_not(monkeypatch):
     module = load()
     at = {
@@ -360,18 +374,76 @@ def test_every_host_carrel_asks_is_opened_and_the_browsers_is_not(monkeypatch):
         "keys.example.org": ["100.64.0.7"],
         "browser.example.org": ["10.9.9.9"],
     }
-    monkeypatch.setattr(
-        module.socket, "getaddrinfo", lambda host, port, **_: [(2, 1, 6, "", (a, port)) for a in at[host]]
-    )
+    asked = lookups(module, monkeypatch, at)
     document = dict(DOCUMENT, jwks_uri="https://keys.example.org:8443/certs", revocation_endpoint=None)
     assert module.dropped_addresses(OWN["issuer"], document) == ["100.64.0.7:8443", "192.168.1.30:443"]
+    # The names are resolved in CT 100, and the browser's endpoint is not asked for.
+    assert set(asked) == {"sso.example.org", "keys.example.org"}
 
-    def gone(host, port, **_):
-        raise module.socket.gaierror(-2, "Name or service not known")
 
-    monkeypatch.setattr(module.socket, "getaddrinfo", gone)
-    with pytest.raises(SystemExit, match="sso.example.org has no address here"):
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "http://192.168.1.1/token",
+        "https://user:secret@10.1.2.3:8006/token",
+        "//10.9.9.9:25/token",
+        "https://10.1.2.3:99999/token",
+        "https://[fd00::1]/token",
+        12,
+    ],
+)
+def test_an_endpoint_carrel_would_not_ask_opens_nothing(monkeypatch, endpoint):
+    module = load()
+    lookups(module, monkeypatch, {"sso.example.org": ["203.0.113.5"]})
+    assert module.dropped_addresses(OWN["issuer"], dict(DOCUMENT, token_endpoint=endpoint)) == []
+
+
+def test_an_endpoint_at_an_address_needs_no_lookup(monkeypatch):
+    module = load()
+    asked = lookups(module, monkeypatch, {"sso.example.org": ["203.0.113.5"]})
+    document = dict(DOCUMENT, token_endpoint="https://192.168.1.31:8443/token")
+    assert module.dropped_addresses(OWN["issuer"], document) == ["192.168.1.31:8443"]
+    assert "192.168.1.31" not in asked
+
+
+def test_a_name_only_this_machine_resolves_stops_with_the_reason(tmp_path, monkeypatch, capsys):
+    module = load()
+    lookups(module, monkeypatch, {})
+    with pytest.raises(
+        SystemExit, match=r"CT 100\) finds no address for sso.example.org.*infra_nameserver.*#1497"
+    ):
         module.dropped_addresses(OWN["issuer"], DOCUMENT)
+    # Another host the issuer names is told, not fatal: carrel asked nothing there before either.
+    lookups(module, monkeypatch, {"sso.example.org": ["203.0.113.5"]})
+    document = dict(DOCUMENT, jwks_uri="https://keys.example.org/certs")
+    assert module.dropped_addresses(OWN["issuer"], document) == []
+    assert (
+        "finds no address for keys.example.org, the host of the issuer's jwks_uri" in capsys.readouterr().out
+    )
+    with pytest.raises(SystemExit, match="finds no address"):
+        drive(tmp_path, monkeypatch, held=None, at=())
+    assert not list(tmp_path.glob("site.json.*"))
+
+
+def test_a_firewall_that_does_not_load_leaves_the_site_file_as_it_was(tmp_path, monkeypatch):
+    module = load()
+    site = module.site_file("pve1", "192.168.1.20")
+    monkeypatch.setattr(module, "SITE", tmp_path / "site.json")
+    module.SITE.write_text(json.dumps(site))
+
+    def run(*argv):
+        raise subprocess.CalledProcessError(1, argv)
+
+    monkeypatch.setattr(module, "run", run)
+    with pytest.raises(SystemExit, match="the firewall did not load"):
+        module.open_issuer(dict(site), ["192.168.1.30:443"], Path("/opt/scripts"))
+    # The next run sees no key, so it tries the firewall again.
+    assert json.loads(module.SITE.read_text()) == site
+
+
+def test_an_entry_written_by_hand_is_the_same_address(tmp_path, monkeypatch):
+    _, calls, _ = drive(tmp_path, monkeypatch, held=None, at=("192.168.1.30",), opened=["192.168.1.30"])
+    assert FIREWALL not in calls and not list(tmp_path.glob("site.json.*"))
 
 
 def test_setup_and_the_firewall_name_the_same_private_ranges():

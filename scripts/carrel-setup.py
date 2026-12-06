@@ -26,10 +26,12 @@ in CT 100's config.json, and every other key there stays.
 
 An issuer on a private address (a lab's Keycloak, a campus single sign-on) is
 out of the control plane's reach: the infra firewall keeps CT 100 from every
-private range. When the issuer's name resolves to such an address on this
-host, the site file gets it under issuer_addresses and the firewall admits that
-address and port from CT 100, and nothing else (#1485). Run it again when the
-issuer moves.
+private range. When CT 100 resolves the issuer's name to such an address, the
+site file gets it under issuer_addresses and the firewall admits that address
+and port from CT 100, and nothing else (#1485). Run it again when the issuer
+moves. CT 100 asks the resolver in the site file's infra_nameserver (1.1.1.1
+by default), not this host's: a name only the lab's own DNS knows is out of its
+reach (#1497).
 
 `carrel-setup site-file` prints the site file first-boot.sh derives from the
 host, with the issuer_addresses of the one in place. It changes nothing.
@@ -41,7 +43,6 @@ import json
 import os
 import re
 import shutil
-import socket
 import subprocess
 import sys
 import time
@@ -253,21 +254,39 @@ def issuer_answers(issuer):
     return document is not None, why
 
 
+def resolved(host):
+    """The IPv4 addresses CT 100 gets for a host: its resolver decides where carrel goes, not this machine's."""
+    try:
+        return [str(ipaddress.IPv4Address(host))]
+    except ValueError:
+        got = inside("getent", "ahostsv4", host)
+        return sorted({line.split()[0] for line in got.stdout.splitlines() if line.strip()})
+
+
 def dropped_addresses(issuer, document):
     """Where carrel asks the issuer, as "address:port", for each address the infra firewall drops."""
+    home = urlsplit(issuer)
     found = set()
-    for url in (issuer, *(document.get(k) for k in SERVER_SIDE)):
-        parts = urlsplit(str(url or ""))
-        if not parts.hostname:
-            continue
-        port = parts.port or 443
+    for name in ("issuer", *SERVER_SIDE):
         try:
-            answers = socket.getaddrinfo(parts.hostname, port, family=socket.AF_INET, type=socket.SOCK_STREAM)
-        except socket.gaierror as error:
-            raise SystemExit(f"carrel-setup: the issuer's host {parts.hostname} has no address here: {error}") from None
-        for answer in answers:
-            address = ipaddress.IPv4Address(answer[4][0])
-            if any(address in network for network in DROPPED):
+            parts = urlsplit(issuer if name == "issuer" else str(document.get(name) or ""))
+            port = parts.port or 443
+        except ValueError:
+            continue
+        # carrel drops an endpoint with another scheme, a user or no host, and asks under the issuer instead (oidc.go).
+        if parts.scheme != home.scheme or not parts.hostname or parts.username is not None or parts.password is not None:
+            continue
+        addresses = resolved(parts.hostname)
+        if not addresses and name == "issuer":
+            raise SystemExit(
+                f"carrel-setup: carrel (CT {CONTROL}) finds no address for {parts.hostname}, and this machine does. "
+                f"CT {CONTROL} asks the resolver in infra_nameserver of {SITE} (1.1.1.1 by default), not this machine's, "
+                "and reaches no resolver on a private address: a name only your own DNS knows does not work yet (#1497)"
+            )
+        if not addresses:
+            say(f"carrel (CT {CONTROL}) finds no address for {parts.hostname}, the host of the issuer's {name}")
+        for address in addresses:
+            if any(ipaddress.IPv4Address(address) in network for network in DROPPED):
                 found.add(f"{address}:{port}")
     return sorted(found)
 
@@ -279,19 +298,12 @@ def say(line):
 
 def open_issuer(site, addresses, scripts):
     """Let the control plane reach the issuer's private addresses, and close the ones it left (#1485)."""
-    before = site.get("issuer_addresses", [])
+    before = sorted(str(e) if ":" in str(e) else f"{e}:443" for e in site.get("issuer_addresses", []))
     if addresses == before:
         return
-    # A DNS answer decides a firewall opening here: say which.
-    for entry in addresses:
-        if entry not in before:
-            address, _, port = entry.partition(":")
-            say(f"the issuer is at the private address {address}: carrel (CT {CONTROL}) may now reach its port {port}")
-    for entry in before:
-        if entry not in addresses:
-            say(f"the issuer is no longer at {entry}: carrel (CT {CONTROL}) no longer reaches it")
     # As install.sh keeps the site file it replaces.
-    shutil.copy2(SITE, SITE.with_name(f"{SITE.name}.{time.strftime('%Y%m%d%H%M%S')}"))
+    kept = SITE.with_name(f"{SITE.name}.{time.strftime('%Y%m%d%H%M%S')}")
+    shutil.copy2(SITE, kept)
     if addresses:
         site["issuer_addresses"] = addresses
     else:
@@ -300,7 +312,20 @@ def open_issuer(site, addresses, scripts):
     incoming.write_text(json.dumps(site, indent=2) + "\n")
     incoming.chmod(0o644)
     incoming.replace(SITE)
-    run("python3", scripts / "bootstrap-platform.py", "--firewall")
+    try:
+        run("python3", scripts / "bootstrap-platform.py", "--firewall")
+    except subprocess.CalledProcessError:
+        # The file and the firewall stay a pair: the next run starts from the old one.
+        shutil.copy2(kept, SITE)
+        raise SystemExit(f"carrel-setup: the firewall did not load, so {SITE} is back to what it was: see above") from None
+    # A DNS answer decided a firewall opening here: say which.
+    for entry in addresses:
+        if entry not in before:
+            address, _, port = entry.partition(":")
+            say(f"the issuer is at the private address {address}: carrel (CT {CONTROL}) may now reach its port {port}")
+    for entry in before:
+        if entry not in addresses:
+            say(f"the issuer is no longer at {entry}: carrel (CT {CONTROL}) no longer reaches it")
 
 
 def console(*lines):
@@ -364,7 +389,7 @@ def setup(args):
     if not answers:
         raise SystemExit(
             f"carrel-setup: carrel (CT {CONTROL}) does not get {asked}, and this machine does: "
-            f"{why or 'no reason given'}. See nft list table inet carrel_infra and the issuer_addresses of {SITE}"
+            f"{why or 'no reason given'}. What CT {CONTROL} may reach is in nft list table inet carrel_infra"
         )
     # install.sh writes CT 100's config.json only when it has none. A second run
     # corrects a value, so it must change the file that is there.
