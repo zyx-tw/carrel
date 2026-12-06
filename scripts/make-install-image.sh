@@ -3,8 +3,8 @@
 # wrapped so that it installs Proxmox VE without a question and then runs
 # first-boot.sh, which installs the node side of one pinned carrel release.
 #
-#   make-install-image.sh --iso proxmox-ve_9.3-1.iso --release v0.40.0
-#       [--output carrel-v0.40.0.iso] [--ssh-key root.pub]
+#   make-install-image.sh --iso proxmox-ve_9.3-1.iso --release v0.41.0
+#       [--output carrel-v0.41.0.iso] [--ssh-key root.pub]
 #       [--country tw] [--timezone Asia/Taipei] [--keyboard en-us]
 #       [--fqdn carrel.home.arpa]
 #       [--archive-url URL --archive-sha256 HEX]
@@ -57,7 +57,7 @@ while (($#)); do
 done
 
 [[ -n $iso && -f $iso ]] || die "--iso <the Proxmox VE ISO> is required"
-[[ $release =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "--release is a release tag, such as v0.40.0"
+[[ $release =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "--release is a release tag, such as v0.41.0"
 [[ -z $ssh_key || -f $ssh_key ]] || die "--ssh-key $ssh_key is not a file"
 if [[ -n $archive_url && -z $archive_sha256 || -z $archive_url && -n $archive_sha256 ]]; then
 	die "--archive-url and --archive-sha256 go together"
