@@ -22,9 +22,13 @@ var pinnedImageRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._/:-]{0,254}@sha256:[a-
 
 const maxServiceDeployBody = 4 << 10
 
-func (e *Execution) serviceLink(a, t D) D {
+// serviceLink runs the link part of service_update. It also reports whether it
+// removed previews: the caller wakes the maintenance loop once its
+// transaction has committed, so the gateway drops their routes.
+func (e *Execution) serviceLink(a, t D) (D, bool) {
 	n, dry := integer(t["n"]), boolean(a["dry_run"])
 	f := e.Service(t, a["service"])
+	removed := false
 	if boolean(a["clear"]) {
 		was := f["repo"]
 		if !dry {
@@ -33,9 +37,9 @@ func (e *Execution) serviceLink(a, t D) D {
 			delete(f, "repo_id")
 			delete(f, "previews")
 			e.Put("services", f["id"], n, f)
-			e.removePreviews(e.previewsOf(f))
+			removed = e.dropPreviews(e.previewsOf(f))
 		}
-		return D{"dry_run": dry, "service": f["name"], "unlinked": was}
+		return D{"dry_run": dry, "service": f["name"], "unlinked": was}, removed
 	}
 	repo, branch := strings.ToLower(str(a["repo"])), textAt(a, "branch", "main")
 	if repo == "" {
@@ -65,14 +69,14 @@ func (e *Execution) serviceLink(a, t D) D {
 		// Previews of another repository's pull requests, or of a link
 		// without previews, go.
 		if !previews || moved {
-			e.removePreviews(e.previewsOf(f))
+			removed = e.dropPreviews(e.previewsOf(f))
 		}
 	}
 	return D{
 		"dry_run": dry, "service": f["name"], "repo": repo, "branch": branch, "previews": previews,
 		"workflow":    e.serviceWorkflow(t, f, repo, branch, previews),
 		"next_action": "Commit workflow to .github/workflows/carrel.yml on " + branch + ". Each push builds the image, pushes it to ghcr.io and deploys it as a new version with this service's settings. A ghcr.io package is private by default: make it public in its package settings, or give the service credentials with service_update and registry (registry ghcr.io) before the first push.",
-	}
+	}, removed
 }
 
 func (e *Execution) serviceWorkflow(t, f D, repo, branch string, previews bool) string {
