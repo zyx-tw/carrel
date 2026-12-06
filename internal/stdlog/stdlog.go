@@ -15,7 +15,7 @@ import (
 	"strings"
 )
 
-// unsolicited is how net/http starts the line that quotes a peer's bytes.
+// unsolicited is in the line of net/http that quotes a peer's bytes.
 const unsolicited = "Unsolicited response received on idle HTTP channel"
 
 // SetDefault is slog.SetDefault, with the log package kept from writing a
@@ -37,8 +37,10 @@ func SetDefault(l *slog.Logger) {
 type writer struct{ to *slog.Logger }
 
 func (w writer) Write(p []byte) (int, error) {
-	line := strings.TrimRight(string(p), "\n")
-	if strings.HasPrefix(line, unsolicited) {
+	line := strings.TrimSuffix(string(p), "\n")
+	// Anywhere in the line: a prefix or a date the log package was given
+	// comes before it.
+	if strings.Contains(line, unsolicited) {
 		// The event without the bytes: a peer that does this is worth a look.
 		w.to.Warn("http_unsolicited_reply", "bytes", "withheld")
 		return len(p), nil

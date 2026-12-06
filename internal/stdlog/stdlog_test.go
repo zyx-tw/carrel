@@ -90,6 +90,18 @@ func TestTheLineThatQuotesAPeerCarriesNoByteOfIt(t *testing.T) {
 	}
 }
 
+// A prefix someone gave the log package does not bring the bytes back.
+func TestThePrefixOfTheLogPackageDoesNotBringTheBytesBack(t *testing.T) {
+	logs := capture(t)
+	prefix := log.Prefix()
+	t.Cleanup(func() { log.SetPrefix(prefix) })
+	log.SetPrefix("dependency: ")
+	log.Printf("Unsolicited response received on idle HTTP channel starting with %q; err=%v", "leaked", nil)
+	if line := logs.String(); strings.Contains(line, "leaked") || !strings.Contains(line, "http_unsolicited_reply") {
+		t.Fatal(line)
+	}
+}
+
 // The real path: a server that writes a second reply nobody asked for, on a
 // connection net/http keeps for the next request.
 func TestAPeerThatWritesWithNoRequestPending(t *testing.T) {
