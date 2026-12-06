@@ -32,6 +32,7 @@ import (
 	"time"
 
 	"github.com/zyx-tw/carrel/internal/carrel"
+	"github.com/zyx-tw/carrel/internal/stdlog"
 )
 
 // config is /etc/carrel/agent.json.
@@ -548,7 +549,7 @@ func main() {
 	checkVersion := flag.String("plugin-version", "", "With -check-plugin: the version the plugin must report")
 	checkDir := flag.String("plugin-dir", defaultPluginDir, "With -check-plugin: the directory of the plugin sockets")
 	flag.Parse()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
+	stdlog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
 	if *check != "" {
 		if err := waitPlugin(context.Background(), *checkDir, *check, *checkVersion, checkDeadline); err != nil {
 			fmt.Fprintln(os.Stderr, err)
