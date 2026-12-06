@@ -114,6 +114,24 @@ skill catalog and issue workflow are deferred until there is a concrete need. Mu
 2026-10-19 (section 15.15). This change adds no scheduler, workflow language or separate intent
 service. Live tool discovery and the acceptance reports are the authority for implemented features.
 
+### 1.7 Where the tool list is a limit
+
+A fixed list of actions is a ceiling: an agent cannot do what the list lacks. carrel has a closed
+tool list (section 4.7), so this section says where that ceiling applies.
+
+| Layer | What the agent works with | Limit |
+|---|---|---|
+| Inside a machine | SSH and root. The agent writes and runs any program | None from carrel. The machine's size and its network rules are the only bounds |
+| The platform edge | The MCP tools | The closed list. Tenants share nodes, addresses, names and ports at the edge, so code that gives the same answer every time decides quota, isolation, ownership and cleanup |
+
+Most of what a member asks for happens inside the machine, and carrel puts no list there. The
+tools cover what cannot be done from inside: getting a machine, connecting it and publishing it.
+
+At the edge the list can still stop an agent. Section 4.5.3 measures how often, with tasks that
+have no skill and no tool of their own. Section 4.8 adds a tool when the audit log shows agents
+repeating one sequence of calls. Whether the edge should also accept a whole desired state is open
+(decision 13.20).
+
 ## 2. Object model
 
 | Object | What it is | Key |
@@ -460,6 +478,17 @@ how often it was read and how the session went after it: whether the machine rea
 how many error results followed, and how many issues name it (section 4.6). A skill that is read
 often and still followed by errors or issues is the next one to fix.
 
+**Unscripted cases** (not built): a second set of cases measures the tool list, not a skill. Each
+case is a task at the platform edge that no skill describes and no single tool does, and that an
+agent can still finish by combining tools or by working inside the machine. One case moves a
+published site to a bigger machine and keeps its name and ports. Another replaces a machine with a
+fresh one from a newer image, carries over its domains and peers, and deletes the old one. The
+checks are the outcome checks of the offline bench. Measured per case: pass rate, tool calls, error results, and
+for each failure its cause: a missing tool, a refusal, or an agent that stopped trying.
+
+This set gates no release. A failure caused by a missing tool is evidence for section 4.8, and
+the share of such failures is the number decision 13.20 waits for.
+
 ### 4.6 Issues
 
 Agents hit the same problems again and again. Issues let one member's agent learn from another's:
@@ -511,6 +540,20 @@ tool is called now (`renamedTools`). Stored operations were renamed by schema 7;
 the event log keep the names of their time. A plugin names its own tools (`snapshot_*`,
 `backup_*`): they are outside this check and keep their names and arguments until their plugins
 release.
+
+### 4.8 When a tool is added
+
+A tool is the fixed form of something agents already do. A tool that saves calls, or an argument
+that folds several calls into one, comes with evidence from the audit log: one sequence of calls,
+made for at least 3 tenants, at least 10 times in 30 days. Both numbers are first guesses. The
+pull request names the sequence and its counts.
+
+`usage_get` will report these sequences (section 9.5). Until it does, an admin reads them from the
+audit table, by tool name and count only.
+
+The rule covers tools that save calls. It does not cover a tool that closes a safety or isolation
+gap, the `create`, `delete`, `get` and `list` a new kind of thing needs (section 4.7), or a tool
+that reads what no call can read today.
 
 ## 5. Resources and quotas
 
@@ -2370,6 +2413,29 @@ the first pass. Permissions the token needs, each constrained to the owner where
 
 A child object is also constrained by its parent's owner, so it cannot be bound to a foreign parent. Interfaces and virtual disks add their machine's cluster (`virtual_machine__cluster__owner__users`), addresses and prefixes add their VRF (`vrf__owner__users`), each next to their own `owner__users` in the same constraint, because NetBox requires every key of one constraint. FHRP group assignments have no owner, so they have only their group's (`group__owner__users`). A tunnel adds its group (`group__owner__users`) next to `owner__users`, so carrel manages tunnels only in a tunnel group that carries its owner. A tunnel termination has no owner either, so it has only its tunnel's and the tunnel group's (`tunnel__owner__users` and `tunnel__group__owner__users`), and carrel deletes one only when its tunnel is carrel's. The exit node's interface is a device interface carrel creates on a device that is the operator's, so it has only its own `owner__users`: NetBox cannot say that it belongs on that one device. Turning `tunnel_group` off stops the sync of tunnels without deleting them; the NetBox operator removes them. An owner that names user groups needs a second constraint with `__user_groups__users` in place of `__users` in every key, because NetBox accepts any one of several constraints.
 
+### 9.5 What each reader cannot see yet
+
+Two readers look at the platform. An admin, or the admin's agent, reads the telemetry of 9.1 to
+learn how the platform and the agents on it behave. A member's agent reads the MCP tools to learn
+the state of its tenant and of the platform. The table was checked against the code of v0.44.3 on
+2026-12-06 and is in the order the work is done.
+
+| Order | Reader | Gap | Today | To build |
+|---|---|---|---|---|
+| 1 | Admin | Calls are not grouped into a task | One span and one audit row per call, each span on a trace of its own. The audit log has no session id, so `usage_get` lets the caller stand for the session (4.5.3). Neither record names the agent: the token names only carrel's own client at the identity provider | A session id on every audit row and span, and the client's name and version beside it. Never the token or a value derived from it |
+| 2 | Member's agent | Events need HTTP outside MCP | `GET /v1/events` streams a tenant's events and replays from an event id, and webhooks push them. An agent that speaks only MCP reaches neither | `event_list`: `tenant`, `after` (an event id), `types`; up to 100 events and the id to continue from |
+| 3 | Both | No time per phase | An operation carries `phase`, `current_resource`, `progress`, `message` and `waiting_for`, and the times it was created and last changed. A slow `machine_create` does not say whether the copy, the boot or the certificate took the time. The span covers the tool call, which ends after 55 seconds at most, not the operation | The operation records when each phase started. `operation_get` returns `phases` with seconds each. A finished operation sends one span with a child span per phase |
+| 4 | Admin | Refusals are not summed | Every span and audit row carries the outcome code. A failure the member can fix is logged at INFO, which is not sent (9.1), so its message stays on the node. No tool counts refusals | `usage_get` reports, per tool and error code, the counts of the last 7 and 30 days, from the audit table. No arguments |
+| 5 | Admin | Repeated sequences are not counted | Nothing reads the audit log for them, so section 4.8 has no data | `usage_get` reports the most frequent sequences of 2 to 5 tools inside one session. Needs order 1 |
+| 6 | Member's agent | The platform's state shows only as an error | `capacity_get` returns the headroom of the whole platform and a count of nodes that do not answer. It does not say that a node is drained or that a site's agent is disconnected | `capacity_get` lists each site the tenant can use, whether it takes new machines now, and the reason when it does not. No node names |
+| 7 | Member's agent | Nothing answers "why can I not reach it" | The agent reads `machine_get`, `port_list`, `peer_list` and `domain_list` and works it out | A candidate under section 4.8. It is built when order 5 shows the sequence |
+
+Built before this list: `operation_list` (#1520). An unfinished operation is always in its answer,
+so an agent in a new conversation finds the work an earlier one left running.
+
+Orders 1, 3 and 4 change what leaves the control plane. They keep the rule of 9.1: tool names,
+tenant numbers, codes and durations leave; arguments, results and machine insides do not.
+
 ## 10. Maintenance
 
 ### 10.1 Backups
@@ -2631,6 +2697,13 @@ M3 note: `machine_access_reset` exists (section 7.10) and the M3 sentence about 
 19. Whether all four nodes can restore one snapshot (section 7.11). A snapshot depends on the CPU
     model and the Firecracker version. The nodes' CPU models must be compared before a service
     may wake on any node.
+20. Whether the platform edge also accepts a whole desired state (2026-12-06). Today
+    `deployment_plan` and `deployment_apply` take machines, connections and publications, and
+    sections 1.4 and 1.6 rule out a manifest language. The other path: the agent reads the tenant's
+    whole state, changes it and hands it back, and the platform checks quota and isolation and
+    applies the difference. Not opened. Reopen it when more than 1 unscripted case in 5 (4.5.3)
+    fails for a missing tool, or when section 4.8 keeps adding tools that only fold calls. The
+    threshold is a first guess.
 
 ## 14. Vocabulary
 
