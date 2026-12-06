@@ -62,7 +62,8 @@ Carrel needs a certificate for its own name. Pick one:
   [no public address](../sites/example/README.md#no-public-address), at the first exit node's
   underlay address, in your own DNS), and after step 4 place a certificate
   (from any certificate authority) as `fullchain.pem` and `privkey.pem` under
-  `/var/lib/carrel/certificates/live/_origin/` in CT 100 (owner `carrel`, mode 0600 for the key).
+  `/var/lib/carrel/certificates/live/_origin/` in CT 100 (owner `carrel`, mode 0600 for the key;
+  the directories above it are `carrel`'s too, mode 0700).
 
 The details are under step 4 of [Install a site](#install-a-site).
 
@@ -443,7 +444,9 @@ With `--release` and `--config`, `install.sh` also does step 4 and installs the 
    nor renews the certificate of its own name and writes no record for it. The operator points the
    name at `public_address` and places a certificate for it (from any certificate authority) as
    `<certificate_dir>/live/_origin/fullchain.pem` and `privkey.pem` (default `certificate_dir`
-   `/var/lib/carrel/certificates`; owner `carrel`, mode 0600 for the key). The next reconcile gives
+   `/var/lib/carrel/certificates`; owner `carrel`, mode 0600 for the key). Make the directories
+   as `carrel` too (`install -d -o carrel -g carrel -m 700` on each): carrel keeps the pairs it
+   issues beside it, and cannot once they are root's. The next reconcile gives
    the pair to the gateway, which then serves the origin, with or without tenants (#994). To
    replace it, write the new files and run `reconcile_run`. A site that gets a provider later keeps
    the placed pair until a third of its lifetime is left: carrel then issues its own and moves the
