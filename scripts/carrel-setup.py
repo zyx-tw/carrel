@@ -38,6 +38,7 @@ host, with the issuer_addresses of the one in place. It changes nothing.
 """
 
 import argparse
+import http.client
 import ipaddress
 import json
 import os
@@ -47,6 +48,7 @@ import socket
 import ssl
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -197,12 +199,15 @@ def run(*argv):
 
 def inside(*argv):
     """A command in the control plane's container, not checked."""
-    return subprocess.run(["pct", "exec", CONTROL, "--", *argv], capture_output=True, text=True, check=False)
+    # errors: a file a person placed can hold any bytes.
+    return subprocess.run(
+        ["pct", "exec", CONTROL, "--", *argv], capture_output=True, text=True, errors="replace", check=False
+    )
 
 
 def outside(*argv):
     """A command on this host, not checked."""
-    return subprocess.run([str(a) for a in argv], capture_output=True, text=True, check=False)
+    return subprocess.run([str(a) for a in argv], capture_output=True, text=True, errors="replace", check=False)
 
 
 def held_config():
@@ -284,20 +289,28 @@ def served_certificate(host, address):
         return None
 
 
+def first_certificate(text):
+    """The first PEM certificate in `text` as DER, or None: the one a server shows for its name.
+
+    Its first line starts a line, as carrel reads it: after a byte-order mark it is not found."""
+    first = re.search(r"^-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", text, re.DOTALL | re.MULTILINE)
+    try:
+        return ssl.PEM_cert_to_DER_cert(first.group(0)) if first else None
+    except ValueError:
+        # Not base64 between the markers.
+        return None
+
+
+def origin_certificate():
+    """The certificate of the pair CT 100 holds for carrel's own name, placed or issued, as DER, or None."""
+    return first_certificate(inside("cat", f"{ORIGIN_PAIR}/fullchain.pem").stdout)
+
+
 def issued_certificate():
     """The certificate carrel issued for its own name, as DER, or None while it has none."""
     if inside("test", "-L", ORIGIN_PAIR).returncode:
         return None
-    first = re.search(
-        r"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----",
-        inside("cat", f"{ORIGIN_PAIR}/fullchain.pem").stdout,
-        re.DOTALL,
-    )
-    try:
-        return ssl.PEM_cert_to_DER_cert(first.group(0)) if first else None
-    except ValueError:
-        # Not base64 between the markers: no certificate yet, as far as this wait can tell.
-        return None
+    return origin_certificate()
 
 
 def wait_issued(host, address, seconds=300):
@@ -448,21 +461,151 @@ def console(*lines):
     subprocess.run(["agetty", "--reload"], check=False)
 
 
+# What a certificate can fail on whoever signed it, by OpenSSL's number for it (X509_V_ERR_*).
+REFUSED = {
+    9: "is not valid yet by this machine's clock",
+    10: "has expired",
+    62: "is not a certificate for this name",
+}
+
+
+def held_fault(held, host):
+    """Why the certificate `held` (DER) cannot serve `host`: "" when it can.
+
+    The name and the dates, with the certificate itself as the anchor: who signed it is not
+    asked, and no other certificate is looked at. The gateway takes no pair that fails here,
+    so the name would never serve it and a wait would only say that something else answers,
+    or nothing (#1508)."""
+    if not shutil.which("openssl"):
+        return ""
+    with tempfile.NamedTemporaryFile("w", suffix=".pem") as file:
+        file.write(ssl.DER_cert_to_PEM_cert(held))
+        file.flush()
+        leaf = file.name
+        got = outside("openssl", "verify", "-partial_chain", "-trusted", leaf, "-verify_hostname", host, leaf)
+        names = outside("openssl", "x509", "-in", leaf, "-noout", "-ext", "subjectAltName")
+    if got.returncode:
+        code = re.search(r"error (\d+) at", got.stderr + got.stdout)
+        if not code:
+            return "is no certificate this machine can read (PEM)"
+        # Another number is nothing this check is about: the wait says what the name then serves.
+        return REFUSED.get(int(code.group(1)), "")
+    # OpenSSL takes a name from the subject when the certificate lists none. carrel does not.
+    if names.returncode == 0 and "Subject Alternative Name" not in names.stdout:
+        return REFUSED[62]
+    return ""
+
+
+def certificate_fault(path, host):
+    """held_fault() of the first certificate in the PEM file `path`.
+
+    The certificates after it are the chain a member's machine checks: one of them out of
+    date does not keep the gateway from taking the pair."""
+    try:
+        first = first_certificate(Path(path).read_text(errors="replace"))
+    except OSError:
+        first = None
+    if first is None:
+        return "is no certificate this machine can read (PEM)"
+    return held_fault(first, host)
+
+
+# How OpenSSL names a key that is not the certificate's: another key of its kind, or one of another kind.
+NOT_ITS_KEY = {"KEY_VALUES_MISMATCH", "KEY_TYPE_MISMATCH", "NO_CERTIFICATE_ASSIGNED"}
+
+
+def key_fault(certificate, key):
+    """Why `key` cannot serve with the first certificate in `certificate`: "" when it is that one's own key."""
+    # -passin: a key behind a passphrase must not ask for it on the console.
+    if shutil.which("openssl") and outside("openssl", "pkey", "-in", key, "-noout", "-passin", "pass:").returncode:
+        return "is no private key this machine can read (PEM, with no passphrase)"
+    try:
+        first = first_certificate(Path(certificate).read_text(errors="replace"))
+    except OSError:
+        first = None
+    if first is None:
+        return ""
+    with tempfile.NamedTemporaryFile("w", suffix=".pem") as file:
+        file.write(ssl.DER_cert_to_PEM_cert(first))
+        file.flush()
+        try:
+            # As a server loads the pair: two keys are one key however each file writes it down.
+            ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain(file.name, key, password="")
+        except ssl.SSLError as e:
+            # Any other refusal is nothing this check is about: the wait says what the name then serves.
+            return f"is not the key of {certificate}" if e.reason in NOT_ITS_KEY else ""
+        except OSError:
+            return ""
+    return ""
+
+
+def healthz(host, address, held, port=443):
+    """One request for /healthz at carrel's name on this machine's address: a state and its detail.
+
+    The only certificate that passes is `held`, the one CT 100 holds, when it is for this name and
+    in date. Which certificate answers, not whether this machine trusts who signed it: a placed
+    pair may come from a certificate authority only the members' machines know (#1508).
+
+    "silent" (no TLS there), "no certificate" (`held` is none), "other certificate", "refused"
+    (with why), "unhealthy" (with the status) or "healthy" (with the body)."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    # The certificate itself is the anchor: its issuer need not be known here.
+    context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
+    try:
+        context.load_verify_locations(cadata=held)
+    except ssl.SSLError:
+        # Base64 between the markers, and no certificate.
+        return "no certificate", ""
+    try:
+        with (
+            socket.create_connection((address, port), timeout=5) as raw,
+            context.wrap_socket(raw, server_hostname=host) as tls,
+        ):
+            if tls.getpeercert(binary_form=True) != held:
+                # Signed by the held one, which is then no certificate for a server.
+                return "other certificate", ""
+            connection = http.client.HTTPConnection(host, timeout=5)
+            # The request goes over the connection whose certificate was just checked.
+            connection.sock = tls
+            try:
+                connection.request("GET", "/healthz", headers={"Connection": "close"})
+                reply = connection.getresponse()
+                body = reply.read(65536).decode(errors="replace").strip()
+            except (OSError, http.client.HTTPException):
+                return "unhealthy", "no answer"
+            return ("healthy", body) if reply.status == 200 else ("unhealthy", str(reply.status))
+    except ssl.SSLCertVerificationError as e:
+        why = REFUSED.get(e.verify_code)
+        return ("refused", why) if why else ("other certificate", "")
+    except (OSError, ValueError):
+        # ValueError: a name TLS cannot ask for (a label over 63 characters).
+        return "silent", ""
+
+
 def wait_healthy(origin, address, seconds=300):
-    """carrel's own answer at its name, reached on this host's address."""
+    """Wait until carrel answers /healthz at its name with the certificate it holds: a state and its detail.
+
+    "healthy" with the body, or what the last look found: "no certificate" (CT 100 holds none
+    yet) or another state of healthz()."""
     host = urlsplit(origin).hostname
     deadline = time.monotonic() + seconds
+    state, detail = "silent", ""
     while time.monotonic() < deadline:
-        got = subprocess.run(
-            ["curl", "-fsS", "--max-time", "5", "--resolve", f"{host}:443:{address}", f"{origin}/healthz"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if got.returncode == 0:
-            return got.stdout.strip()
+        held = origin_certificate()
+        why = held_fault(held, host) if held else ""
+        if not held:
+            state, detail = "no certificate", ""
+        elif why:
+            # The gateway serves no such pair: no answer of the name would be this one. A pair
+            # named on this run was looked at before it was placed, so this is one carrel
+            # issued, and carrel replaces that itself: wait for it.
+            state, detail = "refused", why
+        else:
+            state, detail = healthz(host, address, held)
+        if state == "healthy":
+            break
         time.sleep(5)
-    return ""
+    return state, detail
 
 
 def setup(args):
@@ -490,6 +633,18 @@ def setup(args):
     install = json.loads(INSTALL.read_text())
     site = json.loads(SITE.read_text())
     config = control_config(site, values)
+    if certificate:
+        # Before this command changes anything: the gateway takes no such pair, and with
+        # tenants it then takes no other change either.
+        fault = certificate_fault(certificate, urlsplit(config["origin"]).hostname)
+        if fault:
+            raise SystemExit(
+                f"carrel-setup: {certificate} {fault}: {urlsplit(config['origin']).hostname} needs "
+                "a certificate for its name that is in date. Nothing was changed"
+            )
+        fault = key_fault(certificate, key)
+        if fault:
+            raise SystemExit(f"carrel-setup: {key} {fault}. Nothing was changed")
     # A wrong issuer shows only at the first sign-in, as a 503 with no reason.
     # Asked from this host first: nothing is opened for a URL that is no issuer.
     asked = f"{config['issuer']}/.well-known/openid-configuration"
@@ -577,11 +732,21 @@ def setup(args):
                 f"after 5 minutes: see {log}. The certificate placed before is at {aside} in CT {CONTROL}"
             )
         say(f"{host} serves the certificate carrel got through Cloudflare")
-    health = wait_healthy(config["origin"], address)
-    if not health:
+    state, health = wait_healthy(config["origin"], address)
+    if state != "healthy":
+        pair = f"{ORIGIN_PAIR} in CT {CONTROL}"
+        why = {
+            "silent": f"{config['origin']}/healthz did not answer on {address} within 5 minutes",
+            "no certificate": f"carrel holds no certificate for {host} after 5 minutes ({pair})",
+            "other certificate": f"{host} answers on {address}, but after 5 minutes not with the certificate at {pair}: "
+            "the gateway has not taken that pair",
+            "refused": f"the certificate at {pair} {health}, and carrel got no other one in 5 minutes: "
+            f"{host} needs one for its name that is in date (--certificate and --key place one)",
+            "unhealthy": f"{config['origin']}/healthz answers on {address} with the right certificate, "
+            f"but not with 200 ({health}) after 5 minutes",
+        }[state]
         raise SystemExit(
-            f"carrel-setup: {config['origin']}/healthz did not answer on {address} within 5 minutes: "
-            "see journalctl -u carrel in CT 100 (pct exec 100 -- journalctl -u carrel -n 50)"
+            f"carrel-setup: {why}. See journalctl -u carrel in CT 100 (pct exec 100 -- journalctl -u carrel -n 50)"
         )
     # The console showed the root password until here: the person who ran this is signed in.
     console(f"carrel answers at {config['origin']}, on this machine's address {address}.")

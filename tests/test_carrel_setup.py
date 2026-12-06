@@ -1,9 +1,14 @@
 """carrel-setup derives the site file and config.json of a host installed from the install image (#1481)."""
 
+import contextlib
+import http.server
 import importlib.util
 import json
 import re
+import ssl
 import subprocess
+import threading
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -182,6 +187,10 @@ def drive(
     issued, placed = flags.pop("issued", False), flags.pop("placed", False)
     # linked: live/_origin is a pair carrel issued; got: what the wait for carrel's own certificate ends with.
     linked, got, log = flags.pop("linked", False), flags.pop("got", "served"), flags.pop("log", None)
+    # health: what the wait for /healthz at carrel's name ends with.
+    health = flags.pop("health", ("healthy", '{"status":"ok"}'))
+    # fault, key_fault: what the look at the pair named on the command line finds.
+    fault, key_fault = flags.pop("fault", ""), flags.pop("key_fault", "")
     for name in ("fullchain.pem", "privkey.pem"):
         (tmp_path / name).write_text("pem")
     install = {
@@ -202,7 +211,9 @@ def drive(
     monkeypatch.setattr(module, "WORK", tmp_path / "work")
     monkeypatch.setattr(module, "ISSUE", tmp_path / "issue.d" / "carrel.issue")
     monkeypatch.setattr(module.os, "geteuid", lambda: 0)
-    monkeypatch.setattr(module, "wait_healthy", lambda origin, address: '{"status":"ok"}')
+    monkeypatch.setattr(module, "wait_healthy", lambda origin, address: health)
+    monkeypatch.setattr(module, "certificate_fault", lambda path, host: fault)
+    monkeypatch.setattr(module, "key_fault", lambda certificate, key: key_fault)
     monkeypatch.setattr(module, "held_config", lambda: held)
     calls, pushed = [] if log is None else log, []
     monkeypatch.setattr(
@@ -396,6 +407,324 @@ def test_the_wait_for_carrels_certificate_tells_issued_from_served(monkeypatch):
     monkeypatch.setattr(module, "issued_certificate", lambda: b"new")
     monkeypatch.setattr(module, "served_certificate", lambda host, address: b"old")
     assert module.wait_issued("carrel.example.org", "192.168.1.20", seconds=20) == "issued"
+
+
+HOST = "carrel.example.org"
+
+
+def openssl(*argv):
+    subprocess.run(["openssl", *argv], check=True, capture_output=True)
+
+
+def pair(directory, label, name=HOST, authority=None, dates=None):
+    """A key and a certificate for `name`: self-signed, from `authority`, or valid only between `dates`."""
+    key, request, certificate = (directory / f"{label}.{kind}" for kind in ("key", "csr", "pem"))
+    subject = ["-subj", f"/CN={label}", "-addext", f"subjectAltName=DNS:{name}"]
+    if dates:
+        # As `openssl req -x509` makes the others: a certificate that may sign another.
+        subject += ["-addext", "basicConstraints=critical,CA:TRUE"]
+    fresh = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", key]
+    if dates:
+        # Only `openssl ca` takes both dates in every OpenSSL 3.
+        files = directory / f"{label}.ca"
+        files.mkdir()
+        (files / "index").write_text("")
+        (files / "conf").write_text(
+            "[ca]\ndefault_ca=own\n[own]\n"
+            f"database={files}/index\nnew_certs_dir={files}\nserial={files}/serial\n"
+            "default_md=sha256\npolicy=any\ncopy_extensions=copy\n[any]\ncommonName=supplied\n"
+        )
+        openssl("req", "-new", *fresh, "-out", request, *subject)
+        openssl("ca", "-batch", "-selfsign", "-create_serial", "-config", files / "conf", "-keyfile", key,
+                "-in", request, "-out", certificate, "-startdate", dates[0], "-enddate", dates[1], "-notext")  # fmt: skip
+    elif authority:
+        (directory / f"{label}.ext").write_text(f"subjectAltName=DNS:{name}\n")
+        openssl("req", "-new", *fresh, "-out", request, *subject)
+        openssl("x509", "-req", "-in", request, "-CA", authority[1], "-CAkey", authority[0], "-CAcreateserial",
+                "-days", "2", "-extfile", directory / f"{label}.ext", "-out", certificate)  # fmt: skip
+        # What a server sends: its own certificate, then the one that signed it.
+        certificate.write_text(certificate.read_text() + authority[1].read_text())
+    else:
+        openssl("req", "-x509", *fresh, "-out", certificate, "-days", "2", *subject)
+    return key, certificate
+
+
+def der(certificate):
+    first = re.search(
+        r"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", certificate.read_text(), re.DOTALL
+    )
+    return ssl.PEM_cert_to_DER_cert(first.group(0))
+
+
+@contextlib.contextmanager
+def serving(key, certificate, status=200):
+    """/healthz over TLS on a port of this machine, with this pair: the port."""
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = (
+                b'{"status":"ok"}\n'
+                if self.path == "/healthz" and self.headers["Host"] == HOST
+                else b"lost\n"
+            )
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(certificate, key)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield server.server_address[1]
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+
+def test_a_pair_from_an_authority_this_machine_does_not_know_is_healthy(tmp_path):
+    module = load()
+    authority = pair(tmp_path, "lab-authority")
+    for key, certificate in (pair(tmp_path, "signed", authority=authority), pair(tmp_path, "self-signed")):
+        # Nothing here trusts either: the stock trust store would refuse both (#1508).
+        with serving(key, certificate) as port:
+            stock = ssl.create_default_context()
+            with (
+                pytest.raises(ssl.SSLCertVerificationError),
+                module.socket.create_connection(("127.0.0.1", port)) as raw,
+            ):
+                stock.wrap_socket(raw, server_hostname=HOST)
+            assert module.healthz(HOST, "127.0.0.1", der(certificate), port=port) == (
+                "healthy",
+                '{"status":"ok"}',
+            )
+
+
+def test_a_certificate_that_is_not_the_one_held_is_not_carrels_answer(tmp_path):
+    module = load()
+    authority = pair(tmp_path, "lab-authority")
+    served, held = pair(tmp_path, "served", authority=authority), pair(tmp_path, "held", authority=authority)
+    with serving(*served) as port:
+        assert module.healthz(HOST, "127.0.0.1", der(held[1]), port=port) == ("other certificate", "")
+        # Nor does the authority that signed the served one stand in for it.
+        assert module.healthz(HOST, "127.0.0.1", der(authority[1]), port=port) == ("other certificate", "")
+        assert module.healthz(HOST, "127.0.0.1", b"no certificate at all", port=port) == (
+            "no certificate",
+            "",
+        )
+
+
+@pytest.mark.parametrize(
+    ("change", "why"),
+    [
+        ({"name": "other.example.org"}, "is not a certificate for this name"),
+        ({"dates": ("20200101000000Z", "20200102000000Z")}, "has expired"),
+        ({"dates": ("20990101000000Z", "20990102000000Z")}, "is not valid yet by this machine's clock"),
+    ],
+)
+def test_the_held_certificate_must_be_for_the_name_and_in_date(tmp_path, change, why):
+    module = load()
+    key, certificate = pair(tmp_path, "placed", **change)
+    with serving(key, certificate) as port:
+        assert module.healthz(HOST, "127.0.0.1", der(certificate), port=port) == ("refused", why)
+
+
+def test_an_answer_that_is_not_200_or_no_answer_is_not_healthy(tmp_path):
+    module = load()
+    key, certificate = pair(tmp_path, "placed")
+    with serving(key, certificate, status=503) as port:
+        assert module.healthz(HOST, "127.0.0.1", der(certificate), port=port) == ("unhealthy", "503")
+    # The port is closed again.
+    assert module.healthz(HOST, "127.0.0.1", der(certificate), port=port) == ("silent", "")
+
+
+def waiting(module, monkeypatch, looks):
+    """wait_healthy() with the clock stubbed: each look at CT 100's pair and at the name comes from `looks`."""
+    clock = iter(range(0, 10_000, 5))
+    monkeypatch.setattr(module.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(module.time, "sleep", lambda seconds: None)
+    looks, asked = iter(looks), []
+    monkeypatch.setattr(module, "origin_certificate", lambda: b"held")
+    monkeypatch.setattr(module, "held_fault", lambda held, host: "")
+    monkeypatch.setattr(
+        module, "healthz", lambda host, address, held: asked.append((host, address, held)) or next(looks)
+    )
+    return asked
+
+
+def test_the_wait_ends_when_the_name_answers_with_the_held_certificate(monkeypatch):
+    module = load()
+    looks = [("silent", ""), ("other certificate", ""), ("unhealthy", "502"), ("healthy", "{}")]
+    asked = waiting(module, monkeypatch, looks)
+    assert module.wait_healthy(OWN["origin"], "192.168.1.20") == ("healthy", "{}")
+    assert asked == [(HOST, "192.168.1.20", b"held")] * 4
+
+
+def test_the_wait_says_what_the_last_look_found(monkeypatch):
+    module = load()
+    waiting(module, monkeypatch, [("silent", "")] + [("other certificate", "")] * 9)
+    assert module.wait_healthy(OWN["origin"], "192.168.1.20", seconds=20) == ("other certificate", "")
+    monkeypatch.setattr(module, "origin_certificate", lambda: None)
+    assert module.wait_healthy(OWN["origin"], "192.168.1.20", seconds=20) == ("no certificate", "")
+
+
+def test_a_certificate_carrel_issued_is_waited_for_while_it_renews(monkeypatch):
+    module = load()
+    asked = waiting(module, monkeypatch, [("refused", "has expired")] * 2 + [("healthy", "{}")])
+    assert module.wait_healthy(OWN["origin"], "192.168.1.20") == ("healthy", "{}")
+    assert len(asked) == 3
+
+
+def test_a_held_certificate_the_gateway_would_not_take_is_refused_unasked(monkeypatch):
+    """The gateway serves no pair out of date: no answer of the name would be that one (#1508)."""
+    module = load()
+    asked = waiting(module, monkeypatch, [("silent", "")] * 9)
+    monkeypatch.setattr(
+        module, "held_fault", lambda held, host: (host == HOST and held == b"held") * "has expired"
+    )
+    assert module.wait_healthy(OWN["origin"], "192.168.1.20", seconds=20) == ("refused", "has expired")
+    assert not asked
+
+
+@pytest.mark.parametrize(
+    ("change", "why"),
+    [
+        ({}, ""),
+        ({"authority": True}, ""),
+        ({"name": "*.example.org"}, ""),
+        ({"name": "other.example.org"}, "is not a certificate for this name"),
+        ({"dates": ("20200101000000Z", "20200102000000Z")}, "has expired"),
+        ({"dates": ("20990101000000Z", "20990102000000Z")}, "is not valid yet by this machine's clock"),
+    ],
+)
+def test_a_certificate_is_looked_at_before_it_is_placed(tmp_path, change, why):
+    module = load()
+    if change.get("authority"):
+        change = {"authority": pair(tmp_path, "lab-authority")}
+    key, certificate = pair(tmp_path, "placed", **change)
+    assert module.certificate_fault(certificate, HOST) == why
+    assert module.held_fault(der(certificate), HOST) == why
+    assert module.key_fault(certificate, key) == ""
+
+
+def test_a_file_that_is_no_certificate_and_a_key_that_is_anothers(tmp_path):
+    module = load()
+    key, certificate = pair(tmp_path, "placed")
+    other, _ = pair(tmp_path, "other")
+    unreadable = "is no private key this machine can read (PEM, with no passphrase)"
+    (tmp_path / "text").write_bytes(b"not PEM \xff\xfe")
+    assert (
+        module.certificate_fault(tmp_path / "text", HOST) == "is no certificate this machine can read (PEM)"
+    )
+    assert module.key_fault(certificate, other) == f"is not the key of {certificate}"
+    # A key of another kind is refused under another name than one of the same kind.
+    kind = tmp_path / "kind.key"
+    openssl("genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048", "-out", kind)
+    assert module.key_fault(certificate, kind) == f"is not the key of {certificate}"
+    assert module.key_fault(certificate, tmp_path / "text") == unreadable
+    locked = tmp_path / "locked.key"
+    openssl("pkey", "-in", key, "-aes256", "-passout", "pass:secret", "-out", locked)
+    assert module.key_fault(certificate, locked) == unreadable
+
+
+def test_only_the_first_certificate_of_a_file_is_looked_at(tmp_path):
+    """The gateway reads the name and the dates of the first one. The authority's own, after it
+    and out of date, is for the members' machines to refuse."""
+    module = load()
+    old = pair(tmp_path, "old-authority", dates=("20200101000000Z", "20200102000000Z"))
+    key, certificate = pair(tmp_path, "placed", authority=old)
+    assert module.certificate_fault(old[1], HOST) == "has expired"
+    assert module.certificate_fault(certificate, HOST) == ""
+    assert module.key_fault(certificate, key) == ""
+
+
+def test_a_certificate_carrel_cannot_read_a_name_from(tmp_path):
+    module = load()
+    key, certificate = pair(tmp_path, "placed")
+    marked = tmp_path / "marked.pem"
+    marked.write_bytes(b"\xef\xbb\xbf" + certificate.read_bytes())
+    assert module.certificate_fault(marked, HOST) == "is no certificate this machine can read (PEM)"
+    # The name only in the subject: OpenSSL takes it, carrel's gateway does not.
+    subject = tmp_path / "subject.pem"
+    openssl("req", "-x509", "-key", key, "-out", subject, "-days", "2", "-subj", f"/CN={HOST}")
+    assert module.certificate_fault(subject, HOST) == "is not a certificate for this name"
+
+
+def test_a_key_written_down_another_way_is_the_same_key(tmp_path):
+    module = load()
+    key, certificate = pair(tmp_path, "placed")
+    short = tmp_path / "short.key"
+    openssl("ec", "-in", key, "-conv_form", "compressed", "-out", short)
+    assert short.read_text() != key.read_text()
+    assert module.key_fault(certificate, short) == ""
+
+
+@pytest.mark.parametrize(
+    ("found", "message"),
+    [
+        (
+            {"fault": "has expired"},
+            r"fullchain\.pem has expired: carrel\.example\.org needs .* Nothing was changed",
+        ),
+        ({"key_fault": "is not the key of x"}, r"privkey\.pem is not the key of x\. Nothing was changed"),
+    ],
+)
+def test_a_pair_the_gateway_would_not_take_changes_nothing(tmp_path, monkeypatch, found, message):
+    log = []
+    with pytest.raises(SystemExit, match=message):
+        drive(tmp_path, monkeypatch, held=None, log=log, **found)
+    # Not the issuer's addresses in the site file and the firewall either.
+    assert log == []
+
+
+def test_a_second_run_reads_the_pair_placed_before(tmp_path, monkeypatch):
+    """No --certificate this time: the certificate to look for is the one CT 100 holds (#1508)."""
+    module = load()
+    key, certificate = pair(tmp_path, "placed", authority=pair(tmp_path, "lab-authority"))
+    read = []
+
+    def inside(*argv):
+        read.append(argv)
+        return subprocess.CompletedProcess(argv, 0, certificate.read_text(), "")
+
+    monkeypatch.setattr(module, "inside", inside)
+    with serving(key, certificate) as port:
+        monkeypatch.setattr(module, "healthz", partial(module.healthz, port=port))
+        # 1 look: a failure here must not wait 5 minutes.
+        assert module.wait_healthy(OWN["origin"], "127.0.0.1", seconds=1) == ("healthy", '{"status":"ok"}')
+    assert read[0] == ("cat", "/var/lib/carrel/certificates/live/_origin/fullchain.pem")
+
+
+@pytest.mark.parametrize(
+    ("health", "message"),
+    [
+        (
+            ("silent", ""),
+            r"https://carrel\.example\.org/healthz did not answer on 192\.168\.1\.20 within 5 minutes",
+        ),
+        (("no certificate", ""), r"carrel holds no certificate for carrel\.example\.org after 5 minutes"),
+        (
+            ("other certificate", ""),
+            r"answers on 192\.168\.1\.20, but after 5 minutes not with the certificate at",
+        ),
+        (
+            ("refused", "has expired"),
+            r"the certificate at /var/lib/carrel/certificates/live/_origin in CT 100 has expired",
+        ),
+        (("unhealthy", "502"), r"with the right certificate, but not with 200 \(502\)"),
+    ],
+)
+def test_a_wait_that_fails_says_which_way(tmp_path, monkeypatch, health, message):
+    with pytest.raises(SystemExit, match=message) as stopped:
+        drive(tmp_path, monkeypatch, held=None, health=health)
+    assert "journalctl -u carrel" in str(stopped.value)
 
 
 def test_a_pair_carrel_issued_itself_stays(tmp_path, monkeypatch):

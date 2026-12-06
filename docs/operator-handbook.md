@@ -61,7 +61,7 @@ Carrel needs a certificate for its own name. Pick one:
 - Do it yourself: point the name at the public address (on a site with
   [no public address](../sites/example/README.md#no-public-address), at the first exit node's
   underlay address, in your own DNS), and after step 4 place a certificate
-  (from any certificate authority) as `fullchain.pem` and `privkey.pem` under
+  (from any certificate authority the members' machines trust) as `fullchain.pem` and `privkey.pem` under
   `/var/lib/carrel/certificates/live/_origin/` in CT 100 (owner `carrel`, mode 0600 for the key;
   the directories above it are `carrel`'s too, mode 0700).
 
@@ -230,6 +230,12 @@ must reach it: `carrel-setup` checks that first, from this machine and then from
 out is meant to come from the main site (PLAN 8.4, Federation), which does not exist yet, so today
 both sets are required.
 
+A pair you place may come from any certificate authority, also one this machine does not know
+(a lab's own). `carrel-setup` waits until the name answers with the certificate in CT 100, and
+checks that it is for the name and in date. It does not ask whether this machine trusts the
+authority. Every machine that connects to carrel (a member's computer, their agent) must trust
+it: there, a browser or `claude mcp add` fails with a certificate error otherwise.
+
 From v0.43.0 on, an issuer on a private address (a Keycloak on the lab's network, a campus single
 sign-on) works when its name is in public DNS. Carrel reaches no private address by default, so `carrel-setup`
 opens the addresses carrel asks the issuer at: the issuer itself and its key, token and revocation
@@ -265,7 +271,13 @@ the one the install image pinned, and the image must match that file. When it do
 Make a new install image and compare the digests it prints with the old ones before you trust it.
 
 Check: it prints the answer of `/healthz`, then the DNS record to add and the line that connects
-an agent:
+an agent. When the name does not answer within 5 minutes, the error says which way: nothing
+answers on the address, carrel holds no certificate, the name answers with another certificate
+than the one in CT 100, or `/healthz` answers with another status.
+
+A certificate for another name, one out of date, or a key that is not the certificate's own is
+refused before the command changes anything: the gateway takes no such pair. Only the first
+certificate in the file is looked at.
 
 ```
 {"modified":false,"release":true,"revision":"...","service":"carrel","status":"ok","version":"0.41.0"}
@@ -454,7 +466,8 @@ With `--release` and `--config`, `install.sh` also does step 4 and installs the 
    `unsupported` before anything is written, and carrel logs `dns_provider_off` when it starts. A
    zone added with `zone_create` brings its own token and keeps working. Carrel then neither issues
    nor renews the certificate of its own name and writes no record for it. The operator points the
-   name at `public_address` and places a certificate for it (from any certificate authority) as
+   name at `public_address` and places a certificate for it (from any certificate authority the
+   members' machines trust) as
    `<certificate_dir>/live/_origin/fullchain.pem` and `privkey.pem` (default `certificate_dir`
    `/var/lib/carrel/certificates`; owner `carrel`, mode 0600 for the key). Make the directories
    as `carrel` too (`install -d -o carrel -g carrel -m 700` on each): carrel keeps the pairs it
