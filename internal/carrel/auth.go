@@ -11,11 +11,13 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"log/slog"
 	"math/big"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -259,6 +261,25 @@ func (o *OAuth) upstream(ctx context.Context, endpoint string, values url.Values
 		err = json.Unmarshal(data, &d)
 	}
 	return d, r.StatusCode, err
+}
+
+// providerError is an OAuth error code as RFC 6749 section 5.2 spells its own.
+var providerError = regexp.MustCompile(`^[a-z0-9_.-]{1,64}$`)
+
+// refusedExchange logs that the provider gave no tokens (#1493). The member
+// gets a 503 with no reason, and the reason is in the provider's own log: this
+// line says when to look, with the provider's status and error code. Never the
+// body, which can hold a token, or error_description, which can name a member.
+func refusedExchange(grant string, tokens D, status int, err error) {
+	code, _ := tokens["error"].(string)
+	if !providerError.MatchString(code) {
+		code = ""
+	}
+	args := []any{"grant", grant, "status", status, "provider_error", code}
+	if err != nil {
+		args = append(args, "error", err.Error())
+	}
+	slog.Warn("token_exchange_refused", args...)
 }
 func (o *OAuth) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer func() {
@@ -529,12 +550,9 @@ func (o *OAuth) exchange(w http.ResponseWriter, r *http.Request, client D, resou
 		oauthError(w, "invalid_grant", 400)
 		return
 	}
-	if err != nil || status != 200 {
-		oauthError(w, "temporarily_unavailable", 503)
-		return
-	}
 	access, ok := tokens["access_token"].(string)
-	if !ok || access == "" {
+	if err != nil || status != 200 || !ok || access == "" {
+		refusedExchange(grant, tokens, status, err)
 		oauthError(w, "temporarily_unavailable", 503)
 		return
 	}
