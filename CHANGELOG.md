@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.44.3](https://github.com/zyx-tw/carrel/compare/v0.44.2...v0.44.3) (2026-12-06)
+
+
+### Bug fixes
+
+* keep a peer's bytes out of the library's own log lines ([#1517](https://github.com/zyx-tw/carrel/issues/1517)) ([8a49191](https://github.com/zyx-tw/carrel/commit/8a49191f9d8d71bd301998bb4f8bf3cc591853c3))
+
 ## [0.44.2](https://github.com/zyx-tw/carrel/compare/v0.44.1...v0.44.2) (2026-12-06)
 
 
