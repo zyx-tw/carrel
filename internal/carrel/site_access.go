@@ -86,7 +86,7 @@ func (e *Execution) putSiteAccess(r siteAccess) {
 	e.S.SitePut(siteAccessKind, r.Site, decode(string(encoded(r))))
 }
 
-// SiteAccessSet runs site_access_set: it sets the mode of a site, and the
+// SiteAccessSet runs site_access_update: it sets the mode of a site, and the
 // tenants (by slug) it names. A list left out stays as it is, an empty one
 // clears it, so a mode can change without losing grants. A non-empty groups
 // list is refused until group rules are enforced.

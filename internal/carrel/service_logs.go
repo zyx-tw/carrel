@@ -8,12 +8,12 @@ import (
 	"time"
 )
 
-// service_logs asks the service's host for the tail of its log. carrel
+// service_logs_get asks the service's host for the tail of its log. carrel
 // never connects to a host, so the request waits until the host's agent
 // collects it (GET /services/v1/agent/logs) and posts the answer. Nothing
 // is stored here: the host keeps the last 10 MB of each service's output.
 
-// serviceLogWait bounds how long service_logs waits for the host.
+// serviceLogWait bounds how long service_logs_get waits for the host.
 var serviceLogWait = 15 * time.Second
 
 const (

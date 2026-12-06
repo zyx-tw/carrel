@@ -16,7 +16,7 @@ import (
 )
 
 // The confirmed machine_import (PLAN 10.6). The control plane drives the
-// source's own API with the token source_add recorded: it prepares the guest,
+// source's own API with the token source_create recorded: it prepares the guest,
 // asks the source to remote-migrate it to the target cluster, and then has
 // the target node move offline volumes from the directory storage they landed
 // on to the guest storage. The source ends stopped with lock: migrate and is
@@ -315,7 +315,7 @@ func (e *Execution) moveGuest(job D) {
 	cfg := e.P.Config
 	rec := e.S.SiteGet("source", str(job["source"]))
 	if rec == nil {
-		fail("not_found", "This source is not registered; add it with source_add", D{"recovery": "resolve_prerequisite"})
+		fail("not_found", "This source is not registered; add it with source_create", D{"recovery": "resolve_prerequisite"})
 	}
 	secret, _ := e.sourceSecretOf(D{}, str(job["source"]))
 	client := sourceClient(str(rec["fingerprint"]))

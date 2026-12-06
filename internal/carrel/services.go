@@ -292,10 +292,10 @@ func (e *Execution) ServiceTool(tool string, a, t D) D {
 			}
 		}
 		return D{"service": e.PublicService(f)}
-	case "service_logs":
+	case "service_logs_get":
 		return e.serviceLogs(e.Service(t, a["service"]), a)
 	case "service_deploy":
-		name := str(a["name"])
+		name := str(a["service"])
 		spec := serviceSpec(a)
 		f := e.S.Get("services", serviceID(n, name))
 		delta := D{}
@@ -332,9 +332,9 @@ func (e *Execution) ServiceTool(tool string, a, t D) D {
 			})
 		}
 		return D{"dry_run": dry, "service": e.PublicService(f)}
-	case "service_schedule":
-		return e.serviceSchedule(e.Service(t, a["service"]), a, dry)
-	case "service_remove":
+	case "service_schedule_create", "service_schedule_delete":
+		return e.serviceSchedule(tool, e.Service(t, a["service"]), a, dry)
+	case "service_delete":
 		f := e.Service(t, a["service"])
 		if a["confirm"] != f["name"] {
 			fail("invalid", "confirm must equal the service name")
@@ -342,7 +342,7 @@ func (e *Execution) ServiceTool(tool string, a, t D) D {
 		// A preview's own domain goes with it; a parent's previews go with
 		// the parent.
 		if names := e.serviceDomains(f, false); len(names) > 0 && f["preview_of"] == nil {
-			fail("conflict", "Domains still point at this service; remove them with domain_remove first", D{"domains": names, "recovery": "resolve_prerequisite"})
+			fail("conflict", "Domains still point at this service; remove them with domain_delete first", D{"domains": names, "recovery": "resolve_prerequisite"})
 		}
 		previews := append([]D{f}, e.previewsOf(f)...)
 		if f["preview_of"] != nil {

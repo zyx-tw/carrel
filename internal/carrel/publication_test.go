@@ -80,7 +80,7 @@ func TestCertificatePreparationDoesNotBlockUnrelatedPower(t *testing.T) {
 	}
 	runQueue(p)
 	ctx, who := context.Background(), person("alice", false)
-	r := p.Execute(ctx, "domain_add", D{"machine": "web", "sub": "web", "target_port": 8080, "wait_seconds": 0}, who)
+	r := p.Execute(ctx, "domain_create", D{"machine": "web", "sub": "web", "target_port": 8080, "wait_seconds": 0}, who)
 	select {
 	case <-entered:
 	case <-time.After(time.Second):

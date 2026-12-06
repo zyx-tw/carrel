@@ -2621,7 +2621,7 @@ def keys(values):
     return "\n".join(values) + "\n"
 
 
-# A line of a principals file: a username or a project group (machine_access).
+# A line of a principals file: a username or a project group (machine_access_update).
 CA_PRINCIPAL = r"[a-z0-9][a-z0-9._-]{0,63}|project:[a-z0-9][a-z0-9-]{0,62}"
 
 
@@ -3003,7 +3003,7 @@ def reset_write_files(extra_files):
 
 
 def reset_user_data(raw, new_keys, reset_id, pinned=False, extra_files=None):
-    """A carrel user file for machine_reset_access: the login user's keys
+    """A carrel user file for machine_access_reset: the login user's keys
     replaced, the creation steps dropped, the SSH host keys kept.
 
     The reset's ID goes in a comment line, so every reset has new bytes and a
@@ -3566,7 +3566,7 @@ def moving_iso(m, volume):
         raise ValueError("invalid ISO volume")
     entry = storage_entry(storage)
     if entry is None or "path" not in entry or not (entry["type"] in ("nfs", "cifs", "cephfs", "glusterfs") or entry.get("shared") == "1"):
-        raise StorageUnavailable(f"{rest} is on storage only one node reads; eject it with machine_media before moving the machine")
+        raise StorageUnavailable(f"{rest} is on storage only one node reads; eject it with machine_iso_detach before moving the machine")
     probe(Path(entry["path"]) / "template" / "iso" / rest)
 
 
@@ -3592,7 +3592,7 @@ def create_from_iso(m, exists, manifest, saved, marker):
     storage = storage_id()
     if not exists:
         args = ["qm", "create", vmid, "--name", m["name"], "--description", marker, "--tags", f"carrel;tenant-{n}",
-                "--pool", TENANT_POOL, "--cores", m["cpu"], "--memory", m["memory_mb"], "--cpu", "x86-64-v3",
+                "--pool", TENANT_POOL, "--cores", m["cpu"], "--memory", m["memory_mb"], "--cpu", "host" if m.get("nested_virt") else "x86-64-v3",
                 "--net0", f"virtio={m['mac']},bridge=t{n:03d},firewall=1,mtu=1",
                 "--scsihw", "virtio-scsi-single", "--scsi0", f"{storage}:{m['disk_gb']},iothread=1,discard=on,ssd=1",
                 "--ide2", f"{iso},media=cdrom", "--boot", "order=scsi0;ide2", "--ostype", "l26",
@@ -4360,7 +4360,7 @@ def action_locked(req):
         else:
             run("pct", "set", vmid, "--hostname", name)
     elif op == "reset_access":
-        # machine_reset_access (issue #820): the user file this VM booted
+        # machine_access_reset (issue #820): the user file this VM booted
         # with, with the new keys and none of the creation steps. A new
         # instance id makes the next boot add the keys: the meta file's id for
         # a pinned VM (#1379), else the id from the new user-data bytes.
@@ -4407,7 +4407,7 @@ def action_locked(req):
             raise ValueError("the VM has no cloud-init files on this node")
         return files
     elif op == "principals":
-        # machine_access on a CT: the whole principals file for root. A VM
+        # machine_access_update on a CT: the whole principals file for root. A VM
         # pulls its file through the guest reporter instead.
         if cmd != "pct":
             raise ValueError("only a CT takes principals from its node")
@@ -4453,7 +4453,14 @@ def action_locked(req):
         actual = float(size[1]) * 1024 ** {"K": 1, "M": 2, "G": 3, "T": 4}[size[2]]
         if disk * 1024**3 < actual:
             raise ValueError("disk cannot shrink")
-        run(cmd, "set", vmid, "--cores", cpu, "--memory", mem)
+        cpu_type = []
+        if "nested_virt" in req:
+            if cmd != "qm" or not isinstance(req["nested_virt"], bool):
+                raise ValueError("nested_virt is a boolean for a VM")
+            # Like creation: host for nested virtualization, x86-64-v3 otherwise.
+            # A running VM picks the new type up at its next shutdown and start.
+            cpu_type = ["--cpu", "host" if req["nested_virt"] else "x86-64-v3"]
+        run(cmd, "set", vmid, "--cores", cpu, "--memory", mem, *cpu_type)
         if disk * 1024**3 > actual:
             run(cmd, "resize", vmid, volume, f"{disk}G")
     elif op in ["snapshot", "delsnapshot", "rollback"]:
@@ -4473,6 +4480,13 @@ def action_locked(req):
         # After a plugin brought the guest back to an earlier state: a
         # restore may have written the firewall file it had then (#572).
         first_firewall(m)
+        # A rewind also brings back the CPU type of its time: put back the one
+        # the record holds when they are the two types nested_virt switches.
+        if cmd == "qm":
+            have = cfg.get("cpu", "").split(",")[0].removeprefix("cputype=")
+            want = "host" if m.get("nested_virt") else "x86-64-v3"
+            if {have, want} == {"host", "x86-64-v3"}:
+                run(cmd, "set", vmid, "--cpu", want)
     elif op == "media":
         return set_media(m, cfg, req)
     elif op in ["nic_attach", "nic_detach"]:

@@ -885,7 +885,7 @@ def test_an_iso_install_moves_only_where_its_iso_is_readable(monkeypatch):
     assert probed == [f"/mnt/pve/old-nas/template/iso/{name}", f"/srv/mirrored/template/iso/{name}"]
     # Storage only one node reads, whatever its name: refused before the move.
     for volume in (f"installers:iso/{name}", f"local:iso/{name}"):
-        with pytest.raises(module.StorageUnavailable, match="machine_media"):
+        with pytest.raises(module.StorageUnavailable, match="machine_iso_detach"):
             module.migrate_prepare({"machine": dict(iso, iso_volume=volume)})
     # Another tenant's ISO.
     with pytest.raises(ValueError, match="invalid ISO"):
@@ -1093,6 +1093,11 @@ def test_an_iso_machine_is_created_empty_with_its_tenants_iso(monkeypatch, tmp_p
     assert any(str(a).startswith("local-zfs:1,version=v2.0") for a in create)
     assert create[create.index("--pool") + 1] == "carrel-tenants"
     assert calls.index(("ensure_pool",)) < calls.index(create)
+    assert create[create.index("--cpu") + 1] == "x86-64-v3"
+    calls.clear()
+    module.create_from_iso(dict(vm, nested_virt=True), False, tmp_path / "m2.json", {}, "marker")
+    create = next(c for c in calls if c[:2] == ("qm", "create"))
+    assert create[create.index("--cpu") + 1] == "host"
     for bad in [
         "shared:iso/carrel-t002-netinst-abababababab.iso",
         "other:iso/carrel-t001-netinst-abababababab.iso",
@@ -1103,6 +1108,50 @@ def test_an_iso_machine_is_created_empty_with_its_tenants_iso(monkeypatch, tmp_p
             module.iso_volume(vm, bad)
     with pytest.raises(ValueError, match="UEFI"):
         module.create_from_iso(dict(vm, firmware="bios"), False, tmp_path / "m.json", {}, "marker")
+
+
+def test_resize_switches_the_cpu_type_only_when_asked(monkeypatch):
+    module = load("node-agent.py")
+    cfg = {
+        "cores": 2,
+        "memory": 2048,
+        "scsi0": "z:vm-10100-disk-0,size=20G",
+        "rootfs": "z:subvol-10100,size=20G",
+    }
+    monkeypatch.setattr(module, "owned", lambda m, **kw: cfg)
+    calls = []
+    monkeypatch.setattr(module, "run", lambda *a, **k: calls.append(a) or "status: running")
+    base = {"machine": MACHINE, "action": "resize", "cpu": 2, "memory_mb": 2048, "disk_gb": 20}
+    module.action(base)
+    assert calls[-1] == ("qm", "set", 10100, "--cores", 2, "--memory", 2048)
+    for nested, cpu_type in ((True, "host"), (False, "x86-64-v3")):
+        module.action({**base, "nested_virt": nested})
+        assert calls[-1] == ("qm", "set", 10100, "--cores", 2, "--memory", 2048, "--cpu", cpu_type)
+    for bad in (
+        {**base, "nested_virt": "yes"},
+        {**base, "machine": {**MACHINE, "kind": "ct"}, "nested_virt": True},
+    ):
+        with pytest.raises(ValueError):
+            module.action(bad)
+
+
+def test_after_a_rewind_the_cpu_type_follows_the_record(monkeypatch):
+    module = load("node-agent.py")
+    monkeypatch.setattr(module, "first_firewall", lambda m: None)
+    calls = []
+    monkeypatch.setattr(module, "run", lambda *a, **k: calls.append(a) or "")
+    for nested, have, want in (
+        (True, "x86-64-v3", "host"),
+        (False, "host", "x86-64-v3"),
+        (True, "host", None),
+        (False, "x86-64-v3", None),
+        (True, "cputype=x86-64-v3,flags=+aes", "host"),
+        (False, "cputype=Skylake-Server,flags=+vmx", None),
+    ):
+        calls.clear()
+        monkeypatch.setattr(module, "owned", lambda m, have=have, **kw: {"cpu": have})
+        module.action({"machine": {**MACHINE, "nested_virt": nested}, "action": "firewall"})
+        assert calls == ([("qm", "set", 10100, "--cpu", want)] if want else []), (nested, have)
 
 
 def test_a_console_answers_once_then_hands_stdio_to_qm_or_socat(monkeypatch, capsys):

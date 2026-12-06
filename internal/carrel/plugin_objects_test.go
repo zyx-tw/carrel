@@ -269,11 +269,11 @@ func TestPluginQuotaDimensionsOutliveTheReport(t *testing.T) {
 		t.Fatalf("unreported: %s", encoded(q))
 	}
 	root := person("root", true)
-	if r := p.Execute(context.Background(), "quota_set", D{"tenant": "alice", "dimension": "copies", "amount": 5}, root); !boolean(r["ok"]) {
-		t.Fatalf("quota_set: %s", encoded(r))
+	if r := p.Execute(context.Background(), "quota_update", D{"tenant": "alice", "dimension": "copies", "amount": 5}, root); !boolean(r["ok"]) {
+		t.Fatalf("quota_update: %s", encoded(r))
 	}
-	if r := p.Execute(context.Background(), "quota_set", D{"tenant": "alice", "dimension": "nothing", "amount": 5}, root); failure(r)["code"] != "invalid" {
-		t.Fatalf("quota_set of an unknown dimension: %s", encoded(r))
+	if r := p.Execute(context.Background(), "quota_update", D{"tenant": "alice", "dimension": "nothing", "amount": 5}, root); failure(r)["code"] != "invalid" {
+		t.Fatalf("quota_update of an unknown dimension: %s", encoded(r))
 	}
 
 	claim := copyPlugin()

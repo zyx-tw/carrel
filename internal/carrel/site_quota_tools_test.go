@@ -27,7 +27,7 @@ func siteVCPU(p *Platform, site string) float64 {
 
 func TestQuotaSetNamesASite(t *testing.T) {
 	p, app := siteQuotaTools(t)
-	r := admin(p, app, "quota_set", D{"tenant": "alice", "dimension": "vcpu", "amount": 6, "site": "alice"})
+	r := admin(p, app, "quota_update", D{"tenant": "alice", "dimension": "vcpu", "amount": 6, "site": "alice"})
 	assertOK(t, r)
 	if siteVCPU(p, "alice") != 6 || siteVCPU(p, "b09") != num(DefaultQuota["vcpu"]) {
 		t.Fatalf("only the named site changes: alice=%v b09=%v", siteVCPU(p, "alice"), siteVCPU(p, "b09"))
@@ -38,7 +38,7 @@ func TestQuotaSetNamesASite(t *testing.T) {
 	if num(obj(obj(r["quota_after"])["limit"])["vcpu"]) != 6 {
 		t.Fatalf("answer shows the site: %s", encoded(r))
 	}
-	dry := admin(p, app, "quota_set", D{"tenant": "alice", "dimension": "vcpu", "amount": 9, "site": "alice", "dry_run": true})
+	dry := admin(p, app, "quota_update", D{"tenant": "alice", "dimension": "vcpu", "amount": 9, "site": "alice", "dry_run": true})
 	assertOK(t, dry)
 	if siteVCPU(p, "alice") != 6 || num(obj(obj(dry["quota_after"])["limit"])["vcpu"]) != 9 {
 		t.Fatalf("a dry run writes nothing and previews the site: %s", encoded(dry))
@@ -47,7 +47,7 @@ func TestQuotaSetNamesASite(t *testing.T) {
 
 func TestQuotaSetSiteRefusals(t *testing.T) {
 	p, app := siteQuotaTools(t)
-	below := admin(p, app, "quota_set", D{"tenant": "alice", "dimension": "vcpu", "amount": 3, "site": "alice"})
+	below := admin(p, app, "quota_update", D{"tenant": "alice", "dimension": "vcpu", "amount": 3, "site": "alice"})
 	if failure(below)["code"] != "conflict" {
 		t.Fatalf("below the site's usage of 4: %s", encoded(below))
 	}
@@ -56,7 +56,7 @@ func TestQuotaSetSiteRefusals(t *testing.T) {
 		{"dimension": "vcpu", "amount": 6, "site": "nowhere"},
 		{"dimension": "machines", "amount": 6, "site": "alice"},
 	} {
-		r := admin(p, app, "quota_set", merge(a, D{"tenant": "alice"}))
+		r := admin(p, app, "quota_update", merge(a, D{"tenant": "alice"}))
 		if failure(r)["code"] != "invalid" {
 			t.Fatalf("%v: %s", a, encoded(r))
 		}
@@ -89,18 +89,18 @@ func TestQuotaRequestForASiteIsApprovedAndExpires(t *testing.T) {
 	if obj(filed["request"])["site"] != "alice" {
 		t.Fatalf("the request names its site: %s", encoded(filed))
 	}
-	assertOK(t, admin(p, app, "request_approve", D{"id": id, "dry_run": true}))
+	assertOK(t, admin(p, app, "request_approve", D{"request_id": id, "dry_run": true}))
 	if siteVCPU(p, "alice") != num(DefaultQuota["vcpu"]) {
 		t.Fatal("a dry run approved")
 	}
-	assertOK(t, admin(p, app, "request_approve", D{"id": id}))
+	assertOK(t, admin(p, app, "request_approve", D{"request_id": id}))
 	if siteVCPU(p, "alice") != 24 || siteVCPU(p, "b09") != num(DefaultQuota["vcpu"]) || num(obj(p.Store.TenantN(1)["quota"])["vcpu"]) != num(DefaultQuota["vcpu"]) {
 		t.Fatalf("only the site grows: alice=%v b09=%v", siteVCPU(p, "alice"), siteVCPU(p, "b09"))
 	}
-	if r := admin(p, app, "quota_set", D{"tenant": "alice", "dimension": "vcpu", "amount": 30, "site": "alice"}); failure(r)["code"] != "conflict" {
+	if r := admin(p, app, "quota_update", D{"tenant": "alice", "dimension": "vcpu", "amount": 30, "site": "alice"}); failure(r)["code"] != "conflict" {
 		t.Fatalf("an expiring grant controls the site dimension: %s", encoded(r))
 	}
-	assertOK(t, admin(p, app, "quota_set", D{"tenant": "alice", "dimension": "vcpu", "amount": 30}))
+	assertOK(t, admin(p, app, "quota_update", D{"tenant": "alice", "dimension": "vcpu", "amount": 30}))
 	r := p.Store.Get("requests", id)
 	r["until"] = time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
 	p.Store.Put("requests", id, 1, r)
@@ -148,8 +148,8 @@ func TestQuotaSiteRefusesAnotherTenantsPrivateSite(t *testing.T) {
 			t.Fatalf("bob names %s: %s", site, encoded(r))
 		}
 		messages = append(messages, strings.Replace(str(failure(r)["message"]), site, "X", 1))
-		if r := admin(p, app, "quota_set", D{"tenant": "bob", "dimension": "vcpu", "amount": 6, "site": site}); failure(r)["code"] != "invalid" {
-			t.Fatalf("quota_set for bob on %s: %s", site, encoded(r))
+		if r := admin(p, app, "quota_update", D{"tenant": "bob", "dimension": "vcpu", "amount": 6, "site": site}); failure(r)["code"] != "invalid" {
+			t.Fatalf("quota_update for bob on %s: %s", site, encoded(r))
 		}
 	}
 	if messages[0] != messages[1] {
@@ -160,7 +160,7 @@ func TestQuotaSiteRefusesAnotherTenantsPrivateSite(t *testing.T) {
 	}
 	// A request filed before the check is refused at approval too.
 	p.Store.Put("requests", "req-foreign", bobN, D{"id": "req-foreign", "kind": "quota", "status": "pending", "tenant": "bob", "dimension": "vcpu", "amount": 24, "site": "alice"})
-	if r := admin(p, app, "request_approve", D{"id": "req-foreign"}); failure(r)["code"] != "invalid" {
+	if r := admin(p, app, "request_approve", D{"request_id": "req-foreign"}); failure(r)["code"] != "invalid" {
 		t.Fatalf("approval of a foreign private site: %s", encoded(r))
 	}
 }

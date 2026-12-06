@@ -23,7 +23,7 @@ You need:
 
 ```sh
 tag=v0.30.0
-base=https://github.com/NYCU-WinLab/carrel/releases/download/$tag
+base=https://github.com/zyx-tw/carrel/releases/download/$tag
 curl -fsSLO $base/carrel-$tag-linux-amd64.tar.gz
 curl -fsSLO $base/SHA256SUMS
 sha256sum -c SHA256SUMS
@@ -35,7 +35,7 @@ Check: `sha256sum -c` prints `carrel-v0.30.0-linux-amd64.tar.gz: OK`.
 ### 2. Write the 2 files
 
 ```sh
-raw=https://raw.githubusercontent.com/NYCU-WinLab/carrel/$tag/sites/example
+raw=https://raw.githubusercontent.com/zyx-tw/carrel/$tag/sites/example
 curl -fsSLO $raw/cluster.json
 curl -fsSLO $raw/config.json
 ```
@@ -61,8 +61,9 @@ Carrel needs a certificate for its own name. Pick one:
 - Do it yourself: point the name at the public address (on a site with
   [no public address](../sites/example/README.md#no-public-address), at the first exit node's
   underlay address, in your own DNS), and after step 4 place a certificate
-  (from any certificate authority) as `fullchain.pem` and `privkey.pem` under
-  `/var/lib/carrel/certificates/live/_origin/` in CT 100 (owner `carrel`, mode 0600 for the key).
+  (from any certificate authority the members' machines trust) as `fullchain.pem` and `privkey.pem` under
+  `/var/lib/carrel/certificates/live/_origin/` in CT 100 (owner `carrel`, mode 0600 for the key;
+  the directories above it are `carrel`'s too, mode 0700).
 
 The details are under step 4 of [Install a site](#install-a-site).
 
@@ -132,6 +133,159 @@ Check: ask the agent to run `whoami`. It answers with your username; a member of
 - More nodes: [Install a site](#install-a-site), `install.sh --join`.
 - Upgrades: [Upgrade and rollback](#upgrade-and-rollback).
 - Optional features stay off: [Turn a feature on](#turn-a-feature-on) says how to add each one.
+- A blank machine and no shell: [Install from a stick](#install-from-a-stick).
+
+## Install from a stick
+
+A stick installs Proxmox VE and the node side of carrel on a blank machine, with no shell. It suits
+one host on a network that has DHCP and reaches the internet, with no public address. The stick
+does what [Minimal install](#minimal-install) does on the host by hand; the name and the sign-in
+are given afterwards with one command.
+
+### 1. Make the image
+
+On a Debian or Proxmox VE host with `proxmox-auto-install-assistant` and `xorriso`:
+
+```sh
+tag=v0.44.0
+curl -fsSLO https://enterprise.proxmox.com/iso/proxmox-ve_9.3-1.iso
+scripts/make-install-image.sh --iso proxmox-ve_9.3-1.iso --release $tag
+```
+
+The release must be v0.44.0 or newer, and no older than the script: the script refuses a release
+whose `carrel-setup` would not check what the image pins.
+
+The image pins 2 things of that release, as they are on the day it is made:
+
+- **The release archive**, by its SHA-256. The node side and the control plane are installed from it.
+- **The guest template image**, by the SHA-256 of its checksum file (`debian-13-minimal.SHA256SUMS`).
+  `carrel-setup` fetches that image later, and refuses one whose checksum file is another file.
+
+Check: it prints `carrel-v0.44.0.iso`, those 2 digests and the SHA-256 of the image. Check the
+Proxmox ISO against
+[its published checksum](https://enterprise.proxmox.com/iso/SHA256SUMS) first.
+
+Write the image to a stick of 2 GB or more as a raw image: `dd`, or the "DD image" mode of a
+writing tool. A tool that copies the files onto its own file system (Rufus in ISO mode, Ventoy)
+makes a stick the installer can take for the machine's first disk.
+`--ssh-key root.pub` adds a public key that signs in as root; `--country`, `--timezone`,
+`--keyboard` and `--fqdn` set what the Proxmox installer would ask.
+
+### 2. Boot the machine from the stick
+
+The boot menu waits. Its first entry is `Install carrel (ERASES the first disk)`: nothing is erased
+until someone chooses it. The other entries are the Proxmox installers, unchanged.
+
+The install asks nothing:
+
+- It uses the first disk of the machine (ext4, with the LVM thin pool `local-lvm` for guests) and
+  leaves other disks alone. The first disk is the first one the installer finds, and an external
+  drive counts: unplug every drive that must keep its data before choosing the entry.
+- It takes the address from DHCP and keeps it as a static one. Reserve that address for the machine
+  on the DHCP server, so no other device is given it later.
+
+When the install is done the machine turns itself off. Pull the stick and turn the machine on.
+
+### 3. Wait for the console message
+
+On its first start the machine runs `first-boot.sh`: it sets a root password of this machine's own,
+fetches the pinned release, checks its digest, derives the site file from the host and runs
+`install.sh` for the network and the 3 containers: CT 100 (carrel), CT 101 (the gateway) and
+CT 102 (the jump host).
+
+Check: the console shows
+
+```
+carrel v0.44.0 is installed on this machine, at 192.168.1.20.
+Sign in here as root with the password <4 groups of 6 letters and digits>
+Next: run carrel-setup. It asks for the name and the sign-in of this site.
+```
+
+If it says that carrel could not finish installing, the reason is at the end of
+`/var/log/carrel-first-boot.log`, and the message names the command that runs the step again.
+
+Write the password down, or sign in and change it with `passwd`: the console stops showing it once
+`carrel-setup` is done.
+
+### 4. Give the name and the sign-in
+
+Sign in on the console, or over SSH, and run `carrel-setup`. It takes 2 sets of values:
+
+- The name: `--origin`, and how its certificate comes: `--certificate` and `--key` for a pair you
+  place, or `--cloudflare-zone` (the zone's ID) and `--cloudflare-token-file` for a zone carrel
+  gets one from.
+- The sign-in: `--issuer`, `--admin-group` and `--member-group`, with `--client-id` and `--audience`
+  when the issuer's client is not called `carrel-mcp`.
+
+```sh
+carrel-setup --origin https://carrel.example.org \
+  --certificate fullchain.pem --key privkey.pem \
+  --issuer https://sso.example.org/realms/lab \
+  --admin-group carrel-admin --member-group carrel-member
+```
+
+Run on the console with a value left out, it asks for it. The issuer needs a client whose
+callback is `<origin>/oauth/callback` (see [Identity provider](#identity-provider)), and carrel
+must reach it: `carrel-setup` checks that first, from this machine and then from CT 100. A set left
+out is meant to come from the main site (PLAN 8.4, Federation), which does not exist yet, so today
+both sets are required.
+
+A pair you place may come from any certificate authority, also one this machine does not know
+(a lab's own). `carrel-setup` waits until the name answers with the certificate in CT 100, and
+checks that it is for the name and in date. It does not ask whether this machine trusts the
+authority. Every machine that connects to carrel (a member's computer, their agent) must trust
+it: there, a browser or `claude mcp add` fails with a certificate error otherwise.
+
+From v0.43.0 on, an issuer on a private address (a Keycloak on the lab's network, a campus single
+sign-on) works when its name is in public DNS. Carrel reaches no private address by default, so `carrel-setup`
+opens the addresses carrel asks the issuer at: the issuer itself and its key, token and revocation
+endpoints, each for CT 100 and its own port only. It prints each address, and keeps them in the
+site file under `issuer_addresses`. Run `carrel-setup` again when the issuer moves to another
+address, once the DNS record's TTL has passed: it resolves the name once, and an old answer opens
+nothing.
+
+CT 100 resolves the name itself, through `infra_nameserver` in the site file (`1.1.1.1` by
+default), not through this machine's resolver, and it reaches no resolver on a private address. A
+name only the lab's own DNS or this machine's `/etc/hosts` knows does not work yet (#1497):
+`carrel-setup` says so and stops.
+
+Run it again to correct a value: its values replace the ones in CT 100's `config.json`, and every
+other key there stays.
+
+Run it again to change where the certificate comes from:
+
+- **From a placed pair to a Cloudflare zone**: the placed pair moves to
+  `/var/lib/carrel/certificates/placed/_origin-<time>` in CT 100, and carrel gets a certificate of
+  its own. The command waits until the name serves that certificate.
+  - With no tenant yet, the name serves the placed pair until then. With tenants, it serves no
+    certificate in between (about a minute).
+  - When carrel gets no certificate in 5 minutes (a wrong zone or token), the command puts the
+    placed pair back, says so and ends with an error. Correct the value and run it again.
+- **From a Cloudflare zone to a placed pair**: the zone and its token leave `config.json`, and the
+  pair you name is served. carrel no longer renews it: replace it before it ends.
+
+It installs the control plane from the archive the first start checked against the image's digest.
+Only the guest template image is fetched now, from the same release. Its checksum file must be
+the one the install image pinned, and the image must match that file. When it does not,
+`carrel-setup` stops and says so: the release's image changed after the install image was made.
+Make a new install image and compare the digests it prints with the old ones before you trust it.
+
+Check: it prints the answer of `/healthz`, then the DNS record to add and the line that connects
+an agent. When the name does not answer within 5 minutes, the error says which way: nothing
+answers on the address, carrel holds no certificate, the name answers with another certificate
+than the one in CT 100, or `/healthz` answers with another status.
+
+A certificate for another name, one out of date, or a key that is not the certificate's own is
+refused before the command changes anything: the gateway takes no such pair. Only the first
+certificate in the file is looked at.
+
+```
+{"modified":false,"release":true,"revision":"...","service":"carrel","status":"ok","version":"0.41.0"}
+Point carrel.example.org at 192.168.1.20 in your DNS, then connect an agent:
+  claude mcp add --transport http carrel https://carrel.example.org/mcp
+```
+
+Then continue with step 6 of [Minimal install](#minimal-install).
 
 ## Turn a feature on
 
@@ -158,11 +312,11 @@ What to run is one of 2 things:
 | Freeze | The release's `freeze.tar.gz` under `plugins` in the site file, and `/etc/carrel/plugins/freeze.env` on each node | `scripts/configure-freeze-plugin.py` on each node, then `deploy-go.py --host` (see [The freeze plugin](#the-freeze-plugin)) | A PVE storage for backups, shared on a cluster; a Proxmox Backup Server also verifies them | `sites[].features.machine_freeze` is available |
 | NetBox | `netbox` in `config.json`, with `"enabled": true` | Restart carrel | NetBox 4.5 or later with the cluster, the owner and the `vmid` custom field (see [NetBox sync](#netbox-sync)) | `control_plane.netbox` is available, and `machine_get` shows `netbox.last_synced` |
 | Telemetry | `telemetry_url`, and `telemetry_token_file` for a collector that needs a token, in `config.json` | Restart carrel | An OTLP/HTTP collector (see [Telemetry](#telemetry)) | `control_plane.telemetry` is available, and the collector receives `service.name=carrel` |
-| Lab SSH user CA | `ssh_user_ca` in `config.json` | Restart carrel; a VM made before the CA takes it from `machine_reset_access` | A user CA that signs your members' keys (see [Lab SSH CA](#lab-ssh-ca)) | `control_plane.ssh_user_ca` is available, and a new machine's `machine_get` shows `ssh_user_ca` |
+| Lab SSH user CA | `ssh_user_ca` in `config.json` | Restart carrel; a VM made before the CA takes it from `machine_access_reset` | A user CA that signs your members' keys (see [Lab SSH CA](#lab-ssh-ca)) | `control_plane.ssh_user_ca` is available, and a new machine's `machine_get` shows `ssh_user_ca` |
 | Portal keys | `portal_keys_url` and `portal_keys_token_file` in `config.json` | Restart carrel | A portal that serves members' SSH keys (see [Keys from the portal](#keys-from-the-portal)) | `control_plane.portal_keys` is available, and a machine made with no key trusts the member's portal key |
 | Alumni schedule | `keycloak_url`, `keycloak_realm`, `keycloak_client_id` and `keycloak_client_secret_file` in `config.json` | Restart carrel | A confidential Keycloak client with the `view-users` role (see [Lab SSH CA](#lab-ssh-ca)) | `control_plane.alumni_schedule` is available, and the log has no `alumni_check_unknown` |
 | IPv6 | `ipv6` in the site file and `ipv6_prefix` in `config.json`, the same prefix | `deploy-go.py --host`, then restart carrel | A routed IPv6 prefix (/32 to /52) and a WireGuard peer that routes it | `sites[].features.ipv6` is available, and `machine_create` with `ipv6=true` works |
-| Client VPN | On with the public address (the Public entry row) | Nothing | UDP 31001 to 31254 open to the public address upstream | `vpn_client_add` returns a config, and a client completes a handshake |
+| Client VPN | On with the public address (the Public entry row) | Nothing | UDP 31001 to 31254 open to the public address upstream | `vpn_client_create` returns a config, and a client completes a handshake |
 | Services | `service_hosts` in `config.json` | Restart carrel | A service host VM that runs `carrel-svcd` | `sites[].features.services` is available, and `service_deploy` reaches `deployed` |
 
 ## Templates and node configuration
@@ -252,6 +406,9 @@ scripts/install.sh --site sites/<site>/cluster.json --join <first node>
 - `--prepared-dir`, `--image` and `--vmid-base` pass through to `build-templates.py`.
   - With `--release` v0.30.0 or newer and no `--prepared-dir`, the image comes from the release
     and is checked against its `debian-13-minimal.SHA256SUMS`.
+  - `--image-sums-sha256` names the SHA-256 that checksum file must have. The release serves the
+    file and the image from one place, so only a digest from elsewhere says they are the ones
+    meant. A host installed from a stick gets it from the install image.
   - Without `--vmid-base`, each image reuses this node's template of the same name, or takes the
     first VMID from 9010 that no node uses.
 - `--release <tag>` installs that release on the first exit node; `--config` writes CT 100's
@@ -304,16 +461,21 @@ With `--release` and `--config`, `install.sh` also does step 4 and installs the 
    The DNS provider is optional. A site that sets neither `cloudflare_zone` nor
    `cloudflare_token` runs without one: members register, machines, networks and public ports
    work, and `catalog_get` shows the feature `site_names` as unavailable. Names under `domain`
-   (`domain_add` with `sub`, an HTTPS publication of `deployment_apply`, a service preview, a
-   `service_link` with `previews`, a request for a name in the site's zone) fail with
+   (`domain_create` with `sub`, an HTTPS publication of `deployment_apply`, a service preview, a
+   `service_update` with `link` and `previews`, a request for a name in the site's zone) fail with
    `unsupported` before anything is written, and carrel logs `dns_provider_off` when it starts. A
-   zone added with `zone_add` brings its own token and keeps working. Carrel then neither issues
+   zone added with `zone_create` brings its own token and keeps working. Carrel then neither issues
    nor renews the certificate of its own name and writes no record for it. The operator points the
-   name at `public_address` and places a certificate for it (from any certificate authority) as
+   name at `public_address` and places a certificate for it (from any certificate authority the
+   members' machines trust) as
    `<certificate_dir>/live/_origin/fullchain.pem` and `privkey.pem` (default `certificate_dir`
-   `/var/lib/carrel/certificates`; owner `carrel`, mode 0600 for the key). The next reconcile gives
+   `/var/lib/carrel/certificates`; owner `carrel`, mode 0600 for the key). Make the directories
+   as `carrel` too (`install -d -o carrel -g carrel -m 700` on each): carrel keeps the pairs it
+   issues beside it, and cannot once they are root's. The next reconcile gives
    the pair to the gateway, which then serves the origin, with or without tenants (#994). To
-   replace it, write the new files and run `reconcile_run`. The maintenance pass logs
+   replace it, write the new files and run `reconcile_run`. A site that gets a provider later keeps
+   the placed pair until a third of its lifetime is left: carrel then issues its own and moves the
+   placed one to `<certificate_dir>/placed/` (#1492). The maintenance pass logs
    `origin_certificate_missing` while there is no pair and `origin_certificate_expiring` (with
    `days_left`) once fewer than 30 days remain, at most once a day. Setting only one of the two keys is
    a mistake: registration stays paused, as before. Decide before the first tenant registers:
@@ -331,18 +493,18 @@ With `--release` and `--config`, `install.sh` also does step 4 and installs the 
    The HTTPS gateway is optional too. A site that publishes no name sets `"no_gateway": true`
    in the site file before `bootstrap-platform.py` runs and in `config.json`. CT 101 is then
    the tenant resolver alone, with no Caddy; the node forwards no port 80 or 443 to it; carrel
-   sends it the hosts file only; and `domain_add`, `domain_request`, `domain_transfer`,
-   `domain_proxy`, `zone_add`, an HTTPS publication, a service preview and `service_link` with
+   sends it the hosts file only; and `domain_create`, `domain_request`, `domain_transfer`,
+   `domain_update`, `zone_create`, an HTTPS publication, a service preview and `service_update` with `link` and
    previews fail with `unsupported` (feature `domains`). An SRV name is the exception (feature
    `srv_names`, #1005): it points at a public port the node forwards, so `domain_request` with
-   kind `srv`, its approval and `domain_add` under the grant still work, and the start check
+   kind `srv`, its approval and `domain_create` under the grant still work, and the start check
    does not count it. The 2 files must agree:
    `gateway-sync.py` takes the hosts alone only where it finds no Caddy, and refuses it where
    Caddy is installed, so a mismatch shows as a failed gateway sync. Carrel does not start
    with `no_gateway` while published names other than SRV names remain: remove them with
-   `domain_remove` first.
+   `domain_delete` first.
    Converting a site that has a gateway to none, in order:
-   1. Remove every published name except SRV names with `domain_remove`.
+   1. Remove every published name except SRV names with `domain_delete`.
    2. Set `"no_gateway": true` in the site file and in `config.json`.
    3. On the node, run `pct exec 101 -- systemctl disable --now caddy` and
       `pct exec 101 -- rm /usr/local/bin/caddy`. `bootstrap-platform.py` stops and says so
@@ -594,7 +756,7 @@ On the lab side the exit node needs UDP 31300 open on its public address.
 A machine on a private site takes a port of the lab's public address only after an admin approves
 that machine and port (#1102). The member files `port_request` with `machine` and `port`, adding
 `public_port` for a special port or leaving it out for a port of the tenant's block. After the
-approval, `port_open` publishes that target and no other. The exit node DNATs the port as usual,
+approval, `port_create` publishes that target and no other. The exit node DNATs the port as usual,
 then gives the flow `10.200.0.5` as its source before it enters the tenant VRF. The guest's default
 route leaves by its owner's uplink, so an answer to the client's own address would not come back.
 The guest sees `10.200.0.5`, not the client. `carrel_site` admits into the site only that source,
@@ -604,17 +766,17 @@ grants, but the exit node gets none of them.
 A lab name works the same way. The member files `domain_request` with an exact name, `machine` and
 `target_port`. The grant names that machine (its allocation, so a later machine with the same VMID
 does not inherit it) and that port, and serves no other target. It is never transferred. After
-the approval, `domain_add` with that name, machine and port publishes it. A `sub` name under the
+the approval, `domain_create` with that name, machine and port publishes it. A `sub` name under the
 tenant's own zone stays refused for a private site's machine. The gateway proxies to the machine
 over the tunnel from its own address, `10.200.0.2`, which is what the guest sees. `carrel_infra`
 lets the gateway reach the private pool over TCP, and `carrel_site` admits only the approved
 address and port. The site's tunnel carries `10.200.0.2/32` only while it has such a name.
 
 The owner may instead open a machine on their own address, at their own router. carrel only
-records that: `port_open` with `address` (the owner's public IP or host name), `public_port` (the
+records that: `port_create` with `address` (the owner's public IP or host name), `public_port` (the
 port the router opens), `machine`, `port` and `proto` stores a row that `port_list` shows under
 `own_address_ports`. No node, no gateway and no quota sees it. The lab's addresses, private and
-reserved addresses, and names in the zones carrel manages are refused. `port_close` with the
+reserved addresses, and names in the zones carrel manages are refused. `port_delete` with the
 row's `own-` ID removes it, and deleting the machine removes it too.
 
 A live test on a real NAT'd Proxmox host stays in #570.
@@ -735,7 +897,7 @@ Move the backup host to `service_key` first (above): the deploy does not check i
   a new key and writes the lines again before the control plane starts. A rollback, or a deploy of
   a release from before #604, does the same.
 
-Consoles (`machine_console_url`) go through the agent too, once the agent says it can stream: its
+Consoles (`machine_console_create`) go through the agent too, once the agent says it can stream: its
 claims carry `capabilities: ["stream"]`, and `node_list` shows them under `agent`. The claim hands
 out the console, the agent connects back to `/sites/v1/agent/streams/<id>` with the same token, and
 that connection carries `node-agent.py`'s stdin and stdout. An agent that has not polled in the
@@ -1032,10 +1194,10 @@ once, as they read carrel's own rows. The records are in the `plugin_objects` ro
   leaves the machine with `has_plugin_objects`), `backfill` and `delete`. A kind without
   `delete` dies with its machine: `machine_delete` frees its charge and forgets the records.
 - A record keeps the holds it was made with, and the plugin's dimensions keep their limits, while
-  no node reports the plugin. An admin sets a plugin dimension with `quota_set` as any other.
-- With several sites, `quota_set` and `quota_request` take an optional `site` for a per-site
+  no node reports the plugin. An admin sets a plugin dimension with `quota_update` as any other.
+- With several sites, `quota_update` and `quota_request` take an optional `site` for a per-site
   dimension (`vcpu`, `memory_mb`, `disk_gb`, `frozen_gb`, `snapshots`, `snapshot_gb`). It writes the
-  site's override row and leaves the tenant limit alone; `quota_set` refuses a value below that
+  site's override row and leaves the tenant limit alone; `quota_update` refuses a value below that
   site's usage. Omit `site` for the tenant-wide limit. A grant with an expiry restores the site's
   previous limit, or drops the override if it had none.
 
@@ -1064,7 +1226,7 @@ what a disk rewind must find unchanged (#663).
 - A plugin object whose kind holds `delete` outlives a VM that vanished outside carrel: the sweep
   drops the machine, the record stays, keeps charging the tenant and counts against the first
   node's disk, and the plugin cannot delete it without the machine. Check the storage, remove the
-  object by hand if it still exists, then forget the record with `plugin_record_forget`
+  object by hand if it still exists, then forget the record with `plugin_record_delete`
   (`tenant`, `vmid`, `plugin`, `kind`, `record`, `confirm`). It only drops the record and is
   refused while a machine or frozen machine has the VMID, or for up to 2 hours (the plugin run limit)
   after a delete of the record was sent and never heard to end. Until then no new machine of the tenant gets that VMID.
@@ -1197,7 +1359,7 @@ newest 7 kept, and a restore over the machine (#572). See
 
 - Each backup's note is `carrel-backup <site> <allocation id> <run key>`. Never remove such a
   backup by hand while its machine has a schedule; `backup_disable` removes them all.
-- Nothing sweeps backups whose schedule record is gone (after `plugin_record_forget`, or a
+- Nothing sweeps backups whose schedule record is gone (after `plugin_record_delete`, or a
   restore of an older control plane). List the backup storage, find notes whose allocation id no
   machine has (`machine_get` with `detail=full` shows `allocation_id`), and remove those by hand.
 - The plugin removes the state file of a finished run after 30 days, once a day.
@@ -1331,13 +1493,13 @@ Do the steps in this order on a site that has not started yet.
 
    `domain` is the zone tenants get `*.<slug>.<domain>` in. `origin` must be a host under `domain`
    (config validation refuses any other). Then start carrel.
-6. **Check it works.** Publish a name for a test tenant with `domain_add` and wait until the
+6. **Check it works.** Publish a name for a test tenant with `domain_create` and wait until the
    operation is done, not `waiting` with `waiting_for_certificate`; then
    `curl -sI https://<sub>.<slug>.<base domain>` answers over a valid certificate, and so does
-   `https://carrel.<base domain>`. Two `domain_add` calls do not prove the budget is per tenant
+   `https://carrel.<base domain>`. Two `domain_create` calls do not prove the budget is per tenant
    (a shared count under 30 passes as well); that rule is covered by
    `TestCertificateBudgetIsPerTenantOnAPublicSuffix` in `internal/carrel/certificate_budget_test.go`.
-   If a `domain_add` waits for a certificate with a `ready_at`, check `domain_is_public_suffix` and
+   If a `domain_create` waits for a certificate with a `ready_at`, check `domain_is_public_suffix` and
    `domain` and restart carrel.
 
 **Rollback.** Before any certificate is issued, stop carrel and restore the previous
@@ -1351,7 +1513,7 @@ the first certificate is issued.
 `machine_import` needs two Proxmox API tokens, both with privilege separation. Staging (#902)
 ran with exactly these privileges:
 
-- **Source** (the old host, registered with `source_add`): `VM.Audit`, `VM.Migrate`,
+- **Source** (the old host, registered with `source_create`): `VM.Audit`, `VM.Migrate`,
   `VM.Config.Disk`, `VM.Config.CDROM`, `VM.Config.Cloudinit`, `VM.PowerMgmt` and `Pool.Audit` on a
   pool that holds only the guests to import, and `PVEAuditor` on `/storage`. The token then sees
   no other guest.
@@ -1362,7 +1524,7 @@ ran with exactly these privileges:
   reads `/cluster/status` on the target.
 
 Put the source secret in `source_dir/<name>.secret` and the target secret in
-`source_dir/_target.secret` (owner `carrel`, mode 0600), then call `source_add` without `secret`.
+`source_dir/_target.secret` (owner `carrel`, mode 0600), then call `source_create` without `secret`.
 The control plane must reach the source's API port. The infra firewall drops its traffic to
 private ranges, so a source on a private address goes in the site file
 (`sites/<site>/cluster.json`, installed as `/etc/carrel/site.json`) as
@@ -1380,7 +1542,7 @@ The guest's existing names and public ports come over in the same call with `gra
 confirmed import writes them as approved grants, each with an approved request whose reason names
 the source and guest, together with the machine record and before it changes anything on the
 source. A name's records keep pointing at the old host until the guest runs on the target, or until
-the tenant publishes the name with `domain_add` (`name`); ports open with `port_open`
+the tenant publishes the name with `domain_create` (`name`); ports open with `port_create`
 (`public_port`). An import that fails before the source changes gives its grants back, so
 `operation_retry` asks for them again. A grant left unused is released after 30 days.
 
@@ -1422,6 +1584,14 @@ uses another scheme, gets Keycloak's paths under the issuer. `issuer` must be an
 trailing `/` is ignored. The sign-in callback requires `iss` (RFC 9207) only when discovery says
 `authorization_response_iss_parameter_supported` is true. A provider whose discovery lists no
 `revocation_endpoint` is not asked to revoke. Carrel refuses redirects from the provider.
+Carrel reaches no private address: a provider on one needs `issuer_addresses` in the site file (see
+[No public address](../sites/example/README.md#no-public-address)).
+Carrel asks for the scopes `openid`, `profile`, `email` and `offline_access`: the provider must
+allow all 4 to the client and to each member. A sign-in that ends with
+`503 temporarily_unavailable` at `/oauth/token` means the provider refused the exchange. Carrel's
+journal has a `token_exchange_refused` line with the provider's HTTP status and its error code
+(`journalctl -u carrel | grep token_exchange_refused` in CT 100); the provider's own log has the
+reason (Keycloak without the `offline_access` role says `Offline tokens not allowed`).
 
 The `oidc` block names the provider's claims and groups. With `issuer` set, `admin_groups` and
 `member_groups` are required: there is no default, and a config without them does not start. The
@@ -1484,7 +1654,7 @@ machine.
 
 A member or key that loses access keeps it for at most 24 hours. This is the accepted limit
 (#358, #282): a lab certificate stays valid until it expires, on the jump host and on the
-machine, and nothing checks a revocation list. A saved key removed with `ssh_key_remove` stops
+machine, and nothing checks a revocation list. A saved key removed with `ssh_key_delete` stops
 working on the jump host at the next login, and on a machine that runs carrel-keys at its next
 pull. A machine without carrel-keys keeps the keys it was created with. To end access at once,
 remove the key from the machine itself or stop the machine.
@@ -1516,7 +1686,7 @@ win over an image drop-in sorted after `40-`, such as `45-tenant-ssh-policy.conf
 must keep certificate login off should not be given `ssh_user_ca`. Who may log in is unchanged:
 the principals still come from Carrel at login.
 
-A VM made before the lab CA has no CA files. Its owner runs `machine_reset_access`, or recreates
+A VM made before the lab CA has no CA files. Its owner runs `machine_access_reset`, or recreates
 the machine. The reset writes the CA key, the 2 sshd drop-ins, `guest-access.py` and
 `/etc/carrel/guest.json` at the next boot, together with the keys. The answer then has
 `ca: installed`, and the machine record gets `ssh_user_ca`, `ca_principals` (the caller's
@@ -1534,7 +1704,7 @@ Check a reset on staging before a release that changes it. Reset a VM made witho
 
 1. `machine_get` shows `ssh_user_ca`, `ca_principals` and `ca_sync` on the record.
 2. A lab certificate logs in as `user`.
-3. `machine_access` with `grant` lets a second member in, and `revoke` refuses the next login.
+3. `machine_access_update` with `grant` lets a second member in, and `revoke` refuses the next login.
 4. The machine has a new `guest_reports` row after the boot.
 
 The alumni schedule and the portal username lookup need a Keycloak client. Prerequisite:
@@ -1564,19 +1734,19 @@ Never change the cloud-init instance id of a VM by hand: it reruns first boot an
 A VM created after #1372 has a pinned id (`carrel-<uuid4>`) in its meta snippet
 `local:snippets/carrel-<vmid>-meta.json`, so changing its user-data or migrating it does not rerun
 first boot. An older VM has no snippet; its id comes from the SHA-1 of its stored user-data and
-network bytes, so never regenerate those files. Only `machine_reset_access` changes a pinned id, on purpose.
+network bytes, so never regenerate those files. Only `machine_access_reset` changes a pinned id, on purpose.
 
 Staging check for the pinned id, on a new VM:
 
 1. Change its user-data and migrate it to another node.
 2. Run `cloud-init status` and compare the SSH host keys with the ones from before: they are
    unchanged and first boot did not rerun.
-3. Run `machine_reset_access`, then check again: first boot does run (`cloud-init status` shows a
+3. Run `machine_access_reset`, then check again: first boot does run (`cloud-init status` shows a
    new run). The reset file keeps the host keys, so they stay the same.
-The `machine_access` message that tells owners to add files by hand applies only to a machine
+The `machine_access_update` message that tells owners to add files by hand applies only to a machine
 without `ca_sync`; a machine created with the CA has a puller and the message no longer applies.
 
-`machine_access` lets the tenant name other members who may log in with a certificate: grant and
+`machine_access_update` lets the tenant name other members who may log in with a certificate: grant and
 revoke take portal usernames, and the machine's principals file becomes its own principal followed
 by the grants. A VM's guest reporter (`scripts/guest-report.py`) sends the file it has and writes the
 list Carrel answers, so a change lands within 15 seconds while the VM runs; a CT's node pushes the
@@ -1756,8 +1926,8 @@ Copy the old key exactly: a wrong old key passes validation, and the versions it
 A version no configured key opens fails when a service host builds it: the host reports
 `environment: ... cannot be decrypted with any configured key` (or `registry credentials: ...`),
 and the control plane logs `service_value_open_failed`. The member uploads the environment again
-with `service_env`, which builds a new version. For registry credentials, the member uploads
-them again with `service_registry`, then deploys again.
+with `service_update` and `env`, which builds a new version. For registry credentials, the member
+uploads them again with `service_update` and `registry`, then deploys again.
 
 ### Service host keys
 
@@ -1778,7 +1948,7 @@ the host's log, then on the control plane run:
 carrel -trust-service-host-key fn01=SHA256:...
 ```
 
-Members then upload each service's environment again with `service_env`, after the trust:
+Members then upload each service's environment again with `service_update` and `env`, after the trust:
 an upload before it is sealed to the old key and fails on the rebuilt host.
 
 Rolling carrel or `carrel-svcd` back to a release before host keys is one way for these values: an

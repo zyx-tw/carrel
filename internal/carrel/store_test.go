@@ -73,3 +73,69 @@ func TestRowsContextEndsWhileTheConnectionIsBusy(t *testing.T) {
 		t.Fatal("the read outlived its context")
 	}
 }
+
+// A transaction asked for inside another joins it: there is one connection,
+// so a second one would wait forever. What the inner one wrote is kept or
+// undone with the outer one (#1498).
+func TestTransactionInsideAnotherJoinsIt(t *testing.T) {
+	p, _ := fixture(t)
+	s := p.Store
+	put := func(tx *Store, id string) { tx.Put("requests", id, 1, D{"id": id}) }
+	done := make(chan any, 1)
+	go func() {
+		done <- attempt(func() {
+			s.Transaction(func(outer *Store) {
+				put(outer, "outer")
+				outer.Transaction(func(inner *Store) {
+					put(inner, "inner")
+					if inner.Get("requests", "outer") == nil {
+						panic("the inner transaction does not see the outer one's write")
+					}
+				})
+			})
+		})
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the inner transaction waits for the connection the outer one holds")
+	}
+	if s.Get("requests", "outer") == nil || s.Get("requests", "inner") == nil {
+		t.Fatal("a committed write is missing")
+	}
+
+	// A failure inside the inner one undoes the outer one's writes too.
+	if err := attempt(func() {
+		s.Transaction(func(outer *Store) {
+			put(outer, "outer-2")
+			outer.Transaction(func(inner *Store) {
+				put(inner, "inner-2")
+				fail("conflict", "refused")
+			})
+		})
+	}); err == nil {
+		t.Fatal("the inner failure did not reach the caller")
+	}
+	// A failure in the outer one, after the inner one ended, undoes the inner one's.
+	if err := attempt(func() {
+		s.Transaction(func(outer *Store) {
+			outer.Transaction(func(inner *Store) { put(inner, "inner-3") })
+			fail("conflict", "refused")
+		})
+	}); err == nil {
+		t.Fatal("the outer failure did not reach the caller")
+	}
+	for _, id := range []string{"outer-2", "inner-2", "inner-3"} {
+		if s.Get("requests", id) != nil {
+			t.Fatalf("%s outlived the transaction that failed", id)
+		}
+	}
+	// The connection is free again.
+	s.Transaction(func(tx *Store) { put(tx, "after") })
+	if s.Get("requests", "after") == nil {
+		t.Fatal("no transaction after a failed one")
+	}
+}

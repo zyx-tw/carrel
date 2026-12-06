@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// resetNode answers like a node for machine_reset_access: the VM's power,
+// resetNode answers like a node for machine_access_reset: the VM's power,
 // and the rewritten files for the reset action.
 func resetNode(b *fakeBackend, power string, actions *[]D) {
 	b.call = func(r D, _ string) (any, error) {
@@ -59,7 +59,7 @@ func TestResetAccessStoresTheNewFilesAndRestartsARunningVM(t *testing.T) {
 	if !contains(arr(p.Store.Get("machines", "10100")["ssh_keys"]), key) {
 		t.Fatal("the jump host admits a machine's keys, so the record keeps the new one")
 	}
-	if len(p.Store.Rows("SELECT at FROM audit WHERE tool='machine_reset_access'")) != 1 {
+	if len(p.Store.Rows("SELECT at FROM audit WHERE tool='machine_access_reset'")) != 1 {
 		t.Fatal("every reset is audited")
 	}
 }
@@ -228,7 +228,7 @@ func TestResetAccessInAnOperationKeepsItsKeysAndResumesTheRestart(t *testing.T) 
 	}
 	seedMachine(p, "web", 10100)
 	e := p.execution(context.Background())
-	e.Op = D{"id": "op-reset-1", "tenant_n": 1, "tool": "machine_reset_access"}
+	e.Op = D{"id": "op-reset-1", "tenant_n": 1, "tool": "machine_access_reset"}
 	a := D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAnew"}}
 	if attempt(func() { e.ResetAccess(a, D{}, p.Store.TenantN(1)) }) == nil {
 		t.Fatal("the failed start must fail the attempt")
@@ -282,7 +282,7 @@ func TestResetAccessRetryResumesAfterTheTenantDeletesItsLastSavedKey(t *testing.
 	}
 	seedMachine(p, "web", 10100)
 	e := p.execution(context.Background())
-	e.Op = D{"id": "op-reset-2", "tenant_n": 1, "tool": "machine_reset_access"}
+	e.Op = D{"id": "op-reset-2", "tenant_n": 1, "tool": "machine_access_reset"}
 	a := D{"machine": "web", "confirm": "web"}
 	p.Store.Put("keys", "k1", 1, D{"id": "k1", "key": "ssh-ed25519 AAAAsaved"})
 	if attempt(func() { e.ResetAccess(a, D{}, p.Store.TenantN(1)) }) == nil {
@@ -303,7 +303,7 @@ func TestResetAccessRetryResumesWithMoreThan20SavedKeys(t *testing.T) {
 	resetNode(b, "stopped", &actions)
 	seedMachine(p, "web", 10100)
 	e := p.execution(context.Background())
-	e.Op = D{"id": "op-reset-3", "tenant_n": 1, "tool": "machine_reset_access",
+	e.Op = D{"id": "op-reset-3", "tenant_n": 1, "tool": "machine_access_reset",
 		"reset": D{"id": "r1", "keys": []any{"ssh-ed25519 AAAAone"}, "restart": false}}
 	for i := 0; i < 21; i++ {
 		id := "k" + string(rune('a'+i))
@@ -347,7 +347,7 @@ func TestResetAccessOnAStoppedVMNotReadyDoesNotWaitForTheGuest(t *testing.T) {
 			m["state"] = state
 			p.Store.Put("machines", 10100, 1, m)
 			runQueue(p)
-			r := p.Execute(context.Background(), "machine_reset_access", D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAnew"}, "wait_seconds": 0}, person("alice", false))
+			r := p.Execute(context.Background(), "machine_access_reset", D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAnew"}, "wait_seconds": 0}, person("alice", false))
 			op := awaitState(t, p, str(obj(r["operation"])["id"]), "succeeded")
 			if obj(op["error"])["code"] == "guest_not_ready" || b.count("action") != 1 {
 				t.Fatal("no wait and no start for a stopped VM", op, actions)
@@ -422,7 +422,7 @@ func TestResetAccessRetryResendsTheSavedCA(t *testing.T) {
 	}
 	seedMachine(p, "web", 10100)
 	e := p.execution(context.Background())
-	e.Op = D{"id": "op-reset-ca", "tenant_n": 1, "tool": "machine_reset_access"}
+	e.Op = D{"id": "op-reset-ca", "tenant_n": 1, "tool": "machine_access_reset"}
 	if attempt(func() { e.ResetAccess(resetCAArgs(), D{"username": "alice"}, p.Store.TenantN(1)) }) == nil {
 		t.Fatal("the node failure must surface")
 	}

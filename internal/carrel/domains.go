@@ -132,7 +132,7 @@ func (e *Execution) EnsureCertificate(t D) D {
 	}
 	e.DomainRecord(t, false)
 	// A current pair is kept: each issuance of the same name counts against
-	// Let's Encrypt's 5 per 7 days, and domain_add calls this every time.
+	// Let's Encrypt's 5 per 7 days, and domain_create calls this every time.
 	if crt, _, ok := e.livePair(str(t["slug"])); has && ok && !renewalDue(crt) {
 		return D{"state": "ready"}
 	}
@@ -192,12 +192,12 @@ func (p *Platform) renewWithBackoff(lineage string, renew func()) {
 	}
 }
 
-// DomainAction runs domain_list, domain_add and domain_remove.
+// DomainAction runs domain_list, domain_create and domain_delete.
 func (e *Execution) DomainAction(tool string, a, t D) D {
 	switch tool {
 	case "domain_list":
 		return e.domainList(t)
-	case "domain_add":
+	case "domain_create":
 		return e.domainAdd(a, t)
 	}
 	return e.domainRemove(a, t)
@@ -233,7 +233,7 @@ func (e *Execution) lineageExpired(lineage string) bool {
 	return err == nil && pairExpired(string(b))
 }
 
-// domainResult is the answer of domain_add and domain_remove: the domain and
+// domainResult is the answer of domain_create and domain_delete: the domain and
 // the quota after, or after the planned change on a dry run.
 func (e *Execution) domainResult(t, domain, delta D, dry bool) D {
 	q := e.Quota(t, "")
@@ -301,7 +301,7 @@ func (e *Execution) domainName(a, t D, vmid int, vip vipRecord, service string) 
 	}
 	// An SRV record names the public port that forwards to the target.
 	if _, open := e.openPortFor(n, vmid, vip.ID, integer(a["target_port"]), srvProto(name)); g.Kind == "srv" && !open {
-		fail("invalid", "Open a public port to this target with port_open first; the SRV record names it", D{"recovery": "resolve_prerequisite"})
+		fail("invalid", "Open a public port to this target with port_create first; the SRV record names it", D{"recovery": "resolve_prerequisite"})
 	}
 	return name, g.ID
 }
@@ -320,7 +320,7 @@ func (e *Execution) domainPlanned(a, t D, name string, vip vipRecord, service st
 	return domain
 }
 
-// domainClaim ties a queued domain_add to the record it first reached, so a
+// domainClaim ties a queued domain_create to the record it first reached, so a
 // retry after the domain was replaced is refused.
 func (e *Execution) domainClaim(record domainRecord, found bool) {
 	owner := e.Op["id"]
@@ -385,7 +385,7 @@ func (e *Execution) domainAdd(a, t D) D {
 	if dry {
 		return e.domainResult(t, e.domainPlanned(a, t, name, vip, service), delta, dry)
 	}
-	if e.Op != nil && e.Op["tool"] == "domain_add" {
+	if e.Op != nil && e.Op["tool"] == "domain_create" {
 		e.domainClaim(record, found)
 	}
 	e.Put("domains", record.ID, n, record)
@@ -398,7 +398,7 @@ func (e *Execution) domainAdd(a, t D) D {
 func (e *Execution) domainRemove(a, t D) D {
 	dry, n := boolean(a["dry_run"]), integer(t["n"])
 	domains := e.domains(n)
-	record, found := domainNamed(domains, str(a["name"]))
+	record, found := domainNamed(domains, str(a["domain"]))
 	if !found {
 		fail("not_found", "Domain not found in this tenant")
 	}

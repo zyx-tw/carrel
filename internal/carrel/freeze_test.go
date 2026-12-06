@@ -303,7 +303,7 @@ func TestRetriedFreezeKeepsItsBackupIdentity(t *testing.T) {
 	if failure(r)["code"] != "backend_unavailable" || p.Store.Get("machines", "10100") == nil || frozenRow(p.Store, 10100) != nil {
 		t.Fatalf("the first attempt did not leave the machine: %s", encoded(r))
 	}
-	assertOK(t, member(p, "operation_retry", D{"id": opOf(r)}))
+	assertOK(t, member(p, "operation_retry", D{"operation_id": opOf(r)}))
 	if len(ids) < 3 || ids[0] != ids[len(ids)-1] || ids[0] != opOf(r)+"-1" || frozenRow(p.Store, 10100) == nil {
 		t.Fatalf("ids %v: a retry must ask after the same run", ids)
 	}
@@ -332,7 +332,7 @@ func TestAFailedFreezeRunLeavesTheMachine(t *testing.T) {
 	if frozenOps(*seen, "action:delete") != 0 {
 		t.Fatalf("the machine went: %v", *seen)
 	}
-	assertOK(t, member(p, "operation_retry", D{"id": opOf(r)}))
+	assertOK(t, member(p, "operation_retry", D{"operation_id": opOf(r)}))
 	if len(ids) != 2 || ids[0] != opOf(r)+"-1" || ids[1] != opOf(r)+"-2" || frozenRow(p.Store, 10100) == nil {
 		t.Fatalf("ids %v: the retry must start a new run", ids)
 	}
@@ -422,7 +422,7 @@ func TestInterruptedThawIsFinishedOnTheSameNode(t *testing.T) {
 	if frozenOps(*seen, "backup_remove") != 0 {
 		t.Fatal("the backup went before the machine was recorded")
 	}
-	assertOK(t, member(p, "operation_retry", D{"id": opOf(r)}))
+	assertOK(t, member(p, "operation_retry", D{"operation_id": opOf(r)}))
 	if len(nodes) != 2 || nodes[0] != nodes[1] || p.Store.Get("machines", "10100") == nil || frozenRow(p.Store, 10100) != nil {
 		t.Fatalf("nodes %v", nodes)
 	}
@@ -456,7 +456,7 @@ func TestBegunThawReservesItsQuotaAcrossRetries(t *testing.T) {
 	if failure(other)["code"] != "quota_exceeded" && obj(other["error"])["code"] != "quota_exceeded" {
 		t.Fatalf("another create took the reserved compute: %s", encoded(other))
 	}
-	assertOK(t, member(p, "operation_retry", D{"id": opOf(r)}))
+	assertOK(t, member(p, "operation_retry", D{"operation_id": opOf(r)}))
 	if p.Store.Get("machines", "10100") == nil || frozenRow(p.Store, 10100) != nil {
 		t.Fatal("the retry did not finish the thaw")
 	}
@@ -497,7 +497,7 @@ func TestBackupOfAThawedMachineGoesOnlyAfterItIsRecorded(t *testing.T) {
 	if kept["volid"] != "pbs:backup/vm/10100/2026-10-26T00:00:00Z" || kept["note"] != "carrel-freeze test" || frozenRow(p.Store, 10100) != nil {
 		t.Fatalf("a failed removal must leave thaw_backup on the live row and no frozen row: %v", kept)
 	}
-	assertOK(t, member(p, "operation_retry", D{"id": opOf(r)}))
+	assertOK(t, member(p, "operation_retry", D{"operation_id": opOf(r)}))
 	if frozenOps(*seen, "thaw") != 1 || len(recorded) != 2 || !recorded[0] || !recorded[1] || p.Store.Get("machines", "10100")["thaw_backup"] != nil {
 		t.Fatalf("recorded %v, %v", recorded, *seen)
 	}
@@ -581,7 +581,7 @@ func TestAFreezeStoppedAfterItsRowIsWrittenKeepsTheBackup(t *testing.T) {
 				p.Operations.Recover()
 				awaitState(t, p, id, "succeeded")
 			} else {
-				assertOK(t, member(p, "operation_retry", D{"id": id}))
+				assertOK(t, member(p, "operation_retry", D{"operation_id": id}))
 			}
 			if frozenOps(*seen, "backup_remove") != 0 || frozenRow(p.Store, 10100) == nil || p.Store.Get("machines", "10100") != nil {
 				t.Fatalf("the backup or the row was lost: %v", *seen)
@@ -774,7 +774,7 @@ func TestResizeDuringAFreezeIsHeld(t *testing.T) {
 	var resized D
 	intercept(b, func(r D) (any, error, bool) {
 		if r["op"] == "freeze" {
-			resized = member(p, "machine_resize", D{"machine": "box", "disk_gb": 40, "wait_seconds": 0})
+			resized = member(p, "machine_update", D{"machine": "box", "disk_gb": 40, "wait_seconds": 0})
 			time.Sleep(300 * time.Millisecond)
 		}
 		return nil, nil, false

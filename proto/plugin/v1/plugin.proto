@@ -10,7 +10,7 @@ syntax = "proto3";
 
 package carrel.plugin.v1;
 
-option go_package = "github.com/NYCU-WinLab/carrel/internal/pluginpb";
+option go_package = "github.com/zyx-tw/carrel/internal/pluginpb";
 
 service Plugin {
   // Describe names the plugin, its version, the contract revision it was
@@ -89,7 +89,7 @@ message OperationType {
 }
 
 // A quota dimension the plugin's objects are charged to. Tenants' quota
-// holds it as any other; an admin sets it with quota_set.
+// holds it as any other; an admin sets it with quota_update.
 message QuotaDimension {
   // a-z, 0-9 and _, and not a dimension carrel counts itself.
   string name = 1;

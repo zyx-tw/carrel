@@ -1,5 +1,80 @@
 # Changelog
 
+## [0.44.3](https://github.com/zyx-tw/carrel/compare/v0.44.2...v0.44.3) (2026-12-06)
+
+
+### Bug fixes
+
+* keep a peer's bytes out of the library's own log lines ([#1517](https://github.com/zyx-tw/carrel/issues/1517)) ([8a49191](https://github.com/zyx-tw/carrel/commit/8a49191f9d8d71bd301998bb4f8bf3cc591853c3))
+
+## [0.44.2](https://github.com/zyx-tw/carrel/compare/v0.44.1...v0.44.2) (2026-12-06)
+
+
+### Bug fixes
+
+* write the parts of service_update in one transaction ([#1513](https://github.com/zyx-tw/carrel/issues/1513)) ([c073631](https://github.com/zyx-tw/carrel/commit/c073631d5dc37c715ffc3ec89c1dfa515f1bff99))
+
+## [0.44.1](https://github.com/zyx-tw/carrel/compare/v0.44.0...v0.44.1) (2026-12-06)
+
+
+### Bug fixes
+
+* keep the name of an unreported plugin tool on its span ([#1510](https://github.com/zyx-tw/carrel/issues/1510)) ([f990bc5](https://github.com/zyx-tw/carrel/commit/f990bc58ab9cf214abe010dc7a5c14d7574cc9f5)), closes [#1489](https://github.com/zyx-tw/carrel/issues/1489)
+* wait for carrel's own certificate, not for one this host trusts ([#1511](https://github.com/zyx-tw/carrel/issues/1511)) ([3b598bc](https://github.com/zyx-tw/carrel/commit/3b598bcf2fdadb72baa2f5068feabaeb2c9598b8))
+
+## [0.44.0](https://github.com/zyx-tw/carrel/compare/v0.43.0...v0.44.0) (2026-12-06)
+
+
+### Features
+
+* pin the guest template image in the install image ([#1506](https://github.com/zyx-tw/carrel/issues/1506)) ([0edd520](https://github.com/zyx-tw/carrel/commit/0edd52046c15a6e2e4dc16ab52e3265ee865b5a4))
+
+
+### Bug fixes
+
+* harden how carrel-setup looks up the issuer's hosts ([#1505](https://github.com/zyx-tw/carrel/issues/1505)) ([f20d43d](https://github.com/zyx-tw/carrel/commit/f20d43d934b37bdb3449b09917d636ef0ca1de84))
+* let an issued certificate take the place of a placed pair ([#1507](https://github.com/zyx-tw/carrel/issues/1507)) ([48d6522](https://github.com/zyx-tw/carrel/commit/48d6522829e8473085dfaed179a7bd71f286d8c4))
+* log a token exchange the provider refuses ([#1504](https://github.com/zyx-tw/carrel/issues/1504)) ([1f6a56e](https://github.com/zyx-tw/carrel/commit/1f6a56ee1b135e941aa0d60f104424daf16536b7))
+
+## [0.43.0](https://github.com/zyx-tw/carrel/compare/v0.42.0...v0.43.0) (2026-12-06)
+
+
+### Features
+
+* let the control plane reach an issuer on a private address ([#1501](https://github.com/zyx-tw/carrel/issues/1501)) ([ae44f19](https://github.com/zyx-tw/carrel/commit/ae44f1973e242e89e3850a0cc386eb79d40e327f))
+
+## [0.42.0](https://github.com/zyx-tw/carrel/compare/v0.41.0...v0.42.0) (2026-12-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* 41 tools are renamed, 6 are merged or split, and 21 arguments are renamed. An old name is refused, and the refusal names the replacement. The full table is in https://github.com/zyx-tw/carrel/pull/1496.
+
+### Features
+
+* name every tool with one verb vocabulary ([#1496](https://github.com/zyx-tw/carrel/issues/1496)) ([70ba370](https://github.com/zyx-tw/carrel/commit/70ba3703c96b6a19ec288e69f46ed4f5ad2e520b))
+
+## [0.41.0](https://github.com/zyx-tw/carrel/compare/v0.40.1...v0.41.0) (2026-12-06)
+
+
+### Features
+
+* install carrel from a stick ([#1487](https://github.com/zyx-tw/carrel/issues/1487)) ([f33b87a](https://github.com/zyx-tw/carrel/commit/f33b87af55bb0f74ce6e455672f0fc0b4a3c2de6))
+
+## [0.40.1](https://github.com/zyx-tw/carrel/compare/v0.40.0...v0.40.1) (2026-12-06)
+
+
+### Bug fixes
+
+* say machine_resize changes nested_virt in the create descriptions ([#1486](https://github.com/zyx-tw/carrel/issues/1486)) ([01e2883](https://github.com/zyx-tw/carrel/commit/01e2883856d5c77e38f4e65e2c312d749f5e3f62))
+
+## [0.40.0](https://github.com/zyx-tw/carrel/compare/v0.39.1...v0.40.0) (2026-12-05)
+
+
+### Features
+
+* switch nested_virt on an existing VM through machine_resize ([#1483](https://github.com/zyx-tw/carrel/issues/1483)) ([f66cc11](https://github.com/zyx-tw/carrel/commit/f66cc11eae051aedb60fc5f2b281ddf082762cb3))
+
 ## [0.39.1](https://github.com/NYCU-WinLab/carrel/compare/v0.39.0...v0.39.1) (2026-12-05)
 
 

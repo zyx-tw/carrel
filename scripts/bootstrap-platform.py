@@ -213,6 +213,24 @@ def backup_target(config):
     return [f'iifname "vmbr98" ip saddr 10.200.0.3 ip daddr {address} tcp dport {port} accept']
 
 
+def issuer_addresses(config):
+    """The control plane asks the site's OpenID Connect issuer for its keys
+    and its tokens. An issuer on the site's own network (a lab's Keycloak, a
+    campus single sign-on) is in a range the infra firewall drops (#1485):
+    the site file lists where it answers under issuer_addresses, port 443
+    unless "address:port". carrel-setup writes the list from the issuer's name."""
+    rules = []
+    for entry in config.get("issuer_addresses", []):
+        host, _, port = str(entry).partition(":")
+        address = ipaddress.IPv4Address(host)
+        port = int(port or 443)
+        if not 1 <= port <= 65535:
+            raise SystemExit(f"issuer_addresses: bad port in {entry!r}")
+        if any(address in network for network in INFRA_DROPPED):
+            rules.append(f'iifname "vmbr98" ip saddr 10.200.0.3 ip daddr {address} tcp dport {port} accept')
+    return rules
+
+
 def peer_agent(config, node):
     # The other nodes' carrel-agent reaches the agent listener over the underlay,
     # routed (not masqueraded) so the control plane sees each node's own address.
@@ -477,7 +495,7 @@ PEER_AGENT
     rules = rules.replace("MANAGEMENT", config.get("management_interface", config["underlay_interface"]))
     rules = rules.replace("UNDERLAY", "\n".join("  " + rule for rule in underlay(config, host)))
     rules = rules.replace("PEER_SSH\n", "".join("  " + rule + "\n" for rule in peer_ssh(config, host)))
-    rules = rules.replace("IMPORT_SOURCES\n", "".join("  " + rule + "\n" for rule in [*import_sources(config), *backup_target(config)]))
+    rules = rules.replace("IMPORT_SOURCES\n", "".join("  " + rule + "\n" for rule in [*import_sources(config), *backup_target(config), *issuer_addresses(config)]))
     rules = rules.replace("INFRA_DROPPED", ", ".join(str(n) for n in INFRA_DROPPED))
     rules = rules.replace("PEER_AGENT\n", "".join("  " + rule + "\n" for rule in peer_agent(config, host)))
     return rules

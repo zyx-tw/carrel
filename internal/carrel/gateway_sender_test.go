@@ -318,7 +318,7 @@ func TestGatewayDownDoesNotHoldTheWriter(t *testing.T) {
 	release := make(chan struct{})
 	started, sent := hangGateway(b, release)
 	within(t, release, "a tenant write", func() {
-		assertOK(t, member(p, "port_open", D{"machine": "box", "port": 8080, "proto": "tcp"}))
+		assertOK(t, member(p, "port_create", D{"machine": "box", "port": 8080, "proto": "tcp"}))
 	})
 	select {
 	case <-started:
@@ -335,7 +335,7 @@ func TestGatewayDownDoesNotHoldTheWriter(t *testing.T) {
 		assertOK(t, p.Execute(context.Background(), "reconcile_run", D{}, person("alice", true)))
 	})
 	within(t, release, "a second tenant write", func() {
-		assertOK(t, member(p, "port_open", D{"machine": "box", "port": 8081, "proto": "tcp"}))
+		assertOK(t, member(p, "port_create", D{"machine": "box", "port": 8081, "proto": "tcp"}))
 	})
 	gen := p.gateway.Submit(gatewaySync{hosts: "latest", held: map[string]any{"v": "latest"}})
 	close(release)

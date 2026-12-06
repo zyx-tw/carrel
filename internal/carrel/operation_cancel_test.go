@@ -24,12 +24,12 @@ func TestCancelStopsAQueuedOperationBeforeItRuns(t *testing.T) {
 	assertOK(t, submitted)
 	id := str(obj(submitted["operation"])["id"])
 
-	preview := p.Execute(context.Background(), "operation_cancel", D{"id": id, "dry_run": true}, alice)
+	preview := p.Execute(context.Background(), "operation_cancel", D{"operation_id": id, "dry_run": true}, alice)
 	assertOK(t, preview)
 	if p.Store.Get("operations", id)["state"] != "queued" {
 		t.Fatal("dry run cancelled the operation")
 	}
-	r := p.Execute(context.Background(), "operation_cancel", D{"id": id}, alice)
+	r := p.Execute(context.Background(), "operation_cancel", D{"operation_id": id}, alice)
 	assertOK(t, r)
 	op := obj(r["operation"])
 	if op["state"] != "failed" || op["done"] != true || obj(op["error"])["code"] != "cancelled" || op["next_action"] != "operation_retry" {
@@ -41,7 +41,7 @@ func TestCancelStopsAQueuedOperationBeforeItRuns(t *testing.T) {
 		t.Fatalf("cancelled operation ran: %d calls, %s", calls.Load(), encoded(p.Store.Get("operations", id)))
 	}
 	// operation_retry runs it as submitted.
-	assertOK(t, p.Execute(context.Background(), "operation_retry", D{"id": id, "wait_seconds": 0}, alice))
+	assertOK(t, p.Execute(context.Background(), "operation_retry", D{"operation_id": id, "wait_seconds": 0}, alice))
 	awaitState(t, p, id, "waiting_for_guest")
 	if calls.Load() == 0 {
 		t.Fatal("retry did not run the operation")
@@ -77,7 +77,7 @@ func TestCancelRefusesAnOperationThatMayHaveChangedSomething(t *testing.T) {
 			case "images":
 				p.Store.Put("images", "img", 1, D{"id": "img", "tenant_n": 1, "state": "importing", "operation_id": "job"})
 			}
-			r := p.Execute(context.Background(), "operation_cancel", D{"id": "job"}, alice)
+			r := p.Execute(context.Background(), "operation_cancel", D{"operation_id": "job"}, alice)
 			assertCode(t, r, "conflict")
 			if !strings.Contains(str(obj(r["error"])["message"]), str(c.op["state"])) {
 				t.Fatal(encoded(r))
@@ -93,13 +93,13 @@ func TestCancelEndsAJobWaitingItsTurn(t *testing.T) {
 	p, _ := fixture(t)
 	alice := person("alice", false)
 	p.Store.Put("operations", "job", 1, D{"id": "job", "tenant_n": 1, "tool": "image_import", "args": D{}, "who": alice, "state": "waiting", "phase": "waiting_for_import_slot", "attempts": 1, "dispatched": false, "resource_changes": false, "ready_at": now() + 30})
-	r := p.Execute(context.Background(), "operation_cancel", D{"id": "job"}, alice)
+	r := p.Execute(context.Background(), "operation_cancel", D{"operation_id": "job"}, alice)
 	assertOK(t, r)
 	if got := p.Store.Get("operations", "job"); got["state"] != "failed" || got["ready_at"] != nil || got["cancelled_by"] != "alice" {
 		t.Fatal(encoded(got))
 	}
 	// Another tenant cannot see it, let alone cancel it.
-	assertCode(t, p.Execute(context.Background(), "operation_cancel", D{"id": "job"}, person("bob", false)), "not_found")
+	assertCode(t, p.Execute(context.Background(), "operation_cancel", D{"operation_id": "job"}, person("bob", false)), "not_found")
 }
 
 // The flag follows the job: a wait raised before the tool runs keeps it
@@ -139,7 +139,7 @@ func TestAJobCutOffByARestartCannotBeCancelled(t *testing.T) {
 	if op["dispatched"] != true {
 		t.Fatal(encoded(op))
 	}
-	assertCode(t, p.Execute(context.Background(), "operation_cancel", D{"id": "job"}, alice), "conflict")
+	assertCode(t, p.Execute(context.Background(), "operation_cancel", D{"operation_id": "job"}, alice), "conflict")
 }
 
 // A drain's move runs in the machine's tenant. Its member must not stop it,
@@ -147,18 +147,18 @@ func TestAJobCutOffByARestartCannotBeCancelled(t *testing.T) {
 func TestOnlyAnAdminCancelsAnAdminJob(t *testing.T) {
 	p, _ := fixture(t)
 	p.Store.Put("operations", "move", 1, D{"id": "move", "tenant_n": 1, "tool": "machine_migrate", "args": D{"machine": "dev"}, "who": person("admin", true), "state": "queued", "phase": "awaiting_capacity_check", "attempts": 0, "dispatched": false, "resource_changes": false})
-	assertCode(t, p.Execute(context.Background(), "operation_cancel", D{"id": "move"}, person("alice", false)), "forbidden")
+	assertCode(t, p.Execute(context.Background(), "operation_cancel", D{"operation_id": "move"}, person("alice", false)), "forbidden")
 	if p.Store.Get("operations", "move")["state"] != "queued" {
 		t.Fatal("a member cancelled an admin job")
 	}
-	assertOK(t, p.Execute(context.Background(), "operation_cancel", D{"id": "move"}, person("admin", true)))
+	assertOK(t, p.Execute(context.Background(), "operation_cancel", D{"operation_id": "move"}, person("admin", true)))
 	if p.Store.Get("operations", "move")["state"] != "failed" {
 		t.Fatal(encoded(p.Store.Get("operations", "move")))
 	}
 	// A suspend marks the tenant when it is submitted: cancelling it would
 	// leave the tenant suspending.
 	p.Store.Put("operations", "suspend", 1, D{"id": "suspend", "tenant_n": 1, "tool": "tenant_suspend", "args": D{}, "who": person("admin", true), "state": "queued", "phase": "awaiting_capacity_check", "attempts": 0, "dispatched": false, "resource_changes": false})
-	assertCode(t, p.Execute(context.Background(), "operation_cancel", D{"id": "suspend"}, person("admin", true)), "conflict")
+	assertCode(t, p.Execute(context.Background(), "operation_cancel", D{"operation_id": "suspend"}, person("admin", true)), "conflict")
 }
 
 // A member must not read an admin's operation on their tenant, by id or in
@@ -168,7 +168,7 @@ func TestOperationGetHidesAdminOperationsFromMembers(t *testing.T) {
 	p.Store.Put("operations", "suspend", 1, D{"id": "suspend", "tenant_n": 1, "tool": "tenant_suspend", "state": "succeeded", "created_at": 100.0, "updated_at": 101.0})
 	app := NewApp(p, nil)
 	alice, admin := person("alice", false), person("admin", true)
-	byID := app.Call(context.Background(), "operation_get", D{"id": "suspend", "wait_seconds": 0}, alice)
+	byID := app.Call(context.Background(), "operation_get", D{"operation_id": "suspend", "wait_seconds": 0}, alice)
 	if boolean(byID["ok"]) || str(obj(byID["error"])["code"]) != "not_found" {
 		t.Fatalf("member read an admin operation: %s", encoded(byID))
 	}
@@ -176,7 +176,7 @@ func TestOperationGetHidesAdminOperationsFromMembers(t *testing.T) {
 	if len(dicts(list["operations"])) != 0 {
 		t.Fatalf("member listed an admin operation: %s", encoded(list))
 	}
-	seen := app.Call(context.Background(), "operation_get", D{"id": "suspend", "wait_seconds": 0}, admin)
+	seen := app.Call(context.Background(), "operation_get", D{"operation_id": "suspend", "wait_seconds": 0}, admin)
 	if len(dicts(seen["operations"])) != 1 {
 		t.Fatalf("admin lost the operation: %s", encoded(seen))
 	}
@@ -198,5 +198,5 @@ func TestOperationRetryHidesAdminOperationsFromMembers(t *testing.T) {
 	if got := p.Store.Get("operations", "move"); got["state"] != "failed" || got["error"] == nil {
 		t.Fatalf("member reset an admin operation: %s", encoded(got))
 	}
-	assertOK(t, p.Execute(context.Background(), "operation_retry", D{"id": "move", "dry_run": true}, person("alice", true)))
+	assertOK(t, p.Execute(context.Background(), "operation_retry", D{"operation_id": "move", "dry_run": true}, person("alice", true)))
 }

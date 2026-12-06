@@ -35,7 +35,7 @@ func TestMachineAccessOnAVM(t *testing.T) {
 	report := D{"vmid": 10100, "token": "test-token", "boot_id": "00000000-0000-0000-0000-000000000001", "initialization_status": "complete", "application_status": "not_checked"}
 
 	// Grant: the VM's next report gets the whole file, creator first.
-	a := accessOf(t, app.Call(ctx, "machine_access", D{"machine": "box", "grant": []any{"bob", "carol", "bob"}}, alice))
+	a := accessOf(t, app.Call(ctx, "machine_access_update", D{"machine": "box", "grant": []any{"bob", "carol", "bob"}}, alice))
 	if a["applied"] != "pending" || len(dicts(a["grants"])) != 2 {
 		t.Fatalf("grant: %s", encoded(a))
 	}
@@ -45,20 +45,20 @@ func TestMachineAccessOnAVM(t *testing.T) {
 	}
 	// Applied once the VM reports the same list.
 	e.GuestReport(merge(report, D{"principals": []any{"alice", "bob", "carol"}}), str(m["ip"]))
-	if a := accessOf(t, app.Call(ctx, "machine_access", D{"machine": "box"}, alice)); a["applied"] != "applied" {
+	if a := accessOf(t, app.Call(ctx, "machine_access_update", D{"machine": "box"}, alice)); a["applied"] != "applied" {
 		t.Fatalf("applied: %s", encoded(a))
 	}
 	// A guest that asks at login reports no list and is applied by its next report.
-	accessOf(t, app.Call(ctx, "machine_access", D{"machine": "box", "grant": []any{"erin"}}, alice))
-	if a := accessOf(t, app.Call(ctx, "machine_access", D{"machine": "box"}, alice)); a["applied"] != "pending" {
+	accessOf(t, app.Call(ctx, "machine_access_update", D{"machine": "box", "grant": []any{"erin"}}, alice))
+	if a := accessOf(t, app.Call(ctx, "machine_access_update", D{"machine": "box"}, alice)); a["applied"] != "pending" {
 		t.Fatalf("pending: %s", encoded(a))
 	}
 	time.Sleep(20 * time.Millisecond)
 	e.GuestReport(report, str(m["ip"]))
-	if a := accessOf(t, app.Call(ctx, "machine_access", D{"machine": "box"}, alice)); a["applied"] != "applied" {
+	if a := accessOf(t, app.Call(ctx, "machine_access_update", D{"machine": "box"}, alice)); a["applied"] != "applied" {
 		t.Fatalf("applied without a list: %s", encoded(a))
 	}
-	accessOf(t, app.Call(ctx, "machine_access", D{"machine": "box", "revoke": []any{"erin"}}, alice))
+	accessOf(t, app.Call(ctx, "machine_access_update", D{"machine": "box", "revoke": []any{"erin"}}, alice))
 	e.GuestReport(merge(report, D{"principals": []any{"alice", "bob", "carol"}}), str(m["ip"]))
 	// machine_get shows the same.
 	r := app.Call(ctx, "machine_get", D{"machine": "box"}, alice)
@@ -67,39 +67,39 @@ func TestMachineAccessOnAVM(t *testing.T) {
 		t.Fatalf("machine_get: %s", encoded(lab))
 	}
 	// Revoke: gone from the next answer.
-	accessOf(t, app.Call(ctx, "machine_access", D{"machine": "box", "revoke": []any{"bob"}}, alice))
+	accessOf(t, app.Call(ctx, "machine_access_update", D{"machine": "box", "revoke": []any{"bob"}}, alice))
 	if got := e.GuestReport(report, str(m["ip"])); !equal(got["principals"], []any{"alice", "carol"}) {
 		t.Fatalf("after revoke: %s", encoded(got))
 	}
 	// The creator's own principal cannot be revoked or doubled.
-	accessOf(t, app.Call(ctx, "machine_access", D{"machine": "box", "grant": []any{"alice"}}, alice))
-	a = accessOf(t, app.Call(ctx, "machine_access", D{"machine": "box", "revoke": []any{"alice"}}, alice))
+	accessOf(t, app.Call(ctx, "machine_access_update", D{"machine": "box", "grant": []any{"alice"}}, alice))
+	a = accessOf(t, app.Call(ctx, "machine_access_update", D{"machine": "box", "revoke": []any{"alice"}}, alice))
 	if a["principal"] != "alice" || len(dicts(a["grants"])) != 1 {
 		t.Fatalf("own principal: %s", encoded(a))
 	}
 	// Dry run changes nothing.
-	accessOf(t, app.Call(ctx, "machine_access", D{"machine": "box", "grant": []any{"dave"}, "dry_run": true}, alice))
+	accessOf(t, app.Call(ctx, "machine_access_update", D{"machine": "box", "grant": []any{"dave"}, "dry_run": true}, alice))
 	if got := e.GuestReport(report, str(m["ip"])); !equal(got["principals"], []any{"alice", "carol"}) {
 		t.Fatalf("dry run wrote: %s", encoded(got))
 	}
 	// Names the CA never signs, and other shapes, are refused.
 	for _, bad := range []string{"root", "user", "test", "svc:carrel", "project:x", "Bob", "a\nroot"} {
-		r := app.Call(ctx, "machine_access", D{"machine": "box", "grant": []any{bad}}, alice)
+		r := app.Call(ctx, "machine_access_update", D{"machine": "box", "grant": []any{bad}}, alice)
 		assertCode(t, r, "invalid")
 	}
 	// The same name in grant and revoke is refused.
-	assertCode(t, app.Call(ctx, "machine_access", D{"machine": "box", "grant": []any{"erin"}, "revoke": []any{"erin"}}, alice), "invalid")
+	assertCode(t, app.Call(ctx, "machine_access_update", D{"machine": "box", "grant": []any{"erin"}, "revoke": []any{"erin"}}, alice), "invalid")
 	// Another tenant cannot touch it.
-	assertCode(t, app.Call(ctx, "machine_access", D{"machine": "box", "grant": []any{"mallory"}}, person("bob", false)), "not_found")
+	assertCode(t, app.Call(ctx, "machine_access_update", D{"machine": "box", "grant": []any{"mallory"}}, person("bob", false)), "not_found")
 	// A machine without a puller says so instead of pretending.
 	caMachine(p, "old", 10101, "vm", "")
-	if a := accessOf(t, app.Call(ctx, "machine_access", D{"machine": "old"}, alice)); a["applied"] != "unsupported" {
+	if a := accessOf(t, app.Call(ctx, "machine_access_update", D{"machine": "old"}, alice)); a["applied"] != "unsupported" {
 		t.Fatalf("old: %s", encoded(a))
 	}
-	assertCode(t, app.Call(ctx, "machine_access", D{"machine": "old", "grant": []any{"bob"}}, alice), "invalid")
+	assertCode(t, app.Call(ctx, "machine_access_update", D{"machine": "old", "grant": []any{"bob"}}, alice), "invalid")
 	// A machine without the CA has nothing to grant.
 	seedMachine(p, "plain", 10102)
-	assertCode(t, app.Call(ctx, "machine_access", D{"machine": "plain"}, alice), "invalid")
+	assertCode(t, app.Call(ctx, "machine_access_update", D{"machine": "plain"}, alice), "invalid")
 }
 
 func TestMachineAccessOnACTPushesFromTheNode(t *testing.T) {
@@ -114,7 +114,7 @@ func TestMachineAccessOnACTPushesFromTheNode(t *testing.T) {
 		}
 		return D{"status": "running"}, nil
 	}
-	a := accessOf(t, app.Call(ctx, "machine_access", D{"machine": "ct", "grant": []any{"bob"}}, alice))
+	a := accessOf(t, app.Call(ctx, "machine_access_update", D{"machine": "ct", "grant": []any{"bob"}}, alice))
 	if a["applied"] != "applied" {
 		t.Fatalf("ct: %s", encoded(a))
 	}
@@ -134,10 +134,10 @@ func TestMachineAccessOnACTPushesFromTheNode(t *testing.T) {
 		}
 		return D{"status": "running"}, nil
 	}
-	if r := app.Call(ctx, "machine_access", D{"machine": "ct", "grant": []any{"carol"}}, alice); boolean(r["ok"]) {
+	if r := app.Call(ctx, "machine_access_update", D{"machine": "ct", "grant": []any{"carol"}}, alice); boolean(r["ok"]) {
 		t.Fatalf("stopped CT: %s", encoded(r))
 	}
-	if a := accessOf(t, app.Call(ctx, "machine_access", D{"machine": "ct"}, alice)); len(dicts(a["grants"])) != 1 || a["applied"] != "pending" {
+	if a := accessOf(t, app.Call(ctx, "machine_access_update", D{"machine": "ct"}, alice)); len(dicts(a["grants"])) != 1 || a["applied"] != "pending" {
 		t.Fatalf("kept, pending: %s", encoded(a))
 	}
 	// A push that changed the CT but lost its answer: the recorded list is
@@ -156,10 +156,10 @@ func TestMachineAccessOnACTPushesFromTheNode(t *testing.T) {
 		}
 		return D{"status": "running"}, nil
 	}
-	if r := app.Call(ctx, "machine_access", D{"machine": "ct", "grant": []any{"dave"}}, alice); boolean(r["ok"]) {
+	if r := app.Call(ctx, "machine_access_update", D{"machine": "ct", "grant": []any{"dave"}}, alice); boolean(r["ok"]) {
 		t.Fatalf("lost answer: %s", encoded(r))
 	}
-	if a := accessOf(t, app.Call(ctx, "machine_access", D{"machine": "ct"}, alice)); a["applied"] != "applied" || calls != 2 {
+	if a := accessOf(t, app.Call(ctx, "machine_access_update", D{"machine": "ct"}, alice)); a["applied"] != "applied" || calls != 2 {
 		t.Fatalf("restored: %d %s", calls, encoded(a))
 	}
 }
@@ -224,14 +224,14 @@ func TestARevokeIsNotAppliedByAnOlderReport(t *testing.T) {
 	report := D{"vmid": 10100, "token": "test-token", "boot_id": "00000000-0000-0000-0000-000000000001", "initialization_status": "complete", "application_status": "not_checked", "principals": []any{"alice"}}
 	// The VM reports [alice]; bob is granted and revoked before it reports again.
 	e.GuestReport(report, str(m["ip"]))
-	accessOf(t, app.Call(ctx, "machine_access", D{"machine": "box", "grant": []any{"bob"}}, alice))
-	a := accessOf(t, app.Call(ctx, "machine_access", D{"machine": "box", "revoke": []any{"bob"}}, alice))
+	accessOf(t, app.Call(ctx, "machine_access_update", D{"machine": "box", "grant": []any{"bob"}}, alice))
+	a := accessOf(t, app.Call(ctx, "machine_access_update", D{"machine": "box", "revoke": []any{"bob"}}, alice))
 	if a["applied"] != "pending" {
 		t.Fatalf("an older report counted: %s", encoded(a))
 	}
 	// A report after the change does.
 	e.GuestReport(report, str(m["ip"]))
-	if a := accessOf(t, app.Call(ctx, "machine_access", D{"machine": "box"}, alice)); a["applied"] != "applied" {
+	if a := accessOf(t, app.Call(ctx, "machine_access_update", D{"machine": "box"}, alice)); a["applied"] != "applied" {
 		t.Fatalf("fresh report: %s", encoded(a))
 	}
 }

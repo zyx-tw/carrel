@@ -93,10 +93,52 @@ func TestResizePreservesAllocationAndExplainsGuestFollowup(t *testing.T) {
 	p, _ := fixture(t)
 	m := seedMachine(p, "db", 10100)
 	runQueue(p)
-	r := NewApp(p, nil).Call(context.Background(), "machine_resize", D{"machine": "db", "disk_gb": 30}, person("alice", false))
+	r := NewApp(p, nil).Call(context.Background(), "machine_update", D{"machine": "db", "disk_gb": 30}, person("alice", false))
 	op := obj(r["operation"])
 	got := obj(obj(op["result"])["machine"])
 	if op["state"] != "succeeded" || num(got["disk_gb"]) != 30 || obj(got["resize"])["guest_filesystem"] != "unverified" || obj(got["resize"])["owner_action"] == nil || !equal(machineIdentity(m), machineIdentity(p.Store.Get("machines", "10100"))) {
 		t.Fatalf("resize claimed unverified guest success: %s", encoded(r))
+	}
+}
+
+// nested_virt on machine_update switches an existing VM's CPU type, records
+// it and says when it takes effect; a CT is refused.
+func TestResizeSwitchesNestedVirt(t *testing.T) {
+	p, b := fixture(t)
+	seedMachine(p, "lab", 10100)
+	runQueue(p)
+	lastResize := func() D {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		for i := len(b.calls) - 1; i >= 0; i-- {
+			if b.calls[i]["op"] == "action" && b.calls[i]["action"] == "resize" {
+				return b.calls[i]
+			}
+		}
+		return nil
+	}
+	r := NewApp(p, nil).Call(context.Background(), "machine_update", D{"machine": "lab", "nested_virt": true}, person("alice", false))
+	op := obj(r["operation"])
+	got := obj(obj(op["result"])["machine"])
+	sent := lastResize()
+	if op["state"] != "succeeded" || sent["nested_virt"] != true || obj(got["resize"])["cpu_type"] != "host" {
+		t.Fatalf("nested_virt resize: sent %s, got %s", encoded(sent), encoded(r))
+	}
+	if !boolean(p.Store.Get("machines", "10100")["nested_virt"]) {
+		t.Fatal("the record kept nested_virt false")
+	}
+	NewApp(p, nil).Call(context.Background(), "machine_update", D{"machine": "lab", "nested_virt": true, "cpu": 3}, person("alice", false))
+	if sent = lastResize(); num(sent["cpu"]) != 3 {
+		t.Fatalf("the second resize did not run: %s", encoded(sent))
+	}
+	if _, again := sent["nested_virt"]; again {
+		t.Fatalf("an unchanged nested_virt was sent again: %s", encoded(sent))
+	}
+	ct := seedMachine(p, "box", 10101)
+	ct["kind"] = "ct"
+	p.Store.Put("machines", 10101, 1, ct)
+	refused := NewApp(p, nil).Call(context.Background(), "machine_update", D{"machine": "box", "nested_virt": true}, person("alice", false))
+	if failure(refused)["code"] != "invalid" {
+		t.Fatalf("a CT took nested_virt: %s", encoded(refused))
 	}
 }

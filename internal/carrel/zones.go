@@ -14,7 +14,7 @@ import (
 
 // Zones (PLAN 6.10): the DNS zones special domains can live in. The site's
 // own zone, winlab.tw, comes from the configuration and is open to every
-// tenant. Admins add others with zone_add: the zone's Cloudflare token is a
+// tenant. Admins add others with zone_create: the zone's Cloudflare token is a
 // server secret, kept in a 0600 file under zone_dir and never in the
 // database, the audit log or a result. A zone is open to every tenant or to
 // the tenants it names.
@@ -48,7 +48,7 @@ func (e *Execution) siteZone() zoneAccess {
 	return z
 }
 
-// zoneProbeOwner tags the TXT record zone_add writes to test a token.
+// zoneProbeOwner tags the TXT record zone_create writes to test a token.
 const zoneProbeOwner = "carrel:zone-probe"
 
 // requireSiteNames refuses a name under the site's own domain on a site with
@@ -191,12 +191,12 @@ func (e *Execution) publicZone(z zoneRecord) D {
 	return p
 }
 
-// ZoneAction runs zone_add, zone_list and zone_remove.
+// ZoneAction runs zone_create, zone_list and zone_delete.
 func (e *Execution) ZoneAction(tool string, a, w D) D {
 	switch tool {
 	case "zone_list":
 		return e.zoneList()
-	case "zone_remove":
+	case "zone_delete":
 		return e.zoneRemove(a)
 	}
 	return e.zoneAdd(a, w)
@@ -216,7 +216,7 @@ func (e *Execution) zoneList() D {
 
 func (e *Execution) zoneRemove(a D) D {
 	dry := boolean(a["dry_run"])
-	name := strings.ToLower(str(a["name"]))
+	name := strings.ToLower(str(a["zone"]))
 	if strings.ToLower(str(a["confirm"])) != name {
 		fail("invalid", "confirm must equal the zone name")
 	}
@@ -243,7 +243,7 @@ func (e *Execution) zoneRemove(a D) D {
 	return D{"zone": D{"name": name, "state": "removed"}, "dry_run": dry}
 }
 
-// zoneTenants lists the tenants a zone is open to after zone_add: the given
+// zoneTenants lists the tenants a zone is open to after zone_create: the given
 // ones, or those of the existing zone when only a new token comes.
 func (e *Execution) zoneTenants(a, old D) []int {
 	tenants := []int{}
@@ -265,7 +265,7 @@ func (e *Execution) zoneTenants(a, old D) []int {
 	return tenants
 }
 
-// zoneToken reads the token of zone_add from its argument or its file.
+// zoneToken reads the token of zone_create from its argument or its file.
 func (e *Execution) zoneToken(a D, name string) (token string, fromFile bool) {
 	// The token comes as an argument, or, so that it never passes through
 	// a client, from zone_dir/<zone>.token placed by an admin over SSH

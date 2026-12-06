@@ -20,7 +20,7 @@ import (
 )
 
 // A service's environment (PLAN 7.11) never travels in tool arguments:
-// service_env gives a single-use link, the member's agent pipes an
+// service_update with env gives a single-use link, the member's agent pipes an
 // environment file to it, and the values are kept encrypted with
 // service_env_key. Each upload makes a new version from the current one,
 // because the values are part of its snapshot. A version keeps the
@@ -180,7 +180,7 @@ func (p *Platform) openServiceEnv(fid, sealed string) []string {
 	return pairs
 }
 
-// serviceEnv runs service_env: a link to upload a new environment, or
+// serviceEnv runs the env part of service_update: a link to upload a new environment, or
 // clear, which builds a version without one.
 func (e *Execution) serviceEnv(a, w, t D) D {
 	n, dry := integer(t["n"]), boolean(a["dry_run"])
@@ -232,7 +232,7 @@ func (e *Execution) newServiceVersion(t, f D, keys []string, env string, dry boo
 	return e.startServiceVersion(t, f, spec, D{}, D{"env": env, "env_keys": keys}, dry, also...)
 }
 
-// ReceiveServiceEnv takes an upload to a service_env link.
+// ReceiveServiceEnv takes an upload to an env link of service_update.
 func (p *Platform) ReceiveServiceEnv(ctx context.Context, token string, body io.Reader) D {
 	if !strings.HasPrefix(token, "cfe_") {
 		fail("not_found", "Unknown or used link")
@@ -248,7 +248,7 @@ func (p *Platform) ReceiveServiceEnv(ctx context.Context, token string, body io.
 	defer p.writer.Unlock()
 	link := e.S.Get("service_env_links", digest(token))
 	if link == nil || link["purpose"] != nil || num(link["expires"]) < now() {
-		fail("not_found", "Unknown, used or expired link; ask service_env for a new one")
+		fail("not_found", "Unknown, used or expired link; ask service_update with env for a new one")
 	}
 	n := integer(link["tenant_n"])
 	t := e.S.TenantN(n)

@@ -35,8 +35,8 @@ func importSite(t *testing.T) (*Platform, *fakeBackend, func(guest int) D) {
 	importFailTask, seenForms, importPollErrors, importGuestStatus, importRefuse, importTruncate, importLateConfig = "none", nil, 0, nil, "", false, ""
 	srv, fp, _ := importFake(t)
 	admin := person("root", true)
-	if r := p.Execute(context.Background(), "source_add", sourceArgs(srv, fp), admin); r["ok"] != true {
-		t.Fatalf("source_add: %v", r)
+	if r := p.Execute(context.Background(), "source_create", sourceArgs(srv, fp), admin); r["ok"] != true {
+		t.Fatalf("source_create: %v", r)
 	}
 	run := func(guest int) D {
 		r := p.Execute(context.Background(), "machine_import", D{"tenant": "alice", "source": "old-lab", "guest": guest, "confirm": true}, admin)
@@ -347,8 +347,8 @@ func TestMachineImportPinsTargetNode(t *testing.T) {
 	p.Config.SourceDir = t.TempDir()
 	srv, fp, _ := importFake(t)
 	admin := person("root", true)
-	if r := p.Execute(context.Background(), "source_add", sourceArgs(srv, fp), admin); r["ok"] != true {
-		t.Fatalf("source_add: %v", r)
+	if r := p.Execute(context.Background(), "source_create", sourceArgs(srv, fp), admin); r["ok"] != true {
+		t.Fatalf("source_create: %v", r)
 	}
 	plan := func(guest int) D {
 		return p.Execute(context.Background(), "machine_import", D{"tenant": "alice", "source": "old-lab", "guest": guest, "dry_run": true}, admin)
@@ -382,8 +382,8 @@ func TestMachineImportPlacesOnSiteOfTargetNode(t *testing.T) {
 	p.Config.SourceDir = t.TempDir()
 	srv, fp, _ := importFake(t)
 	admin := person("root", true)
-	if r := p.Execute(context.Background(), "source_add", sourceArgs(srv, fp), admin); r["ok"] != true {
-		t.Fatalf("source_add: %v", r)
+	if r := p.Execute(context.Background(), "source_create", sourceArgs(srv, fp), admin); r["ok"] != true {
+		t.Fatalf("source_create: %v", r)
 	}
 	p.Config.Nodes = nil
 	p.Config.Sites = []SiteConfig{
@@ -559,8 +559,8 @@ func TestMachineImportedGuestIsGatedUntilNormalized(t *testing.T) {
 		refused("machine_power", D{"machine": name, "action": action})
 		refused("machine_power", D{"machine": name, "action": action, "dry_run": true})
 	}
-	refused("machine_resize", D{"machine": name, "cpu": 2})
-	refused("machine_reset_access", D{"machine": name, "confirm": name})
+	refused("machine_update", D{"machine": name, "cpu": 2})
+	refused("machine_access_reset", D{"machine": name, "confirm": name})
 	if len(actions) != 0 {
 		t.Errorf("a refused call reached the node: %v", actions)
 	}
@@ -952,9 +952,9 @@ func TestMachineImportGrantsNamesAndPorts(t *testing.T) {
 	}
 	// The tenant uses them as any approval: the port opens on the machine.
 	m := p.Store.Get("machines", "10100")
-	open := p.Execute(ctx, "port_open", D{"machine": m["name"], "port": 25565, "proto": "tcp", "public_port": 25565, "wait_seconds": 20}, person("alice", false))
+	open := p.Execute(ctx, "port_create", D{"machine": m["name"], "port": 25565, "proto": "tcp", "public_port": 25565, "wait_seconds": 20}, person("alice", false))
 	if obj(open["operation"])["state"] != "succeeded" {
-		t.Fatalf("port_open: %s", encoded(open))
+		t.Fatalf("port_create: %s", encoded(open))
 	}
 }
 

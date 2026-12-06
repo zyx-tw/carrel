@@ -21,11 +21,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/NYCU-WinLab/carrel/internal/svc"
+	"github.com/zyx-tw/carrel/internal/stdlog"
+	"github.com/zyx-tw/carrel/internal/svc"
 )
 
 func main() {
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
+	stdlog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
 	if len(os.Args) < 2 {
 		usage()
 	}

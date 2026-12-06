@@ -56,7 +56,7 @@ func (e *Execution) withSSHUserCA(t, m, a D) D {
 		return m
 	}
 	principal = tenantPrincipal(t, principal)
-	// How the machine takes later changes of who logs in (machine_access):
+	// How the machine takes later changes of who logs in (machine_access_update):
 	// a VM's guest reporter pulls them, a CT's node pushes them.
 	out := merge(m, D{"ssh_user_ca": ca, "ca_principals": []any{principal}, "ca_sync": "pull", "ca_created": true})
 	if m["kind"] == "ct" {

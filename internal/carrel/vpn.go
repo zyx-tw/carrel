@@ -57,8 +57,13 @@ func (e *Execution) VPNAction(tool string, a, t D) D {
 	dry, n := boolean(a["dry_run"]), integer(t["n"])
 	var client vpnClient
 	found := false
+	// vpn_client_create names a new client; vpn_client_delete names an existing one.
+	name := a["name"]
+	if tool == "vpn_client_delete" {
+		name = a["vpn_client"]
+	}
 	for _, c := range e.vpnClients(n) {
-		if c.Name == a["name"] {
+		if c.Name == name {
 			client, found = c, true
 		}
 	}
@@ -69,7 +74,7 @@ func (e *Execution) VPNAction(tool string, a, t D) D {
 			out = append(out, e.publicVPNClient(c, t))
 		}
 		return D{"vpn_clients": out}
-	case "vpn_client_remove":
+	case "vpn_client_delete":
 		if !found {
 			fail("not_found", "VPN client not found")
 		}

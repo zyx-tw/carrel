@@ -90,12 +90,13 @@ inspect only the relevant tool definitions instead of dumping every description 
 | Gracefully turn it off | `machine_power(machine="sandbox", action="shutdown")` |
 | Restart | `machine_power(machine="sandbox", action="reboot")` |
 | Pause / continue a VM | `machine_power(machine="sandbox", action="pause" / "resume")` |
-| Change RAM | `machine_resize(machine="sandbox", memory_mb=4096)` |
+| Change RAM | `machine_update(machine="sandbox", memory_mb=4096)` |
+| Turn on nested virtualization (KVM, Mininet) | `machine_update(machine="sandbox", nested_virt=true)`, then shut the VM down and start it |
 | A PostgreSQL database | `machine_create` with `database: {name}`; the connection string is in `~/database.env` on the machine, read over SSH |
 | A copy of a database to try things on | `machine_create` with `database: {branch_of: "<machine>"}`; a new machine with the parent's data as of now and its own password in `~/database.env` |
 | Save / restore disk contents | `snapshot_create` / `snapshot_rollback` with the machine and snapshot name |
 | Back up every day / restore a backup | `backup_enable` with `schedule: daily`, then `backup_list` and `backup_restore` with the backup's time |
-| Publish a running service | `domain_add` for HTTPS, `port_open` for TCP/UDP |
+| Publish a running service | `domain_create` for HTTPS, `port_create` for TCP/UDP |
 | Permanently remove it | `machine_delete(machine="sandbox", confirm="sandbox")` |
 
 A database keeps its data directory (`/var/lib/postgresql`) on a data disk of its own. A branch is a
@@ -105,7 +106,7 @@ else from the parent:
 - Packages and files outside the data disk are not copied. Install extensions that came from `apt`
   again, and repeat edits under `/etc/postgresql`.
 - The branch has its own address, SSH host keys, server certificate and password. The parent's
-  password does not work on it, and the parent's `database_access` grants do not carry over.
+  password does not work on it, and the parent's `database_access_update` grants do not carry over.
 - The data disk of the parent can be at most 100 GiB, and the branch keeps its size.
 - A database made before the data disk has none. Its branch is a copy of the whole disk (at most
   100 GiB), which then takes its own identity at first boot.
@@ -143,12 +144,12 @@ from unverified guest capacity and supplies owner SSH inspection/growth steps. V
 not prove that the partition and filesystem grew; verify them before reporting usable space. Snapshot rollback restores disk contents, not a
 paused process or RAM; resume or shut down a paused VM before disk rollback. Publishing configures routing; verify the actual application separately.
 
-Save the client's chosen public key once with `ssh_key_add` to omit `ssh_keys` on future creations.
+Save the client's chosen public key once with `ssh_key_create` to omit `ssh_keys` on future creations.
 If no saved key is known, read only the known default public key and pass it inline. Do not inspect
 unrelated SSH aliases or scan private keys. Inline public keys are not saved automatically.
 
 A creation takes its keys from the first of three places that has one: `ssh_keys` in the request,
-the keys saved in the tenant with `ssh_key_add`, then the creator's key on the lab portal's Keys
+the keys saved in the tenant with `ssh_key_create`, then the creator's key on the lab portal's Keys
 page (`portal.winlab.tw/keys`). A member who keeps a key on the portal creates machines without
 passing or saving one. The portal picks which of the member's keys it serves; a portal that cannot
 be reached reads as no key, and the creation asks for one.
@@ -157,7 +158,7 @@ The key is copied at creation. Removing it on the portal later does not remove i
 that already exist. Through the jump host, an inline or portal key reaches only the machines whose
 record holds it, the ones created with it. A key you add by hand to another machine's
 `authorized_keys`, or to a machine created with no key, gets no jump host forward to it. To reach
-every machine of the tenant through the jump host, save the key with `ssh_key_add`.
+every machine of the tenant through the jump host, save the key with `ssh_key_create`.
 
 With the lab SSH CA set (`ssh_user_ca`, below), every new VM and CT also trusts a lab certificate
 that names its creator: run `step ssh login --provisioner winlab` once a day (the `lab-ssh` skill in
@@ -175,8 +176,8 @@ installs carrel-keys once over SSH:
 f=$(mktemp) && curl -fsSL https://carrel.winlab.tw/apps/v1/keys/install.sh -o "$f" && sudo sh "$f"; rm -f "$f"
 ```
 
-Every minute the machine pulls the keys saved in its tenant with `ssh_key_add`. sshd accepts them
-for `user`, after the key files it already reads. A key removed with `ssh_key_remove` stops working
+Every minute the machine pulls the keys saved in its tenant with `ssh_key_create`. sshd accepts them
+for `user`, after the key files it already reads. A key removed with `ssh_key_delete` stops working
 within a minute, unless it is also in `~/.ssh/authorized_keys`: the keys a machine got at creation
 live there, and only the owner removes them. Each line names the member who saved it. Pass `--user NAME` for another login user, and `--remove` to
 uninstall. Installing it means trusting Carrel with the machine's logins: a key saved in the tenant
@@ -187,7 +188,7 @@ used, limit and remaining. `catalog_get` also returns the version, images, size 
 shared physical capacity and admission headroom without exposing other tenants' machines.
 `quota_get` refreshes one tenant. `memory_mb` and `swap_mb` mean **MiB**; `disk_gb` means **GiB**.
 `machine_get` returns readiness, access rules, SSH and timestamped `runtime` power state/uptime;
-it does not return the raw hypervisor payload. Use `machine_metrics` for detailed usage.
+it does not return the raw hypervisor payload. Use `machine_metrics_get` for detailed usage.
 
 Personal and project tenants default to **8 machines / 8 IPs**, with aggregate limits of 16 vCPU,
 32 GiB RAM and 200 GiB disk. Eight `tiny` VMs use 8 vCPU, 8 GiB RAM and 80 GiB disk. Increasing
@@ -198,11 +199,11 @@ Each machine's SSH occupies one of 10 tenant public ports, so eight machines lea
 additional TCP/UDP publications. A machine created with `public_ssh=false` takes no port: it is
 reached through the platform jump host (`ssh -J jump@carrel.winlab.tw user@<address>`, and the
 returned `ssh_config` sets `ProxyJump`), so a tenant can have more machines than ports. Tenant HTTPS domains use the gateway without consuming these ports.
-`vip_add(name="api", machines=["cp1", "cp2", "cp3"])` keeps a virtual address (`.251` to `.254`
+`vip_create(name="api", machines=["cp1", "cp2", "cp3"])` keeps a virtual address (`.251` to `.254`
 of the tenant network) that those machines may hold, for keepalived or kube-vip. Use unicast peers:
-VRRP multicast is dropped. `port_open(vip="api", ...)` and `domain_add(vip="api", ...)` publish the
+VRRP multicast is dropped. `port_create(vip="api", ...)` and `domain_create(vip="api", ...)` publish the
 address instead of one machine, so the public entry follows whichever machine holds it.
-`domain_add(sub="*")` is a catch-all: every single-label name under the tenant without a domain of
+`domain_create(sub="*")` is a catch-all: every single-label name under the tenant without a domain of
 its own goes to one machine and port, so an ingress controller can route by Host. It counts as one
 domain. The gateway ends TLS and forwards plain HTTP with the original `Host` header,
 `X-Forwarded-For` and `X-Forwarded-Proto`; WebSockets pass through.
@@ -277,7 +278,7 @@ HTTPS certificate preparation uses a durable stage outside the infrastructure wr
 unrelated work during DNS propagation. Changes to the same machine remain ordered.
 
 
-For creation, pass your **public** key inline or save it with `ssh_key_add`. Only actual creation
+For creation, pass your **public** key inline or save it with `ssh_key_create`. Only actual creation
 returns allocated identifiers and the public SSH command. VM user: `user`; CT user: `root`.
 For an authorized group, call `deployment_apply` directly, or apply the same specification as a previous
 `deployment_plan`. Creation returns a durable `operation` and waits up to 55 seconds by default.
@@ -304,8 +305,8 @@ not in use yet, as `{tool, why, args}`. The rules live in `internal/carrel/sugge
 
 | Trigger | Suggestion |
 | --- | --- |
-| `domain_add` or `machine_get` on a machine that serves HTTPS and has no app | `app_link` |
-| `machine_create` with an inline key that is not saved | `ssh_key_add` |
+| `domain_create` or `machine_get` on a machine that serves HTTPS and has no app | `app_create` |
+| `machine_create` with an inline key that is not saved | `ssh_key_create` |
 
 Each machine also returns `ssh_config` and `ssh_short`. For a local CLI agent, completing a creation
 or connection request includes installing this stanza in the client's `~/.ssh/config` (or an included
@@ -485,7 +486,7 @@ members is still in the lab. Copy what you need off your machines before the 30 
 `state: installing` with an `install` block. Carrel runs no DHCP on the primary network, so the
 installer finds no address by itself. In the installer choose manual network configuration and type
 the four values from `install`: `address` (for example `10.200.1.5/24`), `gateway`, `dns` and `mtu`.
-When the install finishes, eject the ISO with `machine_media` (`action: eject`).
+When the install finishes, eject the ISO with `machine_iso_detach`.
 
 ## Saved keys
 
@@ -495,7 +496,7 @@ installed; elsewhere removing one does not rotate existing guest keys.
 ## No key logs in
 
 When none of your keys opens a VM any more (you deleted `~/.ssh/authorized_keys`, or lost the private
-key), `machine_reset_access` adds keys again. Pass `ssh_keys`, or leave them out to use the tenant's saved
+key), `machine_access_reset` adds keys again. Pass `ssh_keys`, or leave them out to use the tenant's saved
 keys, and `confirm` with the machine's name. Carrel writes the keys into the VM's cloud-init file and
 shuts down and starts a running VM; a stopped VM takes them at its next start.
 
@@ -518,8 +519,8 @@ A VM made before the lab SSH CA also starts to trust lab certificates after a re
 Store an app's secrets once and give them to several apps, instead of copying them by hand into
 each machine's `/srv/apps/<app>/env`:
 
-1. `env_upload` with `set`: it creates the set and returns an upload line.
-2. `env_access` with `set` and `grant`: the apps that may read the set.
+1. `env_upload` with `env`: it creates the set and returns an upload line.
+2. `env_access_update` with `env` and `grant`: the apps that may read the set.
 3. Run the upload line where the `.env` file is. Each granted app gets the values at its next
    poll and restarts with them.
 
@@ -528,7 +529,7 @@ each machine's `/srv/apps/<app>/env`:
 - The values are sealed to a key that each app's `carrel-deployd` made on its machine, so carrel
   itself cannot read them back. Tools show names and versions, never values.
 - A newly granted app gets the values at the next upload: upload the file again after granting.
-- `env_access` with `revoke` stops an app from getting later versions, and the app drops the set.
+- `env_access_update` with `revoke` stops an app from getting later versions, and the app drops the set.
 - After a machine is rebuilt, `app_get` shows that its agent has a new key. Copy the fingerprint
   from `journalctl -u carrel-deployd@<app>` on the machine into `env_trust`, then upload again.
 - Before you store a long-lived cloud key, check whether the service takes OIDC federation from
@@ -570,7 +571,7 @@ The events are:
 
 To get them as HTTP POSTs, add a webhook:
 
-1. Run `webhook_add` with an https URL (no query string: check the signature, do not put a token in the URL), and `types` to pick events (empty sends all).
+1. Run `webhook_create` with an https URL (no query string: check the signature, do not put a token in the URL), and `types` to pick events (empty sends all).
 2. Save the `secret` it returns: it is shown once.
 3. Run `webhook_test` to send one `webhook.test` event.
 

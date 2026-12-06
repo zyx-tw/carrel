@@ -44,8 +44,8 @@ func (e *Execution) websiteWithoutApp(n, vmid int) (domainRecord, bool) {
 
 func appLinkSuggestion(machine string, d domainRecord) D {
 	return D{
-		"tool": "app_link",
-		"why":  "https://" + d.Name + " runs on " + machine + " without an app, so each update needs manual SSH work. If its code is in a GitHub repository, app_link deploys every push and rolls back a failed release.",
+		"tool": "app_create",
+		"why":  "https://" + d.Name + " runs on " + machine + " without an app, so each update needs manual SSH work. If its code is in a GitHub repository, app_create deploys every push and rolls back a failed release.",
 		"args": D{"machine": machine, "port": d.TargetPort},
 	}
 }
@@ -63,7 +63,7 @@ func suggestAppLinkAfterDomain(e *Execution, tool string, a D, n int, r D) D {
 		ops = []D{obj(op)}
 	}
 	for _, op := range ops {
-		if op["tool"] != "domain_add" || op["state"] != "succeeded" {
+		if op["tool"] != "domain_create" || op["state"] != "succeeded" {
 			continue
 		}
 		name := str(obj(obj(op["result"])["domain"])["name"])
@@ -106,8 +106,8 @@ func suggestSavedKey(e *Execution, tool string, a D, n int, r D) D {
 	for _, k := range arr(a["ssh_keys"]) {
 		if key := str(k); key != "" && !saved[keyBody(key)] {
 			return D{
-				"tool": "ssh_key_add",
-				"why":  "This key was passed inline and is not saved. ssh_key_add saves it once, so later machines need no key argument and the jump host admits it.",
+				"tool": "ssh_key_create",
+				"why":  "This key was passed inline and is not saved. ssh_key_create saves it once, so later machines need no key argument and the jump host admits it.",
 			}
 		}
 	}

@@ -1,12 +1,16 @@
 package carrel
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -240,6 +244,102 @@ func TestOAuthIssuerOutageDoesNotInvalidateLogin(t *testing.T) {
 	w := authRequest(o, "/oauth/token", url.Values{"client_id": {"desktop"}, "grant_type": {"refresh_token"}, "refresh_token": {"refresh"}})
 	if w.Code != 503 || p.Store.OAuthGet("refresh", digest("refresh")) == nil {
 		t.Fatal("issuer outage discarded login", w.Code, w.Body)
+	}
+}
+
+// A refused exchange leaves one line with the provider's status and error
+// code, and nothing a provider's answer can smuggle in (#1493).
+func TestOAuthRefusedExchangeIsLoggedWithoutItsBody(t *testing.T) {
+	p, _ := fixture(t)
+	p.Store.OAuthPut("client", "desktop", D{"client_id": "desktop"}, 0)
+	answer := D{"error": "not_allowed", "error_description": "Offline tokens not allowed for alice", "refresh_token": "leaked-refresh"}
+	status := 400
+	issuer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		jsonResponse(w, status, answer)
+	}))
+	defer issuer.Close()
+	o := &OAuth{Store: p.Store, Origin: "https://carrel.test", Issuer: issuer.URL, ClientID: "carrel-mcp", HTTP: issuer.Client(), Verifier: testVerifier{who: person("alice", false)}}
+	exchange := func() string {
+		var logs bytes.Buffer
+		old := slog.Default()
+		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+		defer slog.SetDefault(old)
+		p.Store.OAuthPut("refresh", digest("held-refresh"), D{"client": "desktop", "offline": true}, 0)
+		w := authRequest(o, "/oauth/token", url.Values{"client_id": {"desktop"}, "grant_type": {"refresh_token"}, "refresh_token": {"held-refresh"}})
+		if w.Code != 503 || !strings.Contains(w.Body.String(), "temporarily_unavailable") {
+			t.Fatal("refused exchange", w.Code, w.Body)
+		}
+		return logs.String()
+	}
+	line := exchange()
+	if strings.Count(line, "token_exchange_refused") != 1 || !strings.Contains(line, "status=400") || !strings.Contains(line, "provider_error=not_allowed") || !strings.Contains(line, "grant=refresh_token") {
+		t.Fatal("log line", line)
+	}
+	for _, secret := range []string{"alice", "Offline tokens", "leaked-refresh", "held-refresh"} {
+		if strings.Contains(line, secret) {
+			t.Fatal("log line holds", secret, line)
+		}
+	}
+	// An error code that is no code is not copied, and tokens without an access token are a refusal too.
+	answer = D{"error": "held-refresh leaked here"}
+	if line = exchange(); !strings.Contains(line, `provider_error=""`) || strings.Contains(line, "leaked") {
+		t.Fatal("unsafe error code", line)
+	}
+	status, answer = 200, D{"refresh_token": "leaked-refresh"}
+	if line = exchange(); !strings.Contains(line, "status=200") || strings.Contains(line, "leaked") {
+		t.Fatal("no access token", line)
+	}
+	// invalid_grant is the member's own answer, passed on as it is: no line.
+	status, answer = 400, D{"error": "invalid_grant"}
+	var logs bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	defer slog.SetDefault(old)
+	p.Store.OAuthPut("refresh", digest("held-refresh"), D{"client": "desktop", "offline": true}, 0)
+	if w := authRequest(o, "/oauth/token", url.Values{"client_id": {"desktop"}, "grant_type": {"refresh_token"}, "refresh_token": {"held-refresh"}}); w.Code != 400 || logs.Len() != 0 {
+		t.Fatal("invalid_grant", w.Code, logs.String())
+	}
+}
+func TestOAuthRefusedExchangeLogsNoPartOfABrokenReply(t *testing.T) {
+	// A reply that is no HTTP: Go's error quotes its first line.
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	must(err)
+	defer listener.Close()
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			// After the request: bytes that arrive before one are no reply
+			// to it, and net/http logs their first line itself.
+			_, _ = conn.Read(make([]byte, 4096))
+			_, _ = conn.Write([]byte("leaked-in-the-first-line\r\n\r\n"))
+			_ = conn.Close()
+		}
+	}()
+	p, _ := fixture(t)
+	p.Store.OAuthPut("client", "desktop", D{"client_id": "desktop"}, 0)
+	o := &OAuth{Store: p.Store, Origin: "https://carrel.test", Issuer: "http://" + listener.Addr().String(), ClientID: "carrel-mcp", HTTP: http.DefaultClient, Verifier: testVerifier{who: person("alice", false)}}
+	var logs bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	defer slog.SetDefault(old)
+	p.Store.OAuthPut("refresh", digest("held-refresh"), D{"client": "desktop", "offline": true}, 0)
+	if w := authRequest(o, "/oauth/token", url.Values{"client_id": {"desktop"}, "grant_type": {"refresh_token"}, "refresh_token": {"held-refresh"}}); w.Code != 503 {
+		t.Fatal("broken reply", w.Code, w.Body)
+	}
+	if line := logs.String(); !strings.Contains(line, "token_exchange_refused") || !strings.Contains(line, "malformed reply") || strings.Contains(line, "leaked") {
+		t.Fatal("log line", line)
+	}
+	if text := exchangeError(errors.New(strings.Repeat("x", 500))); len(text) != 200 {
+		t.Fatal("a long error is not cut", len(text))
+	}
+	// The member went away: nothing was refused, so nothing is logged.
+	logs.Reset()
+	refusedExchange("refresh_token", nil, 0, fmt.Errorf("Post: %w", context.Canceled))
+	if logs.Len() != 0 {
+		t.Fatal("a cancelled request was logged", logs.String())
 	}
 }
 func TestOAuthStatePersistenceAcrossDatabaseReopen(t *testing.T) {

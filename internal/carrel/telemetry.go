@@ -203,7 +203,7 @@ func (t *Telemetry) Span(tool string, tenant int, start time.Time, outcome strin
 
 // callerRefusal reports whether an error code is an expected refusal of the
 // caller's input, not a fault of the service. Such a span keeps status OK and
-// carries the code in carrel.outcome, so usage_report still counts it.
+// carries the code in carrel.outcome, so usage_get still counts it.
 func callerRefusal(code string) bool {
 	switch code {
 	case "not_found", "invalid", "forbidden":

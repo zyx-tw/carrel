@@ -288,7 +288,7 @@ func (a *App) call(ctx context.Context, name string, args, who D) D {
 		return memberResponse(name, args, a.Platform.Execute(ctx, name, without(args, "detail"), who))
 	}
 	if schema == nil {
-		return D{"ok": false, "error": D{"code": "invalid", "message": "Unknown tool or missing required field"}}
+		return D{"ok": false, "error": unknownTool(name)}
 	}
 	if err := schema.Validate(args); err != nil {
 		return D{"ok": false, "error": D{"code": "invalid", "message": "Invalid tool arguments", "details": err.Error()}}
@@ -304,8 +304,15 @@ func (a *App) span(tool string, args, who D, start time.Time, result D) {
 		return
 	}
 	// A name nobody registered is caller input: one label, not one per guess.
+	// A plugin tool a node listed before keeps its name while no node reports
+	// it: its "unavailable" is the platform's fault, and the name says which
+	// plugin is gone (#1489).
 	if a.schemas[tool] == nil && a.Platform.pluginTools()[tool] == nil {
-		tool = "unknown"
+		remembered := false
+		_ = attempt(func() { remembered = a.Platform.rememberedTool(tool) != nil })
+		if !remembered {
+			tool = "unknown"
+		}
 	}
 	outcome := "ok"
 	if !boolean(result["ok"]) {
@@ -450,7 +457,7 @@ func (e *Execution) MaintainDomains() {
 				}
 				active := func() bool {
 					return find(e.S.ActiveOperations(n), func(o D) bool {
-						return (original.OperationID != "" && o["id"] == original.OperationID) || (o["tool"] == "domain_add" && len(arr(o["domain_target"])) > 0 && arr(o["domain_target"])[0] == original.ID)
+						return (original.OperationID != "" && o["id"] == original.OperationID) || (o["tool"] == "domain_create" && len(arr(o["domain_target"])) > 0 && arr(o["domain_target"])[0] == original.ID)
 					}) != nil
 				}
 				if active() || t["status"] != "active" || e.siteNamePaused(original) {
@@ -476,7 +483,7 @@ func (e *Execution) MaintainDomains() {
 					}
 					d.State = "configuring"
 					e.Put("domains", d.ID, n, d)
-					e.DomainAction("domain_add", d.again(), t)
+					e.DomainAction("domain_create", d.again(), t)
 				}()
 			}
 			// The tenant's wildcard certificate and record are site names.
@@ -566,11 +573,16 @@ func parseSelection(readOnly, admin bool, values ...string) (selection, error) {
 
 // lists reports whether tools/list shows a tool. The read-only endpoint
 // without toolsets lists every readOnlyHint tool.
-func (s selection) lists(definition D) bool {
+func (s selection) lists(definition D, admin bool) bool {
 	if len(s.sets) == 0 {
 		return true
 	}
 	for _, set := range s.sets {
+		// The admin toolset is the admins': a member who names it gets
+		// nothing from it, not the member tools it also holds.
+		if set == "admin" && !admin {
+			continue
+		}
 		if contains(obj(Contract["toolsets"])[set], definition["name"]) {
 			return true
 		}
@@ -618,7 +630,7 @@ func (a *App) mcpServer(admin bool, sel selection) *mcp.Server {
 		if !admin && named("admin_tools", name) || sel.readOnly && name != "whoami" && !boolean(obj(definition["annotations"])["readOnlyHint"]) {
 			continue
 		}
-		listed[name] = sel.lists(definition)
+		listed[name] = sel.lists(definition, admin)
 		var tool mcp.Tool
 		must(json.Unmarshal(encoded(definition), &tool))
 		server.AddTool(&tool, func(ctx context.Context, request *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -640,6 +652,12 @@ func (a *App) mcpServer(admin bool, sel selection) *mcp.Server {
 					// A tool a node reported before answers that its plugin
 					// is not reported now, not that it is unknown.
 					if r := a.Platform.rememberedTool(c.Params.Name); r != nil && shows(&pluginTool{Member: boolean(r["member"]), ReadOnly: boolean(r["read_only"])}) {
+						return call(ctx, c.Params.Name, c.Params.Arguments), nil
+					}
+					// A name from before the vocabulary: the refusal that
+					// says what the tool is called now, not the SDK's
+					// unknown tool.
+					if _, renamed := renamedTools[c.Params.Name]; renamed {
 						return call(ctx, c.Params.Name, c.Params.Arguments), nil
 					}
 				}

@@ -15,12 +15,12 @@ func TestQuotaDecisionIsAtomicAndDedupSurvivesApproval(t *testing.T) {
 	assertOK(t, submitted)
 	id := obj(submitted["request"])["id"]
 	p.Store.Exec("CREATE TRIGGER fail_request_save BEFORE INSERT ON objects WHEN NEW.kind='requests' BEGIN SELECT RAISE(ABORT, 'write failure'); END")
-	failed := app.Call(ctx, "request_approve", D{"id": id}, person("alice", true))
+	failed := app.Call(ctx, "request_approve", D{"request_id": id}, person("alice", true))
 	if boolean(failed["ok"]) || num(obj(p.Store.TenantN(1)["quota"])["vcpu"]) != 16 || p.Store.Get("requests", str(id))["status"] != "pending" {
 		t.Fatal("partial approval survived failed transaction")
 	}
 	p.Store.Exec("DROP TRIGGER fail_request_save")
-	approved := app.Call(ctx, "request_approve", D{"id": id}, person("alice", true))
+	approved := app.Call(ctx, "request_approve", D{"request_id": id}, person("alice", true))
 	assertOK(t, approved)
 	duplicate := app.Call(ctx, "quota_request", args, who)
 	assertOK(t, duplicate)

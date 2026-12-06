@@ -51,7 +51,7 @@ func (e *Execution) authorizePreview(f D, c CIClaims) {
 		fail("forbidden", "Token repository does not match the linked repository")
 	}
 	if !boolean(f["previews"]) {
-		fail("forbidden", "Previews are off for this service; call service_link with previews true")
+		fail("forbidden", "Previews are off for this service; call service_update with link and previews true")
 	}
 	if pinned := str(f["repo_id"]); pinned == "" || pinned != c.RepositoryID {
 		fail("forbidden", "Deploy the linked branch once before previews, so the repository id is pinned")
@@ -108,7 +108,7 @@ func (e *Execution) receivePreview(t, f D, c CIClaims, image string) D {
 	base := e.S.Get("service_versions", serviceVersionID(str(pf["id"]), str(pf["current"])))
 	env := D{}
 	if base != nil {
-		// The preview's own environment, set with service_env, carries on.
+		// The preview's own environment, set with service_update, carries on.
 		env = D{"env": str(base["env"]), "env_keys": base["env_keys"]}
 	} else {
 		base = e.S.Get("service_versions", serviceVersionID(str(f["id"]), str(f["current"])))
@@ -157,8 +157,17 @@ func (e *Execution) previewStatus(t, f D, c CIClaims, version string) D {
 // removePreviews deletes previews and the domains that serve them, then
 // wakes the maintenance loop so the gateway drops their routes.
 func (e *Execution) removePreviews(previews []D) {
+	if e.dropPreviews(previews) {
+		e.P.kickMaintenance()
+	}
+}
+
+// dropPreviews is removePreviews without the wake, and reports whether there
+// was anything to remove: inside a caller's transaction the maintenance loop
+// is woken once that one has committed, or it reads the routes still there.
+func (e *Execution) dropPreviews(previews []D) bool {
 	if len(previews) == 0 {
-		return
+		return false
 	}
 	ids := map[string]bool{}
 	for _, pf := range previews {
@@ -172,7 +181,7 @@ func (e *Execution) removePreviews(previews []D) {
 		}
 		tx.dropServices(previews)
 	})
-	e.P.kickMaintenance()
+	return true
 }
 
 // baseMatches is the merged close's base branch check: a preview deployed

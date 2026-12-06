@@ -267,7 +267,7 @@ func (e *Execution) reserveDelegated(g domainGrant, name string) (bool, string) 
 }
 
 // grantStillServes re-reads g under P.delegated: the grant, route and
-// target were read without the writer lock, and domain_remove or
+// target were read without the writer lock, and domain_delete or
 // domain_transfer may have landed since (#186). A name row written for g
 // must still belong to the tenant and route the ask was made for.
 func (e *Execution) grantStillServes(g domainGrant) bool {

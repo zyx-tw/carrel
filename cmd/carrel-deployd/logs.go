@@ -16,7 +16,7 @@ import (
 	"unicode/utf8"
 )
 
-// app_logs (#640): carrel hands a log request to this agent with its next
+// app_logs_get (#640): carrel hands a log request to this agent with its next
 // long poll, and the agent posts the end of its unit's journal back. Each
 // line names the release that wrote it, through the unit's invocation IDs:
 // the agent remembers which release each invocation ran.

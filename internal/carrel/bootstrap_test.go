@@ -78,7 +78,7 @@ func TestDeploymentSummaryPreservesAccessAndFullRecoveryData(t *testing.T) {
 	p.Store.Put("operations", "done", 1, op)
 	app := NewApp(p, nil)
 	for _, tool := range []string{"operation_get", "operation_retry"} {
-		response := app.Call(context.Background(), tool, D{"id": "done"}, person("alice", false))
+		response := app.Call(context.Background(), tool, D{"operation_id": "done"}, person("alice", false))
 		assertOK(t, response)
 		summary := obj(response["operation"])
 		if tool == "operation_get" {
@@ -89,7 +89,7 @@ func TestDeploymentSummaryPreservesAccessAndFullRecoveryData(t *testing.T) {
 			t.Fatalf("summary lost access details or leaked internals: %s", encoded(result))
 		}
 	}
-	full := app.Call(context.Background(), "operation_get", D{"id": "done", "detail": "full"}, person("alice", false))
+	full := app.Call(context.Background(), "operation_get", D{"operation_id": "done", "detail": "full"}, person("alice", false))
 	if !equal(obj(dicts(full["operations"])[0]["result"])["deployment"], receipt) || !equal(p.Store.Get("operations", "done"), op) {
 		t.Fatal("presentation changed durable recovery data")
 	}

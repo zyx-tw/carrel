@@ -459,7 +459,7 @@ func (e *Execution) PublishDeployment(t, a, w D) {
 		e.Op["phase"] = "publishing"
 		e.Op["current_resource"] = d.Name
 		e.P.Operations.Save(e.Op)
-		e.DomainAction("domain_add", d.again(), t)
+		e.DomainAction("domain_create", d.again(), t)
 	}
 }
 func (e *Execution) AccessResult(t, a D) D {
@@ -516,10 +516,11 @@ func (e *Execution) CleanupDeployment() []D {
 			failures = append(failures, description)
 		}
 	}
-	for _, spec := range [][3]string{{"domains", "domain_remove", "name"}, {"ports", "port_close", "id"}, {"peers", "peer_revoke", "id"}} {
+	// kind, the tool that removes it, the argument that names it, its field.
+	for _, spec := range [][4]string{{"domains", "domain_delete", "domain", "name"}, {"ports", "port_delete", "port_id", "id"}, {"peers", "peer_delete", "peer_id", "id"}} {
 		for _, g := range e.S.Objects(spec[0], n) {
 			if e.sameOperation(g) {
-				run(spec[1], D{spec[2]: g[spec[2]]}, D{"kind": spec[0], "id": g["id"]})
+				run(spec[1], D{spec[2]: g[spec[3]]}, D{"kind": spec[0], "id": g["id"]})
 			}
 		}
 	}

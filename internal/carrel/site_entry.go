@@ -128,7 +128,7 @@ func (e *Execution) checkNameTarget(a, t D, kind string) D {
 	}
 	m := e.Machine(t, a["machine"])
 	if e.P.siteOf(m).Kind != siteKindPrivate {
-		fail("invalid", "machine and target_port are for a private site's machine; a lab machine takes a name with domain_add", D{"recovery": "revise_request"})
+		fail("invalid", "machine and target_port are for a private site's machine; a lab machine takes a name with domain_create", D{"recovery": "revise_request"})
 	}
 	port := integer(a["target_port"])
 	if port < 1 || port > 65535 {
@@ -152,7 +152,7 @@ func (e *Execution) checkNameGrant(g domainGrant, vmid, port int, named bool) {
 	}
 }
 
-// entryGrant finds the approval that lets port_open publish port/proto of
+// entryGrant finds the approval that lets port_create publish port/proto of
 // a private site's machine vmid: on public_port, or on a port of the
 // tenant's block when public is 0.
 func (e *Execution) entryGrant(n, vmid, port int, proto string, public int) specialPort {

@@ -10,7 +10,7 @@ import (
 // Special ports (PLAN 6.10): a public port outside the tenant's own block,
 // such as TCP 25565 for Minecraft. A member files port_request, an admin
 // approves it, and the approved port becomes a grant of the tenant that
-// port_open with public_port forwards to a machine. A grant that forwards
+// port_create with public_port forwards to a machine. A grant that forwards
 // nothing is released after grantUnusedDays, like a special domain.
 
 // specialPort is one approved public port.
@@ -209,7 +209,7 @@ func (e *Execution) checkEntryRequest(a, t D, public int, proto, ignore string) 
 	}
 	m := e.Machine(t, a["machine"])
 	if e.P.siteOf(m).Kind != siteKindPrivate {
-		fail("invalid", "machine and port are for a private site's machine; a lab machine opens its ports with port_open", D{"recovery": "revise_request"})
+		fail("invalid", "machine and port are for a private site's machine; a lab machine opens its ports with port_create", D{"recovery": "revise_request"})
 	}
 	port, vmid := integer(a["port"]), integer(m["vmid"])
 	if port < 1 || port > 65535 || (proto != "tcp" && proto != "udp") {

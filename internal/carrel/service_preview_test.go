@@ -34,19 +34,20 @@ func TestPullRequestPreviews(t *testing.T) {
 		return do(t, a, "POST", "/services/v1/deploy/alice/hook", token, strings.NewReader(`{"image":"`+img+`"}`))
 	}
 
-	assertOK(t, call("service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1", "port": 9000, "memory_mb": 256}))
+	assertOK(t, call("service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1", "port": 9000, "memory_mb": 256}))
 	report(t, a, `{"revision":1,"services":[{"id":"t1-hook","current":"v1","versions":[{"version":"v1","state":"ready"}]}]}`)
 	// The parent has an environment and a schedule a preview must not get.
 	p.Store.Exec("UPDATE objects SET data=json_set(data,'$.env','sealed-production') WHERE kind='service_versions' AND id=?", serviceVersionID("1-hook", "v1"))
-	assertOK(t, call("service_schedule", D{"service": "hook", "name": "nightly", "cron": "0 3 * * *"}))
+	assertOK(t, call("service_schedule_create", D{"service": "hook", "name": "nightly", "cron": "0 3 * * *"}))
 
 	// Previews off: a pull request is refused.
-	assertOK(t, call("service_link", D{"service": "hook", "repo": "alice/hook"}))
+	assertOK(t, call("service_update", D{"service": "hook", "link": D{"repo": "alice/hook"}}))
 	if code, _ := deploy("pr7", image("a")); code != 403 {
 		t.Fatalf("previews off: %d", code)
 	}
-	r := call("service_link", D{"service": "hook", "repo": "alice/hook", "previews": true})
+	r := call("service_update", D{"service": "hook", "link": D{"repo": "alice/hook", "previews": true}})
 	assertOK(t, r)
+	r = obj(r["link"])
 	for _, want := range []string{"pull_request:", "close-preview: true", "head.repo.full_name == github.repository", "pull-requests: write"} {
 		if !strings.Contains(str(r["workflow"]), want) {
 			t.Fatalf("workflow lacks %q:\n%s", want, r["workflow"])
@@ -97,7 +98,7 @@ func TestPullRequestPreviews(t *testing.T) {
 		t.Fatalf("second preview: %d", code)
 	}
 	// A service of that name that is no preview is never taken over.
-	assertOK(t, call("service_deploy", D{"name": "pr-9-hook", "image": "ghcr.io/alice/x:1"}))
+	assertOK(t, call("service_deploy", D{"service": "pr-9-hook", "image": "ghcr.io/alice/x:1"}))
 	a.forges.(fakeForge)["pr9"] = pullToken("alice/hook", "42", 9, "nine")
 	if code, _ := deploy("pr9", image("d")); code != 409 {
 		t.Fatalf("taken name: %d", code)
@@ -150,7 +151,7 @@ func TestPullRequestPreviews(t *testing.T) {
 		t.Fatalf("foreign close: %d", code)
 	}
 	// Removing the parent removes its previews.
-	assertOK(t, call("service_remove", D{"service": "hook", "confirm": "hook"}))
+	assertOK(t, call("service_delete", D{"service": "hook", "confirm": "hook"}))
 	if p.Store.Get("services", serviceID(1, "pr-8-hook")) != nil {
 		t.Fatal("pr-8 outlived its parent")
 	}
@@ -160,9 +161,9 @@ func TestIdlePreviewsAreReaped(t *testing.T) {
 	p, a := serviceFixture(t)
 	a.forges = fakeForge{"good": push("alice/hook", "42", "main"), "pr7": pullToken("alice/hook", "42", 7, "feature")}
 	alice, ctx := person("alice", false), context.Background()
-	assertOK(t, a.Call(ctx, "service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
+	assertOK(t, a.Call(ctx, "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
 	report(t, a, `{"revision":1,"services":[{"id":"t1-hook","current":"v1","versions":[{"version":"v1","state":"ready"}]}]}`)
-	assertOK(t, a.Call(ctx, "service_link", D{"service": "hook", "repo": "alice/hook", "previews": true}, alice))
+	assertOK(t, a.Call(ctx, "service_update", D{"service": "hook", "link": D{"repo": "alice/hook", "previews": true}}, alice))
 	img := "ghcr.io/alice/hook@sha256:" + strings.Repeat("a", 64)
 	do(t, a, "POST", "/services/v1/deploy/alice/hook", "good", strings.NewReader(`{"image":"`+img+`"}`))
 	report(t, a, `{"revision":2,"services":[{"id":"t1-hook","current":"v2","versions":[{"version":"v2","state":"ready"}]}]}`)
@@ -181,22 +182,22 @@ func TestIdlePreviewsAreReaped(t *testing.T) {
 	}
 }
 
-// A special-domain grant domain added to a preview (domain_add with name:)
+// A special-domain grant domain added to a preview (domain_create with name:)
 // goes with the preview, and the grant is left to MaintainGrants to release.
 func TestClosingPreviewRemovesItsGrantDomain(t *testing.T) {
 	p, a := serviceFixture(t)
 	a.forges = fakeForge{"good": push("alice/hook", "42", "main"), "pr7": pullToken("alice/hook", "42", 7, "feature")}
 	alice, ctx := person("alice", false), context.Background()
-	assertOK(t, a.Call(ctx, "service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
+	assertOK(t, a.Call(ctx, "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
 	report(t, a, `{"revision":1,"services":[{"id":"t1-hook","current":"v1","versions":[{"version":"v1","state":"ready"}]}]}`)
-	assertOK(t, a.Call(ctx, "service_link", D{"service": "hook", "repo": "alice/hook", "previews": true}, alice))
+	assertOK(t, a.Call(ctx, "service_update", D{"service": "hook", "link": D{"repo": "alice/hook", "previews": true}}, alice))
 	img := "ghcr.io/alice/hook@sha256:" + strings.Repeat("a", 64)
 	do(t, a, "POST", "/services/v1/deploy/alice/hook", "good", strings.NewReader(`{"image":"`+img+`"}`))
 	report(t, a, `{"revision":2,"services":[{"id":"t1-hook","current":"v2","versions":[{"version":"v2","state":"ready"}]}]}`)
 	if code, _ := do(t, a, "POST", "/services/v1/deploy/alice/hook", "pr7", strings.NewReader(`{"image":"`+img+`"}`)); code != 200 {
 		t.Fatalf("preview: %d", code)
 	}
-	// What domain_add name: leaves behind: a grant and a domain under it that
+	// What domain_create name: leaves behind: a grant and a domain under it that
 	// points at the preview.
 	grant := domainGrant{ID: "g1", Kind: "exact", Name: "demo.winlab.tw", RequestID: "r1", TenantN: 1, GrantedAt: time.Now().Unix()}
 	p.Store.Put("domain_grants", grant.ID, 1, grant.D())

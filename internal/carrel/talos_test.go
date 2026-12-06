@@ -98,7 +98,7 @@ func TestAVMFromAnImageWithPortsHasNoSSH(t *testing.T) {
 		t.Fatal("ISO install details on a Talos VM", pub)
 	}
 	// Its ide2 is the cloud-init drive: no media.
-	if f := attempt(func() { e.Media(m, D{"action": "eject"}, tenant) }); f == nil {
+	if f := attempt(func() { e.Media("machine_iso_detach", m, D{}, tenant) }); f == nil {
 		t.Fatal("media accepted on a Talos VM")
 	}
 	// The jump host forwards the declared ports, not SSH.

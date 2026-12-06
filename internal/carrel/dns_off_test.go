@@ -93,11 +93,11 @@ func TestSiteNamesRefusedWithoutDNSProvider(t *testing.T) {
 	ctx, alice, admin := context.Background(), person("alice", false), person("root", true)
 	https := D{"publications": []any{D{"machine": "web", "protocol": "https", "port": 8080, "sub": "app"}}}
 	for what, r := range map[string]D{
-		"domain_add":         app.Call(ctx, "domain_add", D{"machine": "web", "sub": "app", "target_port": 8080}, alice),
-		"domain_add dry run": app.Call(ctx, "domain_add", D{"machine": "web", "sub": "app", "target_port": 8080, "dry_run": true}, alice),
-		"domain_request":     app.Call(ctx, "domain_request", D{"name": "video.winlab.tw", "reason": "a talk"}, alice),
-		"deployment_plan":    app.Call(ctx, "deployment_plan", obj(copyValue(https)), alice),
-		"deployment_apply":   app.Call(ctx, "deployment_apply", obj(copyValue(https)), alice),
+		"domain_create":         app.Call(ctx, "domain_create", D{"machine": "web", "sub": "app", "target_port": 8080}, alice),
+		"domain_create dry run": app.Call(ctx, "domain_create", D{"machine": "web", "sub": "app", "target_port": 8080, "dry_run": true}, alice),
+		"domain_request":        app.Call(ctx, "domain_request", D{"name": "video.winlab.tw", "reason": "a talk"}, alice),
+		"deployment_plan":       app.Call(ctx, "deployment_plan", obj(copyValue(https)), alice),
+		"deployment_apply":      app.Call(ctx, "deployment_apply", obj(copyValue(https)), alice),
 	} {
 		// A queued tool answers with its operation, which carries the failure.
 		failure := obj(r["error"])
@@ -134,7 +134,7 @@ func TestSiteNamesRefusedWithoutDNSProvider(t *testing.T) {
 	}
 }
 
-// zone_add brings a zone's own token, so its names need no site provider:
+// zone_create brings a zone's own token, so its names need no site provider:
 // request, approval, publication, maintenance and removal all work, and
 // every provider call goes to the added zone.
 func TestAddedZoneWithoutDNSProvider(t *testing.T) {
@@ -151,23 +151,23 @@ func TestAddedZoneWithoutDNSProvider(t *testing.T) {
 	logs := captureLog(t)
 	app := NewApp(p, nil)
 	ctx, alice, admin := context.Background(), person("alice", false), person("root", true)
-	assertOK(t, app.Call(ctx, "zone_add", D{"name": "lab.example", "token": "zone-token-0123456789abcdef"}, admin))
+	assertOK(t, app.Call(ctx, "zone_create", D{"name": "lab.example", "token": "zone-token-0123456789abcdef"}, admin))
 	if zones := dicts(app.Call(ctx, "zone_list", D{}, admin)["zones"]); len(zones) != 1 || zones[0]["name"] != "lab.example" {
 		t.Fatalf("%s", encoded(zones))
 	}
 	assertCode(t, app.Call(ctx, "domain_request", D{"name": "video.winlab.tw", "reason": "a talk"}, alice), "unsupported")
 	request := app.Call(ctx, "domain_request", D{"name": "video.lab.example", "reason": "a talk"}, alice)
 	assertOK(t, request)
-	assertOK(t, app.Call(ctx, "request_approve", D{"id": obj(request["request"])["id"]}, admin))
-	added := app.Call(ctx, "domain_add", D{"machine": "web", "name": "video.lab.example", "target_port": 8080}, alice)
+	assertOK(t, app.Call(ctx, "request_approve", D{"request_id": obj(request["request"])["id"]}, admin))
+	added := app.Call(ctx, "domain_create", D{"machine": "web", "name": "video.lab.example", "target_port": 8080}, alice)
 	e := p.execution(ctx)
 	if d, found := domainNamed(e.domains(1), "video.lab.example"); !boolean(added["ok"]) || obj(added["operation"])["state"] != "succeeded" || !found || d.State != "ready" {
-		t.Fatalf("domain_add: %s, domain %+v", encoded(added), d)
+		t.Fatalf("domain_create: %s, domain %+v", encoded(added), d)
 	}
 	if err := attempt(func() { e.MaintainDomains(); e.MaintainGrants() }); err != nil || strings.Contains(logs.String(), "maintenance_failed") {
 		t.Fatalf("maintenance: %v\n%s", err, logs.String())
 	}
-	assertOK(t, app.Call(ctx, "domain_remove", D{"name": "video.lab.example"}, alice))
+	assertOK(t, app.Call(ctx, "domain_delete", D{"domain": "video.lab.example"}, alice))
 	if left := p.Store.Objects("domains", 1); len(left) != 0 {
 		t.Fatalf("%s", encoded(left))
 	}
@@ -188,9 +188,9 @@ func TestPreviewRefusedWithoutDNSProvider(t *testing.T) {
 	p, a := serviceFixture(t)
 	a.forges = fakeForge{"good": push("alice/hook", "42", "main"), "pr7": pullToken("alice/hook", "42", 7, "feature")}
 	alice, ctx := person("alice", false), context.Background()
-	assertOK(t, a.Call(ctx, "service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
+	assertOK(t, a.Call(ctx, "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
 	report(t, a, `{"revision":1,"services":[{"id":"t1-hook","current":"v1","versions":[{"version":"v1","state":"ready"}]}]}`)
-	assertOK(t, a.Call(ctx, "service_link", D{"service": "hook", "repo": "alice/hook", "previews": true}, alice))
+	assertOK(t, a.Call(ctx, "service_update", D{"service": "hook", "link": D{"repo": "alice/hook", "previews": true}}, alice))
 	img := "ghcr.io/alice/hook@sha256:" + strings.Repeat("a", 64)
 	do(t, a, "POST", "/services/v1/deploy/alice/hook", "good", strings.NewReader(`{"image":"`+img+`"}`))
 	report(t, a, `{"revision":2,"services":[{"id":"t1-hook","current":"v2","versions":[{"version":"v2","state":"ready"}]}]}`)
@@ -199,8 +199,8 @@ func TestPreviewRefusedWithoutDNSProvider(t *testing.T) {
 	if code != 409 || obj(out["error"])["feature"] != "site_names" {
 		t.Fatalf("preview: %d %s", code, encoded(out))
 	}
-	assertCode(t, a.Call(ctx, "service_link", D{"service": "hook", "repo": "alice/hook", "previews": true}, alice), "unsupported")
-	assertOK(t, a.Call(ctx, "service_link", D{"service": "hook", "repo": "alice/hook"}, alice))
+	assertCode(t, a.Call(ctx, "service_update", D{"service": "hook", "link": D{"repo": "alice/hook", "previews": true}}, alice), "unsupported")
+	assertOK(t, a.Call(ctx, "service_update", D{"service": "hook", "link": D{"repo": "alice/hook"}}, alice))
 	if p.Store.Get("services", serviceID(1, "pr-7-hook")) != nil || len(p.Store.Objects("domains", 1)) != 0 {
 		t.Fatal("a refused preview left a service or a domain")
 	}
@@ -247,8 +247,8 @@ func TestSiteNamesPausedAfterProviderRemoved(t *testing.T) {
 	// for a paused name is refused before the authority hears of it.
 	app := NewApp(p, nil)
 	runQueue(p)
-	assertOK(t, app.Call(ctx, "domain_remove", D{"name": grant.Name}, person("alice", false)))
-	assertOK(t, app.Call(ctx, "domain_remove", D{"name": "app.alice.winlab.tw"}, person("alice", false)))
+	assertOK(t, app.Call(ctx, "domain_delete", D{"domain": grant.Name}, person("alice", false)))
+	assertOK(t, app.Call(ctx, "domain_delete", D{"domain": "app.alice.winlab.tw"}, person("alice", false)))
 	if left := p.Store.Objects("domains", 1); len(left) != 0 {
 		t.Fatalf("%s", encoded(left))
 	}
@@ -264,13 +264,13 @@ func TestSiteNamesPausedAfterProviderRemoved(t *testing.T) {
 		t.Fatalf("issue: %v", refusal)
 	}
 	p.Store.Put("domain_grants", grant.ID, 1, grant.D())
-	r := app.Call(ctx, "domain_add", D{"machine": "web", "name": grant.Name, "target_port": 8080, "dry_run": true}, person("alice", false))
+	r := app.Call(ctx, "domain_create", D{"machine": "web", "name": grant.Name, "target_port": 8080, "dry_run": true}, person("alice", false))
 	if failure := obj(r["error"]); failure["code"] != "unsupported" || failure["feature"] != "site_names" {
 		t.Fatalf("%s", encoded(r))
 	}
 }
 
-// The app_link hints do not point a member at a name the site cannot publish.
+// The app_create hints do not point a member at a name the site cannot publish.
 func TestAppLinkHintsWithoutDNSProvider(t *testing.T) {
 	p, _ := dnsOffFixture(t)
 	p.Config.AppsDir = t.TempDir()
@@ -284,9 +284,9 @@ func TestAppLinkHintsWithoutDNSProvider(t *testing.T) {
 		} else {
 			in["repo"] = "alice/site"
 		}
-		r := app.Call(context.Background(), "app_link", in, person("alice", false))
+		r := app.Call(context.Background(), "app_create", in, person("alice", false))
 		assertOK(t, r)
-		if steps := string(encoded(r["next_steps"])); strings.Contains(steps, "Publish the port with domain_add") || !strings.Contains(steps, "no DNS provider") {
+		if steps := string(encoded(r["next_steps"])); strings.Contains(steps, "Publish the port with domain_create") || !strings.Contains(steps, "no DNS provider") {
 			t.Fatalf("%q: %s", mode, steps)
 		}
 	}
@@ -346,6 +346,38 @@ func TestResumedDeploymentStopsWithoutDNSProvider(t *testing.T) {
 	}
 	if got := p.Store.Get("machines", "1001"); got["state"] != "queued" {
 		t.Fatalf("machine state %v", got["state"])
+	}
+}
+
+// A pair the operator placed is a plain directory, and a pair carrel issues is
+// a link: when the site gets a DNS provider later, the issued pair must take
+// the name, and the placed one is kept beside it (#1492).
+func TestAnIssuedPairTakesThePlaceOfAPlacedOne(t *testing.T) {
+	p, _ := dnsOffFixture(t)
+	e := p.execution(context.Background())
+	dir := filepath.Join(p.Config.CertificateDir, "live", originLineage)
+	must(os.MkdirAll(dir, 0o700))
+	placed, placedKey := testPair(t)
+	must(os.WriteFile(filepath.Join(dir, "fullchain.pem"), placed, 0o600))
+	must(os.WriteFile(filepath.Join(dir, "privkey.pem"), placedKey, 0o600))
+	issued, issuedKey := testPair(t)
+	e.storeCertificate(originLineage, issued, issuedKey)
+	path, _, ok := e.originFiles()
+	if got, err := os.ReadFile(path); !ok || err != nil || string(got) != string(issued) {
+		t.Fatal("the live pair is not the issued one", ok, err)
+	}
+	kept, _ := filepath.Glob(filepath.Join(p.Config.CertificateDir, "placed", originLineage+"-*", "fullchain.pem"))
+	if len(kept) != 1 {
+		t.Fatal("the placed pair was not kept", kept)
+	}
+	if got, _ := os.ReadFile(kept[0]); string(got) != string(placed) {
+		t.Fatal("the kept pair is not the placed one")
+	}
+	// The next generation replaces a link, as before.
+	again, againKey := testPair(t)
+	e.storeCertificate(originLineage, again, againKey)
+	if kept, _ := filepath.Glob(filepath.Join(p.Config.CertificateDir, "placed", "*")); len(kept) != 1 {
+		t.Fatal("an issued pair was set aside", kept)
 	}
 }
 

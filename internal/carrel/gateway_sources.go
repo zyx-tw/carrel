@@ -327,7 +327,7 @@ func appendGrantSites(lines []string, certificates map[string]D, grants map[stri
 		certificates[lineage] = checkedPair(bundle, probe)
 		lines = append(lines, "https://"+g.Name+" {", " tls "+gatewayCerts+"/"+lineage+"/fullchain.pem "+gatewayCerts+"/"+lineage+"/privkey.pem")
 		if g.Kind == "exact" {
-			// domain_proxy's check through Cloudflare reads this: only the
+			// domain_update's check through Cloudflare reads this: only the
 			// gateway knows the grant's id, so a stale host cannot pass (#166).
 			lines = append(lines, " handle "+probePath+" {", "  respond \""+g.ID+"\" 200", " }")
 		}

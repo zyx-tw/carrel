@@ -46,7 +46,7 @@ func TestAMachineOnAPrivateSiteThroughTheAPI(t *testing.T) {
 	runQueue(p)
 	app := NewApp(p, nil)
 	who := person("alice", false)
-	assertOK(t, app.Call(ctx, "ssh_key_add", D{"key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGold golden"}, who))
+	assertOK(t, app.Call(ctx, "ssh_key_create", D{"key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGold golden"}, who))
 	r := app.Call(ctx, "machine_create", D{"name": "home", "site": st.Name}, who)
 	assertOK(t, r)
 	// The fake guest never reports its initialization, so the create ends
@@ -74,12 +74,12 @@ func TestAMachineOnAPrivateSiteThroughTheAPI(t *testing.T) {
 	}{
 		{"machine_get", D{"machine": "home"}},
 		{"machine_power", D{"machine": "home", "action": "shutdown"}},
-		{"machine_resize", D{"machine": "home", "memory_mb": 4096, "dry_run": true}},
+		{"machine_update", D{"machine": "home", "memory_mb": 4096, "dry_run": true}},
 		{"machine_rename", D{"machine": "home", "name": "home2", "confirm": "home"}},
 		{"snapshot_create", D{"machine": "home2", "name": "s1"}},
 		{"machine_freeze", D{"machine": "home2", "confirm": "home2", "dry_run": true}},
-		{"port_open", D{"machine": "home2", "port": 80, "proto": "tcp"}},
-		{"vip_add", D{"name": "v", "machines": []any{"home2"}}},
+		{"port_create", D{"machine": "home2", "port": 80, "proto": "tcp"}},
+		{"vip_create", D{"name": "v", "machines": []any{"home2"}}},
 		{"machine_delete", D{"machine": "home2", "confirm": "home2"}},
 	} {
 		out := app.Call(ctx, call.tool, call.args, who)
@@ -92,7 +92,7 @@ func TestAMachineOnAPrivateSiteThroughTheAPI(t *testing.T) {
 			}
 		}
 		t.Log(call.tool, str(obj(out["error"])["code"]), str(obj(out["error"])["message"]))
-		refused := map[string]string{"snapshot_create": "", "machine_freeze": "", "port_open": "private site", "vip_add": "private site"}
+		refused := map[string]string{"snapshot_create": "", "machine_freeze": "", "port_create": "private site", "vip_create": "private site"}
 		if want, ok := refused[call.tool]; ok && (out["error"] == nil || !strings.Contains(str(obj(out["error"])["message"]), want)) {
 			t.Fatal(call.tool, "was not refused", string(encoded(out)))
 		}

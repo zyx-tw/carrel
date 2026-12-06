@@ -495,6 +495,54 @@ func TestToolCallsBecomeSpans(t *testing.T) {
 	}
 }
 
+// A plugin tool no node reports now keeps its name on the span, so the error
+// names the plugin that is gone. A name nobody ever registered stays one label.
+func TestAnUnreportedPluginToolKeepsItsNameOnTheSpan(t *testing.T) {
+	p := withMeasuredCopies(t)
+	c := newCollector(t)
+	tel, _ := telemetryFixture(t, c, slog.NewJSONHandler(io.Discard, nil))
+	p.Telemetry = tel
+	app := NewApp(p, nil)
+	ctx := context.Background()
+	assertOK(t, app.Call(ctx, "copies_list", D{"machine": "web"}, person("alice", false)))
+	reportPlugins(p, nil)
+	assertCode(t, app.Call(ctx, "copies_list", D{"machine": "web"}, person("alice", false)), "unavailable")
+	assertCode(t, app.Call(ctx, "copies_never_listed", D{}, person("alice", false)), "invalid")
+	tel.Close()
+
+	posts := c.seen("/v1/traces")
+	if len(posts) != 1 {
+		t.Fatal(posts)
+	}
+	spans := arr(walk(posts[0].body, "resourceSpans", 0, "scopeSpans", 0, "spans"))
+	if len(spans) != 3 {
+		t.Fatal(spans)
+	}
+	attr := func(s any, key string) string {
+		for _, a := range arr(obj(s)["attributes"]) {
+			if obj(a)["key"] == key {
+				return str(walk(a, "value", "stringValue"))
+			}
+		}
+		return ""
+	}
+	// status code 1 is OK and 2 is ERROR: an unreported plugin is a fault of the site.
+	for i, want := range []struct {
+		tool, outcome string
+		status        float64
+	}{
+		{"copies_list", "ok", 1},
+		{"copies_list", "unavailable", 2},
+		{"unknown", "invalid", 1},
+	} {
+		s := spans[i]
+		if obj(s)["name"] != want.tool || attr(s, "carrel.tool") != want.tool || attr(s, "carrel.outcome") != want.outcome ||
+			num(walk(s, "status", "code")) != want.status {
+			t.Fatalf("span %d: %s", i, encoded(s))
+		}
+	}
+}
+
 // startTelemetry reports capacity on its own clock, as soon as Start runs.
 func TestStartTelemetryReportsCapacityAtOnce(t *testing.T) {
 	p, _, _ := nodeFixture(t)
@@ -513,7 +561,7 @@ func TestStartTelemetryReportsCapacityAtOnce(t *testing.T) {
 	}
 }
 
-// A skill_get span names the skill and its version, and usage_report counts
+// A skill_get span names the skill and its version, and usage_get counts
 // reads per version and the errors that follow in the next 20 calls.
 func TestSkillGetSpanAndUsageReport(t *testing.T) {
 	p, _ := fixture(t)
@@ -523,11 +571,11 @@ func TestSkillGetSpanAndUsageReport(t *testing.T) {
 	app := NewApp(p, nil)
 	ctx := context.Background()
 	alice, root := person("alice", false), person("root", true)
-	assertOK(t, app.Call(ctx, "skill_get", D{"name": "rescue"}, alice))
+	assertOK(t, app.Call(ctx, "skill_get", D{"skill": "rescue"}, alice))
 	assertCode(t, app.Call(ctx, "machine_get", D{"machine": "missing"}, alice), "not_found")
-	assertOK(t, app.Call(ctx, "skill_get", D{"name": "rescue"}, alice))
-	assertCode(t, app.Call(ctx, "skill_get", D{"name": "missing"}, alice), "not_found")
-	report := app.Call(ctx, "usage_report", D{}, root)
+	assertOK(t, app.Call(ctx, "skill_get", D{"skill": "rescue"}, alice))
+	assertCode(t, app.Call(ctx, "skill_get", D{"skill": "missing"}, alice), "not_found")
+	report := app.Call(ctx, "usage_get", D{}, root)
 	assertOK(t, report)
 	tel.Close()
 

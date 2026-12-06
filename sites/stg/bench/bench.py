@@ -93,7 +93,7 @@ class MCP:
     def wait(self, out):
         op = out.get("operation") or {}
         while op and op.get("state") not in ("succeeded", "failed", "canceled"):
-            op = self.call("operation_get", {"id": op["id"], "wait_seconds": 25}).get("operation", op)
+            op = self.call("operation_get", {"operation_id": op["id"], "wait_seconds": 25}).get("operation", op)
         if op and op.get("state") != "succeeded":
             raise RuntimeError(
                 f"operation {op.get('id')} {op.get('state')}: {json.dumps(op.get('error'))[:300]}"

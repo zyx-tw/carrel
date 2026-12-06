@@ -28,7 +28,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = "NYCU-WinLab/carrel"
+REPO = "zyx-tw/carrel"
 BINARIES = ("carrel", "carrel-deployd", "carrel-fetch")
 # Shipped since the agent (PLAN 8.6); an older release has none.
 OPTIONAL = ("carrel-agent",)
@@ -86,11 +86,13 @@ def download(url, path):
         shutil.copyfileobj(response, out)
 
 
-def fetch_release(tag, local=False):
+def fetch_release(tag, local=False, held=None, sha256=None):
     """Download a release archive, check it against SHA256SUMS and unpack it.
 
     Returns the directory holding dist/, scripts/ and REVISION. The archive is
-    trusted as far as the release's SHA256SUMS, fetched over HTTPS from GitHub."""
+    trusted as far as the release's SHA256SUMS, fetched over HTTPS from GitHub.
+    With held, the archive is that file and nothing is downloaded: it is
+    trusted as far as sha256, the digest its caller pinned (#1481)."""
     if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
         raise SystemExit("A release is a tag such as v0.11.0")
     work = Path(tempfile.mkdtemp(prefix="carrel-" + tag + "-"))
@@ -98,14 +100,19 @@ def fetch_release(tag, local=False):
     atexit.register(shutil.rmtree, work, ignore_errors=True)
     name = f"carrel-{tag}-linux-amd64"
     archive = work / (name + ".tar.gz")
-    if local:
-        for file in (archive.name, "SHA256SUMS"):
-            download(f"https://github.com/{REPO}/releases/download/{tag}/{file}", work / file)
+    if held:
+        archive = held
+        if hashlib.sha256(archive.read_bytes()).hexdigest() != sha256:
+            raise SystemExit("The release archive does not match --archive-sha256")
     else:
-        run(["gh", "release", "download", tag, "-R", REPO, "-p", archive.name, "-p", "SHA256SUMS", "-D", str(work)])
-    sums = dict(reversed(line.split()) for line in (work / "SHA256SUMS").read_text().splitlines() if line.strip())
-    if sums.get(archive.name) != hashlib.sha256(archive.read_bytes()).hexdigest():
-        raise SystemExit("The release archive does not match SHA256SUMS")
+        if local:
+            for file in (archive.name, "SHA256SUMS"):
+                download(f"https://github.com/{REPO}/releases/download/{tag}/{file}", work / file)
+        else:
+            run(["gh", "release", "download", tag, "-R", REPO, "-p", archive.name, "-p", "SHA256SUMS", "-D", str(work)])
+        sums = dict(reversed(line.split()) for line in (work / "SHA256SUMS").read_text().splitlines() if line.strip())
+        if sums.get(archive.name) != hashlib.sha256(archive.read_bytes()).hexdigest():
+            raise SystemExit("The release archive does not match SHA256SUMS")
     with tarfile.open(archive) as tar:
         for member in tar.getmembers():
             parts = Path(member.name).parts
@@ -233,6 +240,9 @@ def main():
                         help="Optional candidate templates.json to merge after immutable-template validation")
     parser.add_argument("--config", type=Path,
                         help="With --local: CT 100's config.json, written only when CT 100 has none")
+    parser.add_argument("--archive", type=Path,
+                        help="With --local: this copy of the release archive, not a download (needs --archive-sha256)")
+    parser.add_argument("--archive-sha256", help="The SHA-256 --archive must have")
     args = parser.parse_args()
     if args.host is not None and not re.fullmatch(r"[A-Za-z0-9_.@][A-Za-z0-9_.@-]*", args.host):
         parser.error("invalid host")
@@ -240,6 +250,10 @@ def main():
         parser.error("--local installs a published release: give --release")
     if args.config and not args.local:
         parser.error("--config is for --local; on a workstation, write CT 100's config.json first")
+    if bool(args.archive) != bool(args.archive_sha256) or (args.archive and not args.local):
+        parser.error("--archive and --archive-sha256 go together, with --local")
+    if args.archive_sha256 and not re.fullmatch(r"[0-9a-f]{64}", args.archive_sha256):
+        parser.error("--archive-sha256 is 64 lowercase hex digits")
     if args.release and not re.fullmatch(r"v\d+\.\d+\.\d+", args.release):
         # Before serving(): a malformed tag must not print unchanged (#1274).
         parser.error("--release is a tag such as v0.11.0")
@@ -259,7 +273,7 @@ def main():
         print(json.dumps({"version": health["version"], "unchanged": True}))
         return
     if args.release:
-        unpacked = fetch_release(args.release, local=args.local)
+        unpacked = fetch_release(args.release, local=args.local, held=args.archive, sha256=args.archive_sha256)
         artifacts, scripts = unpacked / "dist", unpacked / "scripts"
         version, revision = args.release[1:], (unpacked / "REVISION").read_text().strip()
     else:

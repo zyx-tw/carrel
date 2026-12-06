@@ -1,5 +1,6 @@
 """scripts/install.sh in dry-run mode, with Proxmox commands stubbed (#569)."""
 
+import hashlib
 import json
 import os
 import subprocess
@@ -273,6 +274,31 @@ def test_the_first_exit_node_installs_a_release_with_its_config(tmp_path):
     assert "Next: run install.sh again" not in r.stdout
 
 
+def test_a_held_release_archive_goes_to_the_deploy_with_its_digest(tmp_path):
+    config = tmp_path / "config.json"
+    config.write_text("{}")
+    held = tmp_path / "carrel-v0.40.0-linux-amd64.tar.gz"
+    held.write_bytes(b"archive")
+    digest = "a" * 64
+    base = ("n1", "--admin-key", "KEY", "--release", "v0.40.0", "--config", config)
+    r = install(tmp_path, *base, "--release-archive", held, "--release-sha256", digest)
+    assert r.returncode == 0, r.stderr
+    assert (
+        f"deploy-go.py --local --release v0.40.0 --config {config} --archive {held} --archive-sha256 {digest}"
+        in r.stdout
+    )
+    short = install(tmp_path, *base, "--release-archive", held, "--release-sha256", "abc")
+    assert short.returncode != 0 and "--release-sha256" in short.stderr
+    missing = install(
+        tmp_path, *base, "--release-archive", tmp_path / "none.tar.gz", "--release-sha256", digest
+    )
+    assert missing.returncode != 0 and "is not a file" in missing.stderr
+    alone = install(
+        tmp_path, "n1", "--admin-key", "KEY", "--release-archive", held, "--release-sha256", digest
+    )
+    assert alone.returncode != 0 and "--release-archive needs --release" in alone.stderr
+
+
 def test_a_release_goes_to_the_first_exit_node_only(tmp_path):
     r = install(tmp_path, "n2", "--join", "n1", "--release", "v0.29.0")
     assert r.returncode != 0 and "runs on the first exit node" in r.stderr
@@ -316,7 +342,7 @@ def test_config_with_a_release_before_check_config_stops_first(tmp_path):
 def test_a_release_from_v0_30_0_fetches_and_checks_its_image(tmp_path):
     r = install(tmp_path, "n1", "--admin-key", "KEY", "--release", "v0.30.0")
     assert r.returncode == 0, r.stderr
-    base = "https://github.com/NYCU-WinLab/carrel/releases/download/v0.30.0"
+    base = "https://github.com/zyx-tw/carrel/releases/download/v0.30.0"
     out = r.stdout
     for file in ("debian-13-minimal.SHA256SUMS", "debian-13-minimal.json", "debian-13-minimal.qcow2.zst"):
         assert f"{base}/{file}" in out
@@ -326,6 +352,80 @@ def test_a_release_from_v0_30_0_fetches_and_checks_its_image(tmp_path):
         "build-templates.py --prepared-dir /var/lib/carrel/prepared/v0.30.0 --image debian-13-minimal" in out
     )
     assert out.index("build-templates.py") < out.index("deploy-go.py --local --release v0.30.0")
+
+
+def test_a_pinned_checksum_file_is_checked_before_the_image(tmp_path):
+    pin = "b" * 64
+    base = ("n1", "--admin-key", "KEY", "--release", "v0.44.0")
+    r = install(tmp_path, *base, "--image-sums-sha256", pin)
+    assert r.returncode == 0, r.stderr
+    sums = "/var/lib/carrel/prepared/v0.44.0/debian-13-minimal.SHA256SUMS"
+    pinned = r.stdout.index(f"echo '{pin}  {sums}' | sha256sum -c --strict --quiet")
+    fetched = r.stdout.index("releases/download/v0.44.0/debian-13-minimal.qcow2.zst")
+    assert fetched < pinned < r.stdout.index("test $(wc -l") < r.stdout.index("zstd -q -d")
+    # Without the option nothing compares the checksum file with a digest.
+    plain = install(tmp_path, *base)
+    assert plain.returncode == 0 and "| sha256sum -c" not in plain.stdout
+
+
+def test_a_pin_that_would_not_be_used_is_refused(tmp_path):
+    pin = "b" * 64
+    base = ("n1", "--admin-key", "KEY")
+    short = install(tmp_path, *base, "--release", "v0.44.0", "--image-sums-sha256", "abc")
+    assert short.returncode != 0 and "64 lowercase hex digits" in short.stderr
+    alone = install(tmp_path, *base, "--image-sums-sha256", pin)
+    assert alone.returncode != 0 and "--image-sums-sha256 needs --release" in alone.stderr
+    old = install(tmp_path, *base, "--release", "v0.29.0", "--image-sums-sha256", pin)
+    assert old.returncode != 0 and "carries no image" in old.stderr
+    own = tmp_path / "prepared"
+    own.mkdir()
+    other = install(
+        tmp_path, *base, "--release", "v0.44.0", "--prepared-dir", own, "--image-sums-sha256", pin
+    )
+    assert other.returncode != 0 and "--prepared-dir names another one" in other.stderr
+
+
+def kept(tmp_path, pin=None, **changed):
+    """Run install.sh's check of a kept image on a directory made here: its exit code."""
+    script = (ROOT / "scripts/install.sh").read_text()
+    bodies = [part.split("\nPY\n")[0] for part in script.split("<<'PY'\n")[1:]]
+    (check,) = [body for body in bodies if "debian-13-minimal.SHA256SUMS" in body]
+    # The check is given the pin: with an empty one it would keep any image that matches its manifest.
+    assert 'python3 - "$prepared" "$image_sums_sha256" <<\'PY\'' in script
+    d = tmp_path / "kept"
+    d.mkdir(exist_ok=True)
+    image = b"image"
+    manifest = json.dumps({"sha256": hashlib.sha256(image).hexdigest()}).encode()
+    sums = (
+        f"{hashlib.sha256(manifest).hexdigest()}  debian-13-minimal.json\n{'c' * 64}  debian-13-minimal.qcow2.zst\n"
+    ).encode()
+    files = {
+        "debian-13-minimal.qcow2": image,
+        "debian-13-minimal.json": manifest,
+        "debian-13-minimal.SHA256SUMS": sums,
+    }
+    for name, content in files.items():
+        content = changed.get(name.rsplit(".", 1)[-1], content)
+        if content is None:
+            (d / name).unlink(missing_ok=True)
+        else:
+            (d / name).write_bytes(content)
+    pin = hashlib.sha256(sums).hexdigest() if pin is None else pin
+    return subprocess.run(["python3", "-", d, pin], input=check, text=True, check=False).returncode
+
+
+def test_a_kept_image_is_kept_only_when_it_leads_back_to_the_pin(tmp_path):
+    assert kept(tmp_path) == 0
+    # No pin: the image and its manifest, as before.
+    assert kept(tmp_path, pin="", SHA256SUMS=None) == 0
+    assert kept(tmp_path, pin="b" * 64) != 0
+    assert kept(tmp_path, SHA256SUMS=None) != 0
+    assert kept(tmp_path, qcow2=b"another image") != 0
+    # A manifest that agrees with the image, but is not the one the pinned file lists.
+    swapped = json.dumps({"sha256": hashlib.sha256(b"another image").hexdigest()}).encode()
+    assert kept(tmp_path, qcow2=b"another image", json=swapped) != 0
+    assert kept(tmp_path, pin="", qcow2=b"another image", json=swapped) == 0
+    assert kept(tmp_path, json=b"not json") != 0
 
 
 def test_a_release_before_v0_30_0_fetches_no_image(tmp_path):
