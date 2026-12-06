@@ -270,16 +270,34 @@ var providerError = regexp.MustCompile(`^[a-z0-9_.-]{1,64}$`)
 // gets a 503 with no reason, and the reason is in the provider's own log: this
 // line says when to look, with the provider's status and error code. Never the
 // body, which can hold a token, or error_description, which can name a member.
+// A member who went away before the provider answered was refused nothing.
 func refusedExchange(grant string, tokens D, status int, err error) {
+	if errors.Is(err, context.Canceled) {
+		return
+	}
 	code, _ := tokens["error"].(string)
 	if !providerError.MatchString(code) {
 		code = ""
 	}
 	args := []any{"grant", grant, "status", status, "provider_error", code}
 	if err != nil {
-		args = append(args, "error", err.Error())
+		args = append(args, "error", exchangeError(err))
 	}
 	slog.Warn("token_exchange_refused", args...)
+}
+
+// exchangeError is err as a short line for the log. Go quotes what a broken
+// reply held (its first line, a header) in the error, and a broken provider
+// can put anything there: the line says that it was malformed, not what it was.
+func exchangeError(err error) string {
+	text := err.Error()
+	if i := strings.Index(text, "malformed "); i >= 0 {
+		text = text[:i] + "malformed reply"
+	}
+	if len(text) > 200 {
+		text = text[:200]
+	}
+	return text
 }
 func (o *OAuth) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer func() {

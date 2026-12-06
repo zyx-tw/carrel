@@ -1,9 +1,11 @@
 package carrel
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -42,6 +44,43 @@ type tokenVerifier struct{}
 
 func (tokenVerifier) Verify(_ context.Context, token string) (D, error) {
 	return D{"sub": strings.TrimPrefix(token, "token-"), "username": "x"}, nil
+}
+
+func TestTheConsoleLogsAnExchangeTheProviderRefuses(t *testing.T) {
+	p, b := fixture(t)
+	b.call = func(r D, _ string) (any, error) { return D{"status": "running"}, nil }
+	keycloak := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		jsonResponse(w, 400, D{"error": "unauthorized_client", "error_description": "alice may not"})
+	}))
+	defer keycloak.Close()
+	srv := httptest.NewUnstartedServer(nil)
+	origin := "http://" + srv.Listener.Addr().String()
+	oauth := &OAuth{Store: p.Store, Origin: origin, Issuer: keycloak.URL, ClientID: "carrel-mcp", Verifier: tokenVerifier{}, HTTP: keycloak.Client()}
+	console := consoleHandler{p: p, o: oauth, ping: 100 * time.Millisecond}
+	oauth.Console = console.finish
+	mux := http.NewServeMux()
+	mux.Handle("/oauth/", oauth)
+	mux.Handle("/console/", console)
+	srv.Config.Handler = mux
+	srv.Start()
+	defer srv.Close()
+	p.Config.Origin = origin
+	seedMachine(p, "web", 10100)
+	link := str(p.execution(context.Background()).ConsoleURL(D{"machine": "web"}, D{"sub": "alice"}, p.Store.TenantN(1))["url"])
+	var logs bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	defer slog.SetDefault(old)
+	client := &http.Client{Jar: newJar(), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	r, err := client.Get(link)
+	must(err)
+	to, _ := url.Parse(r.Header.Get("Location"))
+	r, err = client.Get(origin + "/oauth/callback?" + url.Values{"state": {to.Query().Get("state")}, "code": {"c"}, "iss": {keycloak.URL}}.Encode())
+	must(err)
+	if line := logs.String(); r.StatusCode != 503 || strings.Count(line, "token_exchange_refused") != 1 || !strings.Contains(line, "grant=authorization_code") ||
+		!strings.Contains(line, "provider_error=unauthorized_client") || strings.Contains(line, "alice may not") {
+		t.Fatal("refused console sign-in", r.StatusCode, line)
+	}
 }
 
 func TestTheConsoleOpensOnlyForTheMemberWhoAskedOnce(t *testing.T) {

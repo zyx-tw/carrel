@@ -8,7 +8,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -296,6 +298,45 @@ func TestOAuthRefusedExchangeIsLoggedWithoutItsBody(t *testing.T) {
 	p.Store.OAuthPut("refresh", digest("held-refresh"), D{"client": "desktop", "offline": true}, 0)
 	if w := authRequest(o, "/oauth/token", url.Values{"client_id": {"desktop"}, "grant_type": {"refresh_token"}, "refresh_token": {"held-refresh"}}); w.Code != 400 || logs.Len() != 0 {
 		t.Fatal("invalid_grant", w.Code, logs.String())
+	}
+}
+func TestOAuthRefusedExchangeLogsNoPartOfABrokenReply(t *testing.T) {
+	// A reply that is no HTTP: Go's error quotes its first line.
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	must(err)
+	defer listener.Close()
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			_, _ = conn.Write([]byte("leaked-in-the-first-line\r\n\r\n"))
+			_ = conn.Close()
+		}
+	}()
+	p, _ := fixture(t)
+	p.Store.OAuthPut("client", "desktop", D{"client_id": "desktop"}, 0)
+	o := &OAuth{Store: p.Store, Origin: "https://carrel.test", Issuer: "http://" + listener.Addr().String(), ClientID: "carrel-mcp", HTTP: http.DefaultClient, Verifier: testVerifier{who: person("alice", false)}}
+	var logs bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	defer slog.SetDefault(old)
+	p.Store.OAuthPut("refresh", digest("held-refresh"), D{"client": "desktop", "offline": true}, 0)
+	if w := authRequest(o, "/oauth/token", url.Values{"client_id": {"desktop"}, "grant_type": {"refresh_token"}, "refresh_token": {"held-refresh"}}); w.Code != 503 {
+		t.Fatal("broken reply", w.Code, w.Body)
+	}
+	if line := logs.String(); !strings.Contains(line, "token_exchange_refused") || !strings.Contains(line, "malformed reply") || strings.Contains(line, "leaked") {
+		t.Fatal("log line", line)
+	}
+	if text := exchangeError(errors.New(strings.Repeat("x", 500))); len(text) != 200 {
+		t.Fatal("a long error is not cut", len(text))
+	}
+	// The member went away: nothing was refused, so nothing is logged.
+	logs.Reset()
+	refusedExchange("refresh_token", nil, 0, fmt.Errorf("Post: %w", context.Canceled))
+	if logs.Len() != 0 {
+		t.Fatal("a cancelled request was logged", logs.String())
 	}
 }
 func TestOAuthStatePersistenceAcrossDatabaseReopen(t *testing.T) {
