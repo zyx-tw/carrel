@@ -51,7 +51,9 @@ credential="Sign in here as root with the password $(cat "$home/root-password")"
 say "carrel is installing on this machine. This takes a few minutes." "$credential"
 
 name=carrel-$tag-linux-amd64
-if [[ ! -x $home/$name/scripts/install.sh ]]; then
+# The checked archive is kept: carrel-setup installs the control plane from
+# it, so both halves of the install are the release this image pins.
+if [[ ! -x $home/$name/scripts/install.sh || ! -f $home/$name.tar.gz ]]; then
 	# A run that failed here left its archive behind.
 	rm -rf "$home"/fetch.*
 	work=$(mktemp -d "$home/fetch.XXXXXX")
@@ -61,6 +63,7 @@ if [[ ! -x $home/$name/scripts/install.sh ]]; then
 	tar -xzf "$work/$name.tar.gz" -C "$work"
 	rm -rf "${home:?}/$name"
 	mv "$work/$name" "$home/$name"
+	mv "$work/$name.tar.gz" "$home/$name.tar.gz"
 	rm -rf "$work"
 fi
 scripts=$home/$name/scripts
@@ -71,7 +74,8 @@ python3 "$scripts/carrel-setup.py" site-file >/var/lib/carrel/setup/cluster.json
 "$scripts/install.sh" --site /var/lib/carrel/setup/cluster.json --admin-key /root/.ssh/carrel-admin.pub
 
 install -d -m 755 /etc/carrel
-printf '{"release": "%s", "scripts": "%s"}\n' "$tag" "$scripts" >/etc/carrel/install.json
+printf '{"release": "%s", "scripts": "%s", "archive": "%s", "sha256": "%s"}\n' \
+	"$tag" "$scripts" "$home/$name.tar.gz" "$sha256" >/etc/carrel/install.json
 printf '#!/bin/sh\nexec python3 %s/carrel-setup.py "$@"\n' "$scripts" >/usr/local/sbin/carrel-setup
 chmod 755 /usr/local/sbin/carrel-setup
 

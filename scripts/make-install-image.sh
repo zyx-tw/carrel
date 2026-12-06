@@ -23,9 +23,12 @@
 #     the console. --ssh-key adds a public key that signs in as root.
 #
 # The release is pinned twice: by tag, and by the SHA-256 of its archive,
-# read once here from the release's SHA256SUMS. --archive-url and
-# --archive-sha256 name another copy of the archive, for a mirror or a build
-# that is not released yet.
+# read once here from the release's SHA256SUMS. first-boot.sh installs the
+# node side from that archive and keeps it, and carrel-setup installs the
+# control plane from the same file. --archive-url and --archive-sha256 name
+# another copy of the archive: a mirror, or a test build of that tag.
+# The guest template image is not in the archive: carrel-setup fetches it
+# from the release and checks it against the release's own checksum file.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -141,7 +144,10 @@ chmod u+w "$work/grub.cfg"
 entry="Install carrel (ERASES the first disk)"
 sed -i -e 's/^\( *set timeout\)=10$/\1=-1/' \
 	-e "0,/menuentry 'Install Proxmox VE (Automated)'/s//menuentry '$entry'/" "$work/grub.cfg"
-if ! grep -q '^ *set timeout=-1$' "$work/grub.cfg" || ! grep -qF "menuentry '$entry'" "$work/grub.cfg"; then
+# Every timeout in the menu must be the one that waits: BIOS and UEFI both
+# read this file (the copies under /efi only source it).
+if ! grep -q '^ *set timeout=-1$' "$work/grub.cfg" || ! grep -qF "menuentry '$entry'" "$work/grub.cfg" ||
+	grep -E '^ *set timeout=' "$work/grub.cfg" | grep -qv -- '=-1$'; then
 	die "the boot menu of $iso is not the one this script knows: the image would install without asking"
 fi
 # In place, as the assistant itself changes an image: writing a new image

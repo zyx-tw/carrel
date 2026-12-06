@@ -213,6 +213,10 @@ must reach it: `carrel-setup` checks that first. Carrel reaches public addresses
 on a private network does not work yet (#1485). A set left out is meant to come from the main site
 (PLAN 8.4, Federation), which does not exist yet, so today both sets are required.
 
+It installs the control plane from the archive the first start checked against the image's digest.
+Only the guest template image is fetched now, from the same release, and checked against that
+release's own checksum file.
+
 Check: it prints the answer of `/healthz`, then the DNS record to add and the line that connects
 an agent:
 

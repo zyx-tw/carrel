@@ -194,7 +194,9 @@ def setup(args):
     path.touch(mode=0o600)
     path.write_text(json.dumps(config, indent=2) + "\n")
     scripts = Path(install["scripts"])
-    run(scripts / "install.sh", "--site", SITE, "--release", install["release"], "--config", path)
+    # The archive first-boot.sh checked against the image's digest: no second download by tag alone.
+    pinned = ("--release-archive", install["archive"], "--release-sha256", install["sha256"])
+    run(scripts / "install.sh", "--site", SITE, "--release", install["release"], "--config", path, *pinned)
     if args.certificate:
         place_certificate(args.certificate, args.key)
     address = site["nodes"][0]["address"]
