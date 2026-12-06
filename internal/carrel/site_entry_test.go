@@ -28,7 +28,7 @@ func TestAPrivateMachineTakesALabPortOnlyAfterApproval(t *testing.T) {
 	p, app, st, _ := entryFixture(t)
 	ctx, alice, admin := context.Background(), person("alice", false), person("root", true)
 	open := D{"machine": "home", "port": 22, "proto": "tcp"}
-	if out := app.Call(ctx, "port_open", open, alice); failure(out)["code"] != "forbidden" {
+	if out := app.Call(ctx, "port_create", open, alice); failure(out)["code"] != "forbidden" {
 		t.Fatal("opened without approval:", string(encoded(out)))
 	}
 	r := app.Call(ctx, "port_request", D{"machine": "home", "port": 22, "proto": "tcp", "reason": "ssh from outside"}, alice)
@@ -36,7 +36,7 @@ func TestAPrivateMachineTakesALabPortOnlyAfterApproval(t *testing.T) {
 	if req["vmid"] == nil || req["site"] != st.Name || integer(req["public_port"]) != 0 {
 		t.Fatal("request:", string(encoded(r)))
 	}
-	if out := app.Call(ctx, "request_approve", D{"id": req["id"]}, admin); out["ok"] == false {
+	if out := app.Call(ctx, "request_approve", D{"request_id": req["id"]}, admin); out["ok"] == false {
 		t.Fatal("approve:", string(encoded(out)))
 	}
 	e := &Execution{P: p, S: p.Store, Ctx: ctx}
@@ -44,10 +44,10 @@ func TestAPrivateMachineTakesALabPortOnlyAfterApproval(t *testing.T) {
 		t.Fatal("the entry address before any port")
 	}
 	// Another port of the same machine is not approved.
-	if out := app.Call(ctx, "port_open", D{"machine": "home", "port": 80, "proto": "tcp"}, alice); failure(out)["code"] != "forbidden" {
+	if out := app.Call(ctx, "port_create", D{"machine": "home", "port": 80, "proto": "tcp"}, alice); failure(out)["code"] != "forbidden" {
 		t.Fatal("another port opened:", string(encoded(out)))
 	}
-	out := app.Call(ctx, "port_open", open, alice)
+	out := app.Call(ctx, "port_create", open, alice)
 	grant := opPort(out)
 	if grant["public_port"] == nil {
 		t.Fatal("open after approval:", string(encoded(out)))
@@ -72,14 +72,14 @@ func TestAnApprovedSpecialPortServesItsTargetOnly(t *testing.T) {
 	_, app, _, _ := entryFixture(t)
 	ctx, alice, admin := context.Background(), person("alice", false), person("root", true)
 	r := app.Call(ctx, "port_request", D{"machine": "home", "port": 25565, "public_port": 25565, "reason": "minecraft at home"}, alice)
-	if out := app.Call(ctx, "request_approve", D{"id": obj(r["request"])["id"]}, admin); out["ok"] == false {
+	if out := app.Call(ctx, "request_approve", D{"request_id": obj(r["request"])["id"]}, admin); out["ok"] == false {
 		t.Fatal("approve:", string(encoded(out)))
 	}
 	// The lab machine cannot take the port approved for home.
-	if out := app.Call(ctx, "port_open", D{"machine": "lab", "port": 25565, "proto": "tcp", "public_port": 25565}, alice); failure(out)["code"] != "conflict" {
+	if out := app.Call(ctx, "port_create", D{"machine": "lab", "port": 25565, "proto": "tcp", "public_port": 25565}, alice); failure(out)["code"] != "conflict" {
 		t.Fatal("moved to the lab machine:", string(encoded(out)))
 	}
-	if out := app.Call(ctx, "port_open", D{"machine": "home", "port": 25565, "proto": "tcp", "public_port": 25565}, alice); opPort(out)["public_port"] == nil {
+	if out := app.Call(ctx, "port_create", D{"machine": "home", "port": 25565, "proto": "tcp", "public_port": 25565}, alice); opPort(out)["public_port"] == nil {
 		t.Fatal("the approved target:", string(encoded(out)))
 	}
 	// A lab machine cannot ask by machine.
@@ -88,14 +88,14 @@ func TestAnApprovedSpecialPortServesItsTargetOnly(t *testing.T) {
 	}
 }
 
-// opPort is the port a finished port_open operation returned.
+// opPort is the port a finished port_create operation returned.
 func opPort(out D) D { return obj(obj(obj(out["operation"])["result"])["port"]) }
 
 func TestAnApprovalLeavesWithItsMachine(t *testing.T) {
 	p, app, st, alice := entryFixture(t)
 	ctx, member, admin := context.Background(), person("alice", false), person("root", true)
 	r := app.Call(ctx, "port_request", D{"machine": "home", "port": 22, "reason": "ssh from outside"}, member)
-	if out := app.Call(ctx, "request_approve", D{"id": obj(r["request"])["id"]}, admin); out["ok"] == false {
+	if out := app.Call(ctx, "request_approve", D{"request_id": obj(r["request"])["id"]}, admin); out["ok"] == false {
 		t.Fatal("approve:", string(encoded(out)))
 	}
 	home := p.Store.Get("machines", "10190")
@@ -105,7 +105,7 @@ func TestAnApprovalLeavesWithItsMachine(t *testing.T) {
 	}
 	// A new machine at the same VMID on the site asks again.
 	p.Store.Put("machines", 10190, alice, merge(seedMachine(p, "home2", 10190), D{"tenant_n": alice, "node": st.first().Name, "ip": "10.1." + strconv.Itoa(alice) + ".90", "host": 90}))
-	if out := app.Call(ctx, "port_open", D{"machine": "home2", "port": 22, "proto": "tcp"}, member); failure(out)["code"] != "forbidden" {
+	if out := app.Call(ctx, "port_create", D{"machine": "home2", "port": 22, "proto": "tcp"}, member); failure(out)["code"] != "forbidden" {
 		t.Fatal("inherited the approval:", string(encoded(out)))
 	}
 }
@@ -124,7 +124,7 @@ func TestAPrivateMachineTakesALabNameOnlyAfterApproval(t *testing.T) {
 	p, app, st, alice := nameFixture(t)
 	ctx, member, admin := context.Background(), person("alice", false), person("root", true)
 	add := D{"name": "home.winlab.tw", "machine": "home", "target_port": 8080}
-	if out := app.Call(ctx, "domain_add", D{"sub": "home", "machine": "home", "target_port": 8080}, member); failure(out)["code"] != "forbidden" {
+	if out := app.Call(ctx, "domain_create", D{"sub": "home", "machine": "home", "target_port": 8080}, member); failure(out)["code"] != "forbidden" {
 		t.Fatal("a sub name without approval:", string(encoded(out)))
 	}
 	// Only an exact name, and only for a private site's machine.
@@ -139,21 +139,21 @@ func TestAPrivateMachineTakesALabNameOnlyAfterApproval(t *testing.T) {
 	if integer(req["vmid"]) != 10190 || req["target"] == nil {
 		t.Fatal("request:", string(encoded(r)))
 	}
-	if out := app.Call(ctx, "request_approve", D{"id": req["id"]}, admin); out["ok"] == false {
+	if out := app.Call(ctx, "request_approve", D{"request_id": req["id"]}, admin); out["ok"] == false {
 		t.Fatal("approve:", string(encoded(out)))
 	}
 	// Another port, another machine and a transfer stay refused.
-	if out := app.Call(ctx, "domain_add", merge(add, D{"target_port": 22}), member); failure(out)["code"] != "forbidden" {
+	if out := app.Call(ctx, "domain_create", merge(add, D{"target_port": 22}), member); failure(out)["code"] != "forbidden" {
 		t.Fatal("another port:", string(encoded(out)))
 	}
-	if out := app.Call(ctx, "domain_add", merge(add, D{"machine": "lab"}), member); failure(out)["code"] != "conflict" {
+	if out := app.Call(ctx, "domain_create", merge(add, D{"machine": "lab"}), member); failure(out)["code"] != "conflict" {
 		t.Fatal("moved to the lab machine:", string(encoded(out)))
 	}
-	if out := app.Call(ctx, "domain_transfer", D{"name": "home.winlab.tw", "tenant": "bob"}, admin); obj(out["error"])["code"] != "conflict" {
+	if out := app.Call(ctx, "domain_transfer", D{"domain": "home.winlab.tw", "tenant": "bob"}, admin); obj(out["error"])["code"] != "conflict" {
 		t.Fatal("transferred:", string(encoded(out)))
 	}
 	// The fixture has no certificate: the add passes its checks, then waits.
-	if out := app.Call(ctx, "domain_add", add, member); failure(out)["code"] != nil && failure(out)["code"] != "backend_unavailable" {
+	if out := app.Call(ctx, "domain_create", add, member); failure(out)["code"] != nil && failure(out)["code"] != "backend_unavailable" {
 		t.Fatal("the approved target:", string(encoded(out)))
 	}
 	e := p.execution(ctx)
@@ -194,7 +194,7 @@ func TestANameApprovalLeavesWithItsMachine(t *testing.T) {
 	ctx, member, admin := context.Background(), person("alice", false), person("root", true)
 	r := app.Call(ctx, "domain_request", D{"name": "home.winlab.tw", "machine": "home", "target_port": 8080, "reason": "my home page"}, member)
 	req := obj(r["request"])
-	if out := app.Call(ctx, "request_approve", D{"id": req["id"]}, admin); out["ok"] == false {
+	if out := app.Call(ctx, "request_approve", D{"request_id": req["id"]}, admin); out["ok"] == false {
 		t.Fatal("approve:", string(encoded(out)))
 	}
 	e := p.execution(ctx)
@@ -227,7 +227,7 @@ func TestOwnAddressRecordsAreBounded(t *testing.T) {
 	ctx, member := context.Background(), person("alice", false)
 	for i := 0; i < ownEntryLimit; i++ {
 		open := D{"machine": "home", "port": 22, "proto": "tcp", "public_port": 2000 + i, "address": "8.8.4.4"}
-		if out := app.Call(ctx, "port_open", open, member); failure(out)["code"] != nil {
+		if out := app.Call(ctx, "port_create", open, member); failure(out)["code"] != nil {
 			t.Fatal(i, string(encoded(out)))
 		}
 	}
@@ -235,11 +235,11 @@ func TestOwnAddressRecordsAreBounded(t *testing.T) {
 		t.Fatal("records:", len(p.execution(ctx).ownEntries(alice)))
 	}
 	over := D{"machine": "home", "port": 22, "proto": "tcp", "public_port": 3999, "address": "8.8.4.4"}
-	if out := app.Call(ctx, "port_open", over, member); failure(out)["code"] != "quota_exceeded" {
+	if out := app.Call(ctx, "port_create", over, member); failure(out)["code"] != "quota_exceeded" {
 		t.Fatal("over the cap:", string(encoded(out)))
 	}
 	again := D{"machine": "home", "port": 22, "proto": "tcp", "public_port": 2000, "address": "8.8.4.4"}
-	if out := app.Call(ctx, "port_open", again, member); failure(out)["code"] != nil {
+	if out := app.Call(ctx, "port_create", again, member); failure(out)["code"] != nil {
 		t.Fatal("an existing record stays idempotent:", string(encoded(out)))
 	}
 }
@@ -250,7 +250,7 @@ func TestAnOwnAddressIsOnlyRecorded(t *testing.T) {
 	p.Config.PublicAddress = "140.113.60.184"
 	open := D{"machine": "home", "port": 22, "proto": "tcp", "public_port": 2222, "address": "8.8.4.4"}
 	before := p.Store.Desired()
-	out := app.Call(ctx, "port_open", open, member)
+	out := app.Call(ctx, "port_create", open, member)
 	port := opPort(out)
 	if port["id"] != "own-10190-2222-tcp" || port["endpoint"] != "8.8.4.4:2222" || port["own_address"] != true {
 		t.Fatal("record:", string(encoded(out)))
@@ -275,20 +275,20 @@ func TestAnOwnAddressIsOnlyRecorded(t *testing.T) {
 		{"machine": "lab", "address": "8.8.4.4"},   // a lab machine
 		{"address": "8.8.4.4", "public_port": nil}, // which port the router opens
 	} {
-		if out := app.Call(ctx, "port_open", merge(open, bad), member); failure(out)["code"] != "invalid" {
+		if out := app.Call(ctx, "port_create", merge(open, bad), member); failure(out)["code"] != "invalid" {
 			t.Fatal(bad, string(encoded(out)))
 		}
 	}
-	if out := app.Call(ctx, "port_open", merge(open, D{"address": "9.9.9.21", "public_port": 2224, "dry_run": true}), member); failure(out)["code"] != nil {
+	if out := app.Call(ctx, "port_create", merge(open, D{"address": "9.9.9.21", "public_port": 2224, "dry_run": true}), member); failure(out)["code"] != nil {
 		t.Fatal("an address next to the pool:", string(encoded(out)))
 	}
-	if out := app.Call(ctx, "port_open", merge(open, D{"address": "8.8.8.8"}), member); failure(out)["code"] != "conflict" {
+	if out := app.Call(ctx, "port_create", merge(open, D{"address": "8.8.8.8"}), member); failure(out)["code"] != "conflict" {
 		t.Fatal("another address on the same port:", string(encoded(out)))
 	}
-	if out := app.Call(ctx, "port_open", merge(open, D{"address": "Home.Example.org.", "public_port": 2223}), member); opPort(out)["endpoint"] != "home.example.org:2223" {
+	if out := app.Call(ctx, "port_create", merge(open, D{"address": "Home.Example.org.", "public_port": 2223}), member); opPort(out)["endpoint"] != "home.example.org:2223" {
 		t.Fatal("a host name of the owner's:", string(encoded(out)))
 	}
-	if out := app.Call(ctx, "port_close", D{"id": "own-10190-2222-tcp"}, member); failure(out)["code"] != nil {
+	if out := app.Call(ctx, "port_delete", D{"port_id": "own-10190-2222-tcp"}, member); failure(out)["code"] != nil {
 		t.Fatal("close:", string(encoded(out)))
 	}
 	if len(p.execution(ctx).ownEntries(alice)) != 1 {
@@ -314,11 +314,11 @@ func TestReviewFindingsOfPrivateSites(t *testing.T) {
 	home := p.Store.Get("machines", "10190")
 	// Another machine at the same VMID and name before the approval.
 	p.Store.Put("machines", 10190, alice, merge(home, D{"allocation_id": "another"}))
-	if out := app.Call(ctx, "request_approve", D{"id": obj(r["request"])["id"]}, admin); obj(out["error"])["code"] != "conflict" {
+	if out := app.Call(ctx, "request_approve", D{"request_id": obj(r["request"])["id"]}, admin); obj(out["error"])["code"] != "conflict" {
 		t.Fatal("approved for a replaced machine:", string(encoded(out)))
 	}
 	p.Store.Put("machines", 10190, alice, home)
-	if out := app.Call(ctx, "request_approve", D{"id": obj(r["request"])["id"]}, admin); out["ok"] == false {
+	if out := app.Call(ctx, "request_approve", D{"request_id": obj(r["request"])["id"]}, admin); out["ok"] == false {
 		t.Fatal("approve:", string(encoded(out)))
 	}
 	// After it, too.

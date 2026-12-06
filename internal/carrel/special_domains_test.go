@@ -329,7 +329,7 @@ func TestDelegatedAskDuringTransferLeavesNoRow(t *testing.T) {
 	p.Store.Put("domain_grants", "g0", 1, D{"id": "g0", "tenant_n": 1, "kind": "delegated", "name": "*.a.lab.example", "zone": "lab.example", "granted_at": 1, "request_id": "r"})
 	p.Store.Put("domains", "dg0", 1, D{"id": "dg0", "tenant_n": 1, "vmid": 10100, "grant": "g0", "name": "*.a.lab.example", "slug": "alice", "target_port": 8443, "state": "ready", "ready_at": 1})
 	p.tenantAsk = func(string, int, string) bool {
-		// What domain_remove then domain_transfer do to the store.
+		// What domain_delete then domain_transfer do to the store.
 		p.Store.Remove("domains", "dg0")
 		for _, n := range rowsOf[delegatedName](p.Store, "delegated_names") {
 			p.Store.Remove("delegated_names", n.ID)

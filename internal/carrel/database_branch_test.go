@@ -234,7 +234,7 @@ func TestARetryAfterAFailedCreateProvisionsTheCopy(t *testing.T) {
 	if m["state"] != "error" || m["branch_copy"] == nil {
 		t.Fatalf("after the failed create: %s", encoded(m))
 	}
-	p.Execute(context.Background(), "operation_retry", D{"id": id, "wait_seconds": 0}, person("alice", false))
+	p.Execute(context.Background(), "operation_retry", D{"operation_id": id, "wait_seconds": 0}, person("alice", false))
 	awaitState(t, p, id, "succeeded")
 	if m := p.Store.Get("machines", str(m["vmid"])); m["state"] != "ready" || m["branch_copy"] != nil || creates != 2 {
 		t.Fatalf("after the retry: %s creates=%d", encoded(m), creates)

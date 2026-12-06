@@ -168,7 +168,7 @@ func TestScopeQuotaRequests(t *testing.T) {
 
 	request := D{"id": "expired-pending", "kind": "quota", "tenant_n": 1, "status": "pending", "dimension": "vcpu", "amount": 12, "until": time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), "previous_limit": 8}
 	p.Store.Put("requests", request["id"], 1, request)
-	r := app.Call(ctx, "request_approve", D{"id": request["id"]}, person("alice", true))
+	r := app.Call(ctx, "request_approve", D{"request_id": request["id"]}, person("alice", true))
 	assertCode(t, r, "invalid")
 	if p.Store.Get("requests", "expired-pending")["status"] != "pending" {
 		t.Fatal("corrected expiration behavior changed")
@@ -185,7 +185,7 @@ func TestScopeRetryGuidance(t *testing.T) {
 	if op["state"] != "failed" || op["next_action"] != "revise_request" || obj(op["error"])["code"] != "conflict" {
 		t.Fatal("corrected retry guidance changed")
 	}
-	r2 := p.Execute(context.Background(), "operation_retry", D{"id": op["id"]}, person("alice", false))
+	r2 := p.Execute(context.Background(), "operation_retry", D{"operation_id": op["id"]}, person("alice", false))
 	op2 := obj(r2["operation"])
 	if op2["state"] != "failed" || op2["next_action"] != "revise_request" || num(op2["attempts"]) != 1 {
 		t.Fatal("corrected retry behavior changed")
@@ -194,7 +194,7 @@ func TestScopeRetryGuidance(t *testing.T) {
 }
 
 func TestScopeDeletionPresentation(t *testing.T) {
-	for _, tool := range []string{"snapshot_delete", "port_close", "network_delete"} {
+	for _, tool := range []string{"snapshot_delete", "port_delete", "network_delete"} {
 		t.Run(tool, func(t *testing.T) {
 			p, b := fixture(t)
 			seedMachine(p, "dev", 10100)
@@ -204,8 +204,8 @@ func TestScopeDeletionPresentation(t *testing.T) {
 			if tool == "snapshot_delete" {
 				withSnapshotPlugin(t, p, b, b.call)
 				putSnapshotRecord(p, 1, 10100, "before", 20, "", nil)
-			} else if tool == "port_close" {
-				kind, field, id, args = "ports", "port", "1-20011-tcp", D{"id": "1-20011-tcp"}
+			} else if tool == "port_delete" {
+				kind, field, id, args = "ports", "port", "1-20011-tcp", D{"port_id": "1-20011-tcp"}
 				record = D{"id": id, "vmid": 10100, "public_port": 20011, "port": 8080, "proto": "tcp"}
 			} else if tool == "network_delete" {
 				kind, field, id, args = "networks", "network", "p00101", D{"network": "private", "confirm": "private"}

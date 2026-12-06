@@ -52,12 +52,12 @@ func TestServiceEnvironmentsAreSealedToTheHost(t *testing.T) {
 	p.Config.ServiceEnvKey = testEnvKey
 	alice := person("alice", false)
 	call := func(tool string, args D) D { return a.Call(context.Background(), tool, args, alice) }
-	assertOK(t, call("service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1", "port": 9000}))
+	assertOK(t, call("service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1", "port": 9000}))
 	report(t, a, `{"revision":1,"services":[{"id":"t1-hook","versions":[{"version":"v1","state":"ready"}]}]}`)
 
 	// Before the host has a key: sealed under service_env_key, as before.
 	const old = "old-marker-value"
-	if code, out := putEnv(t, a, str(call("service_env", D{"service": "hook"})["url"]), "A="+old+"\n"); code != 200 {
+	if code, out := putEnv(t, a, str(obj(call("service_update", D{"service": "hook", "env": D{}})["env"])["url"]), "A="+old+"\n"); code != 200 {
 		t.Fatalf("upload: %d %s", code, encoded(out))
 	}
 	v2 := str(p.Store.Get("services", serviceID(1, "hook"))["pending"])
@@ -81,7 +81,7 @@ func TestServiceEnvironmentsAreSealedToTheHost(t *testing.T) {
 	// A new upload goes to the host's key, and works with no service_env_key.
 	p.Config.ServiceEnvKey = ""
 	const marker = "host-marker-value"
-	if code, out := putEnv(t, a, str(call("service_env", D{"service": "hook"})["url"]), "B="+marker+"\n"); code != 200 {
+	if code, out := putEnv(t, a, str(obj(call("service_update", D{"service": "hook", "env": D{}})["env"])["url"]), "B="+marker+"\n"); code != 200 {
 		t.Fatalf("upload: %d %s", code, encoded(out))
 	}
 	v3 := str(p.Store.Get("services", serviceID(1, "hook"))["pending"])
@@ -138,11 +138,11 @@ func TestRegistryCredentialsAreSealedToTheHost(t *testing.T) {
 	p.Config.ServiceEnvKey = testEnvKey
 	alice := person("alice", false)
 	call := func(tool string, args D) D { return a.Call(context.Background(), tool, args, alice) }
-	assertOK(t, call("service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}))
+	assertOK(t, call("service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}))
 	v1 := str(p.Store.Get("services", serviceID(1, "hook"))["pending"])
 	upload := func(secret string) {
 		t.Helper()
-		if code, out := putEnv(t, a, str(call("service_registry", D{"service": "hook"})["url"]), `{"username":"alice","password":"`+secret+`"}`); code != 200 {
+		if code, out := putEnv(t, a, str(obj(call("service_update", D{"service": "hook", "registry": D{}})["registry"])["url"]), `{"username":"alice","password":"`+secret+`"}`); code != 200 {
 			t.Fatalf("upload: %d %s", code, encoded(out))
 		}
 	}
@@ -210,7 +210,7 @@ func TestAHostThatRegisteredBeforeStillGetsLaterValuesMoved(t *testing.T) {
 	p, a := serviceFixture(t)
 	p.Config.ServiceEnvKey = testEnvKey
 	alice := person("alice", false)
-	assertOK(t, a.Call(context.Background(), "service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
+	assertOK(t, a.Call(context.Background(), "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
 	key, _ := envSetKEM.GenerateKey()
 	registerHostKey(t, a, key)
 	// A value sealed under service_env_key after registration, as a
@@ -231,12 +231,12 @@ func TestAnAgentThatOpensOnlyEnvironmentsKeepsOpenCredentials(t *testing.T) {
 	p.Config.ServiceEnvKey = testEnvKey
 	alice := person("alice", false)
 	call := func(tool string, args D) D { return a.Call(context.Background(), tool, args, alice) }
-	assertOK(t, call("service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}))
+	assertOK(t, call("service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}))
 	v1 := str(p.Store.Get("services", serviceID(1, "hook"))["pending"])
 	// An agent of #783 registers its key without naming registry.
 	key, _ := envSetKEM.GenerateKey()
 	registerHostKeyOpening(t, a, key)
-	if code, _ := putEnv(t, a, str(call("service_registry", D{"service": "hook"})["url"]), `{"username":"u","password":"p"}`); code != 200 {
+	if code, _ := putEnv(t, a, str(obj(call("service_update", D{"service": "hook", "registry": D{}})["registry"])["url"]), `{"username":"u","password":"p"}`); code != 200 {
 		t.Fatalf("upload: %d", code)
 	}
 	code, out := hostCall(t, a, "GET", "/services/v1/agent/auth?service=t1-hook&version="+v1, testHostToken, "")

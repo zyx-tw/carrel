@@ -76,7 +76,7 @@ S=https://carrel.zhanyongxiang.com
    CT 100 and put back the newest `carrel.db.schema-<N-1's version>-*` copy. Do not start carrel
    before the deploy: a newer binary migrates the copy again.
 2. Upgrade: `deploy-go.py --release vN`, then `smoke.py $S N up`.
-3. Write a marker that only the database holds, such as `ssh_key_add` with a throwaway key.
+3. Write a marker that only the database holds, such as `ssh_key_create` with a throwaway key.
 4. Roll back on carrel-stg01: `python3 /var/lib/carrel/<newest go-upgrade-*>/install-control.py rollback`.
    - When N migrated the database, the command stops and names `--database`, and N keeps running.
      Run it again with `--database`.

@@ -6,11 +6,17 @@ import (
 	"github.com/zyx-tw/carrel/internal/schedule"
 )
 
-// service_schedule keeps a service's cron schedules in its record. The
+// serviceSchedule keeps a service's cron schedules in its record:
+// service_schedule_create adds or replaces the one a names with name,
+// service_schedule_delete removes the one it names with schedule. The
 // service's host fires them (internal/svc/scheduler.go); the control plane
 // only hands them over with the desired state (#643).
-func (e *Execution) serviceSchedule(f D, a D, dry bool) D {
+func (e *Execution) serviceSchedule(tool string, f D, a D, dry bool) D {
+	remove := tool == "service_schedule_delete"
 	name := str(a["name"])
+	if remove {
+		name = str(a["schedule"])
+	}
 	kept := []any{}
 	found := false
 	for _, s := range arr(f["schedules"]) {
@@ -20,7 +26,7 @@ func (e *Execution) serviceSchedule(f D, a D, dry bool) D {
 		}
 		kept = append(kept, s)
 	}
-	if boolean(a["remove"]) {
+	if remove {
 		if !found {
 			fail("not_found", "The service has no schedule with this name")
 		}

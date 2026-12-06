@@ -10,7 +10,7 @@ import (
 func (e *Execution) Admin(tool string, a, w D) D {
 	dry := boolean(a["dry_run"])
 	switch tool {
-	case "tenant_list", "usage_report":
+	case "tenant_list", "usage_get":
 		out := []D{}
 		grace := map[int]D{}
 		if tool == "tenant_list" {
@@ -25,7 +25,7 @@ func (e *Execution) Admin(tool string, a, w D) D {
 				out = append(out, D{"slug": t["slug"], "quota": e.Quota(t, "")})
 			}
 		}
-		if tool == "usage_report" {
+		if tool == "usage_get" {
 			return D{"tenants": out, "skills": e.skillUsage()}
 		}
 		return D{"tenants": out}
@@ -122,11 +122,11 @@ func (e *Execution) Admin(tool string, a, w D) D {
 		return e.DrainNode(tool, a, w)
 	case "site_revoke":
 		return e.RevokeSite(a)
-	case "site_access_set":
+	case "site_access_update":
 		return e.SiteAccessSet(a)
 	case "machine_unfence":
 		return e.UnfenceMachine(a, w)
-	case "plugin_record_forget":
+	case "plugin_record_delete":
 		return e.ForgetPluginRecord(a)
 	case "platform_power":
 		return e.PlatformPower(a, w)
@@ -209,20 +209,18 @@ func (e *Execution) Admin(tool string, a, w D) D {
 			out["backups_swept"] = swept
 		}
 		return out
-	case "zone_add", "zone_list", "zone_remove":
+	case "zone_create", "zone_list", "zone_delete":
 		return e.ZoneAction(tool, a, w)
-	case "source_add":
+	case "source_create":
 		return e.SourceAction(a, w)
 	case "machine_import":
 		return e.MachineImport(a, w)
-	case "domain_proxy":
+	case "domain_update":
 		return e.DomainProxy(a, w)
 	case "domain_transfer":
 		return e.DomainTransfer(a, w)
-	case "request_list_all":
-		return D{"requests": publicRequests(e.S.Objects("requests"))}
 	case "request_approve", "request_reject":
-		r := e.S.Get("requests", str(a["id"]))
+		r := e.S.Get("requests", str(a["request_id"]))
 		if r == nil {
 			fail("not_found", "Request not found")
 		}
@@ -299,7 +297,7 @@ func (e *Execution) Admin(tool string, a, w D) D {
 		fail("not_found", "Tenant not found")
 	}
 	switch tool {
-	case "quota_set":
+	case "quota_update":
 		dim := str(a["dimension"])
 		site := e.quotaSite(t, dim, a)
 		e.validateQuotaLimit(t, dim, a["amount"], false, site)

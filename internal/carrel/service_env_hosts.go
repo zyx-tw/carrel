@@ -12,7 +12,7 @@ import (
 
 // Service environments sealed to the host (#639). The service host's
 // agent makes an HPKE key pair (the suite of env_sets.go) and registers
-// only the public key. A service_env upload is then sealed to the key of
+// only the public key. An environment upload is then sealed to the key of
 // the host the service runs on, so carrel's database and configuration
 // together open none of it. A value sealed this way is stored in the
 // version's env field as "hpke1:<base64>": versions copy that field as

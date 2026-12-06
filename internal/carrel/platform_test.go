@@ -109,7 +109,7 @@ func TestSchemaAndTenantBoundaries(t *testing.T) {
 		name string
 		args D
 		code string
-	}{{"quota_get", D{"tenant": "bob"}, "forbidden"}, {"quota_get", D{"tenant": "shared"}, "forbidden"}, {"quota_set", D{"tenant": "alice", "dimension": "vcpu", "amount": 100}, "forbidden"}, {"machine_create", D{"name": "test", "cpu": -1}, "invalid"}, {"machine_create", D{"name": "test", "extra": true}, "invalid"}, {"machine_create", D{"name": "test", "kind": "ct", "packages": []any{"git"}, "dry_run": true}, "invalid"}, {"machine_get", D{"machine": "missing"}, "not_found"}} {
+	}{{"quota_get", D{"tenant": "bob"}, "forbidden"}, {"quota_get", D{"tenant": "shared"}, "forbidden"}, {"quota_update", D{"tenant": "alice", "dimension": "vcpu", "amount": 100}, "forbidden"}, {"machine_create", D{"name": "test", "cpu": -1}, "invalid"}, {"machine_create", D{"name": "test", "extra": true}, "invalid"}, {"machine_create", D{"name": "test", "kind": "ct", "packages": []any{"git"}, "dry_run": true}, "invalid"}, {"machine_get", D{"machine": "missing"}, "not_found"}} {
 		t.Run(tc.name+tc.code, func(t *testing.T) { assertCode(t, app.Call(ctx, tc.name, tc.args, who), tc.code) })
 	}
 	r := app.Call(ctx, "machine_create", D{"name": "planned", "dry_run": true}, who)
@@ -595,9 +595,9 @@ func TestReadOnlyInstructionsAndNoOnboarding(t *testing.T) {
 func TestContractAnnotations(t *testing.T) {
 	destructive := map[string]bool{
 		"machine_delete": true, "image_delete": true,
-		"public_ip_release": true, "vip_remove": true, "service_remove": true, "app_unlink": true,
-		"app_webhook_rotate": true, "webhook_rotate": true, "env_remove": true,
-		"plugin_record_forget": true,
+		"public_ip_delete": true, "vip_delete": true, "service_delete": true, "app_delete": true,
+		"app_webhook_rotate": true, "webhook_rotate": true, "env_delete": true,
+		"plugin_record_delete": true,
 	}
 	tools := dicts(Contract["tools"])
 	if len(tools) == 0 {

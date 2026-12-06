@@ -53,7 +53,7 @@ func appFixture(t *testing.T) (*Platform, *App, string) {
 		"pr":     {Issuer: githubIssuer, Repository: "alice/site", RepositoryID: "42", Ref: "refs/heads/main", Event: "pull_request"},
 		"reborn": push("alice/site", "99", "main"),
 	}
-	r := a.Call(context.Background(), "app_link", D{"machine": "web", "name": "site", "repo": "Alice/Site", "start": "python3 -m http.server $PORT", "port": 8000}, person("alice", false))
+	r := a.Call(context.Background(), "app_create", D{"machine": "web", "name": "site", "repo": "Alice/Site", "start": "python3 -m http.server $PORT", "port": 8000}, person("alice", false))
 	assertOK(t, r)
 	// The token comes apart from the install line, which must not carry it (issue #33).
 	token := str(r["agent_token"])
@@ -88,10 +88,10 @@ func upload(t *testing.T, a *App, token, data string) (int, D) {
 func TestAppLinkValidatesAndIsUniquePerMachine(t *testing.T) {
 	_, a, _ := appFixture(t)
 	ctx, alice := context.Background(), person("alice", false)
-	assertCode(t, a.Call(ctx, "app_link", D{"machine": "web", "name": "site", "repo": "alice/x", "start": "x", "port": 8000}, alice), "conflict")
-	assertCode(t, a.Call(ctx, "app_link", D{"machine": "web", "name": "second", "repo": "alice/x", "start": "x", "port": 8000}, alice), "conflict")
-	assertCode(t, a.Call(ctx, "app_link", D{"machine": "missing", "name": "third", "repo": "alice/x", "start": "x", "port": 8000}, alice), "not_found")
-	assertCode(t, a.Call(ctx, "app_link", D{"machine": "web", "name": "bad", "repo": "not a repo", "start": "x", "port": 8000}, alice), "invalid")
+	assertCode(t, a.Call(ctx, "app_create", D{"machine": "web", "name": "site", "repo": "alice/x", "start": "x", "port": 8000}, alice), "conflict")
+	assertCode(t, a.Call(ctx, "app_create", D{"machine": "web", "name": "second", "repo": "alice/x", "start": "x", "port": 8000}, alice), "conflict")
+	assertCode(t, a.Call(ctx, "app_create", D{"machine": "missing", "name": "third", "repo": "alice/x", "start": "x", "port": 8000}, alice), "not_found")
+	assertCode(t, a.Call(ctx, "app_create", D{"machine": "web", "name": "bad", "repo": "not a repo", "start": "x", "port": 8000}, alice), "invalid")
 	assertCode(t, a.Call(ctx, "app_get", D{"app": "site"}, person("bob", false)), "not_found")
 	r := a.Call(ctx, "app_get", D{"app": "site"}, alice)
 	assertOK(t, r)
@@ -215,8 +215,8 @@ func TestUnlinkRevokesAgentAndDeletesReleases(t *testing.T) {
 	p, a, agent := appFixture(t)
 	ctx, alice := context.Background(), person("alice", false)
 	upload(t, a, "good", "artifact")
-	assertCode(t, a.Call(ctx, "app_unlink", D{"app": "site", "confirm": "wrong"}, alice), "invalid")
-	assertOK(t, a.Call(ctx, "app_unlink", D{"app": "site", "confirm": "site"}, alice))
+	assertCode(t, a.Call(ctx, "app_delete", D{"app": "site", "confirm": "wrong"}, alice), "invalid")
+	assertOK(t, a.Call(ctx, "app_delete", D{"app": "site", "confirm": "site"}, alice))
 	if code, _ := do(t, a, "POST", "/apps/v1/agent/next", agent, nil); code != 403 {
 		t.Fatal("agent token survived unlink")
 	}
@@ -366,7 +366,7 @@ func TestGitLabAppIsBoundToItsIssuerAndProject(t *testing.T) {
 	seedMachine(p, "lab", 10101)
 	ctx, alice := context.Background(), person("alice", false)
 	link := func(name, machine, repo string) D {
-		return a.Call(ctx, "app_link", D{"machine": machine, "name": name, "repo": repo, "start": "./run", "port": 8000}, alice)
+		return a.Call(ctx, "app_create", D{"machine": machine, "name": name, "repo": repo, "start": "./run", "port": 8000}, alice)
 	}
 	assertCode(t, link("evil", "lab", "https://gitlab.evil.test/alice/site"), "invalid")
 	assertCode(t, link("short", "lab", labGitLab+"/alice"), "invalid")
@@ -528,9 +528,9 @@ func TestProtectedOnlyNeedsAProtectedRef(t *testing.T) {
 	p.Config.GitLabIssuers = []string{labGitLab}
 	seedMachine(p, "lab", 10101)
 	ctx, alice := context.Background(), person("alice", false)
-	assertCode(t, a.Call(ctx, "app_link", D{"machine": "lab", "name": "gh", "repo": "alice/other", "start": "./run", "port": 8000, "protected_only": true}, alice), "invalid")
-	assertCode(t, a.Call(ctx, "app_link", D{"machine": "lab", "name": "pl", "repo": "https://git.example.org/a/b.git", "mode": "pull", "start": "./run", "port": 8000, "protected_only": true}, alice), "invalid")
-	r := a.Call(ctx, "app_link", D{"machine": "lab", "name": "docs", "repo": labGitLab + "/group/docs", "start": "./run", "port": 8000, "protected_only": true}, alice)
+	assertCode(t, a.Call(ctx, "app_create", D{"machine": "lab", "name": "gh", "repo": "alice/other", "start": "./run", "port": 8000, "protected_only": true}, alice), "invalid")
+	assertCode(t, a.Call(ctx, "app_create", D{"machine": "lab", "name": "pl", "repo": "https://git.example.org/a/b.git", "mode": "pull", "start": "./run", "port": 8000, "protected_only": true}, alice), "invalid")
+	r := a.Call(ctx, "app_create", D{"machine": "lab", "name": "docs", "repo": labGitLab + "/group/docs", "start": "./run", "port": 8000, "protected_only": true}, alice)
 	assertOK(t, r)
 	if obj(r["app"])["protected_only"] != true {
 		t.Fatalf("app: %s", encoded(r))

@@ -38,7 +38,7 @@ func TestAppLogsReadTheAgentsJournal(t *testing.T) {
 			D{"time": "2026-11-27T10:00:01Z", "release": "r2", "text": "listening on 8000"},
 		}}
 	})
-	r := a.Call(context.Background(), "app_logs", D{"app": "site", "lines": 1, "since_seconds": 60}, alice)
+	r := a.Call(context.Background(), "app_logs_get", D{"app": "site", "lines": 1, "since_seconds": 60}, alice)
 	assertOK(t, r)
 	if !equal(r["lines"], []any{D{"time": "2026-11-27T10:00:01Z", "release": "r2", "text": "listening on 8000"}}) || r["truncated"] != false {
 		t.Fatalf("logs: %s", encoded(r))
@@ -55,13 +55,13 @@ func TestAppLogsStayInTheirTenant(t *testing.T) {
 	serviceLogWait = 1500 * time.Millisecond
 	t.Cleanup(func() { serviceLogWait = logWait })
 	// Another tenant cannot name the app.
-	r := a.Call(context.Background(), "app_logs", D{"app": "site"}, person("bob", false))
+	r := a.Call(context.Background(), "app_logs_get", D{"app": "site"}, person("bob", false))
 	if boolean(r["ok"]) {
 		t.Fatalf("bob read alice's logs: %s", encoded(r))
 	}
 	// Another app's agent cannot answer alice's request.
 	seedMachine(p, "other", 10101)
-	o := a.Call(context.Background(), "app_link", D{"machine": "other", "name": "other", "repo": "alice/other", "start": "x", "port": 8001}, person("alice", false))
+	o := a.Call(context.Background(), "app_create", D{"machine": "other", "name": "other", "repo": "alice/other", "start": "x", "port": 8001}, person("alice", false))
 	assertOK(t, o)
 	wrong := str(o["agent_token"])
 	go func() {
@@ -74,7 +74,7 @@ func TestAppLogsStayInTheirTenant(t *testing.T) {
 			}
 		}
 	}()
-	r = a.Call(context.Background(), "app_logs", D{"app": "site"}, person("alice", false))
+	r = a.Call(context.Background(), "app_logs_get", D{"app": "site"}, person("alice", false))
 	if boolean(r["ok"]) || strings.Contains(string(encoded(r)), "forged") {
 		t.Fatalf("another app's agent answered: %s", encoded(r))
 	}
@@ -90,7 +90,7 @@ func TestAppLogsKeepTheirCaps(t *testing.T) {
 		}
 		return D{"lines": lines}
 	})
-	r := a.Call(context.Background(), "app_logs", D{"app": "site", "lines": 5000}, person("alice", false))
+	r := a.Call(context.Background(), "app_logs_get", D{"app": "site", "lines": 5000}, person("alice", false))
 	assertOK(t, r)
 	size := 0
 	for _, l := range arr(r["lines"]) {

@@ -72,17 +72,17 @@ func TestNoGatewayOffersNoNames(t *testing.T) {
 	app := NewApp(p, nil)
 	ctx, alice, admin := context.Background(), person("alice", false), person("root", true)
 	https := D{"publications": []any{D{"machine": "web", "protocol": "https", "port": 8080, "sub": "app"}}}
-	assertOK(t, app.Call(ctx, "service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
+	assertOK(t, app.Call(ctx, "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
 	for what, r := range map[string]D{
-		"domain_add sub":   app.Call(ctx, "domain_add", D{"machine": "web", "sub": "app", "target_port": 8080}, alice),
-		"domain_add name":  app.Call(ctx, "domain_add", D{"machine": "web", "name": "video.lab.example", "target_port": 8080, "dry_run": true}, alice),
-		"domain_request":   app.Call(ctx, "domain_request", D{"name": "video.winlab.tw", "reason": "a talk"}, alice),
-		"domain_proxy":     app.Call(ctx, "domain_proxy", D{"name": "video.winlab.tw", "proxied": true}, admin),
-		"domain_transfer":  app.Call(ctx, "domain_transfer", D{"name": "video.winlab.tw", "tenant": "bob"}, admin),
-		"zone_add":         app.Call(ctx, "zone_add", D{"name": "lab.example", "token": "zone-token-0123456789abcdef"}, admin),
-		"deployment_plan":  app.Call(ctx, "deployment_plan", obj(copyValue(https)), alice),
-		"deployment_apply": app.Call(ctx, "deployment_apply", obj(copyValue(https)), alice),
-		"service_link":     app.Call(ctx, "service_link", D{"service": "hook", "repo": "alice/hook", "previews": true}, alice),
+		"domain_create sub":  app.Call(ctx, "domain_create", D{"machine": "web", "sub": "app", "target_port": 8080}, alice),
+		"domain_create name": app.Call(ctx, "domain_create", D{"machine": "web", "name": "video.lab.example", "target_port": 8080, "dry_run": true}, alice),
+		"domain_request":     app.Call(ctx, "domain_request", D{"name": "video.winlab.tw", "reason": "a talk"}, alice),
+		"domain_update":      app.Call(ctx, "domain_update", D{"domain": "video.winlab.tw", "proxied": true}, admin),
+		"domain_transfer":    app.Call(ctx, "domain_transfer", D{"domain": "video.winlab.tw", "tenant": "bob"}, admin),
+		"zone_create":        app.Call(ctx, "zone_create", D{"name": "lab.example", "token": "zone-token-0123456789abcdef"}, admin),
+		"deployment_plan":    app.Call(ctx, "deployment_plan", obj(copyValue(https)), alice),
+		"deployment_apply":   app.Call(ctx, "deployment_apply", obj(copyValue(https)), alice),
+		"service_update":     app.Call(ctx, "service_update", D{"service": "hook", "link": D{"repo": "alice/hook", "previews": true}}, alice),
 	} {
 		failure := obj(r["error"])
 		if queued := obj(obj(r["operation"])["error"]); len(queued) > 0 {
@@ -98,21 +98,21 @@ func TestNoGatewayOffersNoNames(t *testing.T) {
 	// Reading and removing stay open, and a plain service link too.
 	assertOK(t, app.Call(ctx, "domain_list", D{}, alice))
 	assertOK(t, app.Call(ctx, "zone_list", D{}, admin))
-	if r := app.Call(ctx, "domain_remove", D{"name": "app.alice.winlab.tw"}, alice); obj(obj(r["operation"])["error"])["code"] != "not_found" {
-		t.Fatalf("domain_remove: %s", encoded(r))
+	if r := app.Call(ctx, "domain_delete", D{"domain": "app.alice.winlab.tw"}, alice); obj(obj(r["operation"])["error"])["code"] != "not_found" {
+		t.Fatalf("domain_delete: %s", encoded(r))
 	}
-	assertOK(t, app.Call(ctx, "service_link", D{"service": "hook", "repo": "alice/hook"}, alice))
+	assertOK(t, app.Call(ctx, "service_update", D{"service": "hook", "link": D{"repo": "alice/hook"}}, alice))
 	feature := obj(obj(dicts(app.Call(ctx, "catalog_get", D{}, alice)["sites"])[0]["features"])["domains"])
 	if feature["available"] != false || !strings.Contains(str(feature["reason"]), "no_gateway") {
 		t.Fatalf("%s", encoded(feature))
 	}
 	// The member chose nothing wrong and nothing broke: no alert.
-	refusal := attempt(func() { p.requireFeature("domain_add") })
+	refusal := attempt(func() { p.requireFeature("domain_create") })
 	if failureLevel(refusal) != slog.LevelInfo {
 		t.Fatalf("%v", refusal)
 	}
 	p.Config.NoGateway = false
-	if attempt(func() { p.requireFeature("domain_add"); p.requireNamed("domains") }) != nil {
+	if attempt(func() { p.requireFeature("domain_create"); p.requireNamed("domains") }) != nil {
 		t.Fatal("refused on a site with a gateway")
 	}
 }
@@ -208,7 +208,7 @@ func TestNoGatewayGrantsNothingAndPublishesNothing(t *testing.T) {
 	p.Config.CloudflareAPI, p.Config.CertificateDir, p.Config.ZoneDir = dns.serve(t).URL, t.TempDir(), t.TempDir()
 	app := NewApp(p, nil)
 	ctx, alice, admin := context.Background(), person("alice", false), person("root", true)
-	assertOK(t, app.Call(ctx, "zone_add", D{"name": "lab.example", "token": "zone-token-0123456789abcdef", "tenants": []any{"alice"}}, admin))
+	assertOK(t, app.Call(ctx, "zone_create", D{"name": "lab.example", "token": "zone-token-0123456789abcdef", "tenants": []any{"alice"}}, admin))
 	request := app.Call(ctx, "domain_request", D{"name": "video.lab.example", "reason": "a talk"}, alice)
 	assertOK(t, request)
 	id := obj(request["request"])["id"]
@@ -236,7 +236,7 @@ func TestNoGatewayGrantsNothingAndPublishesNothing(t *testing.T) {
 	if problem := GatewayConflict(p.Store, p.Config); problem != "" {
 		t.Fatalf("what no tool removes stopped the start: %s", problem)
 	}
-	refused := obj(app.Call(ctx, "request_approve", D{"id": id}, admin)["error"])
+	refused := obj(app.Call(ctx, "request_approve", D{"request_id": id}, admin)["error"])
 	if refused["code"] != "unsupported" || refused["feature"] != "domains" || len(p.Store.Objects("domain_grants")) != 1 {
 		t.Fatalf("request_approve: %s", encoded(refused))
 	}
@@ -250,7 +250,7 @@ func TestNoGatewayGrantsNothingAndPublishesNothing(t *testing.T) {
 	if ok, why := e.AskDelegated("b.apps.lab.example"); ok || why != "no_gateway" {
 		t.Fatalf("ask: %v %s", ok, why)
 	}
-	assertOK(t, app.Call(ctx, "request_reject", D{"id": id}, admin))
+	assertOK(t, app.Call(ctx, "request_reject", D{"request_id": id}, admin))
 
 	// A record carrel wrote is removed once the site has no gateway (#1006).
 	dns.records[grant.Name] = []D{{"id": "mine", "type": "A", "name": grant.Name, "content": "192.0.2.7", "comment": p.dnsOwner("grant", grant.ID)}}
@@ -277,7 +277,7 @@ func TestNoGatewayGrantsNothingAndPublishesNothing(t *testing.T) {
 }
 
 // An SRV name points at a public port the node forwards, so a site with no
-// gateway serves it: request, approval and domain_add work, the record is
+// gateway serves it: request, approval and domain_create work, the record is
 // written, and the start check does not count it (#1005). Every other kind
 // is still refused.
 func TestNoGatewayServesSRVNames(t *testing.T) {
@@ -302,8 +302,8 @@ func TestNoGatewayServesSRVNames(t *testing.T) {
 	assertOK(t, app.Call(ctx, "machine_create", D{"name": "web", "image": "debian-13", "size": "small", "ssh_keys": []any{key}}, alice))
 	port := app.Call(ctx, "port_request", D{"public_port": 25565, "reason": "minecraft"}, alice)
 	assertOK(t, port)
-	assertOK(t, app.Call(ctx, "request_approve", D{"id": obj(port["request"])["id"]}, admin))
-	assertOK(t, app.Call(ctx, "port_open", D{"machine": "web", "port": 25565, "proto": "tcp", "public_port": 25565}, alice))
+	assertOK(t, app.Call(ctx, "request_approve", D{"request_id": obj(port["request"])["id"]}, admin))
+	assertOK(t, app.Call(ctx, "port_create", D{"machine": "web", "port": 25565, "proto": "tcp", "public_port": 25565}, alice))
 
 	// Any other kind is the gateway's.
 	for _, kind := range []string{"exact", "wildcard", "delegated"} {
@@ -315,10 +315,10 @@ func TestNoGatewayServesSRVNames(t *testing.T) {
 	}
 	srv := app.Call(ctx, "domain_request", D{"name": "_minecraft._tcp.mc.winlab.tw", "kind": "srv", "reason": "minecraft"}, alice)
 	assertOK(t, srv)
-	assertOK(t, app.Call(ctx, "request_approve", D{"id": obj(srv["request"])["id"]}, admin))
-	added := app.Call(ctx, "domain_add", D{"machine": "web", "name": "_minecraft._tcp.mc.winlab.tw", "target_port": 25565}, alice)
+	assertOK(t, app.Call(ctx, "request_approve", D{"request_id": obj(srv["request"])["id"]}, admin))
+	added := app.Call(ctx, "domain_create", D{"machine": "web", "name": "_minecraft._tcp.mc.winlab.tw", "target_port": 25565}, alice)
 	if state := obj(added["operation"])["state"]; state != "succeeded" {
-		t.Fatalf("domain_add: %s", encoded(added))
+		t.Fatalf("domain_create: %s", encoded(added))
 	}
 	p.execution(ctx).MaintainGrants()
 	dns.mu.Lock()
@@ -341,7 +341,7 @@ func TestNoGatewayServesSRVNames(t *testing.T) {
 		t.Fatalf("an SRV name stopped the start: %s", problem)
 	}
 	// A sub name is still refused, and then it counts.
-	if failure := obj(obj(app.Call(ctx, "domain_add", D{"machine": "web", "sub": "app", "target_port": 8080}, alice)["operation"])["error"]); failure["feature"] != "domains" {
+	if failure := obj(obj(app.Call(ctx, "domain_create", D{"machine": "web", "sub": "app", "target_port": 8080}, alice)["operation"])["error"]); failure["feature"] != "domains" {
 		t.Fatalf("sub: %s", encoded(failure))
 	}
 	sites := dicts(app.Call(ctx, "catalog_get", D{}, alice)["sites"])
@@ -352,7 +352,7 @@ func TestNoGatewayServesSRVNames(t *testing.T) {
 }
 
 // A grant the site holds from before the gateway went away (exact or
-// wildcard) is not served: domain_add by name is refused with feature
+// wildcard) is not served: domain_create by name is refused with feature
 // domains, writes no record and issues no certificate, and a domain on that
 // grant still stops the start while one on an SRV grant does not. The grant
 // is in an added zone, so the site zone's own check (requireSiteNamesFor)
@@ -377,20 +377,20 @@ func TestNoGatewayRefusesNonSRVGrantByName(t *testing.T) {
 			if state := obj(created["operation"])["state"]; state != "succeeded" {
 				t.Fatalf("machine_create: %s", encoded(created))
 			}
-			assertOK(t, app.Call(ctx, "zone_add", D{"name": "lab.example", "token": "zone-token-0123456789abcdef", "tenants": []any{"alice"}}, admin))
+			assertOK(t, app.Call(ctx, "zone_create", D{"name": "lab.example", "token": "zone-token-0123456789abcdef", "tenants": []any{"alice"}}, admin))
 			// The grant is approved while the site still has a gateway.
 			name := map[string]string{"exact": "mc.lab.example", "wildcard": "*.mc.lab.example"}[kind]
 			domain := map[string]string{"exact": "mc.lab.example", "wildcard": "app.mc.lab.example"}[kind]
 			request := app.Call(ctx, "domain_request", D{"name": name, "kind": kind, "reason": "a name"}, alice)
 			assertOK(t, request)
-			assertOK(t, app.Call(ctx, "request_approve", D{"id": obj(request["request"])["id"]}, admin))
+			assertOK(t, app.Call(ctx, "request_approve", D{"request_id": obj(request["request"])["id"]}, admin))
 			if len(p.Store.Objects("domain_grants")) != 1 {
 				t.Fatalf("grants: %s", encoded(p.Store.Objects("domain_grants")))
 			}
 			// With the gateway the name is accepted: the refusal below is the gateway's.
-			planned := app.Call(ctx, "domain_add", D{"machine": "web", "name": domain, "target_port": 8080, "dry_run": true}, alice)
+			planned := app.Call(ctx, "domain_create", D{"machine": "web", "name": domain, "target_port": 8080, "dry_run": true}, alice)
 			if !boolean(planned["ok"]) {
-				t.Fatalf("domain_add dry_run with a gateway: %s", encoded(planned))
+				t.Fatalf("domain_create dry_run with a gateway: %s", encoded(planned))
 			}
 
 			// Then the site drops its gateway.
@@ -402,13 +402,13 @@ func TestNoGatewayRefusesNonSRVGrantByName(t *testing.T) {
 			dns.mu.Lock()
 			dns.log = nil
 			dns.mu.Unlock()
-			added := app.Call(ctx, "domain_add", D{"machine": "web", "name": domain, "target_port": 8080}, alice)
+			added := app.Call(ctx, "domain_create", D{"machine": "web", "name": domain, "target_port": 8080}, alice)
 			failure := obj(added["error"])
 			if failure["code"] == nil {
 				failure = obj(obj(added["operation"])["error"])
 			}
 			if failure["code"] != "unsupported" || failure["feature"] != "domains" {
-				t.Fatalf("domain_add: %s", encoded(added))
+				t.Fatalf("domain_create: %s", encoded(added))
 			}
 			if n := len(p.Store.Objects("domains")); n != 0 {
 				t.Fatalf("a domain was stored: %d", n)

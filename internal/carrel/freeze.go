@@ -185,19 +185,19 @@ func (e *Execution) freezeHeld(n int, m D) []D {
 		case "public_ips":
 			for _, b := range e.publicIPs(n) {
 				if b.VMID == vmid {
-					held = append(held, D{"resource": "public_ip", "name": b.Address, "release_with": "public_ip_release"})
+					held = append(held, D{"resource": "public_ip", "name": b.Address, "release_with": "public_ip_delete"})
 				}
 			}
 		case "special_ports":
 			for _, g := range e.ports(n) {
 				if g.VMID == vmid && g.Special {
-					held = append(held, D{"resource": "special_port", "name": fmt.Sprintf("%d/%s", g.PublicPort, g.Proto), "release_with": "port_close"})
+					held = append(held, D{"resource": "special_port", "name": fmt.Sprintf("%d/%s", g.PublicPort, g.Proto), "release_with": "port_delete"})
 				}
 			}
 		case "special_domains":
 			for _, d := range rowsOf[domainRecord](e.S, "domains", n) {
 				if d.VMID == vmid && d.Grant != "" {
-					held = append(held, D{"resource": "special_domain", "name": d.Name, "release_with": "domain_remove"})
+					held = append(held, D{"resource": "special_domain", "name": d.Name, "release_with": "domain_delete"})
 				}
 			}
 		}

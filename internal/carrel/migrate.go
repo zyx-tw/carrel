@@ -90,7 +90,7 @@ func (e *Execution) PlanMigration(a D) D {
 	}
 	if !movable(m) {
 		if unmovableReason(m) == "iso_on_local_storage" {
-			fail("conflict", "The machine's ISO is on one node's local storage; eject it with machine_media first", D{"recovery": "resolve_prerequisite"})
+			fail("conflict", "The machine's ISO is on one node's local storage; eject it with machine_iso_detach first", D{"recovery": "resolve_prerequisite"})
 		}
 		fail("conflict", "Only a ready or stopped machine, or one installing from an ISO, can move", D{"recovery": "resolve_prerequisite"})
 	}

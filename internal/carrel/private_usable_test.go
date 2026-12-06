@@ -67,7 +67,7 @@ func TestAPrivateMachineIsNotPublished(t *testing.T) {
 	for _, a := range []D{{"machine": "home", "port": 80}, {"machine": "home", "port": 22, "dry_run": true}} {
 		f := attempt(func() { e.portOpen(a, tenant) })
 		if f == nil || !strings.Contains(string(encoded(f)), "private site") {
-			t.Fatal("port_open on a private machine", f)
+			t.Fatal("port_create on a private machine", f)
 		}
 	}
 }

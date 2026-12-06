@@ -2621,7 +2621,7 @@ def keys(values):
     return "\n".join(values) + "\n"
 
 
-# A line of a principals file: a username or a project group (machine_access).
+# A line of a principals file: a username or a project group (machine_access_update).
 CA_PRINCIPAL = r"[a-z0-9][a-z0-9._-]{0,63}|project:[a-z0-9][a-z0-9-]{0,62}"
 
 
@@ -3003,7 +3003,7 @@ def reset_write_files(extra_files):
 
 
 def reset_user_data(raw, new_keys, reset_id, pinned=False, extra_files=None):
-    """A carrel user file for machine_reset_access: the login user's keys
+    """A carrel user file for machine_access_reset: the login user's keys
     replaced, the creation steps dropped, the SSH host keys kept.
 
     The reset's ID goes in a comment line, so every reset has new bytes and a
@@ -3566,7 +3566,7 @@ def moving_iso(m, volume):
         raise ValueError("invalid ISO volume")
     entry = storage_entry(storage)
     if entry is None or "path" not in entry or not (entry["type"] in ("nfs", "cifs", "cephfs", "glusterfs") or entry.get("shared") == "1"):
-        raise StorageUnavailable(f"{rest} is on storage only one node reads; eject it with machine_media before moving the machine")
+        raise StorageUnavailable(f"{rest} is on storage only one node reads; eject it with machine_iso_detach before moving the machine")
     probe(Path(entry["path"]) / "template" / "iso" / rest)
 
 
@@ -4360,7 +4360,7 @@ def action_locked(req):
         else:
             run("pct", "set", vmid, "--hostname", name)
     elif op == "reset_access":
-        # machine_reset_access (issue #820): the user file this VM booted
+        # machine_access_reset (issue #820): the user file this VM booted
         # with, with the new keys and none of the creation steps. A new
         # instance id makes the next boot add the keys: the meta file's id for
         # a pinned VM (#1379), else the id from the new user-data bytes.
@@ -4407,7 +4407,7 @@ def action_locked(req):
             raise ValueError("the VM has no cloud-init files on this node")
         return files
     elif op == "principals":
-        # machine_access on a CT: the whole principals file for root. A VM
+        # machine_access_update on a CT: the whole principals file for root. A VM
         # pulls its file through the guest reporter instead.
         if cmd != "pct":
             raise ValueError("only a CT takes principals from its node")

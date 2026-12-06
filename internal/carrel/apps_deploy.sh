@@ -54,7 +54,7 @@ while :; do
     exit 1 ;;
   esac
   if [ "$agent" != connected ] && [ "$agent" != null ] && [ -z "$warned" ]; then
-    echo "carrel: carrel-deployd on the machine is $agent; run the install line from app_link." >&2
+    echo "carrel: carrel-deployd on the machine is $agent; run the install line from app_create." >&2
     warned=1
   fi
   if [ $(( $(date +%s) - start )) -ge "$timeout" ]; then

@@ -1,6 +1,6 @@
 package carrel
 
-// skills_list and skill_get serve the embedded skills (PLAN 4.5.2, #851). Both
+// skill_list and skill_get serve the embedded skills (PLAN 4.5.2, #851). Both
 // only read. Config.SkillsHidden removes names from both, so a bench can hide
 // a skill for its control arm.
 
@@ -56,7 +56,7 @@ func (e *Execution) skillGet(name string) D {
 // skill read: the same 20 calls PLAN 4.6 attaches to an issue.
 const skillErrorWindow = 20
 
-// skillUsage is the skills section of usage_report: per skill and version,
+// skillUsage is the skills section of usage_get: per skill and version,
 // how often it was read, and how many error results followed in the same
 // session within the next skillErrorWindow calls. The audit log has no session
 // id, so a caller (the actor) stands for its session.
@@ -75,7 +75,11 @@ func (e *Execution) skillUsage() []D {
 			}
 			var args D
 			_ = json.Unmarshal([]byte(str(c["args"])), &args)
-			k := key{str(args["name"]), str(args["skill_version"])}
+			name := str(args["skill"])
+			if name == "" {
+				name = str(args["name"]) // rows written before the rename
+			}
+			k := key{name, str(args["skill_version"])}
 			if counts[k] == nil {
 				counts[k] = &count{}
 			}

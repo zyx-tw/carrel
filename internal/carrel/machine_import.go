@@ -170,7 +170,7 @@ func (e *Execution) importPlan(a D) (D, importContext) {
 	name := str(a["source"])
 	rec := e.S.SiteGet("source", name)
 	if rec == nil {
-		fail("not_found", "This source is not registered; add it with source_add", D{"recovery": "resolve_prerequisite"})
+		fail("not_found", "This source is not registered; add it with source_create", D{"recovery": "resolve_prerequisite"})
 	}
 	secret, _ := e.sourceSecretOf(D{}, name)
 	client := sourceClient(str(rec["fingerprint"]))

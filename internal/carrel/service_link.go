@@ -9,8 +9,8 @@ import (
 	"strings"
 )
 
-// service_link binds a GitHub repository branch to a service (PLAN 7.11),
-// the way app_link does for a machine (PLAN 7.9). The workflow builds and
+// The link part of service_update binds a GitHub repository branch to a service (PLAN 7.11),
+// the way app_create does for a machine (PLAN 7.9). The workflow builds and
 // pushes the image in GitHub Actions, then NYCU-WinLab/carrel-deploy sends its
 // digest with the job's OIDC token. carrel checks the token as for an app and
 // builds a version from the service's current settings with that image. The
@@ -39,7 +39,7 @@ func (e *Execution) serviceLink(a, t D) D {
 	}
 	repo, branch := strings.ToLower(str(a["repo"])), textAt(a, "branch", "main")
 	if repo == "" {
-		fail("invalid", "Give repo, the GitHub owner/name, or clear")
+		fail("invalid", "link needs repo, the GitHub owner/name")
 	}
 	if f["preview_of"] != nil {
 		fail("invalid", "A preview is not linked; link the service it previews")
@@ -71,7 +71,7 @@ func (e *Execution) serviceLink(a, t D) D {
 	return D{
 		"dry_run": dry, "service": f["name"], "repo": repo, "branch": branch, "previews": previews,
 		"workflow":    e.serviceWorkflow(t, f, repo, branch, previews),
-		"next_action": "Commit workflow to .github/workflows/carrel.yml on " + branch + ". Each push builds the image, pushes it to ghcr.io and deploys it as a new version with this service's settings. A ghcr.io package is private by default: make it public in its package settings, or give the service credentials with service_registry (registry ghcr.io) before the first push.",
+		"next_action": "Commit workflow to .github/workflows/carrel.yml on " + branch + ". Each push builds the image, pushes it to ghcr.io and deploys it as a new version with this service's settings. A ghcr.io package is private by default: make it public in its package settings, or give the service credentials with service_update and registry (registry ghcr.io) before the first push.",
 	}
 }
 
@@ -124,11 +124,11 @@ func (e *Execution) serviceBySlug(slug, name string) (D, D) {
 	// One answer for an unknown tenant, service or link: a GitHub token
 	// learns nothing about who exists.
 	if t == nil || t["status"] != "active" {
-		fail("not_found", "Service not found or not linked to a repository; call service_link")
+		fail("not_found", "Service not found or not linked to a repository; call service_update with link")
 	}
 	f := e.S.Get("services", serviceID(integer(t["n"]), name))
 	if f == nil || str(f["repo"]) == "" {
-		fail("not_found", "Service not found or not linked to a repository; call service_link")
+		fail("not_found", "Service not found or not linked to a repository; call service_update with link")
 	}
 	return t, f
 }

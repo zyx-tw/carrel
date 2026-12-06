@@ -64,7 +64,7 @@ class Client:
             if op.get("state") in ("succeeded", "failed", "canceled") or not op.get("id"):
                 return op
             time.sleep(op.get("poll_after_seconds") or 10)
-            op = self.call("operation_get", {"id": op["id"]}).get("operation") or {}
+            op = self.call("operation_get", {"operation_id": op["id"]}).get("operation") or {}
         return op
 
 

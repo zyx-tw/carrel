@@ -14,7 +14,7 @@ import (
 )
 
 // A service's output reaches the control plane only when a member asks for
-// it (service_logs): the agent waits for requests next to the state poll,
+// it (service_logs_get): the agent waits for requests next to the state poll,
 // reads the tail of the log on this host and posts it back. Nothing is kept
 // anywhere but the host's capped log files.
 

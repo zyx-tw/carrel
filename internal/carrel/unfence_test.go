@@ -111,7 +111,7 @@ func TestAnUnfencedOperationIsNotRetried(t *testing.T) {
 	if r := p.Execute(context.Background(), "machine_unfence", D{"tenant": "alice", "machine": "web", "confirm": "web"}, person("root", true)); r["fenced"] != false {
 		t.Fatalf("unfence: %s", encoded(r))
 	}
-	if f := failure(member(p, "operation_retry", D{"id": id})); f["code"] != "conflict" || f["recovery"] != "revise_request" {
+	if f := failure(member(p, "operation_retry", D{"operation_id": id})); f["code"] != "conflict" || f["recovery"] != "revise_request" {
 		t.Fatalf("a retry of the unfenced operation: %s", encoded(f))
 	}
 	op := p.Store.Get("operations", id)

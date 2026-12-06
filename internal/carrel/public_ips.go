@@ -12,7 +12,7 @@ import (
 
 // Public IP per machine (issue #91, PLAN 6.12): the Elastic IP of 6.11. A
 // member files public_ip_request; an admin approves it and the tenant holds
-// an address from the pool. public_ip_bind points it at one machine: the exit
+// an address from the pool. public_ip_attach points it at one machine: the exit
 // node DNATs the address to the machine's primary address and SNATs the
 // machine's egress to it, 1:1, and the guest firewall admits the internet on
 // the ports the member chose. The pool is what NetBox assigns to carrel, read
@@ -195,10 +195,10 @@ func (e *Execution) PublicIPAction(tool string, a, t D) D {
 	if b.ID == "" {
 		fail("not_found", "The tenant holds no such public address; file public_ip_request first", D{"recovery": "resolve_prerequisite"})
 	}
-	if b.State == "deleting" && tool != "public_ip_release" {
+	if b.State == "deleting" && tool != "public_ip_delete" {
 		fail("conflict", "This public address is being released; release it again to finish", D{"recovery": "finish_cleanup"})
 	}
-	if tool == "public_ip_release" {
+	if tool == "public_ip_delete" {
 		if !dry {
 			// The rules leave the exit node before the record goes, so a
 			// failed reconcile leaves it visible and retryable.

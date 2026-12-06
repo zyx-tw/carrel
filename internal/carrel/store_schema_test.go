@@ -1,6 +1,7 @@
 package carrel
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -401,10 +402,111 @@ func TestSchemaFiveRecomputesRenamedFingerprints(t *testing.T) {
 	if want := digest(string(encoded(D{"dimension": "service_gb", "amount": 9, "reason": "demo"}))); s.Get("requests", "r1")["fingerprint"] != want {
 		t.Fatalf("quota request = %v", s.Get("requests", "r1"))
 	}
-	if want := digest(string(encoded([]any{"domain_add", D{"sub": "api", "service": "demo"}}))); s.Get("operations", "o1")["fingerprint"] != want {
+	// Schema 7 renames the tool after this, and hashes the new name.
+	if want := digest(string(encoded([]any{"domain_create", D{"sub": "api", "service": "demo"}}))); s.Get("operations", "o1")["fingerprint"] != want {
 		t.Fatalf("operation = %v", s.Get("operations", "o1"))
 	}
-	if s.Get("operations", "o2")["fingerprint"] != otherOp {
-		t.Fatal("an operation without a service changed")
+	if want := digest(string(encoded([]any{"domain_create", D{"sub": "web"}}))); s.Get("operations", "o2")["fingerprint"] != want {
+		t.Fatal("an operation without a service took another fingerprint than its own names give")
+	}
+}
+
+// Schema 7 gives stored operations the names of the one tool vocabulary
+// (#1490): the tool, the arguments that were renamed, and the fingerprint
+// that hashes both. A plugin's operation, an operation whose names did not
+// change and the audit log stay as they were.
+func TestSchemaSevenRenamesStoredOperations(t *testing.T) {
+	path := atVersion(t, 6)
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	print := func(tool string, args D) string { return digest(string(encoded([]any{tool, args}))) }
+	create := `{"id":"o6","tool":"machine_create","state":"failed","args":{"name":"web","image":"ubuntu-24.04"},"idempotency_key":"k6","fingerprint":"` + print("machine_create", D{"name": "web", "image": "ubuntu-24.04"}) + `"}`
+	plugin := `{"id":"o7","tool":"port_open","state":"failed","plugin":{"name":"ports"},"args":{"id":"x"}}`
+	for _, q := range []string{
+		`INSERT INTO objects VALUES('operations','o1',1,'{"id":"o1","tool":"domain_remove","state":"failed","args":{"name":"a.alice.example"},"idempotency_key":"k1","fingerprint":"` + print("domain_remove", D{"name": "a.alice.example"}) + `"}')`,
+		`INSERT INTO objects VALUES('operations','o2',1,'{"id":"o2","tool":"machine_media","state":"succeeded","args":{"machine":"win","action":"eject","iso":"netinst"}}')`,
+		`INSERT INTO objects VALUES('operations','o3',1,'{"id":"o3","tool":"machine_media","state":"failed","args":{"machine":"win","action":"insert","iso":"netinst"}}')`,
+		`INSERT INTO objects VALUES('operations','o4',1,'{"id":"o4","tool":"port_close","state":"failed","args":{"id":"1-20011-tcp"}}')`,
+		`INSERT INTO objects VALUES('operations','o5',1,'{"id":"o5","tool":"machine_resize","state":"succeeded","args":{"machine":"web","memory_mb":4096}}')`,
+		// Run once since it was submitted: the bound machine replaced its name,
+		// so the stored arguments no longer give the fingerprint.
+		`INSERT INTO objects VALUES('operations','o8',1,'{"id":"o8","tool":"machine_resize","state":"failed","args":{"machine":"10100","memory_mb":4096},"idempotency_key":"k8","fingerprint":"` + print("machine_resize", D{"machine": "web", "memory_mb": 4096}) + `"}')`,
+		`INSERT INTO objects VALUES('operations','o6',1,'` + create + `')`,
+		`INSERT INTO objects VALUES('operations','o7',1,'` + plugin + `')`,
+		`INSERT INTO audit(at,actor,tenant,tool,args,outcome) VALUES(1,'sub',1,'port_close','{"id":"1-20011-tcp"}','queued')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	db.Close()
+	s, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]D{
+		"o1": {"tool": "domain_delete", "args": D{"domain": "a.alice.example"}, "fingerprint": print("domain_delete", D{"domain": "a.alice.example"})},
+		"o2": {"tool": "machine_iso_detach", "args": D{"machine": "win"}},
+		"o3": {"tool": "machine_iso_attach", "args": D{"machine": "win", "iso": "netinst"}},
+		"o4": {"tool": "port_delete", "args": D{"port_id": "1-20011-tcp"}},
+		"o5": {"tool": "machine_update", "args": D{"machine": "web", "memory_mb": 4096}},
+		"o8": {"tool": "machine_update", "args": D{"machine": "10100", "memory_mb": 4096}, "fingerprint": print("machine_resize", D{"machine": "web", "memory_mb": 4096})},
+	} {
+		got := s.Get("operations", id)
+		if got["tool"] != want["tool"] || !equal(got["args"], want["args"]) || got["fingerprint"] != want["fingerprint"] {
+			t.Errorf("%s = %s", id, encoded(got))
+		}
+	}
+	var data string
+	for id, want := range map[string]string{"o6": create, "o7": plugin} {
+		must(s.DB.QueryRow(`SELECT data FROM objects WHERE kind='operations' AND id=?`, id).Scan(&data))
+		if data != want {
+			t.Errorf("%s changed: %s", id, data)
+		}
+	}
+	if rows := s.Rows("SELECT tool,args FROM audit"); len(rows) != 1 || rows[0]["tool"] != "port_close" || rows[0]["args"] != `{"id":"1-20011-tcp"}` {
+		t.Errorf("the audit log changed: %v", rows)
+	}
+	// Every name the tables rename is one this release has, and every name
+	// that was renamed is in the tables.
+	for old, now := range schema7Tools {
+		if !coreTools[now] || coreTools[old] {
+			t.Errorf("schema7Tools: %s to %s", old, now)
+		}
+		if renamedTools[old] != now {
+			t.Errorf("schema7Tools and renamedTools disagree on %s", old)
+		}
+	}
+	for tool, keys := range schema7Args {
+		properties := obj(obj(find(dicts(Contract["tools"]), func(d D) bool { return d["name"] == tool })["inputSchema"])["properties"])
+		for old, now := range keys {
+			if properties[now] == nil || properties[old] != nil {
+				t.Errorf("schema7Args: %s has %s to %s, and the contract disagrees", tool, old, now)
+			}
+		}
+	}
+}
+
+// An operation that failed under an old name runs again under the new one:
+// a retry after the upgrade is not refused as a tool carrel no longer runs.
+func TestAnOperationRenamedBySchemaSevenRetries(t *testing.T) {
+	p, _ := fixture(t)
+	seedMachine(p, "dev", 10100)
+	p.Store.Put("ports", "1-20011-tcp", 1, D{"id": "1-20011-tcp", "vmid": 10100, "public_port": 20011, "port": 8080, "proto": "tcp"})
+	p.Store.Put("operations", "old", 1, D{"id": "old", "tenant_n": 1, "tool": "port_close", "args": D{"id": "1-20011-tcp"}, "who": person("alice", false), "state": "failed", "error": D{"code": "unavailable", "message": "the node did not answer"}})
+	alice := person("alice", false)
+	assertCode(t, p.Execute(context.Background(), "operation_retry", D{"operation_id": "old", "wait_seconds": 0}, alice), "conflict")
+
+	tx, err := p.Store.DB.Begin()
+	must(err)
+	must(schema7RenameOperations(tx))
+	must(tx.Commit())
+	runQueue(p)
+	assertOK(t, p.Execute(context.Background(), "operation_retry", D{"operation_id": "old", "wait_seconds": 0}, alice))
+	op := awaitState(t, p, "old", "succeeded")
+	if op["tool"] != "port_delete" || p.Store.Get("ports", "1-20011-tcp") != nil {
+		t.Fatalf("the retried operation: %s", encoded(op))
 	}
 }

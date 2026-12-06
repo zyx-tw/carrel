@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// machine_reset_access (issue #820, PLAN 7.9) lets a tenant back into a VM
+// machine_access_reset (issue #820, PLAN 7.9) lets a tenant back into a VM
 // that accepts none of its keys any more. The node rewrites the VM's
 // cloud-init user file from the one it booted with: the new keys in the
 // login user's entry, and none of the steps that ran at creation (member
@@ -57,7 +57,7 @@ func (e *Execution) ResetAccess(a, w, t D) D {
 			}
 		}
 		if len(keys) == 0 {
-			fail("invalid", "Pass ssh_keys, or save a key with ssh_key_add first", D{"recovery": "revise_request", "requirements": []any{"ssh_public_key"}})
+			fail("invalid", "Pass ssh_keys, or save a key with ssh_key_create first", D{"recovery": "revise_request", "requirements": []any{"ssh_public_key"}})
 		}
 		validateKeys(keys)
 		ca = e.resetCA(t, m, w)
@@ -155,7 +155,7 @@ func (e *Execution) ResetAccess(a, w, t D) D {
 	if str(files["user"]) == "" {
 		fail("unavailable", "The node did not return the machine's cloud-init files", D{"recovery": "retry"})
 	}
-	e.S.Log(str(w["sub"]), n, "machine_reset_access", D{"vmid": m["vmid"], "keys_added": len(keys), "restart": restart}, "ok")
+	e.S.Log(str(w["sub"]), n, "machine_access_reset", D{"vmid": m["vmid"], "keys_added": len(keys), "restart": restart}, "ok")
 	// The notice (issue #821): a WARN record the alerting service sends on
 	// (PLAN 9.3), so a reset made with a stolen session does not pass unseen.
 	// golem titles and keys an incident on the message alone, so the facts

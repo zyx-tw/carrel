@@ -44,7 +44,7 @@ func TestMachineMigrateMovesTheRecordAfterTheNodesAgree(t *testing.T) {
 		t.Fatal("record still on the old node or disk", m)
 	}
 	// Admins follow the job in the machine's tenant.
-	got := p.Execute(ctx, "operation_get", D{"id": op["id"], "wait_seconds": 0}, admin)
+	got := p.Execute(ctx, "operation_get", D{"operation_id": op["id"], "wait_seconds": 0}, admin)
 	if ops := dicts(got["operations"]); len(ops) != 1 || ops[0]["state"] != "succeeded" {
 		t.Fatal(got)
 	}

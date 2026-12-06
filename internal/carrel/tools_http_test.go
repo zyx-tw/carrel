@@ -23,8 +23,8 @@ func TestEveryToolHasAnHTTPRoute(t *testing.T) {
 	runQueue(p)
 	app := NewApp(p, testVerifier{who: person("alice", false)})
 	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHttpHttpHttpHttpHttpHttpHttpHttpHttpHttpH http"
-	if code, out := toolCall(t, app, "ssh_key_add", `{"key":"`+key+`"}`); code != 200 || out["ok"] != true {
-		t.Fatalf("ssh_key_add: %d %s", code, encoded(out))
+	if code, out := toolCall(t, app, "ssh_key_create", `{"key":"`+key+`"}`); code != 200 || out["ok"] != true {
+		t.Fatalf("ssh_key_create: %d %s", code, encoded(out))
 	}
 	// The fake backend never reports the guest ready: the operation ends,
 	// and the machine stays for its owner.

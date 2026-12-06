@@ -173,7 +173,7 @@ var (
 	gitlabSegmentRE = regexp.MustCompile(`^[a-z0-9_][a-z0-9._-]{0,254}$`)
 )
 
-// parseRepo reads app_link's repo: a GitHub owner/name, or the web URL of a
+// parseRepo reads app_create's repo: a GitHub owner/name, or the web URL of a
 // GitHub repository or of a project on an allowed GitLab instance. It returns
 // the issuer and the lower-case path.
 func parseRepo(repo string, gitlabIssuers []string) (string, string) {

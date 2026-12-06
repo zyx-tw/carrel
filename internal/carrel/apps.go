@@ -103,9 +103,9 @@ func (e *Execution) AppTool(tool string, a, t D) D {
 		return D{"apps": out}
 	case "app_get":
 		return D{"app": e.PublicApp(e.App(t, a["app"]))}
-	case "app_logs":
+	case "app_logs_get":
 		return e.appLogs(e.App(t, a["app"]), a)
-	case "app_link":
+	case "app_create":
 		m := e.Machine(t, a["machine"])
 		name := str(a["name"])
 		if e.S.Get("apps", appID(n, name)) != nil {
@@ -143,9 +143,9 @@ func (e *Execution) AppTool(tool string, a, t D) D {
 			r["app"] = without(app, "tenant_n", "vmid")
 			return r
 		}
-		publish := "Publish the port with domain_add when the app should answer on HTTPS."
+		publish := "Publish the port with domain_create when the app should answer on HTTPS."
 		if e.P.Config.dnsOff() {
-			publish = "This site has no DNS provider, so domain_add with sub is unavailable; publish a TCP port with a deployment_apply publication instead."
+			publish = "This site has no DNS provider, so domain_create with sub is unavailable; publish a TCP port with a deployment_apply publication instead."
 		}
 		token := "cdt_" + random(32)
 		app["agent_token"] = digest(token)
@@ -210,7 +210,7 @@ func (e *Execution) AppTool(tool string, a, t D) D {
 		r["webhook_url"] = e.P.appOrigin() + "/apps/v1/hooks/" + hook
 		r["next_action"] = "Put the new webhook_url where the repository calls it on push; the old one no longer works."
 		return r
-	case "app_unlink":
+	case "app_delete":
 		app := e.App(t, a["app"])
 		if a["confirm"] != app["name"] {
 			fail("invalid", "confirm must equal the app name")
@@ -294,7 +294,7 @@ func (e *Execution) appGitLabCI(t D, app D) string {
     CARREL_ID_TOKEN:
       aud: %s
   script:
-    # A shell runner, such as one from runner_add, has no apk and brings its own curl and jq.
+    # A shell runner, such as one from runner_create, has no apk and brings its own curl and jq.
     - if command -v apk >/dev/null; then apk add --no-cache curl jq; fi
     # Replace with the real build; pack exactly what the start command runs.
     - tar czf /tmp/app.tar.gz --exclude=.git .
@@ -534,7 +534,7 @@ func (p *Platform) AgentNext(ctx context.Context, token string) D {
 				return D{"release": D{"id": r["id"], "sha": r["sha"], "sha256": r["sha256"], "size": r["size"], "url": p.appOrigin() + "/apps/v1/agent/releases/" + id}}
 			}
 		}
-		// app_logs requests ride on the same poll (app_logs.go).
+		// app_logs_get requests ride on the same poll (app_logs.go).
 		if asks := p.appLogs.collect(ctx, appLogKey(app), 0); len(asks) > 0 {
 			return D{"logs": asks}
 		}

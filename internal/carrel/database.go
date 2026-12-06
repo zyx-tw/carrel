@@ -258,7 +258,7 @@ func (e *Execution) databaseBranch(t, a D) D {
 	// it: a copy would act as the parent's app agent or CI runner.
 	for _, kind := range []string{"apps", "runners"} {
 		if find(e.S.Objects(kind, integer(t["n"])), func(o D) bool { return integer(o["vmid"]) == integer(parent["vmid"]) }) != nil {
-			fail("conflict", "The parent database runs an app or a CI runner, whose credentials a copy would share; unlink it first (app_unlink or runner_remove)", D{"recovery": "resolve_prerequisite", "machine": parent["name"]})
+			fail("conflict", "The parent database runs an app or a CI runner, whose credentials a copy would share; unlink it first (app_delete or runner_delete)", D{"recovery": "resolve_prerequisite", "machine": parent["name"]})
 		}
 	}
 	if name, ok := db["name"].(string); ok && name != str(pdb["name"]) {
@@ -342,7 +342,7 @@ func withDatabase(m, a D, parent D) D {
 	m["runcmd"] = append([]any{setup}, arr(m["runcmd"])...)
 	m["health_checks"] = append(arr(m["health_checks"]), D{"type": "tcp", "port": 5432})
 	// certificates: first boot includes the certificate rules (#644); an
-	// older database does not, so database_access refuses it.
+	// older database does not, so database_access_update refuses it.
 	m["database"] = record
 	if parent != nil {
 		obj(m["database"])["branch_of"] = parent["name"]
@@ -505,7 +505,7 @@ func (e *Execution) DatabaseAccess(a, w, t D) D {
 		tx.S.Put("machines", cur["vmid"], n, cur)
 		m = cur
 	})
-	e.S.Log(by, n, "database_access", D{"vmid": m["vmid"], "grant": a["grant"], "revoke": a["revoke"]}, "ok")
+	e.S.Log(by, n, "database_access_update", D{"vmid": m["vmid"], "grant": a["grant"], "revoke": a["revoke"]}, "ok")
 	return D{"machine": m["name"], "access": e.databaseAccessView(n, m), "dry_run": false,
 		"connect": "A machine let in finds ~/database-" + str(m["name"]) + "-<role>.env within a minute; a revoke takes effect on the database within 15 seconds."}
 }

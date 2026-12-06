@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs carrel-keys (issue #209). Run by the machine owner over SSH:
 #   f=$(mktemp) && curl -fsSL @ORIGIN@/apps/v1/keys/install.sh -o "$f" && sudo sh "$f"; rm -f "$f"
-# Every minute the machine pulls the keys saved in its tenant (ssh_key_add)
+# Every minute the machine pulls the keys saved in its tenant (ssh_key_create)
 # and sshd accepts them for the login user, after the key files it reads today.
 # Remove with: sudo sh "$f" --remove
 set -eu

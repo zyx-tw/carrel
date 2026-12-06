@@ -15,12 +15,12 @@ func TestPullAppBuildsOnTheMachine(t *testing.T) {
 	seedMachine(p, "pull", 10102)
 	ctx, alice := context.Background(), person("alice", false)
 	link := func(args D) D {
-		return a.Call(ctx, "app_link", merge(D{"machine": "pull", "name": "gitea", "mode": "pull", "start": "./run", "port": 8000}, args), alice)
+		return a.Call(ctx, "app_create", merge(D{"machine": "pull", "name": "gitea", "mode": "pull", "start": "./run", "port": 8000}, args), alice)
 	}
 	for _, bad := range []string{"/srv/repo", "file:///srv/repo", "ext::sh -c id", "https://u:p@git.example.org/a/b.git", "https://git.example.org/", "-oProxyCommand=id@host:x", "ssh://u:p@git.example.org/a/b.git"} {
 		assertCode(t, link(D{"repo": bad}), "invalid")
 	}
-	assertCode(t, a.Call(ctx, "app_link", D{"machine": "pull", "name": "x", "repo": "alice/site", "build": "make", "start": "./run", "port": 8000}, alice), "invalid")
+	assertCode(t, a.Call(ctx, "app_create", D{"machine": "pull", "name": "x", "repo": "alice/site", "build": "make", "start": "./run", "port": 8000}, alice), "invalid")
 
 	r := link(D{"repo": "git@git.example.org:alice/site.git", "build": "make"})
 	assertOK(t, r)
@@ -115,7 +115,7 @@ func TestWebhookRotation(t *testing.T) {
 	p, a, _ := appFixture(t)
 	seedMachine(p, "pull", 10102)
 	ctx, alice := context.Background(), person("alice", false)
-	r := a.Call(ctx, "app_link", D{"machine": "pull", "name": "gitea", "mode": "pull", "repo": "https://git.example.org/a/b.git", "start": "./run", "port": 8000}, alice)
+	r := a.Call(ctx, "app_create", D{"machine": "pull", "name": "gitea", "mode": "pull", "repo": "https://git.example.org/a/b.git", "start": "./run", "port": 8000}, alice)
 	assertOK(t, r)
 	old := strings.TrimPrefix(str(r["webhook_url"]), "https://carrel.test")
 	assertCode(t, a.Call(ctx, "app_webhook_rotate", D{"app": "site"}, alice), "invalid")

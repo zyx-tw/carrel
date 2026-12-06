@@ -103,7 +103,7 @@ func TestRebootRetryRejectsIntermediateBootReport(t *testing.T) {
 	op := D{"id": "reboot-retry", "tenant_n": 1, "tool": "machine_power", "args": D{"machine": "dev", "action": "reboot"}, "who": person("alice", false), "state": "failed", "power_restore": D{"boot_id": "original"}}
 	p.Operations.Save(op)
 	runQueue(p)
-	r := p.Execute(context.Background(), "operation_retry", D{"id": "reboot-retry", "wait_seconds": 0}, person("alice", false))
+	r := p.Execute(context.Background(), "operation_retry", D{"operation_id": "reboot-retry", "wait_seconds": 0}, person("alice", false))
 	assertOK(t, r)
 	awaitState(t, p, "reboot-retry", "waiting_for_guest")
 	if p.Store.Get("machines", "10100")["state"] == "ready" {
@@ -170,7 +170,7 @@ func TestSummaryPreservesFullDurableResultAndIdempotency(t *testing.T) {
 	op := D{"id": "done", "tenant_n": 1, "tool": "machine_create", "state": "succeeded", "created_at": 100.25, "updated_at": 128.536, "result": mutationResult(e.Quota(p.Store.TenantN(1), ""), D{"ok": true, "machine": e.PublicMachine(m, nil)}, false)}
 	p.Store.Put("operations", "done", 1, op)
 	app := NewApp(p, nil)
-	args := D{"id": "done"}
+	args := D{"operation_id": "done"}
 	summary := app.Call(context.Background(), "operation_get", args, person("alice", false))
 	full := app.Call(context.Background(), "operation_get", merge(args, D{"detail": "full"}), person("alice", false))
 	retried := app.Call(context.Background(), "operation_retry", args, person("alice", false))

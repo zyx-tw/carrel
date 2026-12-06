@@ -5,7 +5,7 @@ import (
 	"sort"
 )
 
-// machine_access lets a machine's tenant name other people who may log in
+// machine_access_update lets a machine's tenant name other people who may log in
 // with a lab certificate. A grant is a portal username: the certificate
 // already carries it, so a grant needs no new certificate and a revocation
 // takes effect at the next login after the machine's principals file
@@ -51,7 +51,7 @@ func caPrincipals(m D) []any {
 	return out
 }
 
-// caAccess is what machine_get and machine_access show: who may log in with
+// caAccess is what machine_get and machine_access_update show: who may log in with
 // a certificate and whether the machine has the current list.
 func (e *Execution) caAccess(m D) D {
 	if str(m["ssh_user_ca"]) == "" {
@@ -192,7 +192,7 @@ func (e *Execution) MachineAccess(a, w, t D) D {
 	for _, g := range caGrantsOf(m) {
 		names = append(names, g.Username)
 	}
-	e.S.Log(by, n, "machine_access", D{"vmid": m["vmid"], "grant": grant, "revoke": revoke, "grants": names}, "ok")
+	e.S.Log(by, n, "machine_access_update", D{"vmid": m["vmid"], "grant": grant, "revoke": revoke, "grants": names}, "ok")
 	// The jump host forwards a certificate only to the machines that let it in.
 	return D{"machine": m["name"], "access": e.caAccess(m), "dry_run": false}
 }

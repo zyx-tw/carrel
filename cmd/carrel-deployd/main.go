@@ -69,7 +69,7 @@ type agent struct {
 	backoff time.Duration
 	// command runs a script as the app user; tests run it as themselves.
 	command func(ctx context.Context, script string) *exec.Cmd
-	// inv maps the unit's invocations to releases for app_logs (logs.go).
+	// inv maps the unit's invocations to releases for app_logs_get (logs.go).
 	inv invocations
 	// reading bounds how many log requests run at once.
 	reading chan struct{}
@@ -245,7 +245,7 @@ func (a *agent) deploy(ctx context.Context, r release) {
 	current := filepath.Join(a.root, "current")
 	previous, _ := os.Readlink(current)
 	// From the switch until the unit runs the new release, current and the
-	// running process disagree: app_logs records no invocation then.
+	// running process disagree: app_logs_get records no invocation then.
 	a.inv.deploying.Lock()
 	defer a.inv.deploying.Unlock()
 	a.remember(ctx)

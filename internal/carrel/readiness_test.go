@@ -93,7 +93,7 @@ func TestResizePreservesAllocationAndExplainsGuestFollowup(t *testing.T) {
 	p, _ := fixture(t)
 	m := seedMachine(p, "db", 10100)
 	runQueue(p)
-	r := NewApp(p, nil).Call(context.Background(), "machine_resize", D{"machine": "db", "disk_gb": 30}, person("alice", false))
+	r := NewApp(p, nil).Call(context.Background(), "machine_update", D{"machine": "db", "disk_gb": 30}, person("alice", false))
 	op := obj(r["operation"])
 	got := obj(obj(op["result"])["machine"])
 	if op["state"] != "succeeded" || num(got["disk_gb"]) != 30 || obj(got["resize"])["guest_filesystem"] != "unverified" || obj(got["resize"])["owner_action"] == nil || !equal(machineIdentity(m), machineIdentity(p.Store.Get("machines", "10100"))) {
@@ -101,7 +101,7 @@ func TestResizePreservesAllocationAndExplainsGuestFollowup(t *testing.T) {
 	}
 }
 
-// nested_virt on machine_resize switches an existing VM's CPU type, records
+// nested_virt on machine_update switches an existing VM's CPU type, records
 // it and says when it takes effect; a CT is refused.
 func TestResizeSwitchesNestedVirt(t *testing.T) {
 	p, b := fixture(t)
@@ -117,7 +117,7 @@ func TestResizeSwitchesNestedVirt(t *testing.T) {
 		}
 		return nil
 	}
-	r := NewApp(p, nil).Call(context.Background(), "machine_resize", D{"machine": "lab", "nested_virt": true}, person("alice", false))
+	r := NewApp(p, nil).Call(context.Background(), "machine_update", D{"machine": "lab", "nested_virt": true}, person("alice", false))
 	op := obj(r["operation"])
 	got := obj(obj(op["result"])["machine"])
 	sent := lastResize()
@@ -127,7 +127,7 @@ func TestResizeSwitchesNestedVirt(t *testing.T) {
 	if !boolean(p.Store.Get("machines", "10100")["nested_virt"]) {
 		t.Fatal("the record kept nested_virt false")
 	}
-	NewApp(p, nil).Call(context.Background(), "machine_resize", D{"machine": "lab", "nested_virt": true, "cpu": 3}, person("alice", false))
+	NewApp(p, nil).Call(context.Background(), "machine_update", D{"machine": "lab", "nested_virt": true, "cpu": 3}, person("alice", false))
 	if sent = lastResize(); num(sent["cpu"]) != 3 {
 		t.Fatalf("the second resize did not run: %s", encoded(sent))
 	}
@@ -137,7 +137,7 @@ func TestResizeSwitchesNestedVirt(t *testing.T) {
 	ct := seedMachine(p, "box", 10101)
 	ct["kind"] = "ct"
 	p.Store.Put("machines", 10101, 1, ct)
-	refused := NewApp(p, nil).Call(context.Background(), "machine_resize", D{"machine": "box", "nested_virt": true}, person("alice", false))
+	refused := NewApp(p, nil).Call(context.Background(), "machine_update", D{"machine": "box", "nested_virt": true}, person("alice", false))
 	if failure(refused)["code"] != "invalid" {
 		t.Fatalf("a CT took nested_virt: %s", encoded(refused))
 	}

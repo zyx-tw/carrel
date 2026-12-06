@@ -22,7 +22,7 @@ func TestGuestKeysServeEveryGroupMembersSavedKey(t *testing.T) {
 	aliceKey := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAlic laptop"
 	bobKey := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBobBobBobBobBobBobBobBobBobBobBobBobBobB"
 	for who, key := range map[string]string{"alice": aliceKey, "bob": bobKey} {
-		if r := app.Call(ctx, "ssh_key_add", D{"tenant": "shared", "key": key}, groupMember(who)); !boolean(r["ok"]) {
+		if r := app.Call(ctx, "ssh_key_create", D{"tenant": "shared", "key": key}, groupMember(who)); !boolean(r["ok"]) {
 			t.Fatalf("%s could not save a key: %v", who, r)
 		}
 	}

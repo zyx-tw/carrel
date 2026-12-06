@@ -408,7 +408,7 @@ func (o *Operations) apply(id string) {
 			for _, m := range machines {
 				// A reset that did not start the VM has nothing to wait for:
 				// a stopped VM cannot report (issue #832).
-				if op["tool"] == "machine_reset_access" && obj(op["reset"])["restart"] != true {
+				if op["tool"] == "machine_access_reset" && obj(op["reset"])["restart"] != true {
 					continue
 				}
 				// A branch still to copy is waited for by PerformBranchCopy.
@@ -631,7 +631,7 @@ func (e *Execution) BindMachine(t D) bool {
 	return false
 }
 func (e *Execution) BindObject(t D) bool {
-	selectors := map[string][3]string{"machine_nic_attach": {"networks", "network", "name"}, "network_delete": {"networks", "network", "name"}, "port_close": {"ports", "id", "id"}, "domain_remove": {"domains", "name", "name"}, "peer_revoke": {"peers", "id", "id"}, "vip_remove": {"vips", "name", "name"}, "vpn_client_remove": {"vpn_clients", "name", "name"}, "port_open": {"vips", "vip", "name"}, "domain_add": {"vips", "vip", "name"}}
+	selectors := map[string][3]string{"machine_nic_attach": {"networks", "network", "name"}, "network_delete": {"networks", "network", "name"}, "port_delete": {"ports", "port_id", "id"}, "domain_delete": {"domains", "domain", "name"}, "peer_delete": {"peers", "peer_id", "id"}, "vip_delete": {"vips", "vip", "name"}, "vpn_client_delete": {"vpn_clients", "vpn_client", "name"}, "port_create": {"vips", "vip", "name"}, "domain_create": {"vips", "vip", "name"}}
 	op, a := e.Op, obj(e.Op["args"])
 	spec, ok := selectors[str(op["tool"])]
 	if !ok {
@@ -643,7 +643,7 @@ func (e *Execution) BindObject(t D) bool {
 	if len(bound) > 0 {
 		o := find(objects, func(o D) bool { return o["id"] == bound["id"] })
 		if o == nil {
-			if !contains([]string{"machine_nic_attach", "port_open", "domain_add"}, op["tool"]) {
+			if !contains([]string{"machine_nic_attach", "port_create", "domain_create"}, op["tool"]) {
 				return true
 			}
 			fail("not_found", "The operation's original resource no longer exists")
@@ -669,7 +669,7 @@ func (e *Execution) CheckBusy(t D) {
 		return
 	}
 	targets := map[int]bool{}
-	if e.Op["tool"] == "domain_remove" {
+	if e.Op["tool"] == "domain_delete" {
 		if d, ok := rowOf[domainRecord](e.S, "domains", str(obj(e.Op["object_target"])["id"])); ok {
 			targets[d.VMID] = true
 		}

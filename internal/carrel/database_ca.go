@@ -22,7 +22,7 @@ import (
 //   - a database machine's server certificate, its address as the IP SAN,
 //     so a client checks it with sslmode=verify-full;
 //   - a client certificate whose common name is the database role, for a
-//     machine the database's owner let in with database_access. Postgres
+//     machine the database's owner let in with database_access_update. Postgres
 //     maps the common name to the role (pg_hba "cert") and refuses it once
 //     it expires.
 //

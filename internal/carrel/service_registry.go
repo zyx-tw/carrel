@@ -90,7 +90,7 @@ func (e *Execution) serviceRegistry(a, w, t D) D {
 	}
 }
 
-// ReceiveServiceRegistry takes an upload to a service_registry link.
+// ReceiveServiceRegistry takes an upload to a registry link of service_update.
 func (p *Platform) ReceiveServiceRegistry(ctx context.Context, token string, body io.Reader) D {
 	if !strings.HasPrefix(token, "cfr_") {
 		fail("not_found", "Unknown or used link")
@@ -112,7 +112,7 @@ func (p *Platform) ReceiveServiceRegistry(ctx context.Context, token string, bod
 	defer p.writer.Unlock()
 	link := e.S.Get("service_env_links", digest(token))
 	if link == nil || link["purpose"] != "registry" || num(link["expires"]) < now() {
-		fail("not_found", "Unknown, used or expired link; ask service_registry for a new one")
+		fail("not_found", "Unknown, used or expired link; ask service_update with registry for a new one")
 	}
 	n := integer(link["tenant_n"])
 	if t := e.S.TenantN(n); t == nil || t["status"] != "active" {

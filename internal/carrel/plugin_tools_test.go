@@ -305,7 +305,7 @@ func TestAPluginErrorMapsAndRetriesUnderTheRightKey(t *testing.T) {
 	}
 	id := str(op["id"])
 	set("", "")
-	member(p, "operation_retry", D{"id": id})
+	member(p, "operation_retry", D{"operation_id": id})
 	awaitState(t, p, id, "succeeded")
 	if last := f.starts[len(f.starts)-1]; last["idempotency_key"] != id+"-1" {
 		t.Fatalf("retry after an unknown outcome used key %v", last["idempotency_key"])
@@ -318,7 +318,7 @@ func TestAPluginErrorMapsAndRetriesUnderTheRightKey(t *testing.T) {
 	}
 	id = str(op["id"])
 	set("", "")
-	member(p, "operation_retry", D{"id": id})
+	member(p, "operation_retry", D{"operation_id": id})
 	awaitState(t, p, id, "succeeded")
 	if last := f.starts[len(f.starts)-1]; last["idempotency_key"] != id+"-2" {
 		t.Fatalf("retry after a failed run used key %v", last["idempotency_key"])
@@ -382,7 +382,7 @@ func TestABadPluginOperationIsLeftOutWithAReason(t *testing.T) {
 	p, b := fixture(t)
 	withPlugin(t, p, b)
 	reportPlugins(p, []PluginInfo{{Name: "port", Contract: 1, Supported: true, Operations: []PluginOperation{
-		{Name: "open", Params: json.RawMessage(`{"type":"object"}`)},
+		{Name: "create", Params: json.RawMessage(`{"type":"object"}`)},
 		{Name: "steal", Params: json.RawMessage(`{"type":"object","properties":{"tenant":{"type":"string"}}}`)},
 		{Name: "peek", Params: json.RawMessage(`{"type":"object","properties":{"x":{"$ref":"file:///etc/passwd"}}}`)},
 		{Name: "loose", Member: true, Params: json.RawMessage(`{"type":"object","properties":{"vmid":{"type":"integer"}}}`)},
@@ -390,7 +390,7 @@ func TestABadPluginOperationIsLeftOutWithAReason(t *testing.T) {
 	}}})
 	cat := p.pluginCatalog(p.home())
 	left := obj(cat["left_out"])
-	for name, want := range map[string]string{"port_open": "core tool", "port_steal": `"tenant"`, "port_peek": "may not refer to file", "port_loose": `require a top-level "machine"`} {
+	for name, want := range map[string]string{"port_create": "core tool", "port_steal": `"tenant"`, "port_peek": "may not refer to file", "port_loose": `require a top-level "machine"`} {
 		if !strings.Contains(str(left[name]), want) {
 			t.Fatalf("%s: %q", name, left[name])
 		}
@@ -421,10 +421,10 @@ func TestAMemberCannotCancelAnAdminPluginOperation(t *testing.T) {
 	r := p.Execute(context.Background(), "backup_prune", D{"keep": 2, "wait_seconds": 0}, person("alice", true))
 	id := str(obj(r["operation"])["id"])
 	reportPlugins(p, nil)
-	if code := str(failure(member(p, "operation_cancel", D{"id": id}))["code"]); code != "forbidden" {
+	if code := str(failure(member(p, "operation_cancel", D{"operation_id": id}))["code"]); code != "forbidden" {
 		t.Fatalf("member cancel: %s", code)
 	}
-	if r := p.Execute(context.Background(), "operation_cancel", D{"id": id}, person("alice", true)); !boolean(r["ok"]) {
+	if r := p.Execute(context.Background(), "operation_cancel", D{"operation_id": id}, person("alice", true)); !boolean(r["ok"]) {
 		t.Fatalf("admin cancel: %s", encoded(r))
 	}
 }
@@ -462,7 +462,7 @@ func TestARefusalAfterALostStartKeepsTheKey(t *testing.T) {
 		t.Fatalf("refused: %s", encoded(op))
 	}
 	id := str(op["id"])
-	member(p, "operation_retry", D{"id": id})
+	member(p, "operation_retry", D{"operation_id": id})
 	awaitState(t, p, id, "succeeded")
 	keys := map[any]bool{}
 	for _, s := range f.starts {

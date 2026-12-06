@@ -138,8 +138,8 @@ func TestMachineImportDryRun(t *testing.T) {
 	srv, fp, seen := importFake(t)
 	admin, alice := person("root", true), person("alice", false)
 	run := func(a, who D) D { return p.Execute(context.Background(), "machine_import", a, who) }
-	if r := p.Execute(context.Background(), "source_add", sourceArgs(srv, fp), admin); r["ok"] != true {
-		t.Fatalf("source_add: %v", r)
+	if r := p.Execute(context.Background(), "source_create", sourceArgs(srv, fp), admin); r["ok"] != true {
+		t.Fatalf("source_create: %v", r)
 	}
 	args := func(guest int) D { return D{"tenant": "alice", "source": "old-lab", "guest": guest, "dry_run": true} }
 	snapshot := func() string {

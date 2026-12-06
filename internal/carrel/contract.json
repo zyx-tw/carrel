@@ -37,7 +37,7 @@
     },
     {
       "name": "catalog_get",
-      "description": "Use this for questions about Carrel features, images or the development environment. Get exact service.version, installed images, size presets, VM/CT restrictions, MiB/GiB units and supported capabilities together. No deployment preview needed to discover support. Images include environment, default_size and default_swap_mb; minimal and development are distinct prepared images. Creation defaults: debian-13-minimal VM, 1 vCPU, 1 GiB RAM, 10 GiB disk, 1 GiB swap; it has SSH, cloud-init and Python, but no Node, Docker or compilers. For a prepared development VM use image=debian-13 or ubuntu-24.04 (default size=small: 2 vCPU/2 GiB/20 GiB). size=tiny is 1 vCPU/1 GiB/10 GiB; cpu, memory_mb and disk_gb override a preset. New CTs default to Debian 13, tiny, no swap; CTs do not support packages, runcmd, health_checks or nested_virt. ssh_key_add saves a key once for future creation. Default personal/project quota: 8 machines and 8 IPs, 8 vCPU, 16 GiB RAM, 100 GiB disk. Each SSH uses one of 10 tenant public ports, leaving two for extra TCP/UDP publications with eight machines; HTTPS domains use none. Stopped and paused machines keep their reservations. Resize needs quota and node capacity; disk only grows and owner SSH must grow the filesystem.",
+      "description": "Use this for questions about Carrel features, images or the development environment. Get exact service.version, installed images, size presets, VM/CT restrictions, MiB/GiB units and supported capabilities together. No deployment preview needed to discover support. Images include environment, default_size and default_swap_mb; minimal and development are distinct prepared images. Creation defaults: debian-13-minimal VM, 1 vCPU, 1 GiB RAM, 10 GiB disk, 1 GiB swap; it has SSH, cloud-init and Python, but no Node, Docker or compilers. For a prepared development VM use image=debian-13 or ubuntu-24.04 (default size=small: 2 vCPU/2 GiB/20 GiB). size=tiny is 1 vCPU/1 GiB/10 GiB; cpu, memory_mb and disk_gb override a preset. New CTs default to Debian 13, tiny, no swap; CTs do not support packages, runcmd, health_checks or nested_virt. ssh_key_create saves a key once for future creation. Default personal/project quota: 8 machines and 8 IPs, 8 vCPU, 16 GiB RAM, 100 GiB disk. Each SSH uses one of 10 tenant public ports, leaving two for extra TCP/UDP publications with eight machines; HTTPS domains use none. Stopped and paused machines keep their reservations. Resize needs quota and node capacity; disk only grows and owner SSH must grow the filesystem.",
       "inputSchema": {
         "type": "object",
         "properties": {},
@@ -72,7 +72,7 @@
       }
     },
     {
-      "name": "skills_list",
+      "name": "skill_list",
       "description": "List the skills carrel serves: name, description and version of each. A skill is a short written procedure for a task.",
       "inputSchema": {
         "type": "object",
@@ -92,12 +92,13 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "name": {
-            "type": "string"
+          "skill": {
+            "type": "string",
+            "description": "The skill's name from skill_list."
           }
         },
         "required": [
-          "name"
+          "skill"
         ],
         "additionalProperties": false
       },
@@ -178,7 +179,7 @@
           "nested_virt": {
             "type": "boolean",
             "default": false,
-            "description": "VM only. true sets the CPU type to host (the node's own CPU, for nested virtualization such as KVM or Mininet, or a CPU feature x86-64-v3 lacks); false keeps x86-64-v3. machine_resize changes it later without recreating the VM. There is no setting for single CPU flags."
+            "description": "VM only. true sets the CPU type to host (the node's own CPU, for nested virtualization such as KVM or Mininet, or a CPU feature x86-64-v3 lacks); false keeps x86-64-v3. machine_update changes it later without recreating the VM. There is no setting for single CPU flags."
           },
           "ipv6": {
             "type": "boolean",
@@ -210,7 +211,7 @@
           "database": {
             "type": "object",
             "additionalProperties": false,
-            "description": "Make this VM a PostgreSQL database: first boot installs PostgreSQL, creates a role and a database of this name (default app), and writes DATABASE_URL with a password made in the guest to /home/user/database.env (0600). carrel never sees the password; read the file over SSH. Postgres listens on the primary address; other machines reach port 5432 on the tenant network or through peer_allow, never port_open. Debian 13 VM only.",
+            "description": "Make this VM a PostgreSQL database: first boot installs PostgreSQL, creates a role and a database of this name (default app), and writes DATABASE_URL with a password made in the guest to /home/user/database.env (0600). carrel never sees the password; read the file over SSH. Postgres listens on the primary address; other machines reach port 5432 on the tenant network or through peer_create, never port_create. Debian 13 VM only.",
             "properties": {
               "name": {
                 "type": "string",
@@ -355,7 +356,7 @@
           "iso": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$",
-            "description": "Install from one of this tenant's ISOs (iso_import) instead of an image: an empty disk with the ISO attached, no cloud-init, no SSH keys. The machine stays installing until machine_media ejects the ISO; machine_get shows the address, gateway and DNS to type into the installer (no DHCP). Default size small."
+            "description": "Install from one of this tenant's ISOs (iso_import) instead of an image: an empty disk with the ISO attached, no cloud-init, no SSH keys. The machine stays installing until machine_iso_detach ejects the ISO; machine_get shows the address, gateway and DNS to type into the installer (no DHCP). Default size small."
           },
           "firmware": {
             "enum": [
@@ -583,7 +584,7 @@
       }
     },
     {
-      "name": "machine_resize",
+      "name": "machine_update",
       "description": "Change only the requested CPU, memory_mb, disk_gb or nested_virt on the named machine; nested_virt switches an existing VM's CPU type without recreating it. Performs quota/capacity checks and waits up to 55 seconds. CPU/RAM reductions require a stopped guest; do not shut down running work without authorization. Disk shrinking is unsupported. Returns the resulting allocation; configured CPU/RAM may require a restart to become effective in the guest. Confirms allocated resources, not guest filesystem growth. Follow machine.resize owner actions over SSH; do not reboot without authorization.",
       "inputSchema": {
         "type": "object",
@@ -705,7 +706,7 @@
       }
     },
     {
-      "name": "machine_access",
+      "name": "machine_access_update",
       "description": "Who else may log in to one of your machines with a lab certificate (step ssh login on ca.winlab.tw). grant and revoke take portal usernames; with neither, it shows the current list. The machine's own principal (its creator, or the project group in a project tenant) stays. A VM picks up a change within 15 seconds while it runs; a CT must be running and takes it at once. On a CT a grant logs in as root. Existing logins stay open; the next login uses the new list. A grant does not need a new certificate. Machines created before this tool, ISO installs and images with their own ports are not supported: the result says so.",
       "inputSchema": {
         "type": "object",
@@ -755,7 +756,7 @@
       }
     },
     {
-      "name": "database_access",
+      "name": "database_access_update",
       "description": "Which of your VMs may log in to a database machine (machine_create database) with a client certificate instead of a password, and as which role. grant and revoke take {machine, role}; with neither, it shows the list. A VM let in gets a 24-hour certificate from the database CA, renewed on its own, and ~/database-<database machine>-<role>.env with a DATABASE_URL that uses it (sslmode=verify-full); Postgres refuses an expired certificate. The role is created on the database with no privileges of its own unless it is the database's user: grant it what it needs in SQL. A revoke takes effect on the database within 15 seconds. The VM must reach port 5432 (same tenant network, or deployment_apply connections when restricted). A VM holds at most 40 grants over all databases. Machines created before this tool do not take certificates.",
       "inputSchema": {
         "type": "object",
@@ -834,7 +835,7 @@
       }
     },
     {
-      "name": "machine_reset_access",
+      "name": "machine_access_reset",
       "description": "Let the owner back into a VM that accepts none of their keys. Adds ssh_keys (default: the tenant's saved keys) through cloud-init and shuts down and starts a running VM so they take (never forced off: if it does not shut down, the keys wait for its next start); keys already on the machine stay, and the SSH host key does not change. Commands, packages, files and apt sources from creation are not applied again. A key already in authorized_keys with command= or from= is rewritten without its options; re-add them by hand. The per-instance modules lock_passwd, timezone and ssh_pwauth rerun with their creation values, so a guest whose owner changed them sees the old values again. A machine holds at most 50 keys. Only for a VM Carrel configures: not a CT, a machine installed from an ISO or one that serves its own ports. confirm must equal the machine name. Recorded in the audit log.",
       "inputSchema": {
         "type": "object",
@@ -1019,8 +1020,8 @@
       }
     },
     {
-      "name": "machine_media",
-      "description": "Eject the installer ISO from a machine installed from an ISO, which marks it ready, or insert one of the tenant's ISOs again (rescue). Only for machines created with iso.",
+      "name": "machine_iso_attach",
+      "description": "Insert one of the tenant's ISOs into a machine installed from an ISO, such as to rescue it. Only for machines created with iso.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1029,15 +1030,10 @@
             "minLength": 1,
             "maxLength": 32
           },
-          "action": {
-            "enum": [
-              "eject",
-              "insert"
-            ]
-          },
           "iso": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "The ISO's name from image_list."
           },
           "tenant": {
             "type": "string",
@@ -1073,7 +1069,7 @@
         },
         "required": [
           "machine",
-          "action"
+          "iso"
         ],
         "additionalProperties": false
       },
@@ -1085,7 +1081,62 @@
       }
     },
     {
-      "name": "machine_metrics",
+      "name": "machine_iso_detach",
+      "description": "Eject the installer ISO from a machine installed from an ISO, which marks it ready. Only for machines created with iso.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "tenant": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128,
+            "description": "Reuse to retry a lost submission with identical arguments."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "description": "Preview only: no resource writes or reservations (audit is recorded). Returns quota_before, delta, quota_after, requirements and ready_to_apply. No follow-up list/quota/key checks are needed to prove it made no changes."
+          },
+          "wait_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 55,
+            "default": 55,
+            "description": "Seconds to wait for completion; 0 returns the job at once."
+          },
+          "detail": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "full"
+            ],
+            "default": "summary",
+            "description": "summary (default) or full."
+          }
+        },
+        "required": [
+          "machine"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "machine_metrics_get",
       "description": "Read hypervisor RRD metrics for the last hour.",
       "inputSchema": {
         "type": "object",
@@ -1112,8 +1163,8 @@
       }
     },
     {
-      "name": "machine_console_url",
-      "description": "A link to the VM's screen and keyboard in the browser, for installing from an ISO or rescuing a machine that SSH cannot reach. The link works once, for 15 minutes, and only after a WinLab login as the member who asked for it; the session then lasts at most an hour. Every link and every opening is in audit_log. Treat it like a password: the console is as strong as root. A cloud-image VM shows its serial port, one browser tab at a time: boot messages and rescue, where logging in needs an account with a password, since SSH keys do not apply there. A VM installed from an ISO, or without SSH, shows its screen.",
+      "name": "machine_console_create",
+      "description": "A link to the VM's screen and keyboard in the browser, for installing from an ISO or rescuing a machine that SSH cannot reach. The link works once, for 15 minutes, and only after a WinLab login as the member who asked for it; the session then lasts at most an hour. Every link and every opening is in audit_list. Treat it like a password: the console is as strong as root. A cloud-image VM shows its serial port, one browser tab at a time: boot messages and rescue, where logging in needs an account with a password, since SSH keys do not apply there. A VM installed from an ISO, or without SSH, shows its screen.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1414,7 +1465,7 @@
       }
     },
     {
-      "name": "ssh_key_add",
+      "name": "ssh_key_create",
       "description": "Save a public SSH key once in this tenant for future machine_create calls that omit ssh_keys. Existing machines whose owner installed carrel-keys accept saved keys within a minute, so members of a group tenant reach its machines this way. Repeated registration of the same key is safe. Never pass private keys. Inline creation keys are not saved automatically.",
       "inputSchema": {
         "type": "object",
@@ -1482,15 +1533,16 @@
       }
     },
     {
-      "name": "ssh_key_remove",
+      "name": "ssh_key_delete",
       "description": "Remove a saved key; existing machines are unchanged.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "id": {
+          "ssh_key_id": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 256
+            "maxLength": 256,
+            "description": "The key's id from ssh_key_list."
           },
           "tenant": {
             "type": "string",
@@ -1518,7 +1570,7 @@
           }
         },
         "required": [
-          "id"
+          "ssh_key_id"
         ],
         "additionalProperties": false
       },
@@ -1530,8 +1582,8 @@
       }
     },
     {
-      "name": "port_open",
-      "description": "Publish a guest TCP/UDP port and return its public endpoint. HTTPS websites should use domain_add or deployment publications. With vip, every machine that may hold the virtual address admits the port. With public_port, the special port the tenant was granted is used instead. A machine on your private site takes a lab port only after port_request; with address, you record a port your own router forwards instead, and port_list shows it under own_address_ports.",
+      "name": "port_create",
+      "description": "Publish a guest TCP/UDP port and return its public endpoint. HTTPS websites should use domain_create or deployment publications. With vip, every machine that may hold the virtual address admits the port. With public_port, the special port the tenant was granted is used instead. A machine on your private site takes a lab port only after port_request; with address, you record a port your own router forwards instead, and port_list shows it under own_address_ports.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1566,7 +1618,7 @@
           "vip": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$",
-            "description": "A virtual address of this tenant (vip_add) instead of a machine: the entry follows whichever holder has the address. Give exactly one of machine and vip."
+            "description": "A virtual address of this tenant (vip_create) instead of a machine: the entry follows whichever holder has the address. Give exactly one of machine and vip."
           },
           "tenant": {
             "type": "string",
@@ -1634,15 +1686,16 @@
       }
     },
     {
-      "name": "port_close",
+      "name": "port_delete",
       "description": "Remove a public port grant.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "id": {
+          "port_id": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 256
+            "maxLength": 256,
+            "description": "The grant's id from port_list."
           },
           "tenant": {
             "type": "string",
@@ -1677,7 +1730,7 @@
           }
         },
         "required": [
-          "id"
+          "port_id"
         ],
         "additionalProperties": false
       },
@@ -1689,8 +1742,8 @@
       }
     },
     {
-      "name": "domain_add",
-      "description": "Publish HTTPS at <sub>.<tenant>.winlab.tw, or with name at a special domain the tenant was granted (domain_request): the granted name, or for a wildcard grant the catch-all *.<base> or one label under it. Give exactly one of sub and name. Under a delegated grant, publish its catch-all *.<base>; the target serves /.well-known/carrel/ask. Under an srv grant, domain_add writes an SRV record that names carrel.winlab.tw and the public port that forwards to the machine's target_port with the grant's protocol; open that port with port_open first. DNS and TLS are automatic; the operation waits until routing is configured. Application responses require an external check. sub \"*\" is a catch-all: every single-label name under the tenant without its own domain goes to that target, for an ingress controller that routes by Host. The gateway ends TLS and forwards plain HTTP with the original Host header, X-Forwarded-For and X-Forwarded-Proto; WebSockets pass through. With vip instead of machine, the gateway forwards to the virtual address. A service (service_deploy) can be the target in place of a machine and port.",
+      "name": "domain_create",
+      "description": "Publish HTTPS at <sub>.<tenant>.winlab.tw, or with name at a special domain the tenant was granted (domain_request): the granted name, or for a wildcard grant the catch-all *.<base> or one label under it. Give exactly one of sub and name. Under a delegated grant, publish its catch-all *.<base>; the target serves /.well-known/carrel/ask. Under an srv grant, domain_create writes an SRV record that names carrel.winlab.tw and the public port that forwards to the machine's target_port with the grant's protocol; open that port with port_create first. DNS and TLS are automatic; the operation waits until routing is configured. Application responses require an external check. sub \"*\" is a catch-all: every single-label name under the tenant without its own domain goes to that target, for an ingress controller that routes by Host. The gateway ends TLS and forwards plain HTTP with the original Host header, X-Forwarded-For and X-Forwarded-Proto; WebSockets pass through. With vip instead of machine, the gateway forwards to the virtual address. A service (service_deploy) can be the target in place of a machine and port.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1719,7 +1772,7 @@
           "vip": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$",
-            "description": "A virtual address of this tenant (vip_add) instead of a machine: the entry follows whichever holder has the address. Give exactly one of machine and vip."
+            "description": "A virtual address of this tenant (vip_create) instead of a machine: the entry follows whichever holder has the address. Give exactly one of machine and vip."
           },
           "tenant": {
             "type": "string",
@@ -1789,15 +1842,16 @@
       }
     },
     {
-      "name": "domain_remove",
+      "name": "domain_delete",
       "description": "Remove an HTTPS route; delete the owned wildcard DNS record when the final route is removed. A special domain keeps its grant and record; the grant is released 30 days after its last route goes.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "name": {
+          "domain": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 256
+            "maxLength": 256,
+            "description": "The published name, such as app.alice.example.org."
           },
           "tenant": {
             "type": "string",
@@ -1832,7 +1886,7 @@
           }
         },
         "required": [
-          "name"
+          "domain"
         ],
         "additionalProperties": false
       },
@@ -1844,7 +1898,7 @@
       }
     },
     {
-      "name": "peer_allow",
+      "name": "peer_create",
       "description": "Allow one port on your machine from another tenant or one of its machines. Default cross-tenant traffic is denied. Only for another tenant: to let one machine reach another in your own tenant, or to allow a single machine and nothing else, use deployment_apply with access=[...] and connections.",
       "inputSchema": {
         "type": "object",
@@ -1935,15 +1989,16 @@
       }
     },
     {
-      "name": "peer_revoke",
+      "name": "peer_delete",
       "description": "Revoke an inbound cross-tenant permission.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "id": {
+          "peer_id": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 256
+            "maxLength": 256,
+            "description": "The permission's id from peer_list."
           },
           "tenant": {
             "type": "string",
@@ -1978,7 +2033,7 @@
           }
         },
         "required": [
-          "id"
+          "peer_id"
         ],
         "additionalProperties": false
       },
@@ -1990,7 +2045,7 @@
       }
     },
     {
-      "name": "vip_add",
+      "name": "vip_create",
       "description": "Reserve a virtual address in your tenant network that the listed machines may hold, for a highly available service (keepalived, kube-vip). carrel lets each listed machine's primary NIC use the address; the software in the guests moves it between them with gratuitous ARP, which it should repeat for at least 5 seconds after taking the address (keepalived and kube-vip do by default); a move between nodes then completes in about 5 seconds. Adding an existing name again replaces its machines. VRRP multicast is dropped: configure keepalived with unicast peers, on machines with network_access tenant (restricted machines accept only TCP and UDP connections). Addresses are .251 to .254 of the tenant network, 4 per tenant.",
       "inputSchema": {
         "type": "object",
@@ -2074,14 +2129,15 @@
       }
     },
     {
-      "name": "vip_remove",
+      "name": "vip_delete",
       "description": "Release a virtual address; its machines can no longer use it. Close its public ports and remove its domains first.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "name": {
+          "vip": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "The virtual address's name."
           },
           "tenant": {
             "type": "string",
@@ -2116,7 +2172,7 @@
           }
         },
         "required": [
-          "name"
+          "vip"
         ],
         "additionalProperties": false
       },
@@ -2128,7 +2184,7 @@
       }
     },
     {
-      "name": "vpn_client_add",
+      "name": "vpn_client_create",
       "description": "Connect a device or an agent to the tenant's network over WireGuard, for traffic SSH port forwarding does not cover: UDP, many ports, a browser on internal services. Generate the key pair on the client (wg genkey | tee key | wg pubkey) and send only the public key; carrel never sees the private key. The result's config is a WireGuard configuration: put the private key in it, then bring it up with wg-quick (needs root) or, without root, a userspace client such as wireproxy (WireGuard as a local SOCKS5 proxy). The client gets an address in 10.201.N.0/24 and reaches the tenant's machines with network_access tenant, nothing else. It expires after hours (default 8, at most 168); adding the same name again renews it. One TCP port is simpler with the SSH jump host (ssh -L). At most 8 clients per tenant.",
       "inputSchema": {
         "type": "object",
@@ -2215,15 +2271,15 @@
       }
     },
     {
-      "name": "vpn_client_remove",
+      "name": "vpn_client_delete",
       "description": "Disconnect a VPN client now, before it expires.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "name": {
+          "vpn_client": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$",
-            "description": "A name for the device or agent session, such as laptop or agent-build."
+            "description": "The client's name from vpn_client_list."
           },
           "tenant": {
             "type": "string",
@@ -2258,7 +2314,7 @@
           }
         },
         "required": [
-          "name"
+          "vpn_client"
         ],
         "additionalProperties": false
       },
@@ -2450,13 +2506,14 @@
     },
     {
       "name": "image_delete",
-      "description": "Delete an imported image or ISO and free its images_gb. confirm must equal its name.",
+      "description": "Delete an imported image or ISO and free its images_gb. confirm must equal image.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "name": {
+          "image": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "The image's or ISO's name."
           },
           "confirm": {
             "type": "string",
@@ -2473,7 +2530,7 @@
           }
         },
         "required": [
-          "name",
+          "image",
           "confirm"
         ],
         "additionalProperties": false
@@ -2563,7 +2620,7 @@
     },
     {
       "name": "domain_request",
-      "description": "Request a special domain outside your own *.<tenant>.winlab.tw subtree, such as video.winlab.tw (kind exact) or *.lab.winlab.tw (kind wildcard), or _minecraft._tcp.mc.winlab.tw (kind srv), with a reason. The name must be in a zone carrel manages and that is open to the tenant: winlab.tw, or a zone an admin added with zone_add. An admin approves it; the approved name becomes a grant of the tenant, shown by domain_list, and domain_add with name publishes it. A grant without domains is released after 30 days. Names under another tenant, platform names and names that overlap another grant are refused. Reusing an idempotency_key with the same request returns that request. A machine on your private site takes a lab name only this way: an exact name with machine and target_port; once approved, domain_add with that name, machine and target_port publishes it, and the machine sees the gateway's address 10.200.0.2, not the client's.",
+      "description": "Request a special domain outside your own *.<tenant>.winlab.tw subtree, such as video.winlab.tw (kind exact) or *.lab.winlab.tw (kind wildcard), or _minecraft._tcp.mc.winlab.tw (kind srv), with a reason. The name must be in a zone carrel manages and that is open to the tenant: winlab.tw, or a zone an admin added with zone_create. An admin approves it; the approved name becomes a grant of the tenant, shown by domain_list, and domain_create with name publishes it. A grant without domains is released after 30 days. Names under another tenant, platform names and names that overlap another grant are refused. Reusing an idempotency_key with the same request returns that request. A machine on your private site takes a lab name only this way: an exact name with machine and target_port; once approved, domain_create with that name, machine and target_port publishes it, and the machine sees the gateway's address 10.200.0.2, not the client's.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2639,7 +2696,7 @@
     },
     {
       "name": "port_request",
-      "description": "Request a special public port outside your own port block, such as TCP 25565, with a reason. An admin approves it; the approved port becomes a grant of the tenant, shown by port_list, and port_open with public_port forwards it to a machine. A machine on your private site takes any lab port only this way: give machine and port (and public_port for a special port, or none for a port of your block); the approval covers that machine and port only, and port_open then publishes it. That machine sees the lab's entry address 10.200.0.5 as the client. Ports 22, 25, 53, 80, 111, 443, 3128, 8006, 8444, the tenant blocks 20000 to 22549 and the client VPN ports 31000 to 31254 are never granted as special ports. A grant that forwards nothing is released after 30 days. Reusing an idempotency_key with the same request returns that request.",
+      "description": "Request a special public port outside your own port block, such as TCP 25565, with a reason. An admin approves it; the approved port becomes a grant of the tenant, shown by port_list, and port_create with public_port forwards it to a machine. A machine on your private site takes any lab port only this way: give machine and port (and public_port for a special port, or none for a port of your block); the approval covers that machine and port only, and port_create then publishes it. That machine sees the lab's entry address 10.200.0.5 as the client. Ports 22, 25, 53, 80, 111, 443, 3128, 8006, 8444, the tenant blocks 20000 to 22549 and the client VPN ports 31000 to 31254 are never granted as special ports. A grant that forwards nothing is released after 30 days. Reusing an idempotency_key with the same request returns that request.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2710,7 +2767,7 @@
     },
     {
       "name": "public_ip_request",
-      "description": "Request a dedicated public IPv4 address, with a reason. An admin approves it and the tenant then holds an address from the site's pool, shown by public_ip_list; public_ip_bind points it at a machine. Addresses are scarce: ask only for a service that needs its own address, such as standard ports (53, 443 with its own TLS), port ranges, or an outbound source of its own. Outbound TCP 25 stays blocked. Reusing an idempotency_key with the same request returns that request.",
+      "description": "Request a dedicated public IPv4 address, with a reason. An admin approves it and the tenant then holds an address from the site's pool, shown by public_ip_list; public_ip_attach points it at a machine. Addresses are scarce: ask only for a service that needs its own address, such as standard ports (53, 443 with its own TLS), port ranges, or an outbound source of its own. Outbound TCP 25 stays blocked. Reusing an idempotency_key with the same request returns that request.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2766,7 +2823,7 @@
       }
     },
     {
-      "name": "public_ip_bind",
+      "name": "public_ip_attach",
       "description": "Point a public address the tenant holds at one of its machines, 1:1 NAT as an AWS Elastic IP: the internet reaches the machine on the listed ports of that address, and the machine's outbound traffic leaves from it. The guest keeps its private address and needs no change. ports is [\"all\"] or up to 32 of \"tcp/N\" and \"udp/N\"; the default is [\"tcp/22\"]. Binding again moves the address or changes its ports. Other machines, the machine's other tenants' peers and its network_access are unchanged; carrel's own machines, the bound one included, cannot reach a bound address (no hairpin). A machine holds at most one public address; deleting the machine unbinds it and the tenant keeps the address.",
       "inputSchema": {
         "type": "object",
@@ -2835,7 +2892,7 @@
       }
     },
     {
-      "name": "public_ip_release",
+      "name": "public_ip_delete",
       "description": "Return a public address to the pool. Its machine stops answering on it and leaves from the shared address again.",
       "inputSchema": {
         "type": "object",
@@ -2888,10 +2945,15 @@
     },
     {
       "name": "request_list",
-      "description": "List your quota, special domain and special port requests and decisions.",
+      "description": "List your tenant's quota, special domain, special port, site and public address requests and their decisions. Admin: all true lists every tenant's requests.",
       "inputSchema": {
         "type": "object",
         "properties": {
+          "all": {
+            "type": "boolean",
+            "default": false,
+            "description": "Admin only: list the requests of every tenant. Not combined with tenant."
+          },
           "tenant": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$"
@@ -2907,7 +2969,7 @@
       }
     },
     {
-      "name": "audit_log",
+      "name": "audit_list",
       "description": "Read your tenant's latest 100 audit entries; secrets and guest commands are redacted.",
       "inputSchema": {
         "type": "object",
@@ -2957,7 +3019,7 @@
       }
     },
     {
-      "name": "usage_report",
+      "name": "usage_get",
       "description": "Admin: allocations and quotas for all tenants.",
       "inputSchema": {
         "type": "object",
@@ -3150,7 +3212,7 @@
       }
     },
     {
-      "name": "plugin_record_forget",
+      "name": "plugin_record_delete",
       "description": "Admin: forget a plugin object record whose machine is gone. A record whose kind holds delete, such as a backup schedule, outlives a VM that vanished outside carrel: it keeps charging the tenant and counting against node disk, and its plugin cannot delete it without the machine. Check the storage first: only the record goes, no plugin is asked to delete anything, so an object that still exists must be removed by hand. plugin, kind, vmid and record name exactly one record. Refused while a machine or frozen machine has the VMID, and for up to 2 hours after a delete of the record was sent and never heard to end. confirm must equal the record name. dry_run shows the record.",
       "inputSchema": {
         "type": "object",
@@ -3286,7 +3348,7 @@
           "site": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,62}$",
-            "description": "The private site's name, as request_list_all and node_list show it."
+            "description": "The private site's name, as request_list with all true and node_list show it."
           },
           "confirm": {
             "type": "string",
@@ -3312,7 +3374,7 @@
       }
     },
     {
-      "name": "quota_set",
+      "name": "quota_update",
       "description": "Admin: set a tenant's total quota limit, or with site its limit on one site for a per-site dimension (never below that site's usage).",
       "inputSchema": {
         "type": "object",
@@ -3440,30 +3502,16 @@
       }
     },
     {
-      "name": "request_list_all",
-      "description": "Admin: list all pending and completed requests.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {},
-        "required": [],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "openWorldHint": false
-      }
-    },
-    {
       "name": "request_approve",
       "description": "Admin: approve a pending quota, special domain, special port, public address or private site request. A domain or port request is checked again; a name that already has address records needs adopt, which replaces them once carrel serves the name. A public address request takes the first free address of the pool. A private site request gets a new site id, the next octet of 10.1 to 10.99 and the member's slug as its name.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "id": {
+          "request_id": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 256
+            "maxLength": 256,
+            "description": "The request's id from request_list."
           },
           "adopt": {
             "type": "boolean",
@@ -3483,7 +3531,7 @@
           }
         },
         "required": [
-          "id"
+          "request_id"
         ],
         "additionalProperties": false
       },
@@ -3499,10 +3547,11 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "id": {
+          "request_id": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 256
+            "maxLength": 256,
+            "description": "The request's id from request_list."
           },
           "idempotency_key": {
             "type": "string",
@@ -3517,7 +3566,7 @@
           }
         },
         "required": [
-          "id"
+          "request_id"
         ],
         "additionalProperties": false
       },
@@ -3529,7 +3578,7 @@
       }
     },
     {
-      "name": "source_add",
+      "name": "source_create",
       "description": "Admin: register a Proxmox host as a source machine_import can bring guests from, or give a registered source a new token. carrel pins the host's certificate by fingerprint, checks the token by reading the version and the storage list, and records the storage types. The token secret is kept as a server secret, never in results, logs or the audit log.",
       "inputSchema": {
         "type": "object",
@@ -3583,7 +3632,7 @@
     },
     {
       "name": "machine_import",
-      "description": "Admin: import a guest from a registered source (source_add) into a tenant. dry_run returns the target VMID, address and node, disk sizes, the quota the machine takes, every configuration change and warnings (a cloud-init disk to drop, offline volumes that need a directory storage hop, source and target storage types); it reserves and changes nothing on either side. It refuses a guest under Proxmox HA, with protection set, with a detached disk, with an ISO attached, or with disks on both ZFS and other storage. With confirm, a job moves the guest with Proxmox remote migration: it shuts a running guest down (a container that does not finish is stopped and the result says so; a VM is never stopped by force, so the import ends and the VM may still finish its shutdown), drops a VM's cloud-init disk, migrates offline, and, for a source that is not ZFS, moves the volumes from the directory storage hop to the guest storage. The source ends stopped with lock: migrate and is never deleted. The guest lands on import_target_node, on its tenant's bridge. The machine is registered under the tenant as imported_unverified. A failure before carrel sent anything to the source removes the machine record and its quota reservation; once the source was asked to shut down, change or migrate, a failure keeps them as import_failed for an admin.",
+      "description": "Admin: import a guest from a registered source (source_create) into a tenant. dry_run returns the target VMID, address and node, disk sizes, the quota the machine takes, every configuration change and warnings (a cloud-init disk to drop, offline volumes that need a directory storage hop, source and target storage types); it reserves and changes nothing on either side. It refuses a guest under Proxmox HA, with protection set, with a detached disk, with an ISO attached, or with disks on both ZFS and other storage. With confirm, a job moves the guest with Proxmox remote migration: it shuts a running guest down (a container that does not finish is stopped and the result says so; a VM is never stopped by force, so the import ends and the VM may still finish its shutdown), drops a VM's cloud-init disk, migrates offline, and, for a source that is not ZFS, moves the volumes from the directory storage hop to the guest storage. The source ends stopped with lock: migrate and is never deleted. The guest lands on import_target_node, on its tenant's bridge. The machine is registered under the tenant as imported_unverified. A failure before carrel sent anything to the source removes the machine record and its quota reservation; once the source was asked to shut down, change or migrate, a failure keeps them as import_failed for an admin.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3594,7 +3643,7 @@
           "source": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$",
-            "description": "Name of a source registered with source_add."
+            "description": "Name of a source registered with source_create."
           },
           "guest": {
             "type": "integer",
@@ -3610,7 +3659,7 @@
           "grants": {
             "type": "object",
             "additionalProperties": false,
-            "description": "The guest's existing names and public ports, approved for the tenant in the same call as request_approve would (at most 10 of each). dry_run lists them; a name that already has records in the zone needs adopt: true. The confirmed import writes them, with an approved request each, before it changes anything on the source; a name's records stay as they are until the guest runs on the target or the tenant publishes it with domain_add, and ports open with port_open. An import that fails before the source changes gives them back. A grant left unused is released after 30 days.",
+            "description": "The guest's existing names and public ports, approved for the tenant in the same call as request_approve would (at most 10 of each). dry_run lists them; a name that already has records in the zone needs adopt: true. The confirmed import writes them, with an approved request each, before it changes anything on the source; a name's records stay as they are until the guest runs on the target or the tenant publishes it with domain_create, and ports open with port_create. An import that fails before the source changes gives them back. A grant left unused is released after 30 days.",
             "properties": {
               "domains": {
                 "type": "array",
@@ -3699,7 +3748,7 @@
       }
     },
     {
-      "name": "zone_add",
+      "name": "zone_create",
       "description": "Admin: add a Cloudflare DNS zone special domains can live in, or give an added zone a new token or tenant list. carrel checks that the token sees exactly this zone and can write a record, then keeps the token as a server secret, never in results or the audit log. tenants limits the zone to those tenant slugs; omitted, every tenant may request names in it.",
       "inputSchema": {
         "type": "object",
@@ -3758,16 +3807,17 @@
       }
     },
     {
-      "name": "zone_remove",
+      "name": "zone_delete",
       "description": "Admin: stop managing an added zone and delete its token. Refused while a special domain in the zone is granted or requested.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "name": {
+          "zone": {
             "type": "string",
             "minLength": 4,
             "maxLength": 253,
-            "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$"
+            "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$",
+            "description": "The zone's name."
           },
           "confirm": {
             "type": "string",
@@ -3782,7 +3832,7 @@
           }
         },
         "required": [
-          "name",
+          "zone",
           "confirm"
         ],
         "additionalProperties": false
@@ -3795,16 +3845,17 @@
       }
     },
     {
-      "name": "domain_proxy",
+      "name": "domain_update",
       "description": "Admin: turn the Cloudflare proxy of an exact special domain on or off. Only a name one label under its zone, since Cloudflare's free edge certificate covers no more. carrel then asks the name through Cloudflare and turns the proxy off again if the answer never reached the gateway, as when the zone's SSL mode is not Full (strict).",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "name": {
+          "domain": {
             "type": "string",
             "minLength": 4,
             "maxLength": 253,
-            "pattern": "^(\\*\\.|_[a-z0-9]([a-z0-9-]{0,13}[a-z0-9])?\\._(tcp|udp)\\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$"
+            "pattern": "^(\\*\\.|_[a-z0-9]([a-z0-9-]{0,13}[a-z0-9])?\\._(tcp|udp)\\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$",
+            "description": "The special domain's name."
           },
           "proxied": {
             "type": "boolean"
@@ -3816,7 +3867,7 @@
           }
         },
         "required": [
-          "name",
+          "domain",
           "proxied"
         ],
         "additionalProperties": false
@@ -3829,15 +3880,16 @@
     },
     {
       "name": "domain_transfer",
-      "description": "Admin: give a special domain grant to another tenant, such as a name filed in a personal tenant that belongs to a project. The grant keeps its certificate and DNS record, so the name keeps resolving. Refused while the grant still has domains: the old tenant removes them with domain_remove first, then the new tenant publishes with domain_add name. The new tenant must be one the name could have been granted to.",
+      "description": "Admin: give a special domain grant to another tenant, such as a name filed in a personal tenant that belongs to a project. The grant keeps its certificate and DNS record, so the name keeps resolving. Refused while the grant still has domains: the old tenant removes them with domain_delete first, then the new tenant publishes with domain_create name. The new tenant must be one the name could have been granted to.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "name": {
+          "domain": {
             "type": "string",
             "minLength": 4,
             "maxLength": 253,
-            "pattern": "^(\\*\\.|_[a-z0-9]([a-z0-9-]{0,13}[a-z0-9])?\\._(tcp|udp)\\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$"
+            "pattern": "^(\\*\\.|_[a-z0-9]([a-z0-9-]{0,13}[a-z0-9])?\\._(tcp|udp)\\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$",
+            "description": "The special domain's name."
           },
           "tenant": {
             "type": "string",
@@ -3851,7 +3903,7 @@
           }
         },
         "required": [
-          "name",
+          "domain",
           "tenant"
         ],
         "additionalProperties": false
@@ -3863,8 +3915,8 @@
       }
     },
     {
-      "name": "app_link",
-      "description": "Bind a repository branch to a machine so every push deploys (PLAN 7.9). In push mode GitHub Actions or GitLab CI builds; in pull mode (mode=pull, any git host) carrel-deployd on the machine fetches, builds and uploads, and webhook_url makes it check at once; carrel stores the release; carrel-deployd in the machine switches it and rolls back on a failed health check. Returns install (run once on the machine over SSH with sudo) and agent_token (shown only here), which install reads on standard input: pipe it from the client, printf '%s\\n' <agent_token> | ssh <machine> <install>, so it appears in no command line on the machine and workflow (commit to workflow_path: .github/workflows/carrel.yml on GitHub, .gitlab-ci.yml on GitLab). Runtime secrets go in /srv/apps/<name>/env on the machine. Publish the port separately with domain_add.",
+      "name": "app_create",
+      "description": "Bind a repository branch to a machine so every push deploys (PLAN 7.9). In push mode GitHub Actions or GitLab CI builds; in pull mode (mode=pull, any git host) carrel-deployd on the machine fetches, builds and uploads, and webhook_url makes it check at once; carrel stores the release; carrel-deployd in the machine switches it and rolls back on a failed health check. Returns install (run once on the machine over SSH with sudo) and agent_token (shown only here), which install reads on standard input: pipe it from the client, printf '%s\\n' <agent_token> | ssh <machine> <install>, so it appears in no command line on the machine and workflow (commit to workflow_path: .github/workflows/carrel.yml on GitHub, .gitlab-ci.yml on GitLab). Runtime secrets go in /srv/apps/<name>/env on the machine. Publish the port separately with domain_create.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4020,8 +4072,8 @@
       }
     },
     {
-      "name": "app_logs",
-      "description": "Read the end of a running app's output: what its unit wrote to the journal, each line with its time and the release that wrote it (empty when the agent did not record it). Asks the app's agent on the machine and waits up to 15 seconds for it; an agent installed before app_logs existed must be installed again. app_get shows the logs of failed releases.",
+      "name": "app_logs_get",
+      "description": "Read the end of a running app's output: what its unit wrote to the journal, each line with its time and the release that wrote it (empty when the agent did not record it). Asks the app's agent on the machine and waits up to 15 seconds for it; an agent installed before app_logs_get existed must be installed again. app_get shows the logs of failed releases.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4144,7 +4196,7 @@
       }
     },
     {
-      "name": "app_unlink",
+      "name": "app_delete",
       "description": "Unlink an app: deletes stored releases and revokes the agent token. The machine and its deployed files stay as they are.",
       "inputSchema": {
         "type": "object",
@@ -4251,11 +4303,11 @@
     },
     {
       "name": "env_upload",
-      "description": "Store environment variables once for apps on machines, without passing the values through tool arguments. Creates the set when it is new and returns a single-use upload link valid for 15 minutes: run its upload line where the environment file is (same format as service_env). The values replace the whole set and are sealed to the public key of each granted app's carrel-deployd, so carrel itself cannot read them back; each app writes them to a root-only file its unit reads, and restarts. Grant apps first with env_access. Prefer OIDC federation (GitHub, AWS, GCP) over storing a long-lived key.",
+      "description": "Store environment variables once for apps on machines, without passing the values through tool arguments. Creates the set when it is new and returns a single-use upload link valid for 15 minutes: run its upload line where the environment file is (same format as the env of service_update). The values replace the whole set and are sealed to the public key of each granted app's carrel-deployd, so carrel itself cannot read them back; each app writes them to a root-only file its unit reads, and restarts. Grant apps first with env_access_update. Prefer OIDC federation (GitHub, AWS, GCP) over storing a long-lived key.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "set": {
+          "env": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$",
             "description": "The environment set's name."
@@ -4271,7 +4323,7 @@
           }
         },
         "required": [
-          "set"
+          "env"
         ],
         "additionalProperties": false
       },
@@ -4282,12 +4334,12 @@
       }
     },
     {
-      "name": "env_access",
+      "name": "env_access_update",
       "description": "Grant or revoke apps' access to an environment set. A revoked app gets no later version and drops the set's values at its next poll. A granted app gets the values at the next upload, because carrel holds no plain value to seal for it now: call env_upload after granting.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "set": {
+          "env": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$",
             "description": "The environment set's name."
@@ -4321,7 +4373,7 @@
           }
         },
         "required": [
-          "set"
+          "env"
         ],
         "additionalProperties": false
       },
@@ -4368,12 +4420,12 @@
       }
     },
     {
-      "name": "env_remove",
+      "name": "env_delete",
       "description": "Remove an environment set. Each granted app drops its values at the next poll and restarts.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "set": {
+          "env": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$",
             "description": "The environment set's name."
@@ -4393,7 +4445,7 @@
           }
         },
         "required": [
-          "set",
+          "env",
           "confirm"
         ],
         "additionalProperties": false
@@ -4405,7 +4457,7 @@
       }
     },
     {
-      "name": "runner_add",
+      "name": "runner_create",
       "description": "Start a GitHub Actions or GitLab self-hosted runner on one of your machines (issue #267), so CI jobs build there with the machine's tools and quota. A job on it deploys an app exactly as a hosted job does. carrel never sees the runner token: run the returned token_command from the client, which asks gh or glab for a token and pipes it into install on the machine over SSH. Jobs run as the unprivileged user carrel-runner. A public GitHub repository is refused unless allow_public is set, because a pull request from any fork could run code on the machine.",
       "inputSchema": {
         "type": "object",
@@ -4491,7 +4543,7 @@
       }
     },
     {
-      "name": "runner_remove",
+      "name": "runner_delete",
       "description": "Forget a self-hosted runner and return the commands that stop it on the machine and unregister it from the forge: token_command for GitHub (it needs a removal token from gh), uninstall over SSH for GitLab.",
       "inputSchema": {
         "type": "object",
@@ -4528,7 +4580,7 @@
       }
     },
     {
-      "name": "webhook_add",
+      "name": "webhook_create",
       "description": "Send the tenant's events (a release that went live or failed, a failed build, a service version that is ready or failed) to an https URL as signed POSTs, in order, retried for about 8 hours. Each delivery follows Standard Webhooks: webhook-id, webhook-timestamp and webhook-signature headers. Returns the signing secret, shown only here. At most 10 per tenant. GET /v1/events streams the same events without a URL.",
       "inputSchema": {
         "type": "object",
@@ -4598,7 +4650,7 @@
       }
     },
     {
-      "name": "webhook_remove",
+      "name": "webhook_delete",
       "description": "Stop and remove a webhook.",
       "inputSchema": {
         "type": "object",
@@ -4694,9 +4746,10 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "name": {
+          "service": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "The service's name. A new name creates the service."
           },
           "image": {
             "type": "string",
@@ -4771,7 +4824,7 @@
           }
         },
         "required": [
-          "name",
+          "service",
           "image"
         ],
         "additionalProperties": false
@@ -4825,7 +4878,7 @@
       }
     },
     {
-      "name": "service_logs",
+      "name": "service_logs_get",
       "description": "Read the end of a service's output: what its instances wrote to standard output and standard error, each line starting with the time it was written. The platform keeps the last 10 MB per service on its host. With build, reads the output of its builds instead, the place to look when a version failed. Asks the service host and waits up to 15 seconds for it.",
       "inputSchema": {
         "type": "object",
@@ -4868,8 +4921,8 @@
       }
     },
     {
-      "name": "service_env",
-      "description": "Set a service's environment variables without passing the values through tool arguments. Returns a single-use upload link valid for 15 minutes: run its upload line where the environment file is (UTF-8, one KEY=VALUE per line; whole-line # comments, export and one pair of quotes around a value are allowed; no inline comments, escapes or multi-line values). The values replace the whole environment, are kept encrypted, and a new version of the service builds with them; follow it with service_get and wait_seconds. A deploy keeps the environment; a rollback brings back the one its version was built with. clear builds a version without variables. service_get shows the variable names, never the values.",
+      "name": "service_update",
+      "description": "Change a service's settings: its environment (env), its private registry credentials (registry) or its GitHub link (link). Give one or more of the three, or name the ones to remove in clear. Every part is checked before any is applied, so a refused call changes nothing. The result has one entry per part. Secret values never pass through tool arguments: env and registry each return a single-use upload link valid for 15 minutes. service_get shows the variable names, the registry and the link, never a value.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4877,104 +4930,69 @@
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$"
           },
-          "clear": {
-            "type": "boolean",
-            "default": false
-          },
-          "dry_run": {
-            "type": "boolean",
-            "default": false
-          },
-          "tenant": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
-          }
-        },
-        "required": [
-          "service"
-        ],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "service_registry",
-      "description": "Let a service pull its image from a private registry, without passing the token through tool arguments. Returns a single-use upload link valid for 15 minutes and an upload line that reads REGISTRY_USER and REGISTRY_TOKEN from the shell. The credentials are kept encrypted and sent only to that registry (default: the registry of the service's current image), when the service's host builds a version. Deploy after uploading. clear removes them. service_get shows the registry, never the credentials.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "service": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          "env": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false,
+            "description": "Give {} to replace the environment variables. Returns a single-use upload link: run its upload line where the environment file is (UTF-8, one KEY=VALUE per line; whole-line # comments, export and one pair of quotes around a value are allowed; no inline comments, escapes or multi-line values). The values replace the whole environment, are kept encrypted, and a new version of the service builds with them; follow it with service_get and wait_seconds. A deploy keeps the environment; a rollback brings back the one its version was built with."
           },
           "registry": {
-            "type": "string",
-            "pattern": "^[a-z0-9.-]+(:[0-9]{1,5})?$",
-            "maxLength": 253,
-            "description": "Registry host, such as ghcr.io. Default: the registry of the service's current image."
+            "type": "object",
+            "properties": {
+              "registry": {
+                "type": "string",
+                "pattern": "^[a-z0-9.-]+(:[0-9]{1,5})?$",
+                "maxLength": 253,
+                "description": "Registry host, such as ghcr.io. Default: the registry of the service's current image."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Let the service pull its image from a private registry. Returns a single-use upload link and an upload line that reads REGISTRY_USER and REGISTRY_TOKEN from the shell. The credentials are kept encrypted and sent only to that registry, when the service's host builds a version. Deploy after uploading."
+          },
+          "link": {
+            "type": "object",
+            "properties": {
+              "repo": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+                "description": "GitHub owner/name."
+              },
+              "branch": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255,
+                "pattern": "^[A-Za-z0-9._/-]+$",
+                "default": "main"
+              },
+              "previews": {
+                "type": "boolean",
+                "default": false,
+                "description": "Also deploy each pull request from the repository itself to its own preview, pr-<number>-<service>, at https://pr-<number>-<service>.<tenant>.winlab.tw, removed when the pull request closes. A preview starts from the service's settings without its environment, schedules or registry credentials. At most 5 at once; they count against the services and domains quota. Needs one push deploy first."
+              }
+            },
+            "required": [
+              "repo"
+            ],
+            "additionalProperties": false,
+            "description": "Deploy the service on every push to a GitHub repository branch (PLAN 7.11). Returns workflow (commit to .github/workflows/carrel.yml): GitHub Actions builds the image, pushes it to ghcr.io and sends its digest to carrel with the job's OIDC token, so the repository holds no carrel secret. Each push builds a new version with the service's current settings and environment; deploy once with service_deploy first. Only the linked repository and branch, on push or workflow_dispatch, can deploy; with previews, each pull request from the repository itself also deploys to its own preview."
           },
           "clear": {
-            "type": "boolean",
-            "default": false
+            "type": "array",
+            "items": {
+              "enum": [
+                "env",
+                "registry",
+                "link"
+              ]
+            },
+            "uniqueItems": true,
+            "maxItems": 3,
+            "description": "The parts to remove: env builds a version without variables, registry removes the credentials, link unlinks the repository and removes the previews. A part is not both given and cleared."
           },
           "dry_run": {
-            "type": "boolean",
-            "default": false
-          },
-          "tenant": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
-          }
-        },
-        "required": [
-          "service"
-        ],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "service_link",
-      "description": "Deploy a service on every push to a GitHub repository branch (PLAN 7.11). Returns workflow (commit to .github/workflows/carrel.yml): GitHub Actions builds the image, pushes it to ghcr.io and sends its digest to carrel with the job's OIDC token, so the repository holds no carrel secret. Each push builds a new version with the service's current settings and environment; deploy once with service_deploy first. Only the linked repository and branch, on push or workflow_dispatch, can deploy; with previews, each pull request from the repository itself also deploys to its own preview. clear unlinks and removes the previews.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "service": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
-          },
-          "repo": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
-            "description": "GitHub owner/name."
-          },
-          "branch": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 255,
-            "pattern": "^[A-Za-z0-9._/-]+$",
-            "default": "main"
-          },
-          "previews": {
             "type": "boolean",
             "default": false,
-            "description": "Also deploy each pull request from the repository itself to its own preview, pr-<number>-<service>, at https://pr-<number>-<service>.<tenant>.winlab.tw, removed when the pull request closes. A preview starts from the service's settings without its environment, schedules or registry credentials. At most 5 at once; they count against the services and domains quota. Needs one push deploy first."
-          },
-          "clear": {
-            "type": "boolean",
-            "default": false
-          },
-          "dry_run": {
-            "type": "boolean",
-            "default": false
+            "description": "Preview only: every part is checked and nothing is written."
           },
           "tenant": {
             "type": "string",
@@ -5062,8 +5080,8 @@
       }
     },
     {
-      "name": "service_schedule",
-      "description": "Add, replace or remove one cron schedule of a service. At each minute the expression matches in time_zone, the service's host sends GET path (POST with body as application/json when body is set) to the service with the header X-Carrel-Schedule: <name>, which outside requests can never carry. A run still going when its schedule comes round is skipped; minutes missed during an outage are not replayed. Each run's status goes to service_logs. service_get lists the schedules. At most 10 per service.",
+      "name": "service_schedule_create",
+      "description": "Add one cron schedule to a service; a schedule with the same name is replaced. At each minute the expression matches in time_zone, the service's host sends GET path (POST with body as application/json when body is set) to the service with the header X-Carrel-Schedule: <name>, which outside requests can never carry. A run still going when its schedule comes round is skipped; minutes missed during an outage are not replayed. Each run's status goes to service_logs_get. service_get lists the schedules. At most 10 per service.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5098,10 +5116,43 @@
             "maxLength": 65536,
             "description": "Sent with POST; without it the request is a GET."
           },
-          "remove": {
+          "tenant": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          },
+          "dry_run": {
             "type": "boolean",
             "default": false,
-            "description": "Remove the named schedule."
+            "description": "Preview only: no resource writes or reservations (audit is recorded). Returns quota_before, delta, quota_after, requirements and ready_to_apply. No follow-up list/quota/key checks are needed to prove it made no changes."
+          }
+        },
+        "required": [
+          "service",
+          "name",
+          "cron"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "service_schedule_delete",
+      "description": "Remove one cron schedule of a service.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          },
+          "schedule": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "The schedule's name from service_get."
           },
           "tenant": {
             "type": "string",
@@ -5115,7 +5166,7 @@
         },
         "required": [
           "service",
-          "name"
+          "schedule"
         ],
         "additionalProperties": false
       },
@@ -5126,7 +5177,7 @@
       }
     },
     {
-      "name": "service_remove",
+      "name": "service_delete",
       "description": "Remove a service, its versions and snapshots.",
       "inputSchema": {
         "type": "object",
@@ -5240,7 +5291,7 @@
                 "nested_virt": {
                   "type": "boolean",
                   "default": false,
-                  "description": "VM only. true sets the CPU type to host instead of x86-64-v3, for nested virtualization. machine_resize changes it later."
+                  "description": "VM only. true sets the CPU type to host instead of x86-64-v3, for nested virtualization. machine_update changes it later."
                 },
                 "ipv6": {
                   "type": "boolean",
@@ -5471,7 +5522,7 @@
                 "vip": {
                   "type": "string",
                   "pattern": "^[a-z][a-z0-9-]{0,31}$",
-                  "description": "An existing virtual address (vip_add) instead of a machine. Give exactly one of machine and vip."
+                  "description": "An existing virtual address (vip_create) instead of a machine. Give exactly one of machine and vip."
                 },
                 "protocol": {
                   "enum": [
@@ -5613,7 +5664,7 @@
                 "nested_virt": {
                   "type": "boolean",
                   "default": false,
-                  "description": "VM only. true sets the CPU type to host instead of x86-64-v3, for nested virtualization. machine_resize changes it later."
+                  "description": "VM only. true sets the CPU type to host instead of x86-64-v3, for nested virtualization. machine_update changes it later."
                 },
                 "ipv6": {
                   "type": "boolean",
@@ -5844,7 +5895,7 @@
                 "vip": {
                   "type": "string",
                   "pattern": "^[a-z][a-z0-9-]{0,31}$",
-                  "description": "An existing virtual address (vip_add) instead of a machine. Give exactly one of machine and vip."
+                  "description": "An existing virtual address (vip_create) instead of a machine. Give exactly one of machine and vip."
                 },
                 "protocol": {
                   "enum": [
@@ -5947,14 +5998,15 @@
     },
     {
       "name": "operation_get",
-      "description": "Continue waiting for a pending operation with id, up to 55 seconds by default (zero for immediate status). No call is needed after a succeeded mutation. Without id, list the latest 50 tenant operations. Summary preserves next_action, failures, cleanup and pending reservation status; detail=full includes full accounting and identifiers. done is true once the operation has finished, whatever its state. Follow next_action, and poll no faster than poll_after_seconds.",
+      "description": "Continue waiting for a pending operation with operation_id, up to 55 seconds by default (zero for immediate status). No call is needed after a succeeded mutation. Without operation_id, list the latest 50 tenant operations. Summary preserves next_action, failures, cleanup and pending reservation status; detail=full includes full accounting and identifiers. done is true once the operation has finished, whatever its state. Follow next_action, and poll no faster than poll_after_seconds.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "id": {
+          "operation_id": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 256
+            "maxLength": 256,
+            "description": "The operation to wait for. Without it, the call lists the latest operations."
           },
           "wait_seconds": {
             "type": "integer",
@@ -5992,10 +6044,11 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "id": {
+          "operation_id": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 256
+            "maxLength": 256,
+            "description": "The id of the failed operation."
           },
           "tenant": {
             "type": "string",
@@ -6030,7 +6083,7 @@
           }
         },
         "required": [
-          "id"
+          "operation_id"
         ],
         "additionalProperties": false
       },
@@ -6046,10 +6099,11 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "id": {
+          "operation_id": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 256
+            "maxLength": 256,
+            "description": "The id of the operation to cancel."
           },
           "tenant": {
             "type": "string",
@@ -6071,7 +6125,7 @@
           }
         },
         "required": [
-          "id"
+          "operation_id"
         ],
         "additionalProperties": false
       },
@@ -6122,7 +6176,7 @@
       }
     },
     {
-      "name": "site_access_set",
+      "name": "site_access_update",
       "description": "Admin: set who may use a lab site. mode open lets every tenant use it, limited only the tenants named, request the same until an admin approves a site_request, which adds that tenant. tenants are slugs; a list left out stays as it is, an empty one clears it. Group rules are not enforced yet: a non-empty groups list is refused, an empty one clears stored groups. dry_run shows the rule without writing it.",
       "inputSchema": {
         "type": "object",
@@ -6222,151 +6276,151 @@
     }
   ],
   "admin_tools": [
-    "domain_proxy",
+    "domain_update",
     "domain_transfer",
     "machine_unfence",
-    "plugin_record_forget",
+    "plugin_record_delete",
     "machine_migrate",
     "node_drain",
     "node_list",
     "node_undrain",
-    "quota_set",
+    "quota_update",
     "reconcile_run",
     "platform_power",
     "request_approve",
-    "request_list_all",
     "request_reject",
     "tenant_list",
     "tenant_suspend",
     "tenant_resume",
-    "usage_report",
-    "source_add",
+    "usage_get",
+    "source_create",
     "machine_import",
-    "zone_add",
+    "zone_create",
     "zone_list",
-    "zone_remove",
+    "zone_delete",
     "site_revoke",
-    "site_access_set"
+    "site_access_update"
   ],
   "mutations": [
     "app_deploy",
-    "app_link",
+    "app_create",
     "app_rollback",
-    "app_unlink",
+    "app_delete",
     "app_webhook_rotate",
     "deployment_apply",
-    "domain_add",
-    "domain_proxy",
-    "domain_remove",
+    "domain_create",
+    "domain_update",
+    "domain_delete",
     "domain_request",
     "domain_transfer",
     "image_delete",
     "image_import",
     "iso_import",
-    "machine_console_url",
+    "machine_console_create",
     "machine_create",
     "machine_delete",
     "machine_freeze",
-    "machine_media",
+    "machine_iso_attach",
+    "machine_iso_detach",
     "machine_migrate",
     "machine_unfence",
-    "plugin_record_forget",
+    "plugin_record_delete",
     "machine_nic_attach",
     "machine_nic_detach",
     "machine_power",
     "machine_rename",
-    "machine_access",
-    "database_access",
-    "machine_reset_access",
-    "machine_resize",
+    "machine_access_update",
+    "database_access_update",
+    "machine_access_reset",
+    "machine_update",
     "machine_thaw",
     "network_create",
     "network_delete",
     "node_drain",
     "node_undrain",
     "operation_retry",
-    "peer_allow",
-    "peer_revoke",
-    "port_close",
-    "port_open",
+    "peer_create",
+    "peer_delete",
+    "port_delete",
+    "port_create",
     "port_request",
     "public_ip_request",
-    "public_ip_bind",
-    "public_ip_release",
+    "public_ip_attach",
+    "public_ip_delete",
     "quota_request",
-    "quota_set",
+    "quota_update",
     "reconcile_run",
     "platform_power",
     "request_approve",
     "request_reject",
-    "ssh_key_add",
-    "ssh_key_remove",
+    "ssh_key_create",
+    "ssh_key_delete",
     "tenant_suspend",
     "tenant_resume",
-    "vip_add",
-    "vip_remove",
-    "vpn_client_add",
-    "vpn_client_remove",
-    "source_add",
+    "vip_create",
+    "vip_delete",
+    "vpn_client_create",
+    "vpn_client_delete",
+    "source_create",
     "machine_import",
-    "zone_add",
-    "zone_remove",
+    "zone_create",
+    "zone_delete",
     "service_deploy",
-    "service_env",
-    "service_registry",
-    "service_link",
+    "service_update",
     "service_rollback",
-    "service_schedule",
-    "service_remove",
-    "runner_add",
-    "runner_remove",
+    "service_schedule_create",
+    "service_schedule_delete",
+    "service_delete",
+    "runner_create",
+    "runner_delete",
     "operation_cancel",
-    "webhook_add",
-    "webhook_remove",
+    "webhook_create",
+    "webhook_delete",
     "webhook_rotate",
     "env_upload",
-    "env_access",
+    "env_access_update",
     "env_trust",
-    "env_remove",
+    "env_delete",
     "site_pair",
     "site_pair_cancel",
     "site_revoke",
-    "site_access_set",
+    "site_access_update",
     "site_request"
   ],
   "async_tools": [
     "deployment_apply",
-    "domain_add",
-    "domain_remove",
+    "domain_create",
+    "domain_delete",
     "image_import",
     "iso_import",
     "machine_create",
     "machine_delete",
     "machine_freeze",
     "machine_import",
-    "machine_media",
+    "machine_iso_attach",
+    "machine_iso_detach",
     "machine_migrate",
     "machine_nic_attach",
     "machine_nic_detach",
     "machine_power",
-    "machine_resize",
+    "machine_update",
     "machine_thaw",
     "network_create",
     "network_delete",
-    "peer_allow",
-    "peer_revoke",
-    "port_close",
-    "port_open",
+    "peer_create",
+    "peer_delete",
+    "port_delete",
+    "port_create",
     "reconcile_run",
     "platform_power",
     "tenant_suspend",
-    "vip_add",
-    "vip_remove",
-    "vpn_client_add",
-    "vpn_client_remove",
-    "public_ip_bind",
-    "public_ip_release",
-    "machine_reset_access"
+    "vip_create",
+    "vip_delete",
+    "vpn_client_create",
+    "vpn_client_delete",
+    "public_ip_attach",
+    "public_ip_delete",
+    "machine_access_reset"
   ],
   "images": [
     {
@@ -6467,7 +6521,7 @@
     "existing_machine_access": true,
     "machine_freeze": false
   },
-  "instructions": "WinLab machines through MCP. Call the tool for the task directly with the known machine name; whoami, catalog_get, quota_get and capacity_get are not prerequisites. Use machine_list only to list or for an ambiguous target. Omit tenant for personal resources. Do not use operator memories, runbooks, hypervisor access or unrelated SSH inspection. dry_run previews; wait_seconds 0 returns the job at once. Toolsets: core, machines (snapshot_*, machine_freeze/thaw), network (domain_*, port_*, peer_*), apps (app_*, runner_*), services; all are listed by default, ?toolsets=<names> lists fewer.\nRouting: create -> machine_create; status/connect -> machine_get; start/shutdown/reboot/pause/resume -> machine_power; resize -> machine_resize; rename -> machine_rename; no key logs in any more -> machine_reset_access; delete -> machine_delete; park a stopped machine -> machine_freeze, back -> machine_thaw; disk snapshots -> snapshot_*; HTTPS -> domain_add; a name outside *.<tenant>.winlab.tw -> domain_request, then domain_add with name once approved; TCP/UDP -> port_open; a fixed public port such as 25565 -> port_request, then port_open with public_port once approved. Deploy on every push, or any website or service built from a GitHub repository -> app_link (then run its install line over SSH and commit its workflow), not manual SSH copies; status -> app_get. CI jobs on your own machine -> runner_add. A container image that runs only while it has requests -> service_deploy, then service_get with wait_seconds until deployed. Features, images, size presets and quota defaults -> catalog_get. Read the matching skill with skill_get before the first state change.\nIsolation: to let one machine reach another in the same tenant, or to limit what reaches a machine, use deployment_apply with access=[{machine, network_access, confirm: machine_name}] together with connections; restricted permits declared connections and public services, tenant allows same-tenant traffic. peer_allow is only for another tenant. Preview only when asked to plan or compare: deployment_plan is the complete preview. Authorized groups go straight to deployment_apply.\nSSH: after creating a machine or connection for a local CLI client, merge the returned ssh_config into the client config, keep existing entries, verify the tenant-qualified alias HostName/User/Port with ssh -G, then present ssh_short. If local file access is unavailable, the user opts out or setup fails, present ssh and say the alias is not installed. Status-only requests need no local edits. Never disable host-key checking or replace unrelated aliases. A creation with no ssh_keys uses the tenant's saved keys, then the creator's key; pass a key inline only when the plan lists ssh_public_key as a requirement, reading only the known default public key. Never read or send private keys or tokens.\nResults: member mutations wait up to 55 seconds. Read operation.state/result/error; succeeded needs no follow-up poll, list or quota call. If pending, follow next_action and poll_after_seconds with operation_get. Queued is not reserved or completed, and disconnects do not cancel jobs. Reuse an idempotency_key for an identical lost submission; operation_retry resumes, revise_request needs corrected arguments. detail=full gives full accounting. A result may carry suggestions: a Carrel feature that fits the task. Follow one that matches the user's goal.\nSafety: shutdown is graceful, stop is forced and needs explicit intent. Deletion is never a substitute for shutdown. Do not shut down running work just to resize without authorization. Required confirmation fields express the user's existing authorization; ask only when intent or target is unclear. VM pause retains RAM, disks and quota; CT pause is unsupported. machine_list state is recorded, machine_get power and SSH are live. not_checked and routing_configured do not verify an application response. Units: MiB for memory_mb and swap_mb, GiB for disk_gb.",
+  "instructions": "WinLab machines through MCP. Call the tool for the task directly with the known machine name; whoami, catalog_get, quota_get and capacity_get are not prerequisites. Use machine_list only to list or for an ambiguous target. Omit tenant for personal resources. Do not use operator memories, runbooks, hypervisor access or unrelated SSH inspection. dry_run previews; wait_seconds 0 returns the job at once. Toolsets: core, machines (snapshot_*, machine_freeze/thaw), network (domain_*, port_*, peer_*), apps (app_*, runner_*), services; all are listed by default, ?toolsets=<names> lists fewer.\nRouting: create -> machine_create; status/connect -> machine_get; start/shutdown/reboot/pause/resume -> machine_power; resize -> machine_update; rename -> machine_rename; no key logs in any more -> machine_access_reset; delete -> machine_delete; park a stopped machine -> machine_freeze, back -> machine_thaw; disk snapshots -> snapshot_*; HTTPS -> domain_create; a name outside *.<tenant>.winlab.tw -> domain_request, then domain_create with name once approved; TCP/UDP -> port_create; a fixed public port such as 25565 -> port_request, then port_create with public_port once approved. Deploy on every push, or any website or service built from a GitHub repository -> app_create (then run its install line over SSH and commit its workflow), not manual SSH copies; status -> app_get. CI jobs on your own machine -> runner_create. A container image that runs only while it has requests -> service_deploy, then service_get with wait_seconds until deployed. Features, images, size presets and quota defaults -> catalog_get. Read the matching skill with skill_get before the first state change.\nIsolation: to let one machine reach another in the same tenant, or to limit what reaches a machine, use deployment_apply with access=[{machine, network_access, confirm: machine_name}] together with connections; restricted permits declared connections and public services, tenant allows same-tenant traffic. peer_create is only for another tenant. Preview only when asked to plan or compare: deployment_plan is the complete preview. Authorized groups go straight to deployment_apply.\nSSH: after creating a machine or connection for a local CLI client, merge the returned ssh_config into the client config, keep existing entries, verify the tenant-qualified alias HostName/User/Port with ssh -G, then present ssh_short. If local file access is unavailable, the user opts out or setup fails, present ssh and say the alias is not installed. Status-only requests need no local edits. Never disable host-key checking or replace unrelated aliases. A creation with no ssh_keys uses the tenant's saved keys, then the creator's key; pass a key inline only when the plan lists ssh_public_key as a requirement, reading only the known default public key. Never read or send private keys or tokens.\nResults: member mutations wait up to 55 seconds. Read operation.state/result/error; succeeded needs no follow-up poll, list or quota call. If pending, follow next_action and poll_after_seconds with operation_get. Queued is not reserved or completed, and disconnects do not cancel jobs. Reuse an idempotency_key for an identical lost submission; operation_retry resumes, revise_request needs corrected arguments. detail=full gives full accounting. A result may carry suggestions: a Carrel feature that fits the task. Follow one that matches the user's goal.\nSafety: shutdown is graceful, stop is forced and needs explicit intent. Deletion is never a substitute for shutdown. Do not shut down running work just to resize without authorization. Required confirmation fields express the user's existing authorization; ask only when intent or target is unclear. VM pause retains RAM, disks and quota; CT pause is unsupported. machine_list state is recorded, machine_get power and SSH are live. not_checked and routing_configured do not verify an application response. Units: MiB for memory_mb and swap_mb, GiB for disk_gb.",
   "toolsets": {
     "plugins": [],
     "core": [
@@ -6475,22 +6529,22 @@
       "quota_get",
       "catalog_get",
       "capacity_get",
-      "skills_list",
+      "skill_list",
       "skill_get",
       "machine_create",
       "machine_list",
       "machine_get",
       "machine_delete",
       "machine_power",
-      "machine_resize",
+      "machine_update",
       "machine_rename",
-      "machine_access",
-      "database_access",
-      "machine_reset_access",
-      "machine_metrics",
-      "ssh_key_add",
+      "machine_access_update",
+      "database_access_update",
+      "machine_access_reset",
+      "machine_metrics_get",
+      "ssh_key_create",
       "ssh_key_list",
-      "ssh_key_remove",
+      "ssh_key_delete",
       "deployment_plan",
       "deployment_apply",
       "operation_get",
@@ -6503,106 +6557,106 @@
     "machines": [
       "machine_freeze",
       "machine_thaw",
-      "machine_media",
-      "machine_console_url",
+      "machine_iso_attach",
+      "machine_iso_detach",
+      "machine_console_create",
       "machine_nic_attach",
       "machine_nic_detach",
       "iso_import",
       "image_import",
       "image_list",
       "image_delete",
-      "audit_log"
+      "audit_list"
     ],
     "network": [
       "network_create",
       "network_list",
       "network_delete",
-      "port_open",
+      "port_create",
       "port_list",
-      "port_close",
-      "domain_add",
+      "port_delete",
+      "domain_create",
       "domain_list",
-      "domain_remove",
-      "peer_allow",
+      "domain_delete",
+      "peer_create",
       "peer_list",
-      "peer_revoke",
-      "vip_add",
+      "peer_delete",
+      "vip_create",
       "vip_list",
-      "vip_remove",
-      "vpn_client_add",
+      "vip_delete",
+      "vpn_client_create",
       "vpn_client_list",
-      "vpn_client_remove",
+      "vpn_client_delete",
       "quota_request",
       "domain_request",
       "port_request",
       "site_request",
       "public_ip_request",
       "public_ip_list",
-      "public_ip_bind",
-      "public_ip_release"
+      "public_ip_attach",
+      "public_ip_delete"
     ],
     "apps": [
-      "app_link",
+      "app_create",
       "app_list",
       "app_get",
-      "app_logs",
+      "app_logs_get",
       "app_deploy",
       "app_rollback",
-      "app_unlink",
+      "app_delete",
       "app_webhook_rotate",
       "env_list",
       "env_upload",
-      "env_access",
+      "env_access_update",
       "env_trust",
-      "env_remove",
-      "runner_add",
+      "env_delete",
+      "runner_create",
       "runner_list",
-      "runner_remove",
-      "webhook_add",
+      "runner_delete",
+      "webhook_create",
       "webhook_list",
-      "webhook_remove",
+      "webhook_delete",
       "webhook_rotate",
       "webhook_test"
     ],
     "services": [
       "service_deploy",
       "service_get",
-      "service_logs",
-      "service_env",
-      "service_registry",
-      "service_link",
+      "service_logs_get",
+      "service_update",
       "service_list",
       "service_rollback",
-      "service_schedule",
-      "service_remove"
+      "service_schedule_create",
+      "service_schedule_delete",
+      "service_delete"
     ],
     "admin": [
-      "domain_proxy",
+      "domain_update",
       "domain_transfer",
       "machine_unfence",
-      "plugin_record_forget",
+      "plugin_record_delete",
       "machine_migrate",
       "node_drain",
       "node_list",
       "node_undrain",
-      "quota_set",
+      "quota_update",
       "reconcile_run",
       "platform_power",
+      "request_list",
       "request_approve",
-      "request_list_all",
       "request_reject",
       "tenant_list",
       "tenant_suspend",
       "tenant_resume",
-      "usage_report",
-      "source_add",
+      "usage_get",
+      "source_create",
       "machine_import",
       "machine_import",
-      "zone_add",
+      "zone_create",
       "zone_list",
-      "zone_remove",
+      "zone_delete",
       "site_revoke",
-      "site_access_set"
+      "site_access_update"
     ]
   }
 }

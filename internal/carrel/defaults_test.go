@@ -80,9 +80,9 @@ func TestEightMachinesFitButTotalsAndPortsStillApply(t *testing.T) {
 		t.Fatal("stopped reservations lost")
 	}
 	for _, port := range []int{8000, 8001} {
-		e.NetworkAction("port_open", D{"machine": "tiny-0", "port": port, "proto": "tcp"}, tenant)
+		e.NetworkAction("port_create", D{"machine": "tiny-0", "port": port, "proto": "tcp"}, tenant)
 	}
-	assertCode(t, app.Call(ctx, "port_open", D{"machine": "tiny-0", "port": 8002, "proto": "tcp", "dry_run": true}, who), "quota_exceeded")
+	assertCode(t, app.Call(ctx, "port_create", D{"machine": "tiny-0", "port": 8002, "proto": "tcp", "dry_run": true}, who), "quota_exceeded")
 }
 
 // Claude Code cuts server instructions at 4,079 characters and appends "[truncated]".

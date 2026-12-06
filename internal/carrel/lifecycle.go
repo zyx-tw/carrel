@@ -230,7 +230,7 @@ func (e *Execution) WaitReady(original D, previousBoot string) {
 			reportedAt = *r.ReportedAt
 		}
 		current := r.ReportedAt != nil && fresh(reportedAt) && (previousBoot == "" || r.BootID != previousBoot)
-		if e.Op != nil && (e.Op["tool"] == "machine_power" || e.Op["tool"] == "machine_reset_access") {
+		if e.Op != nil && (e.Op["tool"] == "machine_power" || e.Op["tool"] == "machine_access_reset") {
 			current = current && reportedAt >= num(obj(e.Op["power_restore"])["reported_after"])
 		}
 		if e.Op != nil && e.Op["plugin"] != nil {
@@ -467,7 +467,7 @@ func (e *Execution) GuestReport(body D, source string) D {
 		"database_certificates": reporterFeature(body, "database_certificates") || body["database_csrs"] != nil})
 	e.P.notifyReport(integer(m["vmid"]))
 	answer := D{}
-	// The VM's principals file (machine_access): the reporter writes it.
+	// The VM's principals file (machine_access_update): the reporter writes it.
 	if m["ca_sync"] == "pull" {
 		answer["principals"] = caPrincipals(m)
 	}
