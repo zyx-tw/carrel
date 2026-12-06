@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.42.0](https://github.com/zyx-tw/carrel/compare/v0.41.0...v0.42.0) (2026-12-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* 41 tools are renamed, 6 are merged or split, and 21 arguments are renamed. An old name is refused, and the refusal names the replacement. The full table is in https://github.com/zyx-tw/carrel/pull/1496.
+
+### Features
+
+* name every tool with one verb vocabulary ([#1496](https://github.com/zyx-tw/carrel/issues/1496)) ([70ba370](https://github.com/zyx-tw/carrel/commit/70ba3703c96b6a19ec288e69f46ed4f5ad2e520b))
+
 ## [0.41.0](https://github.com/zyx-tw/carrel/compare/v0.40.1...v0.41.0) (2026-12-06)
 
 
