@@ -13,7 +13,9 @@
 #      site's WireGuard key; the agent starts once it is paired (-pair)
 #   6. on the first exit node, with --release: the release, through
 #      deploy-go.py --local; --config writes CT 100's config.json when it has
-#      none. A release that already serves is left alone.
+#      none. A release that already serves is left alone. --release-archive
+#      and --release-sha256 name a copy of the archive this host already
+#      holds, pinned by its digest, so nothing is downloaded (#1481).
 #
 # The first exit node:  install.sh --site sites/<site>/cluster.json --admin-key KEY.pub
 #                       [--release vX.Y.Z --config config.json --prepared-dir DIR]
@@ -29,6 +31,7 @@ set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 site="" admin_key="" join="" storage="" prepared="" vmid_base="" images=() agent_archive="" agent_sha256="" release="" config=""
+release_archive="" release_sha256=""
 # CARREL_DRY_RUN=1 prints each change instead of making it; checks still run.
 run() {
 	if [[ ${CARREL_DRY_RUN:-} == 1 ]]; then
@@ -59,7 +62,9 @@ while (($#)); do
 	--agent-sha256) agent_sha256=$2; shift 2 ;;
 	--release) release=$2; shift 2 ;;
 	--config) config=$2; shift 2 ;;
-	-h | --help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	--release-archive) release_archive=$2; shift 2 ;;
+	--release-sha256) release_sha256=$2; shift 2 ;;
+	-h | --help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	*) die "unknown argument $1" ;;
 	esac
 done
@@ -129,6 +134,11 @@ if [[ -n $release ]]; then
 	[[ $release =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "--release is a release tag, such as v0.29.0"
 	[[ -z $private ]] || die "--release is for a lab site; a private site takes --agent-archive"
 	[[ $node == "$first_exit" ]] || die "--release runs on the first exit node, $first_exit"
+fi
+if [[ -n $release_archive || -n $release_sha256 ]]; then
+	[[ -n $release ]] || die "--release-archive needs --release"
+	[[ -f $release_archive ]] || die "--release-archive ${release_archive:-(none)} is not a file"
+	[[ $release_sha256 =~ ^[0-9a-f]{64}$ ]] || die "--release-sha256 must be the archive's SHA-256, 64 lowercase hex digits"
 fi
 if [[ -n $config ]]; then
 	[[ -n $release ]] || die "--config needs --release"
@@ -302,6 +312,8 @@ fi
 if [[ -n $release ]]; then
 	args=(--local --release "$release")
 	[[ -n $config ]] && args+=(--config "$config")
+	# deploy-go.py checks the digest when it reads the archive.
+	[[ -n $release_archive ]] && args+=(--archive "$release_archive" --archive-sha256 "$release_sha256")
 	[[ -n $prepared && -f $prepared/templates.json ]] && args+=(--templates "$prepared/templates.json")
 	# Only on a lab site's first exit node; the private-site agent version above is another value.
 	run python3 "$here/deploy-go.py" "${args[@]}"

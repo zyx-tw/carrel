@@ -1,0 +1,349 @@
+"""Give a host installed from the carrel install image its name and its sign-in (#1481).
+
+first-boot.sh installs the node side: the network, CT 100 and CT 101. This
+command writes the control plane's config.json and installs the release, so it
+ends with a working MCP endpoint. Run it as root on the host:
+
+    carrel-setup --origin https://carrel.example.org \\
+        --issuer https://sso.example.org/realms/lab \\
+        --admin-group carrel-admin --member-group carrel-member \\
+        --certificate fullchain.pem --key privkey.pem
+
+The name and the sign-in are 2 separate sets of values, and each is your own or
+the main site's (PLAN 8.4, Federation):
+
+- The name: --origin, with a certificate you place (--certificate and --key) or
+  a Cloudflare zone carrel gets one from (--cloudflare-zone, the zone's ID, and
+  --cloudflare-token-file).
+- The sign-in: --issuer with --admin-group and --member-group.
+
+Leave a set out and the main site provides it. The main site does not exist
+yet (#1479, step 2), so today both sets are required. On a terminal, a missing
+value is asked for.
+
+Run it again to correct a value: the values of this command replace the ones
+in CT 100's config.json, and every other key there stays.
+
+`carrel-setup site-file` prints the site file first-boot.sh derives from the
+host. It changes nothing.
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+from urllib.parse import urlsplit
+
+INSTALL = Path("/etc/carrel/install.json")
+SITE = Path("/etc/carrel/site.json")
+WORK = Path("/var/lib/carrel/setup")
+CONTROL = "100"
+CONFIG = "/etc/carrel/config.json"
+ISSUE = Path("/etc/issue.d/carrel.issue")
+ORIGIN_PAIR = "/var/lib/carrel/certificates/live/_origin"
+MAIN_SITE = "the main site provides it from step 2 of #1479 on; until then give your own"
+
+SIGN_IN = ("issuer", "admin_group", "member_group")
+ASK = {
+    "origin": "The URL people reach this carrel at, such as https://carrel.example.org",
+    "certificate": "The certificate chain of that name, as a PEM file (empty: carrel gets one from a Cloudflare zone)",
+    "key": "The private key of that certificate, as a PEM file",
+    "cloudflare_zone": "The ID of the Cloudflare zone that holds the name (32 hex digits, on the zone's Overview page)",
+    "cloudflare_token_file": "A file with a token that edits that zone's DNS",
+    "issuer": "The OpenID Connect issuer people sign in with, as an https URL",
+    "admin_group": "The issuer's group whose members are admins",
+    "member_group": "The issuer's group whose members may sign in",
+}
+FLAGS = {"certificate": "--certificate with --key (or --cloudflare-zone with --cloudflare-token-file)"}
+
+
+def site_file(node, address, bridge="vmbr0", storage="local-lvm", site="lab"):
+    """The site file of one host on a network with no public address."""
+    return {
+        "site": site,
+        "storage": storage,
+        "underlay_interface": bridge,
+        "nodes": [{"name": node, "address": address}],
+        "exit_nodes": [node],
+        "ssh_jump": True,
+    }
+
+
+def host_facts(bridge="vmbr0"):
+    """This host's short name and its address on the bridge."""
+    node = subprocess.run(["hostname", "-s"], check=True, capture_output=True, text=True).stdout.strip()
+    shown = subprocess.run(
+        ["ip", "-json", "-4", "addr", "show", "dev", bridge, "scope", "global"], check=True, capture_output=True, text=True
+    ).stdout
+    addresses = [a["local"] for link in json.loads(shown) for a in link.get("addr_info", [])]
+    if len(addresses) != 1:
+        raise SystemExit(f"{bridge} must hold exactly one IPv4 address, not {len(addresses)}")
+    return node, addresses[0]
+
+
+def default_domain(origin):
+    """The zone carrel names hosts under: the origin's host without its first label."""
+    host = urlsplit(origin).hostname or ""
+    return host.split(".", 1)[1] if host.count(".") >= 2 else ""
+
+
+def missing(values):
+    """The values of each set that are not given, as (name set, sign-in set).
+
+    The name is a URL and where its certificate comes from: without a pair the
+    gateway serves no origin, so a name alone would never answer."""
+    name = [] if values.get("origin") else ["origin"]
+    placed = values.get("certificate") and values.get("key")
+    issued = values.get("cloudflare_zone") and values.get("cloudflare_token_file")
+    if not placed and not issued:
+        name.append("certificate")
+    return name, [k for k in SIGN_IN if not values.get(k)]
+
+
+def control_config(site, values):
+    """CT 100's config.json for one host with its own name and its own issuer."""
+    origin = values["origin"].rstrip("/")
+    parts = urlsplit(origin)
+    if parts.scheme != "https" or not parts.hostname or parts.path or parts.query or parts.fragment or parts.port:
+        raise SystemExit("--origin must be an https URL with a host name and nothing after it")
+    domain = values.get("domain") or default_domain(origin)
+    if not domain or not parts.hostname.endswith("." + domain):
+        raise SystemExit("--origin's host must be a name under --domain, such as carrel.example.org under example.org")
+    config = {
+        "origin": origin,
+        "domain": domain,
+        "issuer": values["issuer"].rstrip("/"),
+        "oidc": {"admin_groups": [values["admin_group"]], "member_groups": [values["member_group"]]},
+        "database": "/var/lib/carrel/carrel.db",
+        "site": site["site"],
+        "ssh_jump": True,
+        "nodes": [{"name": n["name"], "target": n["name"]} for n in site["nodes"]],
+    }
+    for key in ("client_id", "audience"):
+        if values.get(key):
+            config["oidc"][key] = values[key]
+    zone, token = values.get("cloudflare_zone"), values.get("cloudflare_token")
+    if bool(zone) != bool(token):
+        raise SystemExit("--cloudflare-zone and --cloudflare-token-file go together")
+    if zone and not re.fullmatch(r"[0-9a-f]{32}", zone):
+        raise SystemExit("--cloudflare-zone is the zone's ID, 32 hex digits, not its name: see the zone's Overview page")
+    if zone:
+        config["cloudflare_zone"], config["cloudflare_token"] = zone, token
+    return config
+
+
+def ask(values, read=input):
+    """On a terminal, ask for each missing value. A set left empty stays empty."""
+    for key, question in ASK.items():
+        if values.get(key):
+            continue
+        # One certificate source: a pair asks for no zone, and no pair asks for no key.
+        if key == "key" and not values.get("certificate"):
+            continue
+        if key in ("cloudflare_zone", "cloudflare_token_file") and values.get("certificate"):
+            continue
+        answer = read(f"{question}\n{key.replace('_', ' ')}: ").strip()
+        if answer:
+            values[key] = Path(answer) if key in ("certificate", "key", "cloudflare_token_file") else answer
+    return values
+
+
+def merged(current, new, placed):
+    """An existing config.json with this command's values in it: every other key stays.
+
+    A placed pair takes the DNS provider out: it was this command's other way to
+    get the certificate."""
+    out = dict(current)
+    for key in ("origin", "domain", "issuer"):
+        out[key] = new[key]
+    out["oidc"] = {**current.get("oidc", {}), **new["oidc"]}
+    for key in ("cloudflare_zone", "cloudflare_token"):
+        if key in new:
+            out[key] = new[key]
+        elif placed:
+            out.pop(key, None)
+    return out
+
+
+def run(*argv):
+    subprocess.run([str(a) for a in argv], check=True)
+
+
+def inside(*argv):
+    """A command in the control plane's container, not checked."""
+    return subprocess.run(["pct", "exec", CONTROL, "--", *argv], capture_output=True, text=True, check=False)
+
+
+def held_config():
+    """CT 100's config.json, or None when it has none."""
+    found = inside("test", "-e", CONFIG).returncode
+    if found == 1:
+        return None
+    if found:
+        raise SystemExit(f"carrel-setup: could not look for {CONFIG} in CT {CONTROL} (exit {found})")
+    return json.loads(inside("cat", CONFIG).stdout)
+
+
+def replace_config(path):
+    """Put path in place of CT 100's config.json, once the installed carrel accepts it."""
+    incoming = CONFIG + ".incoming"
+    run("pct", "push", CONTROL, path, incoming, "--perms", "0600")
+    checked = inside("/usr/local/bin/carrel", "-check-config", "-config", incoming)
+    if checked.returncode:
+        inside("rm", "-f", incoming)
+        why = (checked.stderr + checked.stdout).strip()[-600:]
+        raise SystemExit(f"carrel-setup: carrel refuses the new values, so nothing changed: {why}")
+    # The owner and the mode of the file it replaces: carrel reads it through its group.
+    for change in ("chown", "chmod"):
+        run("pct", "exec", CONTROL, "--", change, f"--reference={CONFIG}", incoming)
+    run("pct", "exec", CONTROL, "--", "mv", incoming, CONFIG)
+
+
+def place_certificate(certificate, key):
+    """The origin's pair, placed where the gateway reads it (handbook, Minimal install, step 3)."""
+    run("pct", "exec", CONTROL, "--", "install", "-d", "-o", "carrel", "-g", "carrel", "-m", "700", ORIGIN_PAIR)
+    for source, name, mode in ((certificate, "fullchain.pem", "644"), (key, "privkey.pem", "600")):
+        run("pct", "push", CONTROL, source, f"{ORIGIN_PAIR}/{name}", "--user", "carrel", "--group", "carrel", "--perms", mode)
+
+
+def issuer_answers(issuer):
+    """Whether the control plane's container gets the issuer's discovery document, with the reason when not."""
+    got = inside("curl", "-fsS", "--max-time", "10", f"{issuer}/.well-known/openid-configuration")
+    if got.returncode:
+        return False, got.stderr.strip()
+    try:
+        named = json.loads(got.stdout).get("issuer", "")
+    except (ValueError, AttributeError):
+        return False, "its discovery document is not JSON"
+    if str(named).rstrip("/") != issuer:
+        return False, f"its discovery document names the issuer {named!r}"
+    return True, ""
+
+
+def console(*lines):
+    """The message above the console's login prompt, as first-boot.sh writes it."""
+    ISSUE.parent.mkdir(mode=0o755, exist_ok=True)
+    ISSUE.write_text("\n".join(lines) + "\n\n")
+    subprocess.run(["agetty", "--reload"], check=False)
+
+
+def wait_healthy(origin, address, seconds=300):
+    """carrel's own answer at its name, reached on this host's address."""
+    host = urlsplit(origin).hostname
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        got = subprocess.run(
+            ["curl", "-fsS", "--max-time", "5", "--resolve", f"{host}:443:{address}", f"{origin}/healthz"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if got.returncode == 0:
+            return got.stdout.strip()
+        time.sleep(5)
+    return ""
+
+
+def setup(args):
+    values = {k: v for k, v in vars(args).items() if v}
+    if sys.stdin.isatty() and any(missing(values)):
+        values = ask(values)
+    name, sign_in = missing(values)
+    if name or sign_in:
+        lacking = ", ".join(FLAGS.get(k, "--" + k.replace("_", "-")) for k in name + sign_in)
+        raise SystemExit(f"carrel-setup: {lacking} missing: {MAIN_SITE}")
+    certificate, key = values.get("certificate"), values.get("key")
+    if bool(certificate) != bool(key):
+        raise SystemExit("carrel-setup: --certificate and --key go together")
+    if certificate and (values.get("cloudflare_zone") or values.get("cloudflare_token_file")):
+        raise SystemExit("carrel-setup: give a certificate pair or a Cloudflare zone, not both")
+    for file in (certificate, key, values.get("cloudflare_token_file")):
+        if file and not Path(file).is_file():
+            raise SystemExit(f"carrel-setup: {file} is not a file")
+    if os.geteuid() != 0:
+        raise SystemExit("carrel-setup: run as root")
+    if values.get("cloudflare_token_file"):
+        values["cloudflare_token"] = Path(values["cloudflare_token_file"]).read_text().strip()
+    if not INSTALL.exists() or not SITE.exists():
+        raise SystemExit("carrel-setup: this host was not installed by first-boot.sh: see /var/log/carrel-first-boot.log")
+    install = json.loads(INSTALL.read_text())
+    site = json.loads(SITE.read_text())
+    config = control_config(site, values)
+    # A wrong issuer shows only at the first sign-in, as a 503 with no reason.
+    answers, why = issuer_answers(config["issuer"])
+    if not answers:
+        raise SystemExit(
+            f"carrel-setup: carrel (CT {CONTROL}) does not get {config['issuer']}/.well-known/openid-configuration: "
+            f"{why or 'no reason given'}. Check the URL. carrel reaches public addresses only: "
+            "an issuer on a private network is out of its reach (#1485)"
+        )
+    # install.sh writes CT 100's config.json only when it has none. A second run
+    # corrects a value, so it must change the file that is there.
+    held = held_config()
+    if held is not None:
+        config = merged(held, config, bool(certificate))
+    WORK.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = WORK / "config.json"
+    path.touch(mode=0o600)
+    path.write_text(json.dumps(config, indent=2) + "\n")
+    scripts = Path(install["scripts"])
+    # The archive first-boot.sh checked against the image's digest: no second download by tag alone.
+    pinned = ("--release-archive", install["archive"], "--release-sha256", install["sha256"])
+    try:
+        run(scripts / "install.sh", "--site", SITE, "--release", install["release"], "--config", path, *pinned)
+        changed = held is not None and config != held
+        if changed:
+            replace_config(path)
+            print("carrel-setup: CT 100's config.json now holds the new values")
+    finally:
+        # It can hold the DNS provider's token, and CT 100 has its copy.
+        path.unlink(missing_ok=True)
+    if certificate:
+        place_certificate(certificate, key)
+    if certificate or changed:
+        # carrel reads config.json at start, and sends a placed pair to the
+        # gateway on a maintenance pass: one runs at start, the next 5 minutes
+        # later. The install started carrel before its user existed to own the pair.
+        run("pct", "exec", CONTROL, "--", "systemctl", "restart", "carrel")
+    address = site["nodes"][0]["address"]
+    host = urlsplit(config["origin"]).hostname
+    health = wait_healthy(config["origin"], address)
+    if not health:
+        raise SystemExit(
+            f"carrel-setup: {config['origin']}/healthz did not answer on {address} within 5 minutes: "
+            "see journalctl -u carrel in CT 100 (pct exec 100 -- journalctl -u carrel -n 50)"
+        )
+    # The console showed the root password until here: the person who ran this is signed in.
+    console(f"carrel answers at {config['origin']}, on this machine's address {address}.")
+    print(health)
+    print(f"Point {host} at {address} in your DNS, then connect an agent:")
+    print(f"  claude mcp add --transport http carrel {config['origin']}/mcp")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("command", nargs="?", choices=["site-file"], help="Print the derived site file and stop")
+    parser.add_argument("--origin", help=ASK["origin"])
+    parser.add_argument("--domain", help="The DNS zone carrel names hosts under (default: the origin's host without its first label)")
+    parser.add_argument("--certificate", type=Path, help="The origin's certificate chain, as a PEM file")
+    parser.add_argument("--key", type=Path, help="The private key of --certificate, as a PEM file")
+    parser.add_argument("--cloudflare-zone", help=ASK["cloudflare_zone"])
+    parser.add_argument("--cloudflare-token-file", type=Path, help="A file with a token that edits that zone's DNS")
+    parser.add_argument("--issuer", help=ASK["issuer"])
+    parser.add_argument("--admin-group", help=ASK["admin_group"])
+    parser.add_argument("--member-group", help=ASK["member_group"])
+    parser.add_argument("--client-id", help="The issuer's client for carrel (default carrel-mcp)")
+    parser.add_argument("--audience", help="The audience of the issuer's tokens (default: the client)")
+    args = parser.parse_args(argv)
+    if args.command == "site-file":
+        print(json.dumps(site_file(*host_facts()), indent=2))
+        return
+    setup(args)
+
+
+if __name__ == "__main__":
+    main()

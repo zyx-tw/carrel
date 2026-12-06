@@ -273,6 +273,31 @@ def test_the_first_exit_node_installs_a_release_with_its_config(tmp_path):
     assert "Next: run install.sh again" not in r.stdout
 
 
+def test_a_held_release_archive_goes_to_the_deploy_with_its_digest(tmp_path):
+    config = tmp_path / "config.json"
+    config.write_text("{}")
+    held = tmp_path / "carrel-v0.40.0-linux-amd64.tar.gz"
+    held.write_bytes(b"archive")
+    digest = "a" * 64
+    base = ("n1", "--admin-key", "KEY", "--release", "v0.40.0", "--config", config)
+    r = install(tmp_path, *base, "--release-archive", held, "--release-sha256", digest)
+    assert r.returncode == 0, r.stderr
+    assert (
+        f"deploy-go.py --local --release v0.40.0 --config {config} --archive {held} --archive-sha256 {digest}"
+        in r.stdout
+    )
+    short = install(tmp_path, *base, "--release-archive", held, "--release-sha256", "abc")
+    assert short.returncode != 0 and "--release-sha256" in short.stderr
+    missing = install(
+        tmp_path, *base, "--release-archive", tmp_path / "none.tar.gz", "--release-sha256", digest
+    )
+    assert missing.returncode != 0 and "is not a file" in missing.stderr
+    alone = install(
+        tmp_path, "n1", "--admin-key", "KEY", "--release-archive", held, "--release-sha256", digest
+    )
+    assert alone.returncode != 0 and "--release-archive needs --release" in alone.stderr
+
+
 def test_a_release_goes_to_the_first_exit_node_only(tmp_path):
     r = install(tmp_path, "n2", "--join", "n1", "--release", "v0.29.0")
     assert r.returncode != 0 and "runs on the first exit node" in r.stderr

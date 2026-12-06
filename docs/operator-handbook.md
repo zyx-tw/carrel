@@ -132,6 +132,111 @@ Check: ask the agent to run `whoami`. It answers with your username; a member of
 - More nodes: [Install a site](#install-a-site), `install.sh --join`.
 - Upgrades: [Upgrade and rollback](#upgrade-and-rollback).
 - Optional features stay off: [Turn a feature on](#turn-a-feature-on) says how to add each one.
+- A blank machine and no shell: [Install from a stick](#install-from-a-stick).
+
+## Install from a stick
+
+A stick installs Proxmox VE and the node side of carrel on a blank machine, with no shell. It suits
+one host on a network that has DHCP and reaches the internet, with no public address. The stick
+does what [Minimal install](#minimal-install) does on the host by hand; the name and the sign-in
+are given afterwards with one command.
+
+### 1. Make the image
+
+On a Debian or Proxmox VE host with `proxmox-auto-install-assistant` and `xorriso`:
+
+```sh
+tag=v0.40.0
+curl -fsSLO https://enterprise.proxmox.com/iso/proxmox-ve_9.3-1.iso
+scripts/make-install-image.sh --iso proxmox-ve_9.3-1.iso --release $tag
+```
+
+Check: it prints `carrel-v0.40.0.iso`, the SHA-256 of the release archive the image is pinned to and
+the SHA-256 of the image. Check the Proxmox ISO against
+[its published checksum](https://enterprise.proxmox.com/iso/SHA256SUMS) first.
+
+Write the image to a stick of 2 GB or more as a raw image: `dd`, or the "DD image" mode of a
+writing tool. A tool that copies the files onto its own file system (Rufus in ISO mode, Ventoy)
+makes a stick the installer can take for the machine's first disk.
+`--ssh-key root.pub` adds a public key that signs in as root; `--country`, `--timezone`,
+`--keyboard` and `--fqdn` set what the Proxmox installer would ask.
+
+### 2. Boot the machine from the stick
+
+The boot menu waits. Its first entry is `Install carrel (ERASES the first disk)`: nothing is erased
+until someone chooses it. The other entries are the Proxmox installers, unchanged.
+
+The install asks nothing:
+
+- It uses the first disk of the machine (ext4, with the LVM thin pool `local-lvm` for guests) and
+  leaves other disks alone. The first disk is the first one the installer finds, and an external
+  drive counts: unplug every drive that must keep its data before choosing the entry.
+- It takes the address from DHCP and keeps it as a static one. Reserve that address for the machine
+  on the DHCP server, so no other device is given it later.
+
+When the install is done the machine turns itself off. Pull the stick and turn the machine on.
+
+### 3. Wait for the console message
+
+On its first start the machine runs `first-boot.sh`: it sets a root password of this machine's own,
+fetches the pinned release, checks its digest, derives the site file from the host and runs
+`install.sh` for the network and the 3 containers: CT 100 (carrel), CT 101 (the gateway) and
+CT 102 (the jump host).
+
+Check: the console shows
+
+```
+carrel v0.40.0 is installed on this machine, at 192.168.1.20.
+Sign in here as root with the password <4 groups of 6 letters and digits>
+Next: run carrel-setup. It asks for the name and the sign-in of this site.
+```
+
+If it says that carrel could not finish installing, the reason is at the end of
+`/var/log/carrel-first-boot.log`, and the message names the command that runs the step again.
+
+Write the password down, or sign in and change it with `passwd`: the console stops showing it once
+`carrel-setup` is done.
+
+### 4. Give the name and the sign-in
+
+Sign in on the console, or over SSH, and run `carrel-setup`. It takes 2 sets of values:
+
+- The name: `--origin`, and how its certificate comes: `--certificate` and `--key` for a pair you
+  place, or `--cloudflare-zone` (the zone's ID) and `--cloudflare-token-file` for a zone carrel
+  gets one from.
+- The sign-in: `--issuer`, `--admin-group` and `--member-group`, with `--client-id` and `--audience`
+  when the issuer's client is not called `carrel-mcp`.
+
+```sh
+carrel-setup --origin https://carrel.example.org \
+  --certificate fullchain.pem --key privkey.pem \
+  --issuer https://sso.example.org/realms/lab \
+  --admin-group carrel-admin --member-group carrel-member
+```
+
+Run on the console with a value left out, it asks for it. The issuer needs a client whose
+callback is `<origin>/oauth/callback` (see [Identity provider](#identity-provider)), and carrel
+must reach it: `carrel-setup` checks that first. Carrel reaches public addresses only, so an issuer
+on a private network does not work yet (#1485). A set left out is meant to come from the main site
+(PLAN 8.4, Federation), which does not exist yet, so today both sets are required.
+
+Run it again to correct a value: its values replace the ones in CT 100's `config.json`, and every
+other key there stays.
+
+It installs the control plane from the archive the first start checked against the image's digest.
+Only the guest template image is fetched now, from the same release, and checked against that
+release's own checksum file.
+
+Check: it prints the answer of `/healthz`, then the DNS record to add and the line that connects
+an agent:
+
+```
+{"modified":false,"release":true,"revision":"...","service":"carrel","status":"ok","version":"0.40.0"}
+Point carrel.example.org at 192.168.1.20 in your DNS, then connect an agent:
+  claude mcp add --transport http carrel https://carrel.example.org/mcp
+```
+
+Then continue with step 6 of [Minimal install](#minimal-install).
 
 ## Turn a feature on
 
@@ -1422,6 +1527,10 @@ uses another scheme, gets Keycloak's paths under the issuer. `issuer` must be an
 trailing `/` is ignored. The sign-in callback requires `iss` (RFC 9207) only when discovery says
 `authorization_response_iss_parameter_supported` is true. A provider whose discovery lists no
 `revocation_endpoint` is not asked to revoke. Carrel refuses redirects from the provider.
+Carrel asks for the scopes `openid`, `profile`, `email` and `offline_access`: the provider must
+allow all 4 to the client and to each member. A sign-in that ends with
+`503 temporarily_unavailable` at `/oauth/token` means the provider refused the exchange: its own
+log has the reason (Keycloak without the `offline_access` role says `Offline tokens not allowed`).
 
 The `oidc` block names the provider's claims and groups. With `issuer` set, `admin_groups` and
 `member_groups` are required: there is no default, and a config without them does not start. The

@@ -1,0 +1,287 @@
+"""carrel-setup derives the site file and config.json of a host installed from the install image (#1481)."""
+
+import importlib.util
+import json
+import re
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+OWN = {
+    "origin": "https://carrel.example.org",
+    "issuer": "https://sso.example.org/realms/lab",
+    "admin_group": "carrel-admin",
+    "member_group": "carrel-member",
+}
+ZONE = "0123456789abcdef0123456789abcdef"
+
+
+def load():
+    spec = importlib.util.spec_from_file_location("carrel_setup", ROOT / "scripts" / "carrel-setup.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_site_file_is_one_host_with_no_public_address():
+    site = load().site_file("pve1", "192.168.1.20")
+    assert site == {
+        "site": "lab",
+        "storage": "local-lvm",
+        "underlay_interface": "vmbr0",
+        "nodes": [{"name": "pve1", "address": "192.168.1.20"}],
+        "exit_nodes": ["pve1"],
+        "ssh_jump": True,
+    }
+    assert "public" not in site
+
+
+def test_config_takes_the_domain_from_the_origin():
+    module = load()
+    config = module.control_config(module.site_file("pve1", "192.168.1.20"), dict(OWN))
+    assert config["domain"] == "example.org"
+    assert config["site"] == "lab"
+    assert config["ssh_jump"] is True
+    assert "public_address" not in config
+    assert config["nodes"] == [{"name": "pve1", "target": "pve1"}]
+    assert config["oidc"] == {"admin_groups": ["carrel-admin"], "member_groups": ["carrel-member"]}
+    assert "cloudflare_token" not in config
+
+
+def test_config_carries_the_client_and_the_dns_provider():
+    module = load()
+    values = dict(
+        OWN,
+        client_id="carrel-lab",
+        audience="carrel-lab",
+        cloudflare_zone=ZONE,
+        cloudflare_token="t",
+    )
+    config = module.control_config(module.site_file("pve1", "192.168.1.20"), values)
+    assert config["oidc"]["client_id"] == "carrel-lab"
+    assert config["oidc"]["audience"] == "carrel-lab"
+    assert (config["cloudflare_zone"], config["cloudflare_token"]) == (ZONE, "t")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"origin": "http://carrel.example.org"},
+        {"origin": "https://carrel.example.org/mcp"},
+        {"origin": "https://carrel.example.org:8443"},
+        {"origin": "https://example"},
+        {"domain": "other.org"},
+        {"cloudflare_zone": ZONE},
+        {"cloudflare_zone": "example.org", "cloudflare_token": "t"},
+    ],
+)
+def test_config_refuses_what_carrel_would_refuse(change):
+    module = load()
+    with pytest.raises(SystemExit):
+        module.control_config(module.site_file("pve1", "192.168.1.20"), dict(OWN, **change))
+
+
+PAIR = {"certificate": "fullchain.pem", "key": "privkey.pem"}
+
+
+def test_the_two_sets_are_told_apart():
+    module = load()
+    assert module.missing(dict(OWN, **PAIR)) == ([], [])
+    zone = {"cloudflare_zone": ZONE, "cloudflare_token_file": "token"}
+    assert module.missing(dict(OWN, **zone)) == ([], [])
+    assert module.missing(dict(PAIR, origin=OWN["origin"])) == ([], ["issuer", "admin_group", "member_group"])
+    assert module.missing({k: v for k, v in OWN.items() if k != "origin"} | PAIR) == (["origin"], [])
+
+
+def test_a_name_needs_where_its_certificate_comes_from():
+    # Without a pair the gateway serves no origin: the name would never answer.
+    module = load()
+    assert module.missing(dict(OWN)) == (["certificate"], [])
+    assert module.missing(dict(OWN, certificate="fullchain.pem")) == (["certificate"], [])
+    assert module.missing(dict(OWN, cloudflare_zone=ZONE)) == (["certificate"], [])
+
+
+def test_a_missing_set_names_the_main_site():
+    result = subprocess.run(
+        ["python3", str(ROOT / "scripts" / "carrel-setup.py"), "--origin", OWN["origin"]],
+        capture_output=True,
+        text=True,
+        check=False,
+        stdin=subprocess.DEVNULL,
+    )
+    assert result.returncode != 0
+    assert (
+        "--certificate with --key (or --cloudflare-zone with --cloudflare-token-file), --issuer"
+        in result.stderr
+    )
+    assert "--issuer, --admin-group, --member-group missing" in result.stderr
+    assert "main site" in result.stderr
+
+
+def test_the_console_asks_for_one_certificate_source():
+    module = load()
+    answers = {"certificate": "", "cloudflare zone": ZONE, "cloudflare token file": "/root/token"}
+    asked = []
+
+    def read(prompt):
+        key = prompt.rsplit("\n", 1)[1].rstrip(": ")
+        asked.append(key)
+        return answers[key]
+
+    values = module.ask(dict(OWN), read)
+    assert asked == ["certificate", "cloudflare zone", "cloudflare token file"]
+    assert values["cloudflare_token_file"] == Path("/root/token") and "certificate" not in values
+    asked.clear()
+    answers.update({"certificate": "/root/fullchain.pem", "key": "/root/privkey.pem"})
+    assert module.ask(dict(OWN), read)["key"] == Path("/root/privkey.pem")
+    assert asked == ["certificate", "key"]
+
+
+def test_a_second_run_keeps_what_it_does_not_set():
+    module = load()
+    held = {
+        "origin": "https://carrel.example.org",
+        "domain": "example.org",
+        "issuer": "https://sso.example.org/realms/lab",
+        "oidc": {"admin_groups": ["typo"], "member_groups": ["carrel-member"], "project_group_prefix": "p/"},
+        "backup_target": "kept",
+        "cloudflare_zone": ZONE,
+        "cloudflare_token": "t",
+    }
+    new = module.control_config(module.site_file("pve1", "192.168.1.20"), OWN)
+    out = module.merged(held, new, placed=False)
+    assert out["oidc"] == {
+        "admin_groups": ["carrel-admin"],
+        "member_groups": ["carrel-member"],
+        "project_group_prefix": "p/",
+    }
+    assert out["backup_target"] == "kept" and out["cloudflare_token"] == "t"
+    assert "cloudflare_zone" not in module.merged(held, new, placed=True)
+    assert held["oidc"]["admin_groups"] == ["typo"]
+
+
+def drive(tmp_path, monkeypatch, held, refused=False, **flags):
+    """Run setup() with the host stubbed: what it ran, and what it printed on the console."""
+    module = load()
+    for name in ("fullchain.pem", "privkey.pem"):
+        (tmp_path / name).write_text("pem")
+    install = {
+        "release": "v0.40.0",
+        "scripts": "/opt/scripts",
+        "archive": "/opt/carrel-v0.40.0-linux-amd64.tar.gz",
+        "sha256": "a" * 64,
+    }
+    (tmp_path / "install.json").write_text(json.dumps(install))
+    (tmp_path / "site.json").write_text(json.dumps(module.site_file("pve1", "192.168.1.20")))
+    monkeypatch.setattr(module, "INSTALL", tmp_path / "install.json")
+    monkeypatch.setattr(module, "SITE", tmp_path / "site.json")
+    monkeypatch.setattr(module, "WORK", tmp_path / "work")
+    monkeypatch.setattr(module, "ISSUE", tmp_path / "issue.d" / "carrel.issue")
+    monkeypatch.setattr(module.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(module, "wait_healthy", lambda origin, address: '{"status":"ok"}')
+    monkeypatch.setattr(module, "issuer_answers", lambda issuer: (True, ""))
+    monkeypatch.setattr(module, "held_config", lambda: held)
+    calls, pushed = [], []
+
+    def run(*argv):
+        argv = [str(a) for a in argv]
+        calls.append(argv)
+        if argv[:2] == ["pct", "push"] and argv[4].endswith(".incoming"):
+            pushed.append(json.loads(Path(argv[3]).read_text()))
+
+    def inside(*argv):
+        calls.append(["inside", *argv])
+        code = 1 if refused and "-check-config" in argv else 0
+        return subprocess.CompletedProcess(argv, code, "", "admin_groups: bad pattern")
+
+    monkeypatch.setattr(module, "run", run)
+    monkeypatch.setattr(module, "inside", inside)
+    monkeypatch.setattr(module.subprocess, "run", lambda argv, **kw: calls.append(argv))
+    values = dict(
+        OWN, certificate=str(tmp_path / "fullchain.pem"), key=str(tmp_path / "privkey.pem"), **flags
+    )
+    argv = [x for k, v in values.items() for x in ("--" + k.replace("_", "-"), v)]
+    module.main(argv)
+    return module, calls, pushed
+
+
+def test_a_first_run_installs_from_the_pinned_archive_and_leaves_no_token(tmp_path, monkeypatch, capsys):
+    module, calls, pushed = drive(tmp_path, monkeypatch, held=None)
+    installed = calls[0]
+    assert installed[0] == "/opt/scripts/install.sh"
+    assert installed[-4:] == [
+        "--release-archive",
+        "/opt/carrel-v0.40.0-linux-amd64.tar.gz",
+        "--release-sha256",
+        "a" * 64,
+    ]
+    assert not pushed and not (tmp_path / "work" / "config.json").exists()
+    assert calls.count(["pct", "exec", "100", "--", "systemctl", "restart", "carrel"]) == 1
+    # The console no longer shows the root password.
+    assert "password" not in module.ISSUE.read_text() and "192.168.1.20" in module.ISSUE.read_text()
+    assert "claude mcp add --transport http carrel https://carrel.example.org/mcp" in capsys.readouterr().out
+
+
+def test_a_second_run_changes_the_config_that_is_there(tmp_path, monkeypatch):
+    held = load().control_config(load().site_file("pve1", "192.168.1.20"), dict(OWN, admin_group="typo"))
+    held["backup_target"] = "kept"
+    _, calls, pushed = drive(tmp_path, monkeypatch, held=held)
+    assert pushed[0]["oidc"]["admin_groups"] == ["carrel-admin"] and pushed[0]["backup_target"] == "kept"
+    order = [c for c in calls if c[-1] == "/etc/carrel/config.json" or "-check-config" in c or "restart" in c]
+    assert [c[0] for c in order] == ["inside", "pct", "pct"] and order[1][4] == "mv" and "restart" in order[2]
+
+
+def test_a_second_run_with_the_same_values_replaces_nothing(tmp_path, monkeypatch):
+    held = load().control_config(load().site_file("pve1", "192.168.1.20"), OWN)
+    _, calls, pushed = drive(tmp_path, monkeypatch, held=held)
+    assert not pushed and not any("mv" in c for c in calls)
+
+
+def test_values_carrel_refuses_change_nothing(tmp_path, monkeypatch):
+    held = load().control_config(load().site_file("pve1", "192.168.1.20"), dict(OWN, admin_group="typo"))
+    with pytest.raises(SystemExit, match="refuses the new values"):
+        drive(tmp_path, monkeypatch, held=held, refused=True)
+
+
+def test_first_boot_values_are_all_filled_in():
+    template = (ROOT / "scripts" / "first-boot.sh").read_text()
+    holes = set(re.findall(r"^[a-z_0-9]+=@([A-Z_0-9]+)@", template, flags=re.MULTILINE))
+    assert holes == {"TAG", "SHA256", "ARCHIVE_URL"}
+    maker = (ROOT / "scripts" / "make-install-image.sh").read_text()
+    for hole in holes:
+        assert f"@{hole}@" in maker
+
+
+def test_the_issuer_is_asked_from_the_control_plane(monkeypatch):
+    module = load()
+    calls = []
+
+    def run(argv, **_):
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 28, "", "curl: (28) Connection timed out\n")
+
+    monkeypatch.setattr(module.subprocess, "run", run)
+    assert module.issuer_answers(OWN["issuer"]) == (False, "curl: (28) Connection timed out")
+    assert calls[0][:4] == ["pct", "exec", "100", "--"]
+    assert calls[0][-1] == OWN["issuer"] + "/.well-known/openid-configuration"
+    # A realm that does not exist answers 404: -f makes that a failure.
+    assert "-fsS" in calls[0]
+
+
+@pytest.mark.parametrize(
+    ("document", "answers"),
+    [
+        ({"issuer": OWN["issuer"]}, True),
+        ({"issuer": OWN["issuer"] + "/"}, True),
+        ({"issuer": "https://sso.example.org/realms/other"}, False),
+        ("<html>sign in</html>", False),
+        ([], False),
+    ],
+)
+def test_the_issuer_must_name_itself(monkeypatch, document, answers):
+    module = load()
+    body = document if isinstance(document, str) else json.dumps(document)
+    monkeypatch.setattr(module, "inside", lambda *argv: subprocess.CompletedProcess(argv, 0, body, ""))
+    assert module.issuer_answers(OWN["issuer"])[0] is answers

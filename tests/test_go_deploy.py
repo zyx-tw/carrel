@@ -168,6 +168,60 @@ def test_a_release_archive_that_does_not_match_its_checksum_is_refused(tmp_path,
         deploy_release(tmp_path, monkeypatch, sums="0" * 64)
 
 
+def test_a_held_archive_is_unpacked_without_a_download_and_only_with_its_digest(tmp_path, monkeypatch):
+    deploy = load("deploy-go.py")
+    held, work = tmp_path / "held", tmp_path / "work"
+    held.mkdir()
+    work.mkdir()
+    release_archive(held, "v0.40.0")
+    archive = held / "carrel-v0.40.0-linux-amd64.tar.gz"
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+
+    def no_fetch(*args, **kw):
+        raise AssertionError("a held archive must not be fetched")
+
+    monkeypatch.setattr(deploy, "run", no_fetch)
+    monkeypatch.setattr(deploy, "download", no_fetch)
+    monkeypatch.setattr(deploy.tempfile, "mkdtemp", lambda prefix: str(work))
+    unpacked = deploy.fetch_release("v0.40.0", local=True, held=archive, sha256=digest)
+    assert (unpacked / "REVISION").read_text() == "abc123\n"
+    assert unpacked.parent == work
+    with pytest.raises(SystemExit, match="--archive-sha256"):
+        deploy.fetch_release("v0.40.0", local=True, held=archive, sha256="0" * 64)
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--archive", "a.tar.gz"],
+        ["--archive-sha256", "a" * 64],
+        ["--archive", "a.tar.gz", "--archive-sha256", "abc"],
+    ],
+)
+def test_a_held_archive_needs_its_digest(monkeypatch, extra):
+    deploy = load("deploy-go.py")
+    monkeypatch.setattr(sys, "argv", ["deploy-go.py", "--local", "--release", "v0.40.0", *extra])
+    with pytest.raises(SystemExit):
+        deploy.main()
+
+
+def test_a_held_archive_is_for_a_local_deploy(monkeypatch):
+    deploy = load("deploy-go.py")
+    argv = [
+        "--host",
+        "root@carrel01",
+        "--release",
+        "v0.40.0",
+        "--archive",
+        "a.tar.gz",
+        "--archive-sha256",
+        "a" * 64,
+    ]
+    monkeypatch.setattr(sys, "argv", ["deploy-go.py", *argv])
+    with pytest.raises(SystemExit):
+        deploy.main()
+
+
 def test_a_release_archive_with_a_path_outside_its_folder_is_refused(tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="Unexpected path"):
         deploy_release(tmp_path, monkeypatch, extra={"carrel-v0.11.0-linux-amd64/../evil": b"x"})
