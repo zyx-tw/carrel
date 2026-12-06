@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/zyx-tw/carrel/internal/carrel"
+	"github.com/zyx-tw/carrel/internal/stdlog"
 )
 
 func main() {
@@ -34,7 +35,7 @@ func main() {
 	flag.Parse()
 	carrel.CheckingConfig = *checkConfig
 	stderr := slog.NewJSONHandler(os.Stderr, nil)
-	slog.SetDefault(slog.New(stderr))
+	stdlog.SetDefault(slog.New(stderr))
 	if *version {
 		_ = json.NewEncoder(os.Stdout).Encode(carrel.Build())
 		return
@@ -71,7 +72,7 @@ func main() {
 	// From here WARN and ERROR records also go to the collector, when the
 	// configuration names one. Close sends what is queued before any exit.
 	telemetry := carrel.NewTelemetry(cfg, stderr)
-	slog.SetDefault(slog.New(telemetry.Handler(stderr)))
+	stdlog.SetDefault(slog.New(telemetry.Handler(stderr)))
 	fatal := func() {
 		telemetry.Close()
 		os.Exit(1)

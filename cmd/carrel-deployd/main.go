@@ -29,6 +29,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/zyx-tw/carrel/internal/stdlog"
 )
 
 type config struct {
@@ -91,7 +93,7 @@ const (
 func main() {
 	path := flag.String("config", "", "agent configuration")
 	flag.Parse()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
+	stdlog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
 	content, err := os.ReadFile(*path)
 	if err != nil {
 		slog.Error("read configuration", "error", err)
