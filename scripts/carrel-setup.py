@@ -404,7 +404,14 @@ def setup(args):
     pinned = ["--release-archive", install["archive"], "--release-sha256", install["sha256"]]
     # The guest image is not in the archive: install.sh fetches it from the
     # release, and this digest of its checksum file is what the image pinned (#1491).
-    if install.get("image_sums_sha256"):
+    if "image_sums_sha256" in install:
+        # A key with no digest in it is a broken install.json, not an older image:
+        # going on would be an install nobody pinned that says it was.
+        if not re.fullmatch(r"[0-9a-f]{64}", str(install["image_sums_sha256"])):
+            raise SystemExit(
+                f"carrel-setup: {INSTALL} holds no usable digest for the guest image (image_sums_sha256): "
+                "run bash /usr/local/lib/carrel-install/first-boot.sh again, or make a new install image"
+            )
         pinned += ["--image-sums-sha256", install["image_sums_sha256"]]
     else:
         say(

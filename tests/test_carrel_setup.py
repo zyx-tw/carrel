@@ -186,7 +186,7 @@ def drive(
         "archive": "/opt/carrel-v0.40.0-linux-amd64.tar.gz",
         "sha256": "a" * 64,
     }
-    if image:
+    if image is not None:
         install["image_sums_sha256"] = image
     (tmp_path / "install.json").write_text(json.dumps(install))
     site = module.site_file("pve1", "192.168.1.20")
@@ -266,6 +266,12 @@ def test_the_guest_image_digest_of_the_install_image_goes_to_install_sh(tmp_path
         "b" * 64,
     ]
     assert "holds no digest" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("image", ["", "abc", "B" * 64])
+def test_a_digest_that_is_none_stops_the_setup(tmp_path, monkeypatch, image):
+    with pytest.raises(SystemExit, match="no usable digest for the guest image"):
+        drive(tmp_path, monkeypatch, held=None, image=image)
 
 
 def test_a_second_run_changes_the_config_that_is_there(tmp_path, monkeypatch):

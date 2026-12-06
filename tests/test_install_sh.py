@@ -390,6 +390,8 @@ def kept(tmp_path, pin=None, **changed):
     script = (ROOT / "scripts/install.sh").read_text()
     bodies = [part.split("\nPY\n")[0] for part in script.split("<<'PY'\n")[1:]]
     (check,) = [body for body in bodies if "debian-13-minimal.SHA256SUMS" in body]
+    # The check is given the pin: with an empty one it would keep any image that matches its manifest.
+    assert 'python3 - "$prepared" "$image_sums_sha256" <<\'PY\'' in script
     d = tmp_path / "kept"
     d.mkdir(exist_ok=True)
     image = b"image"
