@@ -228,7 +228,8 @@ sign-on) works when its name is in public DNS. Carrel reaches no private address
 opens the addresses carrel asks the issuer at: the issuer itself and its key, token and revocation
 endpoints, each for CT 100 and its own port only. It prints each address, and keeps them in the
 site file under `issuer_addresses`. Run `carrel-setup` again when the issuer moves to another
-address.
+address, once the DNS record's TTL has passed: it resolves the name once, and an old answer opens
+nothing.
 
 CT 100 resolves the name itself, through `infra_nameserver` in the site file (`1.1.1.1` by
 default), not through this machine's resolver, and it reaches no resolver on a private address. A

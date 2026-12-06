@@ -214,7 +214,7 @@ def drive(tmp_path, monkeypatch, held, refused=False, at=("203.0.113.5",), opene
     def inside(*argv):
         if argv[0] == "getent":
             # CT 100's own resolver.
-            return subprocess.CompletedProcess(argv, 0, "".join(f"{a}  STREAM {argv[2]}\n" for a in at), "")
+            return subprocess.CompletedProcess(argv, 0, "".join(f"{a}  STREAM {argv[3]}\n" for a in at), "")
         calls.append(["inside", *argv])
         code = 1 if refused and "-check-config" in argv else 0
         return subprocess.CompletedProcess(argv, code, "", "admin_groups: bad pattern")
@@ -358,10 +358,12 @@ def lookups(module, monkeypatch, at):
     asked = []
 
     def inside(*argv):
-        assert argv[:2] == ("getent", "ahostsv4")
-        asked.append(argv[2])
-        lines = "".join(f"{a}  STREAM\n{a}  DGRAM\n" for a in at.get(argv[2], []))
-        return subprocess.CompletedProcess(argv, 0, lines, "")
+        # "--" ends getent's options: a host from the issuer's document is never one.
+        assert argv[:3] == ("getent", "ahostsv4", "--") and len(argv) == 4
+        asked.append(argv[3])
+        found = at.get(argv[3], [])
+        lines = "".join(f"{a}  STREAM\n{a}  DGRAM\n" for a in found)
+        return subprocess.CompletedProcess(argv, 0 if found else 2, lines, "")
 
     monkeypatch.setattr(module, "inside", inside)
     return asked
@@ -434,11 +436,60 @@ def test_a_firewall_that_does_not_load_leaves_the_site_file_as_it_was(tmp_path, 
     def run(*argv):
         raise subprocess.CalledProcessError(1, argv)
 
+    again = []
+
+    def outside(*argv):
+        # The rules are loaded again from the file that is back in place.
+        again.append((argv, json.loads(module.SITE.read_text())))
+        return subprocess.CompletedProcess(argv, 0 if len(again) == 1 else 1, "", "")
+
     monkeypatch.setattr(module, "run", run)
-    with pytest.raises(SystemExit, match="the firewall did not load"):
+    monkeypatch.setattr(module, "outside", outside)
+    with pytest.raises(SystemExit, match="back to what it was, and so are the rules"):
         module.open_issuer(dict(site), ["192.168.1.30:443"], Path("/opt/scripts"))
     # The next run sees no key, so it tries the firewall again.
     assert json.loads(module.SITE.read_text()) == site
+    assert again == [(("python3", Path("/opt/scripts/bootstrap-platform.py"), "--firewall"), site)]
+    # When that fails too, the message names the command that brings the rules back.
+    with pytest.raises(
+        SystemExit, match="may hold the new opening: run python3 /opt/scripts/bootstrap-platform.py"
+    ):
+        module.open_issuer(dict(site), ["192.168.1.30:443"], Path("/opt/scripts"))
+    assert json.loads(module.SITE.read_text()) == site
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "--service=files",
+        "-s",
+        "10.1",
+        "0x0a000001",
+        "sso.example.0x7f",
+        "sso.example.123",
+        "a b",
+        "",
+        "sso_.example.org",
+    ],
+)
+def test_a_host_that_is_no_name_is_not_looked_up(monkeypatch, host):
+    module = load()
+    asked = lookups(module, monkeypatch, {host: ["10.0.0.1"]})
+    assert module.resolved(host) == [] and asked == []
+    # As an endpoint of the issuer's document it opens nothing either.
+    lookups(module, monkeypatch, {"sso.example.org": ["203.0.113.5"], host: ["10.0.0.1"]})
+    document = dict(DOCUMENT, token_endpoint=f"https://{host}/token")
+    assert module.dropped_addresses(OWN["issuer"], document) == []
+
+
+def test_a_container_that_does_not_answer_is_not_a_missing_name(monkeypatch):
+    module = load()
+    stopped = subprocess.CompletedProcess([], 255, "", "CT 100 not running\n")
+    monkeypatch.setattr(module, "inside", lambda *argv: stopped)
+    with pytest.raises(
+        SystemExit, match=r"could not ask carrel \(CT 100\).*exit 255.*CT 100 not running.*pct status 100"
+    ):
+        module.dropped_addresses(OWN["issuer"], DOCUMENT)
 
 
 def test_an_entry_written_by_hand_is_the_same_address(tmp_path, monkeypatch):
