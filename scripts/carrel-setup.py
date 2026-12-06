@@ -272,6 +272,11 @@ def dropped_addresses(issuer, document):
     return sorted(found)
 
 
+def say(line):
+    """A line that stays ahead of what the next command prints, in a log as on a terminal."""
+    print(f"carrel-setup: {line}", flush=True)
+
+
 def open_issuer(site, addresses, scripts):
     """Let the control plane reach the issuer's private addresses, and close the ones it left (#1485)."""
     before = site.get("issuer_addresses", [])
@@ -281,10 +286,10 @@ def open_issuer(site, addresses, scripts):
     for entry in addresses:
         if entry not in before:
             address, _, port = entry.partition(":")
-            print(f"carrel-setup: the issuer is at the private address {address}: carrel (CT {CONTROL}) may now reach its port {port}")
+            say(f"the issuer is at the private address {address}: carrel (CT {CONTROL}) may now reach its port {port}")
     for entry in before:
         if entry not in addresses:
-            print(f"carrel-setup: the issuer is no longer at {entry}: carrel (CT {CONTROL}) no longer reaches it")
+            say(f"the issuer is no longer at {entry}: carrel (CT {CONTROL}) no longer reaches it")
     # As install.sh keeps the site file it replaces.
     shutil.copy2(SITE, SITE.with_name(f"{SITE.name}.{time.strftime('%Y%m%d%H%M%S')}"))
     if addresses:
