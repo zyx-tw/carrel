@@ -561,14 +561,13 @@ def wait_healthy(origin, address, seconds=300):
         if not held:
             state, detail = "no certificate", ""
         elif why:
-            # The gateway serves no such pair: no answer of the name would ever be this one.
+            # The gateway serves no such pair: no answer of the name would be this one. A pair
+            # named on this run was looked at before it was placed, so this is one carrel
+            # issued, and carrel replaces that itself: wait for it.
             state, detail = "refused", why
         else:
             state, detail = healthz(host, address, held)
         if state == "healthy":
-            break
-        if state == "refused" and inside("test", "-L", ORIGIN_PAIR).returncode == 1:
-            # A placed pair stays as it is. One carrel issued (a link) it replaces itself: wait for that.
             break
         time.sleep(5)
     return state, detail
@@ -706,8 +705,8 @@ def setup(args):
             "no certificate": f"carrel holds no certificate for {host} after 5 minutes ({pair})",
             "other certificate": f"{host} answers on {address}, but after 5 minutes not with the certificate at {pair}: "
             "the gateway has not taken that pair",
-            "refused": f"the certificate at {pair} {health}: {host} needs one for its name that is in date "
-            "(--certificate and --key place another)",
+            "refused": f"the certificate at {pair} {health}, and carrel got no other one in 5 minutes: "
+            f"{host} needs one for its name that is in date (--certificate and --key place one)",
             "unhealthy": f"{config['origin']}/healthz answers on {address} with the right certificate, "
             f"but not with 200 ({health}) after 5 minutes",
         }[state]

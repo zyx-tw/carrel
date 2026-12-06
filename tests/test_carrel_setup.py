@@ -542,7 +542,7 @@ def test_an_answer_that_is_not_200_or_no_answer_is_not_healthy(tmp_path):
     assert module.healthz(HOST, "127.0.0.1", der(certificate), port=port) == ("silent", "")
 
 
-def waiting(module, monkeypatch, looks, linked=False):
+def waiting(module, monkeypatch, looks):
     """wait_healthy() with the clock stubbed: each look at CT 100's pair and at the name comes from `looks`."""
     clock = iter(range(0, 10_000, 5))
     monkeypatch.setattr(module.time, "monotonic", lambda: next(clock))
@@ -552,9 +552,6 @@ def waiting(module, monkeypatch, looks, linked=False):
     monkeypatch.setattr(module, "held_fault", lambda held, host: "")
     monkeypatch.setattr(
         module, "healthz", lambda host, address, held: asked.append((host, address, held)) or next(looks)
-    )
-    monkeypatch.setattr(
-        module, "inside", lambda *argv: subprocess.CompletedProcess(argv, 0 if linked else 1, "", "")
     )
     return asked
 
@@ -575,28 +572,21 @@ def test_the_wait_says_what_the_last_look_found(monkeypatch):
     assert module.wait_healthy(OWN["origin"], "192.168.1.20", seconds=20) == ("no certificate", "")
 
 
-def test_a_placed_certificate_that_is_refused_ends_the_wait_at_once(monkeypatch):
-    module = load()
-    asked = waiting(module, monkeypatch, [("refused", "has expired")] * 9)
-    assert module.wait_healthy(OWN["origin"], "192.168.1.20") == ("refused", "has expired")
-    assert len(asked) == 1
-
-
 def test_a_certificate_carrel_issued_is_waited_for_while_it_renews(monkeypatch):
     module = load()
-    asked = waiting(module, monkeypatch, [("refused", "has expired")] * 2 + [("healthy", "{}")], linked=True)
+    asked = waiting(module, monkeypatch, [("refused", "has expired")] * 2 + [("healthy", "{}")])
     assert module.wait_healthy(OWN["origin"], "192.168.1.20") == ("healthy", "{}")
     assert len(asked) == 3
 
 
 def test_a_held_certificate_the_gateway_would_not_take_is_refused_unasked(monkeypatch):
-    """The gateway serves no pair for another name or out of date: no answer of the name tells (#1508)."""
+    """The gateway serves no pair out of date: no answer of the name would be that one (#1508)."""
     module = load()
     asked = waiting(module, monkeypatch, [("silent", "")] * 9)
     monkeypatch.setattr(
         module, "held_fault", lambda held, host: (host == HOST and held == b"held") * "has expired"
     )
-    assert module.wait_healthy(OWN["origin"], "192.168.1.20") == ("refused", "has expired")
+    assert module.wait_healthy(OWN["origin"], "192.168.1.20", seconds=20) == ("refused", "has expired")
     assert not asked
 
 

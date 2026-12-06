@@ -276,8 +276,7 @@ answers on the address, carrel holds no certificate, the name answers with anoth
 than the one in CT 100, or `/healthz` answers with another status.
 
 A certificate for another name, one out of date, or a key that is not the certificate's own is
-refused before anything is installed or placed: the gateway takes no such pair. A placed pair
-that goes out of date later ends a second run at once, with that reason.
+refused before anything is installed or placed: the gateway takes no such pair.
 
 ```
 {"modified":false,"release":true,"revision":"...","service":"carrel","status":"ok","version":"0.41.0"}
