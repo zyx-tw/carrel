@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.44.2](https://github.com/zyx-tw/carrel/compare/v0.44.1...v0.44.2) (2026-12-06)
+
+
+### Bug fixes
+
+* write the parts of service_update in one transaction ([#1513](https://github.com/zyx-tw/carrel/issues/1513)) ([c073631](https://github.com/zyx-tw/carrel/commit/c073631d5dc37c715ffc3ec89c1dfa515f1bff99))
+
 ## [0.44.1](https://github.com/zyx-tw/carrel/compare/v0.44.0...v0.44.1) (2026-12-06)
 
 
