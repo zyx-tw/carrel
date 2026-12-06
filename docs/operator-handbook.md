@@ -218,9 +218,14 @@ carrel-setup --origin https://carrel.example.org \
 
 Run on the console with a value left out, it asks for it. The issuer needs a client whose
 callback is `<origin>/oauth/callback` (see [Identity provider](#identity-provider)), and carrel
-must reach it: `carrel-setup` checks that first. Carrel reaches public addresses only, so an issuer
-on a private network does not work yet (#1485). A set left out is meant to come from the main site
-(PLAN 8.4, Federation), which does not exist yet, so today both sets are required.
+must reach it: `carrel-setup` checks that first, from this machine and then from CT 100. A set left
+out is meant to come from the main site (PLAN 8.4, Federation), which does not exist yet, so today
+both sets are required.
+
+An issuer on a private address (a Keycloak on the lab's network, a campus single sign-on) works:
+carrel reaches no private address by default, so `carrel-setup` opens the one the issuer's name
+resolves to, for CT 100 and that port only. It prints the address, and keeps it in the site file
+under `issuer_addresses`. Run `carrel-setup` again when the issuer moves to another address.
 
 Run it again to correct a value: its values replace the ones in CT 100's `config.json`, and every
 other key there stays.
@@ -1529,6 +1534,8 @@ uses another scheme, gets Keycloak's paths under the issuer. `issuer` must be an
 trailing `/` is ignored. The sign-in callback requires `iss` (RFC 9207) only when discovery says
 `authorization_response_iss_parameter_supported` is true. A provider whose discovery lists no
 `revocation_endpoint` is not asked to revoke. Carrel refuses redirects from the provider.
+Carrel reaches no private address: a provider on one needs `issuer_addresses` in the site file (see
+[No public address](../sites/example/README.md#no-public-address)).
 Carrel asks for the scopes `openid`, `profile`, `email` and `offline_access`: the provider must
 allow all 4 to the client and to each member. A sign-in that ends with
 `503 temporarily_unavailable` at `/oauth/token` means the provider refused the exchange: its own

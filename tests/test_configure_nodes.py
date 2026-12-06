@@ -113,6 +113,26 @@ def test_infra_firewall_lets_the_control_plane_reach_import_sources_only():
             module.import_sources({**SITE, "import_sources": bad})
 
 
+def test_infra_firewall_lets_the_control_plane_reach_a_private_issuer_only():
+    module = load("bootstrap-platform.py")
+    assert module.issuer_addresses(SITE) == []
+    # An address the drop does not take needs no rule.
+    site = {**SITE, "issuer_addresses": ["192.168.20.9", "10.10.11.50:8443", "198.51.100.7"]}
+    opened = [
+        'iifname "vmbr98" ip saddr 10.200.0.3 ip daddr 192.168.20.9 tcp dport 443 accept',
+        'iifname "vmbr98" ip saddr 10.200.0.3 ip daddr 10.10.11.50 tcp dport 8443 accept',
+    ]
+    assert module.issuer_addresses(site) == opened
+    rules = module.infra_nft(site, "carrel01")
+    assert rules.index(opened[0]) < rules.index("ip daddr { 10.0.0.0/8,")
+    # CT 100 alone, and a site file without the key writes the firewall it wrote before.
+    without = "".join(line for line in rules.splitlines(keepends=True) if line.strip() not in opened)
+    assert without == module.infra_nft(SITE, "carrel01")
+    for bad in (["sso.example.org"], ["10.0.0.1:0"], ["10.0.0.0/24"]):
+        with pytest.raises((SystemExit, ValueError)):
+            module.issuer_addresses({**SITE, "issuer_addresses": bad})
+
+
 def test_authorized_keys_are_replaced_by_rename(tmp_path):
     module = load("configure-nodes.py")
     target = tmp_path / "authorized_keys"
