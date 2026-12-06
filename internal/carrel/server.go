@@ -642,6 +642,12 @@ func (a *App) mcpServer(admin bool, sel selection) *mcp.Server {
 					if r := a.Platform.rememberedTool(c.Params.Name); r != nil && shows(&pluginTool{Member: boolean(r["member"]), ReadOnly: boolean(r["read_only"])}) {
 						return call(ctx, c.Params.Name, c.Params.Arguments), nil
 					}
+					// A name from before the vocabulary: the refusal that
+					// says what the tool is called now, not the SDK's
+					// unknown tool.
+					if _, renamed := renamedTools[c.Params.Name]; renamed {
+						return call(ctx, c.Params.Name, c.Params.Arguments), nil
+					}
 				}
 			}
 			result, err := next(ctx, method, request)

@@ -430,6 +430,9 @@ func TestSchemaSevenRenamesStoredOperations(t *testing.T) {
 		`INSERT INTO objects VALUES('operations','o3',1,'{"id":"o3","tool":"machine_media","state":"failed","args":{"machine":"win","action":"insert","iso":"netinst"}}')`,
 		`INSERT INTO objects VALUES('operations','o4',1,'{"id":"o4","tool":"port_close","state":"failed","args":{"id":"1-20011-tcp"}}')`,
 		`INSERT INTO objects VALUES('operations','o5',1,'{"id":"o5","tool":"machine_resize","state":"succeeded","args":{"machine":"web","memory_mb":4096}}')`,
+		// Run once since it was submitted: the bound machine replaced its name,
+		// so the stored arguments no longer give the fingerprint.
+		`INSERT INTO objects VALUES('operations','o8',1,'{"id":"o8","tool":"machine_resize","state":"failed","args":{"machine":"10100","memory_mb":4096},"idempotency_key":"k8","fingerprint":"` + print("machine_resize", D{"machine": "web", "memory_mb": 4096}) + `"}')`,
 		`INSERT INTO objects VALUES('operations','o6',1,'` + create + `')`,
 		`INSERT INTO objects VALUES('operations','o7',1,'` + plugin + `')`,
 		`INSERT INTO audit(at,actor,tenant,tool,args,outcome) VALUES(1,'sub',1,'port_close','{"id":"1-20011-tcp"}','queued')`,
@@ -449,6 +452,7 @@ func TestSchemaSevenRenamesStoredOperations(t *testing.T) {
 		"o3": {"tool": "machine_iso_attach", "args": D{"machine": "win", "iso": "netinst"}},
 		"o4": {"tool": "port_delete", "args": D{"port_id": "1-20011-tcp"}},
 		"o5": {"tool": "machine_update", "args": D{"machine": "web", "memory_mb": 4096}},
+		"o8": {"tool": "machine_update", "args": D{"machine": "10100", "memory_mb": 4096}, "fingerprint": print("machine_resize", D{"machine": "web", "memory_mb": 4096})},
 	} {
 		got := s.Get("operations", id)
 		if got["tool"] != want["tool"] || !equal(got["args"], want["args"]) || got["fingerprint"] != want["fingerprint"] {

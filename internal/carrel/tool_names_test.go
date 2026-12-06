@@ -129,6 +129,24 @@ func TestARenamedToolNameIsRefusedWithTheNewName(t *testing.T) {
 	if n := len(p.Store.Rows("SELECT id FROM audit")); n != 0 {
 		t.Fatalf("a refused name wrote %d audit rows", n)
 	}
+	// The same over MCP, where a name no tool has would otherwise get the
+	// SDK's own unknown-tool answer, and on the read-only endpoint.
+	for _, sel := range []selection{{}, {readOnly: true}, {sets: []string{"core"}}} {
+		cs := skillSession(t, p, sel)
+		for old, now := range renamedTools {
+			if out, bad := callText(t, cs, old, nil); !bad || !strings.Contains(out, `"renamed_to":"`+now+`"`) {
+				t.Fatalf("%s over MCP %+v: %s", old, sel, out)
+			}
+		}
+	}
+}
+
+// An admin who asks for the admin toolset alone still finds the list of
+// every tenant's requests, as the admin tool it replaced was found there.
+func TestTheAdminToolsetListsRequestList(t *testing.T) {
+	if !contains(obj(Contract["toolsets"])["admin"], "request_list") || !contains(obj(Contract["toolsets"])["core"], "request_list") {
+		t.Fatal("request_list must be in the core and the admin toolsets")
+	}
 }
 
 // request_list with all is the admin's list of every tenant's requests: the

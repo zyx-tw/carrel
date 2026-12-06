@@ -6642,6 +6642,7 @@
       "quota_update",
       "reconcile_run",
       "platform_power",
+      "request_list",
       "request_approve",
       "request_reject",
       "tenant_list",

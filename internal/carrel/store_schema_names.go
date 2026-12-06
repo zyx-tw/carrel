@@ -93,6 +93,10 @@ func schema7RenameOperation(d D) bool {
 		args = D{}
 	}
 	before := tool
+	// The fingerprint hashes the tool and the arguments as they were
+	// submitted. A run may have changed the stored arguments since (a bound
+	// machine is kept by its VMID), and then the submitted ones are gone.
+	submitted := d["fingerprint"] == digest(string(encoded([]any{tool, withoutPortalKeys(args)})))
 	renamed := false
 	if tool == "machine_media" {
 		// One tool with an action became two tools.
@@ -121,9 +125,11 @@ func schema7RenameOperation(d D) bool {
 		return false
 	}
 	d["tool"], d["args"] = tool, args
-	// The idempotency fingerprint hashes the tool and its arguments, the
-	// way the operation queue computes it.
-	if _, ok := d["fingerprint"].(string); ok {
+	// The fingerprint follows only when the stored arguments are the
+	// submitted ones: it is then what the operation queue computes for the
+	// same call under the new names. Otherwise it stays, and a resubmission
+	// with the same key answers conflict, never the wrong operation.
+	if submitted {
 		d["fingerprint"] = digest(string(encoded([]any{tool, withoutPortalKeys(args)})))
 	}
 	return true
