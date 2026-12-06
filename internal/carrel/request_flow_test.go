@@ -61,7 +61,7 @@ func TestRequestFlowEdges(t *testing.T) {
 			t.Fatalf("%s: a reused key with other arguments: %v", c.tool, conflict)
 		}
 		if c.kind != "domain" {
-			adopt := app.Call(ctx, "request_approve", D{"id": id, "adopt": true}, admin)
+			adopt := app.Call(ctx, "request_approve", D{"request_id": id, "adopt": true}, admin)
 			if boolean(adopt["ok"]) || obj(adopt["error"])["code"] != "invalid" {
 				t.Fatalf("%s: adopt for a non-domain request: %v", c.tool, adopt)
 			}

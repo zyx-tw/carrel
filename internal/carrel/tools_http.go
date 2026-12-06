@@ -120,7 +120,7 @@ func (a *App) toolRoutes(mux *http.ServeMux, origin string) {
 		if !ok {
 			return
 		}
-		args := D{"id": r.PathValue("id"), "wait_seconds": 0}
+		args := D{"operation_id": r.PathValue("id"), "wait_seconds": 0}
 		if t := r.URL.Query().Get("tenant"); t != "" {
 			args["tenant"] = t
 		}

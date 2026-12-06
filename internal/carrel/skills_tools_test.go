@@ -42,10 +42,10 @@ func TestSkillToolsOverMCP(t *testing.T) {
 		if out, bad := callText(t, cs, "skill_list", nil); bad || !strings.Contains(out, "rescue") {
 			t.Fatalf("skill_list %+v: %s", sel, out)
 		}
-		if out, bad := callText(t, cs, "skill_get", map[string]any{"name": "rescue"}); bad || !strings.Contains(out, "rescue") || !strings.Contains(out, "machine_get") {
+		if out, bad := callText(t, cs, "skill_get", map[string]any{"skill": "rescue"}); bad || !strings.Contains(out, "rescue") || !strings.Contains(out, "machine_get") {
 			t.Fatalf("skill_get %+v: %s", sel, out)
 		}
-		if out, bad := callText(t, cs, "skill_get", map[string]any{"name": "nope"}); !bad || !strings.Contains(out, "Valid names: rescue") {
+		if out, bad := callText(t, cs, "skill_get", map[string]any{"skill": "nope"}); !bad || !strings.Contains(out, "Valid names: rescue") {
 			t.Fatalf("unknown skill %+v: %s", sel, out)
 		}
 	}
@@ -58,7 +58,7 @@ func TestHiddenSkillIsAbsent(t *testing.T) {
 	if out, _ := callText(t, cs, "skill_list", nil); strings.Contains(out, "rescue") {
 		t.Fatalf("hidden skill listed: %s", out)
 	}
-	if out, bad := callText(t, cs, "skill_get", map[string]any{"name": "rescue"}); !bad || strings.Contains(out, "machine_get") || strings.Contains(out, "Valid names: rescue") {
+	if out, bad := callText(t, cs, "skill_get", map[string]any{"skill": "rescue"}); !bad || strings.Contains(out, "machine_get") || strings.Contains(out, "Valid names: rescue") {
 		t.Fatalf("hidden skill served: %s", out)
 	}
 }

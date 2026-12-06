@@ -246,7 +246,7 @@ func domainEdgeScenario(g *goldenRun, dns *statefulDNS, cert func(func() D)) {
 	status("q1w")
 	wait("q1", opOf(r), "succeeded", "failed")
 	settle()
-	call("q1", "operation_get", D{"id": opOf(r), "detail": "full"}, alice)
+	call("q1", "operation_get", D{"operation_id": opOf(r), "detail": "full"}, alice)
 	rows("q1")
 
 	// q2: queued with a whole-second ready_at given as int64.
@@ -257,7 +257,7 @@ func domainEdgeScenario(g *goldenRun, dns *statefulDNS, cert func(func() D)) {
 	opRow("q2w", opOf(r))
 	wait("q2", opOf(r), "succeeded", "failed")
 	settle()
-	call("q2", "operation_get", D{"id": opOf(r), "detail": "full"}, alice)
+	call("q2", "operation_get", D{"operation_id": opOf(r), "detail": "full"}, alice)
 
 	// q3: queued with a ready_at already past.
 	cert(later(-5))
@@ -306,7 +306,7 @@ func domainEdgeScenario(g *goldenRun, dns *statefulDNS, cert func(func() D)) {
 	legacy := D{"publications": []any{D{"machine": "web", "protocol": "https", "port": 8080, "sub": "old"}, D{"machine": "web", "protocol": "tcp", "port": 22}}}
 	call("l", "deployment_plan", obj(copyValue(legacy)), alice)
 	applied := call("l", "deployment_apply", obj(copyValue(legacy)), alice)
-	call("l", "operation_get", D{"id": opOf(applied), "detail": "full"}, alice)
+	call("l", "operation_get", D{"operation_id": opOf(applied), "detail": "full"}, alice)
 
 	// p: a deployment with a new machine waits for its certificate; it also
 	// reuses q1.
@@ -322,7 +322,7 @@ func domainEdgeScenario(g *goldenRun, dns *statefulDNS, cert func(func() D)) {
 	opRow("pw", opOf(r))
 	wait("p", opOf(r), "succeeded", "failed", "rolled_back")
 	settle()
-	call("p", "operation_get", D{"id": opOf(r), "detail": "full"}, alice)
+	call("p", "operation_get", D{"operation_id": opOf(r), "detail": "full"}, alice)
 	call("p", "domain_list", D{}, alice)
 	call("p", "machine_get", D{"machine": "fresh", "detail": "full"}, alice)
 
@@ -357,24 +357,24 @@ func domainEdgeScenario(g *goldenRun, dns *statefulDNS, cert func(func() D)) {
 
 	// b: domain_delete waits behind an operation on the same machine.
 	g.p.Store.Put("operations", "busy", 1, D{"id": "busy", "tenant_n": 1, "tool": "machine_power", "state": "running", "phase": "waiting_for_guest", "machine_target": D{"vmid": web["vmid"]}})
-	r = racy("b", "domain_delete", D{"name": "act1.alice.winlab.tw", "wait_seconds": 0}, alice)
+	r = racy("b", "domain_delete", D{"domain": "act1.alice.winlab.tw", "wait_seconds": 0}, alice)
 	wait("b", opOf(r), "waiting_for_machine_operation", "succeeded", "failed")
 	opRow("b", opOf(r))
 	g.p.Store.Remove("operations", "busy")
 	wait("b", opOf(r), "succeeded", "failed")
 	settle()
-	call("b", "operation_get", D{"id": opOf(r), "detail": "full"}, alice)
+	call("b", "operation_get", D{"operation_id": opOf(r), "detail": "full"}, alice)
 
 	// x: rollback of a failed deployment with an HTTPS publication.
 	boom := D{"machines": []any{D{"name": "boom"}}, "publications": []any{D{"machine": "boom", "protocol": "https", "port": 80, "sub": "boom"}}}
 	failed := call("x", "deployment_apply", obj(copyValue(boom)), alice)
-	call("x", "operation_get", D{"id": opOf(failed), "detail": "full"}, alice)
+	call("x", "operation_get", D{"operation_id": opOf(failed), "detail": "full"}, alice)
 	rows("x")
 
 	// d: removals, legacy first; the last live domain drops the DNS record
 	// even with another one still deleting.
-	call("d", "domain_delete", D{"name": "old.alice.winlab.tw", "dry_run": true, "detail": "full"}, alice)
-	call("d", "domain_delete", D{"name": "old.alice.winlab.tw", "detail": "full"}, alice)
+	call("d", "domain_delete", D{"domain": "old.alice.winlab.tw", "dry_run": true, "detail": "full"}, alice)
+	call("d", "domain_delete", D{"domain": "old.alice.winlab.tw", "detail": "full"}, alice)
 	names := []string{}
 	for _, d := range g.p.Store.Objects("domains", 1) {
 		names = append(names, str(d["name"]))
@@ -383,14 +383,14 @@ func domainEdgeScenario(g *goldenRun, dns *statefulDNS, cert func(func() D)) {
 		if i == len(names)-1 {
 			row("del0000000000006", "del", 1, api["vmid"], "alice", "deleting", 1, "opD")
 		}
-		call("d", "domain_delete", D{"name": name, "detail": "full"}, alice)
+		call("d", "domain_delete", D{"domain": name, "detail": "full"}, alice)
 	}
 	maintain("d1")
 	status("d1")
 	g.p.Store.Remove("domains", "del0000000000006")
 	maintain("d2")
 	call("d", "domain_list", D{}, alice)
-	call("d", "domain_delete", D{"name": "bq.bob.winlab.tw"}, bob)
+	call("d", "domain_delete", D{"domain": "bq.bob.winlab.tw"}, bob)
 	maintain("d3")
 	status("d3")
 }

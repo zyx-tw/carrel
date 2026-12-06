@@ -487,7 +487,7 @@ func TestPrivateSiteRequestDecisions(t *testing.T) {
 			t.Fatal("the list shows the CSR")
 		}
 	}
-	if r := p.Execute(context.Background(), "request_reject", D{"id": id}, admin); r["ok"] != true || obj(r["request"])["status"] != "rejected" {
+	if r := p.Execute(context.Background(), "request_reject", D{"request_id": id}, admin); r["ok"] != true || obj(r["request"])["status"] != "rejected" {
 		t.Fatalf("reject: %v", r)
 	}
 	if len(p.Store.pairedSites()) != 0 {
@@ -520,7 +520,7 @@ func TestPrivateSiteApproval(t *testing.T) {
 	srv, client := pairingServer(t, p, unlimited())
 	admin := person("root", true)
 	approve := func(id string, dry bool) D {
-		return p.Execute(context.Background(), "request_approve", D{"id": id, "dry_run": dry}, admin)
+		return p.Execute(context.Background(), "request_approve", D{"request_id": id, "dry_run": dry}, admin)
 	}
 	id := fileSite(t, p, client, srv.URL)
 	if r := approve(id, true); r["dry_run"] != true || obj(r["site"])["name"] != "alice" || len(p.Store.pairedSites()) != 0 ||
@@ -598,13 +598,13 @@ func TestPrivateSiteApprovalAndLabRows(t *testing.T) {
 	must(p.Store.PairedSiteState(lab, siteActive))
 	admin := person("root", true)
 	id := fileSite(t, p, client, srv.URL)
-	if r := p.Execute(context.Background(), "request_approve", D{"id": id}, admin); failure(r)["code"] != "conflict" {
+	if r := p.Execute(context.Background(), "request_approve", D{"request_id": id}, admin); failure(r)["code"] != "conflict" {
 		t.Fatalf("a lab target: %v", r)
 	}
 	// A revoked lab row does not block: an active row takes precedence,
 	// and its 10.200 prefix never moves the pool.
 	must(p.Store.PairedSiteState(lab, siteRevoked))
-	r := p.Execute(context.Background(), "request_approve", D{"id": id}, admin)
+	r := p.Execute(context.Background(), "request_approve", D{"request_id": id}, admin)
 	if got := obj(r["site"]); got["prefix"] != "10.1.0.0/16" || got["node"] != "s2-pve" {
 		t.Fatalf("a revoked lab target: %v", r)
 	}
@@ -620,13 +620,13 @@ func TestPrivateSiteApprovalAfterARestore(t *testing.T) {
 	withPairing(t, p)
 	srv, client := pairingServer(t, p, unlimited())
 	admin := person("root", true)
-	first := obj(p.Execute(context.Background(), "request_approve", D{"id": fileSite(t, p, client, srv.URL)}, admin)["site"])
+	first := obj(p.Execute(context.Background(), "request_approve", D{"request_id": fileSite(t, p, client, srv.URL)}, admin)["site"])
 	// The restore: the row, the sequence and the store's mark are gone.
 	p.Store.Exec(`DELETE FROM paired_sites`)
 	p.Store.Exec(`DELETE FROM sqlite_sequence WHERE name='paired_sites'`)
 	p.Store.SiteRemove(privatePoolKind, privatePoolID)
 	p.Store.reloadPairedSites()
-	second := obj(p.Execute(context.Background(), "request_approve", D{"id": fileSite(t, p, client, srv.URL)}, admin)["site"])
+	second := obj(p.Execute(context.Background(), "request_approve", D{"request_id": fileSite(t, p, client, srv.URL)}, admin)["site"])
 	if integer(second["id"]) <= integer(first["id"]) || second["prefix"] != "10.2.0.0/16" {
 		t.Fatalf("after a restore: %v then %v", first, second)
 	}
@@ -634,7 +634,7 @@ func TestPrivateSiteApprovalAfterARestore(t *testing.T) {
 	must(p.Store.PairedSiteState(integer(second["id"]), siteRevoked))
 	id := fileSite(t, p, client, srv.URL)
 	p.Config.SiteMarksFile = ""
-	if r := p.Execute(context.Background(), "request_approve", D{"id": id}, admin); failure(r)["code"] != "unavailable" {
+	if r := p.Execute(context.Background(), "request_approve", D{"request_id": id}, admin); failure(r)["code"] != "unavailable" {
 		t.Fatalf("no marks file: %v", r)
 	}
 }
@@ -649,11 +649,11 @@ func TestPrivateSiteApprovalChecksAgain(t *testing.T) {
 	r := p.Store.Get("requests", id)
 	r["key_sha256"] = strings.Repeat("0", 64)
 	p.Store.Put("requests", id, integer(r["tenant_n"]), r)
-	if r := p.Execute(context.Background(), "request_approve", D{"id": id}, admin); failure(r)["code"] != "conflict" {
+	if r := p.Execute(context.Background(), "request_approve", D{"request_id": id}, admin); failure(r)["code"] != "conflict" {
 		t.Fatalf("another key: %v", r)
 	}
 	p.Store.Exec(`UPDATE tenants SET status='suspended' WHERE n=?`, integer(r["tenant_n"]))
-	if r := p.Execute(context.Background(), "request_approve", D{"id": id}, admin); failure(r)["code"] != "conflict" {
+	if r := p.Execute(context.Background(), "request_approve", D{"request_id": id}, admin); failure(r)["code"] != "conflict" {
 		t.Fatalf("a suspended tenant: %v", r)
 	}
 	if len(p.Store.pairedSites()) != 0 {
@@ -929,7 +929,7 @@ func TestSiteMarksSyncToTheBackupHost(t *testing.T) {
 		return inner(r, target)
 	}
 	p.siteMarksWake = make(chan struct{}, 1)
-	approved := p.Execute(context.Background(), "request_approve", D{"id": fileSite(t, p, client, srv.URL)}, person("root", true))
+	approved := p.Execute(context.Background(), "request_approve", D{"request_id": fileSite(t, p, client, srv.URL)}, person("root", true))
 	site := obj(approved["site"])
 	if o := obj(approved["site_marks_offsite"]); o["status"] != "pending" {
 		t.Fatalf("approval result lacks the copy state: %v", approved)

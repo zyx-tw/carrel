@@ -857,7 +857,7 @@ func TestNetBoxUnownedObjectAtAPoolAddressKeepsItOutOfTheFreeList(t *testing.T) 
 	r := p.Execute(context.Background(), "public_ip_request", D{"reason": "demo"}, person("alice", false))
 	assertOK(t, r)
 	id := str(obj(r["request"])["id"])
-	denied := p.Execute(context.Background(), "request_approve", D{"id": id}, person("alice", true))
+	denied := p.Execute(context.Background(), "request_approve", D{"request_id": id}, person("alice", true))
 	if boolean(denied["ok"]) || !strings.Contains(str(obj(denied["error"])["message"]), "140.113.60.164") {
 		t.Fatalf("approval: %s", encoded(denied))
 	}

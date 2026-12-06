@@ -89,11 +89,11 @@ func TestQuotaRequestForASiteIsApprovedAndExpires(t *testing.T) {
 	if obj(filed["request"])["site"] != "alice" {
 		t.Fatalf("the request names its site: %s", encoded(filed))
 	}
-	assertOK(t, admin(p, app, "request_approve", D{"id": id, "dry_run": true}))
+	assertOK(t, admin(p, app, "request_approve", D{"request_id": id, "dry_run": true}))
 	if siteVCPU(p, "alice") != num(DefaultQuota["vcpu"]) {
 		t.Fatal("a dry run approved")
 	}
-	assertOK(t, admin(p, app, "request_approve", D{"id": id}))
+	assertOK(t, admin(p, app, "request_approve", D{"request_id": id}))
 	if siteVCPU(p, "alice") != 24 || siteVCPU(p, "b09") != num(DefaultQuota["vcpu"]) || num(obj(p.Store.TenantN(1)["quota"])["vcpu"]) != num(DefaultQuota["vcpu"]) {
 		t.Fatalf("only the site grows: alice=%v b09=%v", siteVCPU(p, "alice"), siteVCPU(p, "b09"))
 	}
@@ -160,7 +160,7 @@ func TestQuotaSiteRefusesAnotherTenantsPrivateSite(t *testing.T) {
 	}
 	// A request filed before the check is refused at approval too.
 	p.Store.Put("requests", "req-foreign", bobN, D{"id": "req-foreign", "kind": "quota", "status": "pending", "tenant": "bob", "dimension": "vcpu", "amount": 24, "site": "alice"})
-	if r := admin(p, app, "request_approve", D{"id": "req-foreign"}); failure(r)["code"] != "invalid" {
+	if r := admin(p, app, "request_approve", D{"request_id": "req-foreign"}); failure(r)["code"] != "invalid" {
 		t.Fatalf("approval of a foreign private site: %s", encoded(r))
 	}
 }

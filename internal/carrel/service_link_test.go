@@ -25,7 +25,7 @@ func TestServiceLinkDeploysFromGitHub(t *testing.T) {
 	}
 
 	// Not linked yet: the same answer as an unknown service.
-	assertOK(t, call("service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1", "port": 9000, "memory_mb": 256}))
+	assertOK(t, call("service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1", "port": 9000, "memory_mb": 256}))
 	if code, _ := deploy("good", digestA); code != 404 {
 		t.Fatalf("unlinked: %d", code)
 	}

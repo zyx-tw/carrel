@@ -631,7 +631,7 @@ func (e *Execution) BindMachine(t D) bool {
 	return false
 }
 func (e *Execution) BindObject(t D) bool {
-	selectors := map[string][3]string{"machine_nic_attach": {"networks", "network", "name"}, "network_delete": {"networks", "network", "name"}, "port_delete": {"ports", "id", "id"}, "domain_delete": {"domains", "name", "name"}, "peer_delete": {"peers", "id", "id"}, "vip_delete": {"vips", "name", "name"}, "vpn_client_delete": {"vpn_clients", "name", "name"}, "port_create": {"vips", "vip", "name"}, "domain_create": {"vips", "vip", "name"}}
+	selectors := map[string][3]string{"machine_nic_attach": {"networks", "network", "name"}, "network_delete": {"networks", "network", "name"}, "port_delete": {"ports", "port_id", "id"}, "domain_delete": {"domains", "domain", "name"}, "peer_delete": {"peers", "peer_id", "id"}, "vip_delete": {"vips", "vip", "name"}, "vpn_client_delete": {"vpn_clients", "vpn_client", "name"}, "port_create": {"vips", "vip", "name"}, "domain_create": {"vips", "vip", "name"}}
 	op, a := e.Op, obj(e.Op["args"])
 	spec, ok := selectors[str(op["tool"])]
 	if !ok {

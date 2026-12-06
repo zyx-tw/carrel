@@ -72,13 +72,13 @@ func TestNoGatewayOffersNoNames(t *testing.T) {
 	app := NewApp(p, nil)
 	ctx, alice, admin := context.Background(), person("alice", false), person("root", true)
 	https := D{"publications": []any{D{"machine": "web", "protocol": "https", "port": 8080, "sub": "app"}}}
-	assertOK(t, app.Call(ctx, "service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
+	assertOK(t, app.Call(ctx, "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
 	for what, r := range map[string]D{
 		"domain_create sub":  app.Call(ctx, "domain_create", D{"machine": "web", "sub": "app", "target_port": 8080}, alice),
 		"domain_create name": app.Call(ctx, "domain_create", D{"machine": "web", "name": "video.lab.example", "target_port": 8080, "dry_run": true}, alice),
 		"domain_request":     app.Call(ctx, "domain_request", D{"name": "video.winlab.tw", "reason": "a talk"}, alice),
-		"domain_update":      app.Call(ctx, "domain_update", D{"name": "video.winlab.tw", "proxied": true}, admin),
-		"domain_transfer":    app.Call(ctx, "domain_transfer", D{"name": "video.winlab.tw", "tenant": "bob"}, admin),
+		"domain_update":      app.Call(ctx, "domain_update", D{"domain": "video.winlab.tw", "proxied": true}, admin),
+		"domain_transfer":    app.Call(ctx, "domain_transfer", D{"domain": "video.winlab.tw", "tenant": "bob"}, admin),
 		"zone_create":        app.Call(ctx, "zone_create", D{"name": "lab.example", "token": "zone-token-0123456789abcdef"}, admin),
 		"deployment_plan":    app.Call(ctx, "deployment_plan", obj(copyValue(https)), alice),
 		"deployment_apply":   app.Call(ctx, "deployment_apply", obj(copyValue(https)), alice),
@@ -98,7 +98,7 @@ func TestNoGatewayOffersNoNames(t *testing.T) {
 	// Reading and removing stay open, and a plain service link too.
 	assertOK(t, app.Call(ctx, "domain_list", D{}, alice))
 	assertOK(t, app.Call(ctx, "zone_list", D{}, admin))
-	if r := app.Call(ctx, "domain_delete", D{"name": "app.alice.winlab.tw"}, alice); obj(obj(r["operation"])["error"])["code"] != "not_found" {
+	if r := app.Call(ctx, "domain_delete", D{"domain": "app.alice.winlab.tw"}, alice); obj(obj(r["operation"])["error"])["code"] != "not_found" {
 		t.Fatalf("domain_delete: %s", encoded(r))
 	}
 	assertOK(t, app.Call(ctx, "service_link", D{"service": "hook", "repo": "alice/hook"}, alice))
@@ -236,7 +236,7 @@ func TestNoGatewayGrantsNothingAndPublishesNothing(t *testing.T) {
 	if problem := GatewayConflict(p.Store, p.Config); problem != "" {
 		t.Fatalf("what no tool removes stopped the start: %s", problem)
 	}
-	refused := obj(app.Call(ctx, "request_approve", D{"id": id}, admin)["error"])
+	refused := obj(app.Call(ctx, "request_approve", D{"request_id": id}, admin)["error"])
 	if refused["code"] != "unsupported" || refused["feature"] != "domains" || len(p.Store.Objects("domain_grants")) != 1 {
 		t.Fatalf("request_approve: %s", encoded(refused))
 	}
@@ -250,7 +250,7 @@ func TestNoGatewayGrantsNothingAndPublishesNothing(t *testing.T) {
 	if ok, why := e.AskDelegated("b.apps.lab.example"); ok || why != "no_gateway" {
 		t.Fatalf("ask: %v %s", ok, why)
 	}
-	assertOK(t, app.Call(ctx, "request_reject", D{"id": id}, admin))
+	assertOK(t, app.Call(ctx, "request_reject", D{"request_id": id}, admin))
 
 	// A record carrel wrote is removed once the site has no gateway (#1006).
 	dns.records[grant.Name] = []D{{"id": "mine", "type": "A", "name": grant.Name, "content": "192.0.2.7", "comment": p.dnsOwner("grant", grant.ID)}}
@@ -302,7 +302,7 @@ func TestNoGatewayServesSRVNames(t *testing.T) {
 	assertOK(t, app.Call(ctx, "machine_create", D{"name": "web", "image": "debian-13", "size": "small", "ssh_keys": []any{key}}, alice))
 	port := app.Call(ctx, "port_request", D{"public_port": 25565, "reason": "minecraft"}, alice)
 	assertOK(t, port)
-	assertOK(t, app.Call(ctx, "request_approve", D{"id": obj(port["request"])["id"]}, admin))
+	assertOK(t, app.Call(ctx, "request_approve", D{"request_id": obj(port["request"])["id"]}, admin))
 	assertOK(t, app.Call(ctx, "port_create", D{"machine": "web", "port": 25565, "proto": "tcp", "public_port": 25565}, alice))
 
 	// Any other kind is the gateway's.
@@ -315,7 +315,7 @@ func TestNoGatewayServesSRVNames(t *testing.T) {
 	}
 	srv := app.Call(ctx, "domain_request", D{"name": "_minecraft._tcp.mc.winlab.tw", "kind": "srv", "reason": "minecraft"}, alice)
 	assertOK(t, srv)
-	assertOK(t, app.Call(ctx, "request_approve", D{"id": obj(srv["request"])["id"]}, admin))
+	assertOK(t, app.Call(ctx, "request_approve", D{"request_id": obj(srv["request"])["id"]}, admin))
 	added := app.Call(ctx, "domain_create", D{"machine": "web", "name": "_minecraft._tcp.mc.winlab.tw", "target_port": 25565}, alice)
 	if state := obj(added["operation"])["state"]; state != "succeeded" {
 		t.Fatalf("domain_create: %s", encoded(added))
@@ -383,7 +383,7 @@ func TestNoGatewayRefusesNonSRVGrantByName(t *testing.T) {
 			domain := map[string]string{"exact": "mc.lab.example", "wildcard": "app.mc.lab.example"}[kind]
 			request := app.Call(ctx, "domain_request", D{"name": name, "kind": kind, "reason": "a name"}, alice)
 			assertOK(t, request)
-			assertOK(t, app.Call(ctx, "request_approve", D{"id": obj(request["request"])["id"]}, admin))
+			assertOK(t, app.Call(ctx, "request_approve", D{"request_id": obj(request["request"])["id"]}, admin))
 			if len(p.Store.Objects("domain_grants")) != 1 {
 				t.Fatalf("grants: %s", encoded(p.Store.Objects("domain_grants")))
 			}

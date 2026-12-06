@@ -24,7 +24,7 @@ import (
 
 // DomainProxy turns the Cloudflare proxy of a grant on or off.
 func (e *Execution) DomainProxy(a, w D) D {
-	name := strings.ToLower(strings.TrimSuffix(str(a["name"]), "."))
+	name := strings.ToLower(strings.TrimSuffix(str(a["domain"]), "."))
 	want, dry := boolean(a["proxied"]), boolean(a["dry_run"])
 	var g domainGrant
 	found := false

@@ -22,10 +22,10 @@ func publicIPScenario(g *goldenRun) {
 	call("s", "machine_create", D{"name": "dns"}, alice)
 	for range 2 {
 		r := call("r", "public_ip_request", D{"reason": "a service on a standard port"}, alice)
-		call("r", "request_approve", D{"id": obj(r["request"])["id"]}, admin)
+		call("r", "request_approve", D{"request_id": obj(r["request"])["id"]}, admin)
 	}
 	r := call("r", "public_ip_request", D{"reason": "a third one"}, alice)
-	call("r", "request_approve", D{"id": obj(r["request"])["id"]}, admin)
+	call("r", "request_approve", D{"request_id": obj(r["request"])["id"]}, admin)
 	call("b", "public_ip_attach", D{"machine": "mail"}, alice)
 	call("b", "public_ip_attach", D{"address": "203.0.113.10", "machine": "mail", "ports": []any{"tcp/25"}}, alice)
 	call("b", "public_ip_attach", D{"address": "203.0.113.11", "machine": "mail"}, alice)

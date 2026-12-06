@@ -56,7 +56,7 @@ func pairedAgent(t *testing.T, p *Platform, client *http.Client, url string) (st
 	}
 	var got D
 	must(json.Unmarshal(out, &got))
-	r := p.Execute(context.Background(), "request_approve", D{"id": got["request"]}, person("root", true))
+	r := p.Execute(context.Background(), "request_approve", D{"request_id": got["request"]}, person("root", true))
 	if r["ok"] != true {
 		t.Fatalf("approve: %v", r)
 	}

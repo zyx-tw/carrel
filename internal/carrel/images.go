@@ -118,7 +118,7 @@ func (e *Execution) ImageAction(tool string, a, t D) D {
 		}
 		return D{"images": out, "images_gb": e.imageUsage(t)}
 	case "image_delete":
-		r, ok := e.imageNamed(n, str(a["name"]))
+		r, ok := e.imageNamed(n, str(a["image"]))
 		if !ok {
 			fail("not_found", "Image not found in this tenant")
 		}

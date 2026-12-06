@@ -75,7 +75,11 @@ func (e *Execution) skillUsage() []D {
 			}
 			var args D
 			_ = json.Unmarshal([]byte(str(c["args"])), &args)
-			k := key{str(args["name"]), str(args["skill_version"])}
+			name := str(args["skill"])
+			if name == "" {
+				name = str(args["name"]) // rows written before the rename
+			}
+			k := key{name, str(args["skill_version"])}
 			if counts[k] == nil {
 				counts[k] = &count{}
 			}

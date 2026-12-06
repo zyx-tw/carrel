@@ -52,7 +52,7 @@ func TestServiceEnvironmentsAreSealedToTheHost(t *testing.T) {
 	p.Config.ServiceEnvKey = testEnvKey
 	alice := person("alice", false)
 	call := func(tool string, args D) D { return a.Call(context.Background(), tool, args, alice) }
-	assertOK(t, call("service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1", "port": 9000}))
+	assertOK(t, call("service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1", "port": 9000}))
 	report(t, a, `{"revision":1,"services":[{"id":"t1-hook","versions":[{"version":"v1","state":"ready"}]}]}`)
 
 	// Before the host has a key: sealed under service_env_key, as before.
@@ -138,7 +138,7 @@ func TestRegistryCredentialsAreSealedToTheHost(t *testing.T) {
 	p.Config.ServiceEnvKey = testEnvKey
 	alice := person("alice", false)
 	call := func(tool string, args D) D { return a.Call(context.Background(), tool, args, alice) }
-	assertOK(t, call("service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}))
+	assertOK(t, call("service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}))
 	v1 := str(p.Store.Get("services", serviceID(1, "hook"))["pending"])
 	upload := func(secret string) {
 		t.Helper()
@@ -210,7 +210,7 @@ func TestAHostThatRegisteredBeforeStillGetsLaterValuesMoved(t *testing.T) {
 	p, a := serviceFixture(t)
 	p.Config.ServiceEnvKey = testEnvKey
 	alice := person("alice", false)
-	assertOK(t, a.Call(context.Background(), "service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
+	assertOK(t, a.Call(context.Background(), "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
 	key, _ := envSetKEM.GenerateKey()
 	registerHostKey(t, a, key)
 	// A value sealed under service_env_key after registration, as a
@@ -231,7 +231,7 @@ func TestAnAgentThatOpensOnlyEnvironmentsKeepsOpenCredentials(t *testing.T) {
 	p.Config.ServiceEnvKey = testEnvKey
 	alice := person("alice", false)
 	call := func(tool string, args D) D { return a.Call(context.Background(), tool, args, alice) }
-	assertOK(t, call("service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}))
+	assertOK(t, call("service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}))
 	v1 := str(p.Store.Get("services", serviceID(1, "hook"))["pending"])
 	// An agent of #783 registers its key without naming registry.
 	key, _ := envSetKEM.GenerateKey()

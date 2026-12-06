@@ -105,7 +105,7 @@ func snapshotScenario(g *goldenRun, fb *flakyBackend, b *fakeBackend) {
 	opID := func(r D) any { return obj(r["operation"])["id"] }
 	full := func(step string, r D, who D) {
 		if id := opID(r); id != nil {
-			call(step, "operation_get", D{"id": id, "detail": "full"}, who)
+			call(step, "operation_get", D{"operation_id": id, "detail": "full"}, who)
 			g.lines = append(g.lines, step+" oprow "+normalize(encoded(g.p.Store.Get("operations", str(id)))))
 		}
 	}
@@ -155,24 +155,24 @@ func snapshotScenario(g *goldenRun, fb *flakyBackend, b *fakeBackend) {
 	observe("r")
 	call("r", "snapshot_create", D{"machine": "web", "name": "flaky"}, alice)
 	call("r", "snapshot_create", D{"machine": "web", "name": "flaky", "dry_run": true}, alice)
-	retried := call("r", "operation_retry", D{"id": opID(r)}, alice)
+	retried := call("r", "operation_retry", D{"operation_id": opID(r)}, alice)
 	full("r", retried, alice)
 	// Delete and rollback that fail once, then retry.
 	fail("delsnapshot:flaky", 1)
 	r = call("r", "snapshot_delete", D{"machine": "web", "name": "flaky"}, alice)
 	full("r", r, alice)
-	retried = call("r", "operation_retry", D{"id": opID(r)}, alice)
+	retried = call("r", "operation_retry", D{"operation_id": opID(r)}, alice)
 	full("r", retried, alice)
 	fail("rollback:s1", 1)
 	r = call("r", "snapshot_rollback", D{"machine": "web", "name": "s1", "confirm": "s1"}, alice)
 	full("r", r, alice)
-	retried = call("r", "operation_retry", D{"id": opID(r)}, alice)
+	retried = call("r", "operation_retry", D{"operation_id": opID(r)}, alice)
 	full("r", retried, alice)
 	// A create that fails twice: retried, failing again, retried.
 	fail("snapshot:twice", 2)
 	r = call("r", "snapshot_create", D{"machine": "db", "name": "twice"}, alice)
-	call("r", "operation_retry", D{"id": opID(r)}, alice)
-	retried = call("r", "operation_retry", D{"id": opID(r)}, alice)
+	call("r", "operation_retry", D{"operation_id": opID(r)}, alice)
+	retried = call("r", "operation_retry", D{"operation_id": opID(r)}, alice)
 	full("r", retried, alice)
 	observe("r2")
 

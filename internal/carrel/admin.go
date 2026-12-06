@@ -222,7 +222,7 @@ func (e *Execution) Admin(tool string, a, w D) D {
 	case "request_list_all":
 		return D{"requests": publicRequests(e.S.Objects("requests"))}
 	case "request_approve", "request_reject":
-		r := e.S.Get("requests", str(a["id"]))
+		r := e.S.Get("requests", str(a["request_id"]))
 		if r == nil {
 			fail("not_found", "Request not found")
 		}

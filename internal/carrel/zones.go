@@ -216,7 +216,7 @@ func (e *Execution) zoneList() D {
 
 func (e *Execution) zoneRemove(a D) D {
 	dry := boolean(a["dry_run"])
-	name := strings.ToLower(str(a["name"]))
+	name := strings.ToLower(str(a["zone"]))
 	if strings.ToLower(str(a["confirm"])) != name {
 		fail("invalid", "confirm must equal the zone name")
 	}

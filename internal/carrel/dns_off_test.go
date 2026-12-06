@@ -158,7 +158,7 @@ func TestAddedZoneWithoutDNSProvider(t *testing.T) {
 	assertCode(t, app.Call(ctx, "domain_request", D{"name": "video.winlab.tw", "reason": "a talk"}, alice), "unsupported")
 	request := app.Call(ctx, "domain_request", D{"name": "video.lab.example", "reason": "a talk"}, alice)
 	assertOK(t, request)
-	assertOK(t, app.Call(ctx, "request_approve", D{"id": obj(request["request"])["id"]}, admin))
+	assertOK(t, app.Call(ctx, "request_approve", D{"request_id": obj(request["request"])["id"]}, admin))
 	added := app.Call(ctx, "domain_create", D{"machine": "web", "name": "video.lab.example", "target_port": 8080}, alice)
 	e := p.execution(ctx)
 	if d, found := domainNamed(e.domains(1), "video.lab.example"); !boolean(added["ok"]) || obj(added["operation"])["state"] != "succeeded" || !found || d.State != "ready" {
@@ -167,7 +167,7 @@ func TestAddedZoneWithoutDNSProvider(t *testing.T) {
 	if err := attempt(func() { e.MaintainDomains(); e.MaintainGrants() }); err != nil || strings.Contains(logs.String(), "maintenance_failed") {
 		t.Fatalf("maintenance: %v\n%s", err, logs.String())
 	}
-	assertOK(t, app.Call(ctx, "domain_delete", D{"name": "video.lab.example"}, alice))
+	assertOK(t, app.Call(ctx, "domain_delete", D{"domain": "video.lab.example"}, alice))
 	if left := p.Store.Objects("domains", 1); len(left) != 0 {
 		t.Fatalf("%s", encoded(left))
 	}
@@ -188,7 +188,7 @@ func TestPreviewRefusedWithoutDNSProvider(t *testing.T) {
 	p, a := serviceFixture(t)
 	a.forges = fakeForge{"good": push("alice/hook", "42", "main"), "pr7": pullToken("alice/hook", "42", 7, "feature")}
 	alice, ctx := person("alice", false), context.Background()
-	assertOK(t, a.Call(ctx, "service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
+	assertOK(t, a.Call(ctx, "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
 	report(t, a, `{"revision":1,"services":[{"id":"t1-hook","current":"v1","versions":[{"version":"v1","state":"ready"}]}]}`)
 	assertOK(t, a.Call(ctx, "service_link", D{"service": "hook", "repo": "alice/hook", "previews": true}, alice))
 	img := "ghcr.io/alice/hook@sha256:" + strings.Repeat("a", 64)
@@ -247,8 +247,8 @@ func TestSiteNamesPausedAfterProviderRemoved(t *testing.T) {
 	// for a paused name is refused before the authority hears of it.
 	app := NewApp(p, nil)
 	runQueue(p)
-	assertOK(t, app.Call(ctx, "domain_delete", D{"name": grant.Name}, person("alice", false)))
-	assertOK(t, app.Call(ctx, "domain_delete", D{"name": "app.alice.winlab.tw"}, person("alice", false)))
+	assertOK(t, app.Call(ctx, "domain_delete", D{"domain": grant.Name}, person("alice", false)))
+	assertOK(t, app.Call(ctx, "domain_delete", D{"domain": "app.alice.winlab.tw"}, person("alice", false)))
 	if left := p.Store.Objects("domains", 1); len(left) != 0 {
 		t.Fatalf("%s", encoded(left))
 	}

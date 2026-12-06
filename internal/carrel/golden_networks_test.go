@@ -45,7 +45,7 @@ func networkScenario(g *goldenRun) {
 	spec := D{"networks": []any{D{"name": "dep"}}, "attachments": []any{D{"machine": "db", "network": "dep"}, D{"machine": "db", "network": "lab"}}}
 	call("d", "deployment_plan", obj(copyValue(spec)), alice)
 	applied := call("d", "deployment_apply", obj(copyValue(spec)), alice)
-	call("d", "operation_get", D{"id": obj(applied["operation"])["id"], "detail": "full"}, alice)
+	call("d", "operation_get", D{"operation_id": obj(applied["operation"])["id"], "detail": "full"}, alice)
 	call("d", "deployment_apply", obj(copyValue(spec)), alice)
 	call("d", "network_list", D{}, alice)
 	call("d", "machine_list", D{"detail": "full"}, alice)

@@ -120,7 +120,7 @@ func (e *Execution) EnvTool(tool string, a, w, t D) D {
 		}
 		return D{"sets": out}
 	case "env_upload":
-		name := str(a["set"])
+		name := str(a["env"])
 		s := e.S.Get("env_sets", envSetID(n, name))
 		if s == nil {
 			if len(e.S.Objects("env_sets", n)) >= maxEnvSets {
@@ -151,7 +151,7 @@ func (e *Execution) EnvTool(tool string, a, w, t D) D {
 			"upload":      "curl --fail-with-body -X PUT --data-binary @.env " + url,
 			"next_action": next}
 	case "env_access_update":
-		s := e.envSet(t, a["set"])
+		s := e.envSet(t, a["env"])
 		recipients := envRecipients(s)
 		sealed := envSealed(s)
 		granted, revoked := []any{}, []any{}
@@ -211,7 +211,7 @@ func (e *Execution) EnvTool(tool string, a, w, t D) D {
 		})
 		return D{"app": app["name"], "fingerprint": keyFingerprint(pending), "next_action": "Upload each set this app reads again with env_upload: values are sealed to the new key from the next upload."}
 	case "env_delete":
-		s := e.envSet(t, a["set"])
+		s := e.envSet(t, a["env"])
 		if str(a["confirm"]) != str(s["name"]) {
 			fail("invalid", "confirm must repeat the set name")
 		}
@@ -313,7 +313,7 @@ func (p *Platform) ReceiveEnvSet(ctx context.Context, token string, body io.Read
 		tx.S.Put("env_sets", s["id"], n, s)
 		tx.S.Remove("env_set_links", link["id"])
 	})
-	p.Store.Log(str(link["sub"]), n, "env_upload", D{"set": s["name"], "version": version, "keys": s["keys"], "sealed_to": to}, "ok")
+	p.Store.Log(str(link["sub"]), n, "env_upload", D{"env": s["name"], "version": version, "keys": s["keys"], "sealed_to": to}, "ok")
 	return D{"set": s["name"], "version": version, "keys": s["keys"], "sealed_to": to, "waiting_for_key": waiting}
 }
 

@@ -78,7 +78,7 @@ func (e *Execution) ownEntryOpen(a, t D) D {
 func (e *Execution) ownEntryClose(a, t D) (D, bool) {
 	n := integer(t["n"])
 	for _, x := range e.ownEntries(n) {
-		if x.ID == str(a["id"]) {
+		if x.ID == str(a["port_id"]) {
 			if !boolean(a["dry_run"]) {
 				e.S.Remove(ownEntryKind, x.ID)
 			}

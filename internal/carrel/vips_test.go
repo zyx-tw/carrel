@@ -22,7 +22,7 @@ func TestAFailedVIPRemovalCanBeRetried(t *testing.T) {
 		}
 		return D{}, nil
 	}
-	r = p.Execute(ctx, "vip_delete", D{"name": "api"}, who)
+	r = p.Execute(ctx, "vip_delete", D{"vip": "api"}, who)
 	if obj(r["operation"])["state"] != "failed" || p.Store.Objects("vips", 1)[0]["state"] != "deleting" {
 		t.Fatal("the failed removal must leave the address visible", r)
 	}
@@ -31,7 +31,7 @@ func TestAFailedVIPRemovalCanBeRetried(t *testing.T) {
 	}
 	settleGateway(t, p)
 	b.call = nil
-	r = p.Execute(ctx, "vip_delete", D{"name": "api"}, who)
+	r = p.Execute(ctx, "vip_delete", D{"vip": "api"}, who)
 	if obj(r["operation"])["state"] != "succeeded" || len(p.Store.Objects("vips", 1)) != 0 {
 		t.Fatal("a second removal must finish", r)
 	}

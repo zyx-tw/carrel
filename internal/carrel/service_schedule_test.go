@@ -9,7 +9,7 @@ func TestServiceSchedulesReachTheHost(t *testing.T) {
 	p, a := serviceFixture(t)
 	alice := person("alice", false)
 	call := func(args D) D { return a.Call(context.Background(), "service_schedule", args, alice) }
-	assertOK(t, a.Call(context.Background(), "service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
+	assertOK(t, a.Call(context.Background(), "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
 	before := p.Store.serviceRevision()
 
 	r := call(D{"service": "hook", "name": "nightly", "cron": "0 3 * * *", "time_zone": "Asia/Taipei", "path": "/jobs/nightly"})
@@ -47,7 +47,7 @@ func TestServiceScheduleChecks(t *testing.T) {
 	_, a := serviceFixture(t)
 	alice := person("alice", false)
 	call := func(args D) D { return a.Call(context.Background(), "service_schedule", args, alice) }
-	assertOK(t, a.Call(context.Background(), "service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
+	assertOK(t, a.Call(context.Background(), "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
 	for _, bad := range []D{
 		{"cron": "* * * *"},
 		{"cron": "61 * * * *"},

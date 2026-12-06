@@ -65,11 +65,11 @@ db audit id=<id> at=<at> actor=alice tenant=1 tool=operation_finished args={"ope
 db audit id=<id> at=<at> actor=alice tenant=1 tool=machine_create args={"name":"dns"} outcome=queued
 db audit id=<id> at=<at> actor=alice tenant=1 tool=operation_finished args={"operation":"cd04a4754498e06db5a13c5f371f1f04","tool":"machine_create"} outcome=succeeded
 db audit id=<id> at=<at> actor=alice tenant=1 tool=public_ip_request args={"reason":"a service on a standard port"} outcome=ok
-db audit id=<id> at=<at> actor=root tenant=1 tool=request_approve args={"id":"8005f02d43fa06e7"} outcome=ok
+db audit id=<id> at=<at> actor=root tenant=1 tool=request_approve args={"request_id":"8005f02d43fa06e7"} outcome=ok
 db audit id=<id> at=<at> actor=alice tenant=1 tool=public_ip_request args={"reason":"a service on a standard port"} outcome=ok
-db audit id=<id> at=<at> actor=root tenant=1 tool=request_approve args={"id":"5dee4dd60ff8d0ba"} outcome=ok
+db audit id=<id> at=<at> actor=root tenant=1 tool=request_approve args={"request_id":"5dee4dd60ff8d0ba"} outcome=ok
 db audit id=<id> at=<at> actor=alice tenant=1 tool=public_ip_request args={"reason":"a third one"} outcome=ok
-db audit id=<id> at=<at> actor=root tenant=null tool=request_approve args={"id":"14ac577cdb2ef6d9"} outcome=conflict
+db audit id=<id> at=<at> actor=root tenant=null tool=request_approve args={"request_id":"14ac577cdb2ef6d9"} outcome=conflict
 db audit id=<id> at=<at> actor=alice tenant=1 tool=public_ip_attach args={"machine":"mail"} outcome=queued
 db audit id=<id> at=<at> actor=alice tenant=1 tool=operation_finished args={"operation":"a9a14a16dbb0d8f37b89167c1f1aacdf","tool":"public_ip_attach"} outcome=failed
 db audit id=<id> at=<at> actor=alice tenant=1 tool=public_ip_attach args={"address":"203.0.113.10","machine":"mail","ports":["tcp/25"]} outcome=queued

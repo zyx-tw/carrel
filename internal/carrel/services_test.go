@@ -59,13 +59,13 @@ func TestServiceDeployBuildRollbackRemove(t *testing.T) {
 	alice := person("alice", false)
 	call := func(tool string, args D) D { return a.Call(context.Background(), tool, args, alice) }
 
-	r := call("service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1", "port": 9000})
+	r := call("service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1", "port": 9000})
 	assertOK(t, r)
 	if r["state"] != "building" || obj(r["service"])["pending"] != "v1" {
 		t.Fatalf("deploy %v", r)
 	}
 	// A second deploy waits for the first build.
-	assertCode(t, call("service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:2"}), "conflict")
+	assertCode(t, call("service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:2"}), "conflict")
 
 	state := hostState(t, a)
 	fns := arr(state["services"])
@@ -96,7 +96,7 @@ func TestServiceDeployBuildRollbackRemove(t *testing.T) {
 	}
 
 	// v2 fails: v1 stays current and the state stops naming v2.
-	assertOK(t, call("service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:2"}))
+	assertOK(t, call("service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:2"}))
 	report(t, a, `{"revision":2,"services":[{"id":"t1-hook","current":"v1","versions":[{"version":"v1","state":"ready","bytes":1073741824},{"version":"v2","state":"failed","error":"pull failed"}]}]}`)
 	got = obj(call("service_get", D{"service": "hook"})["service"])
 	if got["current"] != "v1" || got["pending"] != nil || got["state"] != "deployed" {
@@ -107,7 +107,7 @@ func TestServiceDeployBuildRollbackRemove(t *testing.T) {
 	}
 
 	// v3 builds; rollback returns to v1 without a build.
-	assertOK(t, call("service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:3"}))
+	assertOK(t, call("service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:3"}))
 	report(t, a, `{"revision":3,"services":[{"id":"t1-hook","current":"v1","versions":[{"version":"v1","state":"ready"},{"version":"v3","state":"ready"}]}]}`)
 	got = obj(call("service_get", D{"service": "hook"})["service"])
 	if got["current"] != "v3" || got["previous"] != "v1" {
@@ -163,7 +163,7 @@ func TestServiceReportTouchesOnlyItsHost(t *testing.T) {
 	p, a := serviceFixture(t)
 	p.Config.ServiceHosts = append(p.Config.ServiceHosts, ServiceHostConfig{Name: "fn02", Router: "10.200.0.20:8091", TokenSHA256: digest("cfh_other")})
 	alice := person("alice", false)
-	assertOK(t, a.Call(context.Background(), "service_deploy", D{"name": "hook", "image": "x/y:1"}, alice))
+	assertOK(t, a.Call(context.Background(), "service_deploy", D{"service": "hook", "image": "x/y:1"}, alice))
 	// Another host cannot mark fn01's version built.
 	if code, _ := hostCall(t, a, "POST", "/services/v1/agent/report", "cfh_other", `{"services":[{"id":"t1-hook","versions":[{"version":"v1","state":"ready"}]}]}`); code != 200 {
 		t.Fatal(code)
@@ -186,20 +186,20 @@ func TestServiceDeployLimits(t *testing.T) {
 	p, a := serviceFixture(t)
 	alice := person("alice", false)
 	call := func(args D) D { return a.Call(context.Background(), "service_deploy", args, alice) }
-	assertCode(t, call(D{"name": "x", "image": "a/b", "memory_mb": 4096}), "invalid")
-	assertCode(t, call(D{"name": "x", "image": "a/b", "instance": "fresh", "max_instances": 11}), "invalid")
-	assertCode(t, call(D{"name": "x", "image": "a/b", "timeout_seconds": 3601}), "invalid")
-	assertCode(t, call(D{"name": "x", "image": "a b"}), "invalid")
-	r := call(D{"name": "x", "image": "a/b", "instance": "fresh", "dry_run": true})
+	assertCode(t, call(D{"service": "x", "image": "a/b", "memory_mb": 4096}), "invalid")
+	assertCode(t, call(D{"service": "x", "image": "a/b", "instance": "fresh", "max_instances": 11}), "invalid")
+	assertCode(t, call(D{"service": "x", "image": "a/b", "timeout_seconds": 3601}), "invalid")
+	assertCode(t, call(D{"service": "x", "image": "a b"}), "invalid")
+	r := call(D{"service": "x", "image": "a/b", "instance": "fresh", "dry_run": true})
 	assertOK(t, r)
 	if len(p.Store.Objects("services")) != 0 {
 		t.Fatal("dry run wrote a service")
 	}
 	p.Store.Exec(`UPDATE tenants SET quota=json_set(quota,'$.services',0) WHERE n=1`)
-	assertCode(t, call(D{"name": "x", "image": "a/b"}), "quota_exceeded")
+	assertCode(t, call(D{"service": "x", "image": "a/b"}), "quota_exceeded")
 	p.Config.ServiceHosts = nil
 	p.Store.Exec(`UPDATE tenants SET quota=json_set(quota,'$.services',5) WHERE n=1`)
-	assertCode(t, call(D{"name": "x", "image": "a/b"}), "unsupported")
+	assertCode(t, call(D{"service": "x", "image": "a/b"}), "unsupported")
 }
 
 func TestServiceStateWaitsForAChange(t *testing.T) {
@@ -210,7 +210,7 @@ func TestServiceStateWaitsForAChange(t *testing.T) {
 		_, out := hostCall(t, a, "GET", "/services/v1/agent/state?since="+json.Number(strings.TrimSpace(string(encoded(revision)))).String(), testHostToken, "")
 		done <- out
 	}()
-	assertOK(t, a.Call(context.Background(), "service_deploy", D{"name": "hook", "image": "x/y:1"}, person("alice", false)))
+	assertOK(t, a.Call(context.Background(), "service_deploy", D{"service": "hook", "image": "x/y:1"}, person("alice", false)))
 	out := <-done
 	if integer(out["revision"]) <= int(revision) || len(arr(out["services"])) != 1 {
 		t.Fatalf("long poll answered %v", out)
@@ -221,10 +221,10 @@ func TestServiceVersionsAreNeverReused(t *testing.T) {
 	_, a := serviceFixture(t)
 	alice := person("alice", false)
 	call := func(tool string, args D) D { return a.Call(context.Background(), tool, args, alice) }
-	assertOK(t, call("service_deploy", D{"name": "hook", "image": "x/old:1"}))
+	assertOK(t, call("service_deploy", D{"service": "hook", "image": "x/old:1"}))
 	report(t, a, `{"services":[{"id":"t1-hook","versions":[{"version":"v1","state":"ready"}]}]}`)
 	assertOK(t, call("service_delete", D{"service": "hook", "confirm": "hook"}))
-	r := call("service_deploy", D{"name": "hook", "image": "x/new:1"})
+	r := call("service_deploy", D{"service": "hook", "image": "x/new:1"})
 	assertOK(t, r)
 	if pending := obj(r["service"])["pending"]; pending == "v1" {
 		t.Fatal("a removed service's version name came back")
@@ -241,7 +241,7 @@ func TestServiceBuildsHoldQuota(t *testing.T) {
 	alice := person("alice", false)
 	p.Store.Exec(`UPDATE tenants SET quota=json_set(quota,'$.service_gb',6) WHERE n=1`)
 	call := func(name string) D {
-		return a.Call(context.Background(), "service_deploy", D{"name": name, "image": "x/y:1"}, alice)
+		return a.Call(context.Background(), "service_deploy", D{"service": name, "image": "x/y:1"}, alice)
 	}
 	// Each build holds 2.5 GiB at 512 MiB until its size is known.
 	assertOK(t, call("a"))
@@ -257,7 +257,7 @@ func TestServiceBuildsHoldQuota(t *testing.T) {
 func TestServiceRoutesSkipSuspendedTenants(t *testing.T) {
 	p, a := serviceFixture(t)
 	alice := person("alice", false)
-	assertOK(t, a.Call(context.Background(), "service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1", "port": 9000}, alice))
+	assertOK(t, a.Call(context.Background(), "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1", "port": 9000}, alice))
 	e := p.execution(context.Background())
 	if routes := e.serviceRoutes(); len(routes) != 1 || routes[0]["host_id"] != "t1-hook" {
 		t.Fatalf("routes %v", routes)
@@ -271,7 +271,7 @@ func TestServiceRoutesSkipSuspendedTenants(t *testing.T) {
 func TestServiceLogsAskTheHost(t *testing.T) {
 	p, a := serviceFixture(t)
 	alice := person("alice", false)
-	assertOK(t, a.Call(context.Background(), "service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
+	assertOK(t, a.Call(context.Background(), "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
 	done := make(chan D, 1)
 	go func() {
 		done <- a.Call(context.Background(), "service_logs_get", D{"service": "hook", "since_seconds": 60, "max_bytes": 100}, alice)
@@ -306,7 +306,7 @@ func TestServiceLogsWhenTheHostIsAway(t *testing.T) {
 	serviceLogWait = 50 * time.Millisecond
 	defer func() { serviceLogWait = old }()
 	alice := person("alice", false)
-	assertOK(t, a.Call(context.Background(), "service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
+	assertOK(t, a.Call(context.Background(), "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
 	assertCode(t, a.Call(context.Background(), "service_logs_get", D{"service": "hook"}, alice), "unavailable")
 	// The unanswered request is gone, not handed to the next poll.
 	if len(p.fnLogs.waiting["fn01"]) != 0 || len(p.fnLogs.asked) != 0 {
@@ -341,7 +341,7 @@ func TestServiceLogRequestsAreReleased(t *testing.T) {
 func TestServiceLogsLargestAnswerFits(t *testing.T) {
 	_, a := serviceFixture(t)
 	alice := person("alice", false)
-	assertOK(t, a.Call(context.Background(), "service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
+	assertOK(t, a.Call(context.Background(), "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
 	done := make(chan D, 1)
 	go func() {
 		done <- a.Call(context.Background(), "service_logs_get", D{"service": "hook", "max_bytes": serviceLogMax}, alice)
@@ -363,7 +363,7 @@ func TestServiceLogsLargestAnswerFits(t *testing.T) {
 func TestServiceLogsHideTheHostError(t *testing.T) {
 	_, a := serviceFixture(t)
 	alice := person("alice", false)
-	assertOK(t, a.Call(context.Background(), "service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
+	assertOK(t, a.Call(context.Background(), "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
 	done := make(chan D, 1)
 	go func() { done <- a.Call(context.Background(), "service_logs_get", D{"service": "hook"}, alice) }()
 	_, asked := hostCall(t, a, "GET", "/services/v1/agent/logs", testHostToken, "")
@@ -397,7 +397,7 @@ func TestServiceEnvUploadBuildsAVersion(t *testing.T) {
 	p.Config.ServiceEnvKey = testEnvKey
 	alice := person("alice", false)
 	call := func(tool string, args D) D { return a.Call(context.Background(), tool, args, alice) }
-	assertOK(t, call("service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1", "port": 9000}))
+	assertOK(t, call("service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1", "port": 9000}))
 	report(t, a, `{"revision":1,"services":[{"id":"t1-hook","versions":[{"version":"v1","state":"ready","bytes":1073741824}]}]}`)
 
 	r := call("service_env", D{"service": "hook"})
@@ -461,7 +461,7 @@ func TestServiceEnvUploadBuildsAVersion(t *testing.T) {
 	}
 	// A deploy keeps the live version's environment.
 	report(t, a, `{"revision":3,"services":[{"id":"t1-hook","current":"v1","versions":[{"version":"v1","state":"ready","bytes":1},{"version":"v2","state":"ready","bytes":1}]}]}`)
-	assertOK(t, call("service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:2", "port": 9000}))
+	assertOK(t, call("service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:2", "port": 9000}))
 	if env := hostEnv(t, a, "v3"); len(env) != 2 {
 		t.Fatalf("deploy dropped the environment: %q", env)
 	}
@@ -474,14 +474,14 @@ func TestServiceEnvUploadBuildsAVersion(t *testing.T) {
 		t.Fatalf("after clear %v", got["env_keys"])
 	}
 	assertOK(t, call("service_rollback", D{"service": "hook"}))
-	assertOK(t, call("service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:3", "port": 9000}))
+	assertOK(t, call("service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:3", "port": 9000}))
 	if env := hostEnv(t, a, "v5"); len(env) != 2 {
 		t.Fatalf("deploy after rollback took the wrong environment: %q", env)
 	}
 	// A link dies with its service, even if one of the same name follows.
 	stale := str(call("service_env", D{"service": "hook"})["url"])
 	assertOK(t, call("service_delete", D{"service": "hook", "confirm": "hook"}))
-	assertOK(t, call("service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}))
+	assertOK(t, call("service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}))
 	if code, _ := putEnv(t, a, stale, "A=1\n"); code != 404 {
 		t.Fatalf("stale link: %d", code)
 	}
@@ -504,7 +504,7 @@ func hostEnv(t *testing.T, a *App, version string) []string {
 func TestServiceEnvNeedsAKeyAndStaysWithItsService(t *testing.T) {
 	p, a := serviceFixture(t)
 	alice := person("alice", false)
-	assertOK(t, a.Call(context.Background(), "service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
+	assertOK(t, a.Call(context.Background(), "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
 	assertCode(t, a.Call(context.Background(), "service_env", D{"service": "hook"}, alice), "unavailable")
 	p.Config.ServiceEnvKey = testEnvKey
 	sealed := p.sealServiceEnv("1-hook", []string{"A=1"})
@@ -575,7 +575,7 @@ func TestServiceRegistryCredentialsGoToTheirRegistryOnly(t *testing.T) {
 	p.Config.ServiceEnvKey = testEnvKey
 	alice := person("alice", false)
 	call := func(tool string, args D) D { return a.Call(context.Background(), tool, args, alice) }
-	assertOK(t, call("service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}))
+	assertOK(t, call("service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}))
 	r := call("service_registry", D{"service": "hook"})
 	assertOK(t, r)
 	link := str(r["url"])
@@ -623,7 +623,7 @@ func TestServiceRegistryCredentialsGoToTheirRegistryOnly(t *testing.T) {
 	}
 	// An image on another registry never gets them.
 	report(t, a, `{"revision":3,"services":[{"id":"t1-hook","versions":[{"version":"v1","state":"ready","bytes":1}]}]}`)
-	assertOK(t, call("service_deploy", D{"name": "hook", "image": "docker.io/library/nginx:1"}))
+	assertOK(t, call("service_deploy", D{"service": "hook", "image": "docker.io/library/nginx:1"}))
 	for _, v := range arr(obj(arr(hostState(t, a)["services"])[0])["versions"]) {
 		if obj(v)["version"] == "v2" && obj(v)["has_auth"] != false {
 			t.Fatalf("credentials for another registry: %v", v)
@@ -681,7 +681,7 @@ func TestPrunedBytesStayChargedToOtherServicesUntilTheHostDropsThem(t *testing.T
 	alice := person("alice", false)
 	p.Store.Exec(`UPDATE tenants SET quota=json_set(quota,'$.service_gb',7) WHERE n=1`)
 	deploy := func(name string) D {
-		return a.Call(context.Background(), "service_deploy", D{"name": name, "image": "x/y:1"}, alice)
+		return a.Call(context.Background(), "service_deploy", D{"service": name, "image": "x/y:1"}, alice)
 	}
 	versions := ""
 	for i := 1; i <= 3; i++ {
@@ -708,7 +708,7 @@ func TestAKeptVersionStaysCharged(t *testing.T) {
 	alice := person("alice", false)
 	p.Store.Exec(`UPDATE tenants SET quota=json_set(quota,'$.service_gb',20) WHERE n=1`)
 	deploy := func() D {
-		return a.Call(context.Background(), "service_deploy", D{"name": "z", "image": "x/y:1"}, alice)
+		return a.Call(context.Background(), "service_deploy", D{"service": "z", "image": "x/y:1"}, alice)
 	}
 	versions := ""
 	for i := 1; i <= 3; i++ {
@@ -738,7 +738,7 @@ func TestARedeployDoesNotCountTheLiveVersionAsFreed(t *testing.T) {
 	alice := person("alice", false)
 	p.Store.Exec(`UPDATE tenants SET quota=json_set(quota,'$.service_gb',5) WHERE n=1`)
 	deploy := func() D {
-		return a.Call(context.Background(), "service_deploy", D{"name": "a", "image": "x/y:1"}, alice)
+		return a.Call(context.Background(), "service_deploy", D{"service": "a", "image": "x/y:1"}, alice)
 	}
 	versions := ""
 	for i := 1; i <= 3; i++ {
@@ -761,7 +761,7 @@ func TestARedeployCountsTheVersionItPrunes(t *testing.T) {
 	alice := person("alice", false)
 	p.Store.Exec(`UPDATE tenants SET quota=json_set(quota,'$.service_gb',5) WHERE n=1`)
 	deploy := func() D {
-		return a.Call(context.Background(), "service_deploy", D{"name": "a", "image": "x/y:1"}, alice)
+		return a.Call(context.Background(), "service_deploy", D{"service": "a", "image": "x/y:1"}, alice)
 	}
 	held := `{"services":[{"id":"t1-a","current":"%s","versions":[%s]}]}`
 	versions := ""
@@ -791,14 +791,14 @@ func TestAPrunedVersionIsAChargedTombstone(t *testing.T) {
 	p.Store.Exec(`UPDATE tenants SET quota=json_set(quota,'$.service_gb',20) WHERE n=1`)
 	versions := ""
 	for i := 1; i <= 4; i++ {
-		assertOK(t, a.Call(context.Background(), "service_deploy", D{"name": "z", "image": "x/y:1"}, alice))
+		assertOK(t, a.Call(context.Background(), "service_deploy", D{"service": "z", "image": "x/y:1"}, alice))
 		if versions != "" {
 			versions += ","
 		}
 		versions += fmt.Sprintf(`{"version":"v%d","state":"ready","bytes":1073741824}`, i)
 		report(t, a, fmt.Sprintf(`{"services":[{"id":"t1-z","current":"v%d","versions":[%s]}]}`, i, versions))
 	}
-	assertOK(t, a.Call(context.Background(), "service_deploy", D{"name": "z", "image": "x/y:1"}, alice))
+	assertOK(t, a.Call(context.Background(), "service_deploy", D{"service": "z", "image": "x/y:1"}, alice))
 	e := p.execution(context.Background())
 	var f D
 	for _, s := range p.Store.Objects("services") {
@@ -836,11 +836,11 @@ func TestAReportClearsATombstoneOnlyWhenTheHostDropsIt(t *testing.T) {
 	p.Store.Exec(`UPDATE tenants SET quota=json_set(quota,'$.service_gb',20) WHERE n=1`)
 	var all []string
 	for i := 1; i <= 4; i++ {
-		assertOK(t, a.Call(context.Background(), "service_deploy", D{"name": "z", "image": "x/y:1"}, alice))
+		assertOK(t, a.Call(context.Background(), "service_deploy", D{"service": "z", "image": "x/y:1"}, alice))
 		all = append(all, fmt.Sprintf(`{"version":"v%d","state":"ready","bytes":1073741824}`, i))
 		report(t, a, fmt.Sprintf(`{"services":[{"id":"t1-z","current":"v%d","versions":[%s]}]}`, i, strings.Join(all, ",")))
 	}
-	assertOK(t, a.Call(context.Background(), "service_deploy", D{"name": "z", "image": "x/y:1"}, alice))
+	assertOK(t, a.Call(context.Background(), "service_deploy", D{"service": "z", "image": "x/y:1"}, alice))
 	e := p.execution(context.Background())
 	var f D
 	for _, s := range p.Store.Objects("services") {
@@ -891,7 +891,7 @@ func TestAFailedActivationDoesNotFreeTheLiveVersionsQuota(t *testing.T) {
 	alice := person("alice", false)
 	p.Store.Exec(`UPDATE tenants SET quota=json_set(quota,'$.service_gb',6) WHERE n=1`)
 	deploy := func(memory int) D {
-		return a.Call(context.Background(), "service_deploy", D{"name": "z", "image": "x/y:1", "memory_mb": memory}, alice)
+		return a.Call(context.Background(), "service_deploy", D{"service": "z", "image": "x/y:1", "memory_mb": memory}, alice)
 	}
 	ready := func(i int) string { return fmt.Sprintf(`{"version":"v%d","state":"ready","bytes":1073741824}`, i) }
 	var all []string

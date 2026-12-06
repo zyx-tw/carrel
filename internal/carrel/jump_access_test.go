@@ -181,7 +181,7 @@ func TestARemovedSavedKeyOpensNothingAtTheNextLogin(t *testing.T) {
 	if text := ask(); !strings.Contains(text, body) || !strings.Contains(text, `permitopen="10.200.3.10:22"`) {
 		t.Fatalf("the saved key opens nothing: %q", text)
 	}
-	assertOK(t, app.Call(context.Background(), "ssh_key_delete", D{"tenant": "shared", "id": r["id"]}, alice))
+	assertOK(t, app.Call(context.Background(), "ssh_key_delete", D{"tenant": "shared", "ssh_key_id": r["id"]}, alice))
 	if text := ask(); text != "" {
 		t.Fatalf("the removed key is still answered: %q", text)
 	}

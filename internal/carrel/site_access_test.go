@@ -172,19 +172,19 @@ func TestSiteRequestApproveAndReject(t *testing.T) {
 	assertOK(t, first)
 	id := str(obj(first["request"])["id"])
 	assertCode(t, app.Call(ctx, "site_request", args, alice), "conflict") // pending already
-	assertOK(t, app.Call(ctx, "request_approve", D{"id": id, "dry_run": true}, person("root", true)))
+	assertOK(t, app.Call(ctx, "request_approve", D{"request_id": id, "dry_run": true}, person("root", true)))
 	if got := usable(p, 1); !equal(got, []string{"b09"}) {
 		t.Fatalf("a dry run granted: %v", got)
 	}
-	assertOK(t, app.Call(ctx, "request_reject", D{"id": id}, person("root", true)))
+	assertOK(t, app.Call(ctx, "request_reject", D{"request_id": id}, person("root", true)))
 	if got := usable(p, 1); !equal(got, []string{"b09"}) || p.Store.Get("requests", id)["status"] != "rejected" {
 		t.Fatalf("a rejection granted or did not mark: %v", got)
 	}
 	second := app.Call(ctx, "site_request", args, alice)
 	assertOK(t, second)
 	id = str(obj(second["request"])["id"])
-	assertCode(t, app.Call(ctx, "request_approve", D{"id": id}, alice), "forbidden")
-	assertOK(t, app.Call(ctx, "request_approve", D{"id": id}, person("root", true)))
+	assertCode(t, app.Call(ctx, "request_approve", D{"request_id": id}, alice), "forbidden")
+	assertOK(t, app.Call(ctx, "request_approve", D{"request_id": id}, person("root", true)))
 	if got := usable(p, 1); !equal(got, []string{"b09", "gpu"}) || p.Store.Get("requests", id)["status"] != "approved" {
 		t.Fatalf("approval: %v", got)
 	}

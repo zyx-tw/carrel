@@ -92,12 +92,13 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "name": {
-            "type": "string"
+          "skill": {
+            "type": "string",
+            "description": "The skill's name from skill_list."
           }
         },
         "required": [
-          "name"
+          "skill"
         ],
         "additionalProperties": false
       },
@@ -1487,10 +1488,11 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "id": {
+          "ssh_key_id": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 256
+            "maxLength": 256,
+            "description": "The key's id from ssh_key_list."
           },
           "tenant": {
             "type": "string",
@@ -1518,7 +1520,7 @@
           }
         },
         "required": [
-          "id"
+          "ssh_key_id"
         ],
         "additionalProperties": false
       },
@@ -1639,10 +1641,11 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "id": {
+          "port_id": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 256
+            "maxLength": 256,
+            "description": "The grant's id from port_list."
           },
           "tenant": {
             "type": "string",
@@ -1677,7 +1680,7 @@
           }
         },
         "required": [
-          "id"
+          "port_id"
         ],
         "additionalProperties": false
       },
@@ -1794,10 +1797,11 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "name": {
+          "domain": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 256
+            "maxLength": 256,
+            "description": "The published name, such as app.alice.example.org."
           },
           "tenant": {
             "type": "string",
@@ -1832,7 +1836,7 @@
           }
         },
         "required": [
-          "name"
+          "domain"
         ],
         "additionalProperties": false
       },
@@ -1940,10 +1944,11 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "id": {
+          "peer_id": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 256
+            "maxLength": 256,
+            "description": "The permission's id from peer_list."
           },
           "tenant": {
             "type": "string",
@@ -1978,7 +1983,7 @@
           }
         },
         "required": [
-          "id"
+          "peer_id"
         ],
         "additionalProperties": false
       },
@@ -2079,9 +2084,10 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "name": {
+          "vip": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "The virtual address's name."
           },
           "tenant": {
             "type": "string",
@@ -2116,7 +2122,7 @@
           }
         },
         "required": [
-          "name"
+          "vip"
         ],
         "additionalProperties": false
       },
@@ -2220,10 +2226,10 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "name": {
+          "vpn_client": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$",
-            "description": "A name for the device or agent session, such as laptop or agent-build."
+            "description": "The client's name from vpn_client_list."
           },
           "tenant": {
             "type": "string",
@@ -2258,7 +2264,7 @@
           }
         },
         "required": [
-          "name"
+          "vpn_client"
         ],
         "additionalProperties": false
       },
@@ -2450,13 +2456,14 @@
     },
     {
       "name": "image_delete",
-      "description": "Delete an imported image or ISO and free its images_gb. confirm must equal its name.",
+      "description": "Delete an imported image or ISO and free its images_gb. confirm must equal image.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "name": {
+          "image": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "The image's or ISO's name."
           },
           "confirm": {
             "type": "string",
@@ -2473,7 +2480,7 @@
           }
         },
         "required": [
-          "name",
+          "image",
           "confirm"
         ],
         "additionalProperties": false
@@ -3460,10 +3467,11 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "id": {
+          "request_id": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 256
+            "maxLength": 256,
+            "description": "The request's id from request_list."
           },
           "adopt": {
             "type": "boolean",
@@ -3483,7 +3491,7 @@
           }
         },
         "required": [
-          "id"
+          "request_id"
         ],
         "additionalProperties": false
       },
@@ -3499,10 +3507,11 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "id": {
+          "request_id": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 256
+            "maxLength": 256,
+            "description": "The request's id from request_list."
           },
           "idempotency_key": {
             "type": "string",
@@ -3517,7 +3526,7 @@
           }
         },
         "required": [
-          "id"
+          "request_id"
         ],
         "additionalProperties": false
       },
@@ -3763,11 +3772,12 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "name": {
+          "zone": {
             "type": "string",
             "minLength": 4,
             "maxLength": 253,
-            "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$"
+            "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$",
+            "description": "The zone's name."
           },
           "confirm": {
             "type": "string",
@@ -3782,7 +3792,7 @@
           }
         },
         "required": [
-          "name",
+          "zone",
           "confirm"
         ],
         "additionalProperties": false
@@ -3800,11 +3810,12 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "name": {
+          "domain": {
             "type": "string",
             "minLength": 4,
             "maxLength": 253,
-            "pattern": "^(\\*\\.|_[a-z0-9]([a-z0-9-]{0,13}[a-z0-9])?\\._(tcp|udp)\\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$"
+            "pattern": "^(\\*\\.|_[a-z0-9]([a-z0-9-]{0,13}[a-z0-9])?\\._(tcp|udp)\\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$",
+            "description": "The special domain's name."
           },
           "proxied": {
             "type": "boolean"
@@ -3816,7 +3827,7 @@
           }
         },
         "required": [
-          "name",
+          "domain",
           "proxied"
         ],
         "additionalProperties": false
@@ -3833,11 +3844,12 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "name": {
+          "domain": {
             "type": "string",
             "minLength": 4,
             "maxLength": 253,
-            "pattern": "^(\\*\\.|_[a-z0-9]([a-z0-9-]{0,13}[a-z0-9])?\\._(tcp|udp)\\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$"
+            "pattern": "^(\\*\\.|_[a-z0-9]([a-z0-9-]{0,13}[a-z0-9])?\\._(tcp|udp)\\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$",
+            "description": "The special domain's name."
           },
           "tenant": {
             "type": "string",
@@ -3851,7 +3863,7 @@
           }
         },
         "required": [
-          "name",
+          "domain",
           "tenant"
         ],
         "additionalProperties": false
@@ -4255,7 +4267,7 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "set": {
+          "env": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$",
             "description": "The environment set's name."
@@ -4271,7 +4283,7 @@
           }
         },
         "required": [
-          "set"
+          "env"
         ],
         "additionalProperties": false
       },
@@ -4287,7 +4299,7 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "set": {
+          "env": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$",
             "description": "The environment set's name."
@@ -4321,7 +4333,7 @@
           }
         },
         "required": [
-          "set"
+          "env"
         ],
         "additionalProperties": false
       },
@@ -4373,7 +4385,7 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "set": {
+          "env": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$",
             "description": "The environment set's name."
@@ -4393,7 +4405,7 @@
           }
         },
         "required": [
-          "set",
+          "env",
           "confirm"
         ],
         "additionalProperties": false
@@ -4694,9 +4706,10 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "name": {
+          "service": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "The service's name. A new name creates the service."
           },
           "image": {
             "type": "string",
@@ -4771,7 +4784,7 @@
           }
         },
         "required": [
-          "name",
+          "service",
           "image"
         ],
         "additionalProperties": false
@@ -5947,14 +5960,15 @@
     },
     {
       "name": "operation_get",
-      "description": "Continue waiting for a pending operation with id, up to 55 seconds by default (zero for immediate status). No call is needed after a succeeded mutation. Without id, list the latest 50 tenant operations. Summary preserves next_action, failures, cleanup and pending reservation status; detail=full includes full accounting and identifiers. done is true once the operation has finished, whatever its state. Follow next_action, and poll no faster than poll_after_seconds.",
+      "description": "Continue waiting for a pending operation with operation_id, up to 55 seconds by default (zero for immediate status). No call is needed after a succeeded mutation. Without operation_id, list the latest 50 tenant operations. Summary preserves next_action, failures, cleanup and pending reservation status; detail=full includes full accounting and identifiers. done is true once the operation has finished, whatever its state. Follow next_action, and poll no faster than poll_after_seconds.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "id": {
+          "operation_id": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 256
+            "maxLength": 256,
+            "description": "The operation to wait for. Without it, the call lists the latest operations."
           },
           "wait_seconds": {
             "type": "integer",
@@ -5992,10 +6006,11 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "id": {
+          "operation_id": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 256
+            "maxLength": 256,
+            "description": "The id of the failed operation."
           },
           "tenant": {
             "type": "string",
@@ -6030,7 +6045,7 @@
           }
         },
         "required": [
-          "id"
+          "operation_id"
         ],
         "additionalProperties": false
       },
@@ -6046,10 +6061,11 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "id": {
+          "operation_id": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 256
+            "maxLength": 256,
+            "description": "The id of the operation to cancel."
           },
           "tenant": {
             "type": "string",
@@ -6071,7 +6087,7 @@
           }
         },
         "required": [
-          "id"
+          "operation_id"
         ],
         "additionalProperties": false
       },

@@ -81,10 +81,10 @@ func TestAnISOImportFetchesStoresAndCounts(t *testing.T) {
 	if obj(op["error"])["code"] != "image_refused" || len(p.Store.Objects("images", 1)) != 2 {
 		t.Fatal(op)
 	}
-	if r := p.Execute(ctx, "image_delete", D{"name": "netinst", "confirm": "nope"}, alice); r["ok"] != false {
+	if r := p.Execute(ctx, "image_delete", D{"image": "netinst", "confirm": "nope"}, alice); r["ok"] != false {
 		t.Fatal("deleted without confirmation")
 	}
-	if r := p.Execute(ctx, "image_delete", D{"name": "netinst", "confirm": "netinst"}, alice); r["ok"] != true || state["cleaned"] != "image_delete" || len(p.Store.Objects("images", 1)) != 1 {
+	if r := p.Execute(ctx, "image_delete", D{"image": "netinst", "confirm": "netinst"}, alice); r["ok"] != true || state["cleaned"] != "image_delete" || len(p.Store.Objects("images", 1)) != 1 {
 		t.Fatal(r)
 	}
 	// Without room in images_gb nothing starts.
@@ -171,7 +171,7 @@ func TestAMachineInstalledFromAnISO(t *testing.T) {
 	if create["iso_volume"] != vol || create["firmware"] != "uefi" || create["tpm"] != true || len(arr(create["ssh_keys"])) != 0 {
 		t.Fatal(create)
 	}
-	if r := p.Execute(ctx, "image_delete", D{"name": "netinst", "confirm": "netinst"}, alice); r["ok"] != false {
+	if r := p.Execute(ctx, "image_delete", D{"image": "netinst", "confirm": "netinst"}, alice); r["ok"] != false {
 		t.Fatal("deleted an ISO that is attached", r)
 	}
 	r = p.Execute(ctx, "machine_media", D{"machine": "win", "action": "eject"}, alice)
@@ -179,7 +179,7 @@ func TestAMachineInstalledFromAnISO(t *testing.T) {
 	if m := obj(obj(op["result"])["machine"]); m["state"] != "ready" || obj(m["install"])["media"] != "ejected" {
 		t.Fatal(m)
 	}
-	if r := p.Execute(ctx, "image_delete", D{"name": "netinst", "confirm": "netinst"}, alice); r["ok"] != true {
+	if r := p.Execute(ctx, "image_delete", D{"image": "netinst", "confirm": "netinst"}, alice); r["ok"] != true {
 		t.Fatal(r)
 	}
 	// Managed machines take no media; an ISO needs a VM.
@@ -219,12 +219,12 @@ func TestAVMBootsATenantCloudImage(t *testing.T) {
 	}
 	// The image cannot go while a creation uses it: queued, or importing.
 	p.Store.Put("operations", "op1", 1, D{"id": "op1", "tenant_n": 1, "tool": "machine_create", "state": "queued", "args": D{"name": "q", "image": "tenant:noble"}})
-	if r := p.Execute(context.Background(), "image_delete", D{"name": "noble", "confirm": "noble"}, person("alice", false)); r["ok"] != false {
+	if r := p.Execute(context.Background(), "image_delete", D{"image": "noble", "confirm": "noble"}, person("alice", false)); r["ok"] != false {
 		t.Fatal("deleted under a queued creation", r)
 	}
 	p.Store.Remove("operations", "op1")
 	p.Store.Put("machines", 10109, 1, D{"vmid": 10109, "tenant_n": 1, "name": "q", "state": "provisioning", "import_volume": vol})
-	if r := p.Execute(context.Background(), "image_delete", D{"name": "noble", "confirm": "noble"}, person("alice", false)); r["ok"] != false {
+	if r := p.Execute(context.Background(), "image_delete", D{"image": "noble", "confirm": "noble"}, person("alice", false)); r["ok"] != false {
 		t.Fatal("deleted under a creation", r)
 	}
 	p.Store.Remove("machines", 10109)

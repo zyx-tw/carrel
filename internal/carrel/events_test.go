@@ -194,9 +194,9 @@ func TestBuildAndServiceEvents(t *testing.T) {
 
 	fp, fa := serviceFixture(t)
 	call := func(tool string, args D) D { return fa.Call(ctx, tool, args, alice) }
-	assertOK(t, call("service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1", "port": 9000}))
+	assertOK(t, call("service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1", "port": 9000}))
 	report(t, fa, `{"revision":1,"services":[{"id":"t1-hook","versions":[{"version":"v1","state":"ready"}]}]}`)
-	assertOK(t, call("service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:2"}))
+	assertOK(t, call("service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:2"}))
 	report(t, fa, `{"revision":2,"services":[{"id":"t1-hook","current":"v1","versions":[{"version":"v1","state":"ready"},{"version":"v2","state":"failed","error":"pull failed"}]}]}`)
 	// The same report again changes nothing and is no event.
 	report(t, fa, `{"revision":3,"services":[{"id":"t1-hook","current":"v1","versions":[{"version":"v1","state":"ready"}]}]}`)

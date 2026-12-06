@@ -58,19 +58,19 @@ func publishVIPScenario(g *goldenRun) {
 	call("y", "deployment_plan", D{"publications": []any{D{"machine": "cp1", "vip": "api", "protocol": "tcp", "port": 80}}}, alice)
 	call("y", "deployment_plan", D{"publications": []any{D{"vip": "api", "protocol": "tcp", "port": 80}, D{"machine": "api", "protocol": "tcp", "port": 80}}}, alice)
 	call("y", "port_list", D{}, alice)
-	call("y", "domain_delete", D{"name": "ingress.alice.winlab.tw"}, alice)
+	call("y", "domain_delete", D{"domain": "ingress.alice.winlab.tw"}, alice)
 
 	// The address stays while something points at it.
-	call("r", "vip_delete", D{"name": "api"}, alice)
+	call("r", "vip_delete", D{"vip": "api"}, alice)
 	call("r", "vip_create", D{"name": "api", "machines": []any{"cp2"}}, alice)
 	for _, p := range g.p.execution(context.Background()).ports(1) {
 		if p.VIP != "" {
-			call("r", "port_delete", D{"id": p.ID}, alice)
+			call("r", "port_delete", D{"port_id": p.ID}, alice)
 		}
 	}
-	call("r", "vip_delete", D{"name": "api"}, alice)
-	call("r", "domain_delete", D{"name": "k8s.alice.winlab.tw"}, alice)
-	call("r", "vip_delete", D{"name": "api"}, alice)
+	call("r", "vip_delete", D{"vip": "api"}, alice)
+	call("r", "domain_delete", D{"domain": "k8s.alice.winlab.tw"}, alice)
+	call("r", "vip_delete", D{"vip": "api"}, alice)
 }
 
 // The gateway forwards a domain at a virtual address to that address.

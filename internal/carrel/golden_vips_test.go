@@ -36,12 +36,12 @@ func vipScenario(g *goldenRun) {
 	call("x", "vip_list", D{}, alice)
 
 	// Remove: preview, remove, missing, and the freed address is reused.
-	call("r", "vip_delete", D{"name": "api", "dry_run": true}, alice)
-	call("r", "vip_delete", D{"name": "api", "detail": "full"}, alice)
-	call("r", "vip_delete", D{"name": "api"}, alice)
+	call("r", "vip_delete", D{"vip": "api", "dry_run": true}, alice)
+	call("r", "vip_delete", D{"vip": "api", "detail": "full"}, alice)
+	call("r", "vip_delete", D{"vip": "api"}, alice)
 	call("r", "vip_create", D{"name": "web", "machines": []any{"cp1"}}, alice)
 	for _, name := range []string{"b", "c", "d", "web"} {
-		call("r", "vip_delete", D{"name": name}, alice)
+		call("r", "vip_delete", D{"vip": name}, alice)
 	}
 	call("r", "vip_list", D{}, alice)
 }

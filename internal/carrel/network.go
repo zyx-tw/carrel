@@ -263,7 +263,7 @@ func (e *Execution) portClose(a, t D) D {
 	var closing portGrant
 	ok := false
 	for _, p := range e.ports(n) {
-		if p.ID == a["id"] {
+		if p.ID == a["port_id"] {
 			closing, ok = p, true
 			break
 		}
@@ -328,7 +328,7 @@ func (e *Execution) peerRevoke(a, t D) D {
 	var peer peerGrant
 	found := false
 	for _, p := range e.peers(n) {
-		if p.ID == a["id"] {
+		if p.ID == a["peer_id"] {
 			peer, found = p, true
 			break
 		}
@@ -354,8 +354,13 @@ func (e *Execution) VIPAction(tool string, a, t D) D {
 	vips := e.vips(n)
 	var vip vipRecord
 	found := false
+	// vip_create names a new address; vip_delete names an existing one.
+	name := a["name"]
+	if tool == "vip_delete" {
+		name = a["vip"]
+	}
 	for _, v := range vips {
-		if v.Name == a["name"] {
+		if v.Name == name {
 			vip, found = v, true
 		}
 	}

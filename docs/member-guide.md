@@ -519,8 +519,8 @@ A VM made before the lab SSH CA also starts to trust lab certificates after a re
 Store an app's secrets once and give them to several apps, instead of copying them by hand into
 each machine's `/srv/apps/<app>/env`:
 
-1. `env_upload` with `set`: it creates the set and returns an upload line.
-2. `env_access_update` with `set` and `grant`: the apps that may read the set.
+1. `env_upload` with `env`: it creates the set and returns an upload line.
+2. `env_access_update` with `env` and `grant`: the apps that may read the set.
 3. Run the upload line where the `.env` file is. Each granted app gets the values at its next
    poll and restarts with them.
 

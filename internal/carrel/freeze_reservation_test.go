@@ -129,7 +129,7 @@ func TestAlreadyDeletedFreezeRetryReleasesItsReservation(t *testing.T) {
 		t.Fatalf("an uncertain failure must keep the reservation: %s", encoded(r))
 	}
 	assertOK(t, member(p, "machine_delete", D{"machine": "box", "confirm": "box"}))
-	retried := member(p, "operation_retry", D{"id": opOf(r)})
+	retried := member(p, "operation_retry", D{"operation_id": opOf(r)})
 	assertOK(t, retried)
 	if op := p.Store.Get("operations", opOf(r)); !boolean(obj(op["result"])["already_deleted"]) {
 		t.Fatalf("the retry did not end as already_deleted: %s", encoded(op))
@@ -254,7 +254,7 @@ func TestFreezeRetryKeepsOneReservation(t *testing.T) {
 	e := &Execution{P: p, S: p.Store, Ctx: context.Background()}
 	disk := num(p.Store.Get("machines", "10100")["disk_gb"])
 	fail = false
-	assertOK(t, member(p, "operation_retry", D{"id": id}))
+	assertOK(t, member(p, "operation_retry", D{"operation_id": id}))
 	if n := len(p.Store.Objects(freezeReservations)); n != 0 {
 		t.Fatalf("%d reservations after the retry finished", n)
 	}

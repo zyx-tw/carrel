@@ -116,7 +116,7 @@ func TestPairWaitsForApprovalAndSignsIn(t *testing.T) {
 		_ = json.Unmarshal(raw, &list)
 		for _, r := range list {
 			if r["kind"] == "private_site" && r["status"] == "pending" {
-				approved = p.Execute(context.Background(), "request_approve", carrel.D{"id": r["id"]}, member("root", true))
+				approved = p.Execute(context.Background(), "request_approve", carrel.D{"request_id": r["id"]}, member("root", true))
 			}
 		}
 		time.Sleep(20 * time.Millisecond)

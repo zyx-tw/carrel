@@ -398,7 +398,7 @@ func (e *Execution) domainAdd(a, t D) D {
 func (e *Execution) domainRemove(a, t D) D {
 	dry, n := boolean(a["dry_run"]), integer(t["n"])
 	domains := e.domains(n)
-	record, found := domainNamed(domains, str(a["name"]))
+	record, found := domainNamed(domains, str(a["domain"]))
 	if !found {
 		fail("not_found", "Domain not found in this tenant")
 	}

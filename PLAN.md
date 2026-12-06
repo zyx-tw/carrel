@@ -242,7 +242,7 @@ a token exchange, which extends it to 90 days, so unused registrations cannot fi
 | | `machine_nic_detach` | `machine`, `nic` |
 | Images | `image_import` | `name`, `url`, `sha256`, `format: qcow2 \| raw`; a cloud image |
 | | `iso_import` | `name`, `url`, `sha256` |
-| | `image_delete` | `name` |
+| | `image_delete` | `image` |
 | Rescue | `machine_console_log` | read-only serial output (section 7.6) |
 | | `machine_access_reset` | adds `ssh_keys[]` to a VM through cloud-init, then shuts it down and starts it |
 | Keys | `ssh_key_create`, `ssh_key_list`, `ssh_key_delete` | account keys applied to new machines |
@@ -280,7 +280,7 @@ a token exchange, which extends it to 90 days, so unused registrations cannot fi
 | Insight | `machine_metrics_get` | CPU, memory, disk and network from the hypervisor |
 | | `audit_list` | own calls only |
 | Skills | `skill_list` | name, description, version, verified date |
-| | `skill_get` | `name`; returns the skill body and its version |
+| | `skill_get` | `skill`; returns the skill body and its version |
 | Issues | `issue_search` | `query`, `state: open \| fixed \| closed \| any`, `skill`; searches before anything is filed |
 | | `issue_get` | `id`; the issue, its comments, its state and the release that fixed it |
 | | `issue_create` | `title`, `body`, `category`, `machine`, `skill`, `confirm_new`; context is attached by the server (section 4.6) |
@@ -773,7 +773,7 @@ route's target answers `GET /.well-known/carrel/ask?domain=<name>` with 200 (the
 reaches it: the guest firewall admits `10.200.0.3` to a delegated route's port). A name agreed to
 once is answered from its record, so renewals spend no budget.
 
-The Cloudflare proxy switch is built too: admin `domain_update` with `name` and `proxied` turns it on
+The Cloudflare proxy switch is built too: admin `domain_update` with `domain` and `proxied` turns it on
 or off for an exact grant one label under its zone (the record gets Cloudflare's automatic TTL).
 The DNS tokens cannot read a zone's SSL mode, so after turning it on carrel resolves the name
 through 1.1.1.1 until Cloudflare answers for it and asks `https://<name>/.well-known/carrel/probe`
@@ -782,7 +782,7 @@ there, a path every exact grant's site answers with its grant id; a 52x, no answ
 lock. The gateway's servers run with `strict_sni_host`, so a request's Host must be the name its
 TLS handshake was for. With all of this, section 6.10 is built.
 
-A grant can change tenants: admin `domain_transfer` with `name` and `tenant` moves it, for a name
+A grant can change tenants: admin `domain_transfer` with `domain` and `tenant` moves it, for a name
 filed in a personal tenant that belongs to a project. The grant keeps its id, so its certificate
 lineage and DNS record stay and the name keeps resolving. Its request moves with it; the delegated
 names the old tenant agreed to are dropped, so the new tenant's target is asked again, and an SRV

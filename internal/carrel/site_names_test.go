@@ -60,7 +60,7 @@ func TestSiteSpecialNames(t *testing.T) {
 			t.Errorf("%s: existing_record = %v, want true", c.name, req["existing_record"])
 		}
 		// Approval checks the rules again.
-		a := g.call("a", "request_approve", D{"id": req["id"], "adopt": true, "dry_run": true}, admin)
+		a := g.call("a", "request_approve", D{"request_id": req["id"], "adopt": true, "dry_run": true}, admin)
 		if code(a) != "ok" {
 			t.Errorf("request_approve dry run for %s = %v", c.name, a)
 		}
@@ -166,7 +166,7 @@ func TestForeignWildcardShadow(t *testing.T) {
 		if req["existing_record"] != true {
 			t.Errorf("%s: existing_record = %v, want true", name, req["existing_record"])
 		}
-		if a := g.call("a", "request_approve", D{"id": req["id"]}, admin); a["ok"] == true {
+		if a := g.call("a", "request_approve", D{"request_id": req["id"]}, admin); a["ok"] == true {
 			t.Errorf("%s approved without adopt: %v", name, a)
 		}
 	}

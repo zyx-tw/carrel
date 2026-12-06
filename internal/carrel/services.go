@@ -295,7 +295,7 @@ func (e *Execution) ServiceTool(tool string, a, t D) D {
 	case "service_logs_get":
 		return e.serviceLogs(e.Service(t, a["service"]), a)
 	case "service_deploy":
-		name := str(a["name"])
+		name := str(a["service"])
 		spec := serviceSpec(a)
 		f := e.S.Get("services", serviceID(n, name))
 		delta := D{}

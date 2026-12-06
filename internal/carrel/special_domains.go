@@ -621,7 +621,7 @@ func (e *Execution) releaseGrant(g domainGrant, why string) {
 // in the way. Its request moves with it; what the old tenant agreed to does
 // not (delegated names, an SRV record naming its port).
 func (e *Execution) DomainTransfer(a, w D) D {
-	name := strings.ToLower(strings.TrimSuffix(str(a["name"]), "."))
+	name := strings.ToLower(strings.TrimSuffix(str(a["domain"]), "."))
 	dry := boolean(a["dry_run"])
 	to := find(e.S.Tenants(), func(t D) bool { return t["slug"] == a["tenant"] })
 	if to == nil {

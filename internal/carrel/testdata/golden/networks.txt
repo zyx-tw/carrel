@@ -241,7 +241,7 @@ db audit id=<id> at=<at> actor=alice tenant=1 tool=operation_finished args={"ope
 db audit id=<id> at=<at> actor=alice tenant=1 tool=deployment_plan args={"attachments":[{"machine":"db","network":"dep"},{"machine":"db","network":"lab"}],"networks":[{"name":"dep"}]} outcome=ok
 db audit id=<id> at=<at> actor=alice tenant=1 tool=deployment_apply args={"attachments":[{"machine":"db","network":"dep"},{"machine":"db","network":"lab"}],"networks":[{"name":"dep"}]} outcome=queued
 db audit id=<id> at=<at> actor=alice tenant=1 tool=operation_finished args={"operation":"0e3b4d24182913aef5110a15580ebaad","tool":"deployment_apply"} outcome=succeeded
-db audit id=<id> at=<at> actor=alice tenant=1 tool=operation_get args={"id":"0e3b4d24182913aef5110a15580ebaad"} outcome=ok
+db audit id=<id> at=<at> actor=alice tenant=1 tool=operation_get args={"operation_id":"0e3b4d24182913aef5110a15580ebaad"} outcome=ok
 db audit id=<id> at=<at> actor=alice tenant=1 tool=deployment_apply args={"attachments":[{"machine":"db","network":"dep"},{"machine":"db","network":"lab"}],"networks":[{"name":"dep"}]} outcome=queued
 db audit id=<id> at=<at> actor=alice tenant=1 tool=operation_finished args={"operation":"76b1ff1a6cb1b23738647eb1ea40d8f1","tool":"deployment_apply"} outcome=rolled_back
 db audit id=<id> at=<at> actor=alice tenant=1 tool=network_list args={} outcome=ok

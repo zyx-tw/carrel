@@ -105,7 +105,7 @@ func (e *Execution) Dispatch(tool string, a, w D) (D, any) {
 	case "skill_list":
 		return e.skillsList(), nil
 	case "skill_get":
-		return e.skillGet(str(a["name"])), nil
+		return e.skillGet(str(a["skill"])), nil
 	}
 	if named("admin_tools", tool) {
 		if !boolean(w["admin"]) {
@@ -115,7 +115,7 @@ func (e *Execution) Dispatch(tool string, a, w D) (D, any) {
 		e.P.requireFeature(tool, e.namedSite(tool, a)...)
 		t := find(e.S.Tenants(), func(t D) bool { return t["slug"] == a["tenant"] })
 		if tool == "request_approve" || tool == "request_reject" {
-			r := e.S.Get("requests", str(a["id"]))
+			r := e.S.Get("requests", str(a["request_id"]))
 			if r != nil {
 				t = e.S.TenantN(integer(r["tenant_n"]))
 			}
@@ -134,19 +134,19 @@ func (e *Execution) Dispatch(tool string, a, w D) (D, any) {
 		}
 		return r, n
 	}
-	if tool == "operation_get" && boolean(w["admin"]) && a["id"] != nil {
+	if tool == "operation_get" && boolean(w["admin"]) && a["operation_id"] != nil {
 		// Admin jobs such as machine_migrate run in the machine's tenant.
-		if op := e.S.Get("operations", str(a["id"])); op != nil && a["tenant"] == nil {
+		if op := e.S.Get("operations", str(a["operation_id"])); op != nil && a["tenant"] == nil {
 			t := e.S.TenantN(integer(op["tenant_n"]))
-			e.P.Operations.Wait(e.Ctx, t, str(a["id"]), intAt(a, "wait_seconds", 55))
-			return D{"operations": []D{publicOperation(e.P.Operations.Find(t, str(a["id"])))}}, t["n"]
+			e.P.Operations.Wait(e.Ctx, t, str(a["operation_id"]), intAt(a, "wait_seconds", 55))
+			return D{"operations": []D{publicOperation(e.P.Operations.Find(t, str(a["operation_id"])))}}, t["n"]
 		}
 	}
 	if tool == "operation_cancel" && boolean(w["admin"]) && a["tenant"] == nil {
 		// The same for cancelling one of them.
-		if op := e.S.Get("operations", str(a["id"])); op != nil && named("admin_tools", str(op["tool"])) {
+		if op := e.S.Get("operations", str(a["operation_id"])); op != nil && named("admin_tools", str(op["tool"])) {
 			t := e.S.TenantN(integer(op["tenant_n"]))
-			return e.P.Operations.Cancel(t, str(a["id"]), w, dry), t["n"]
+			return e.P.Operations.Cancel(t, str(a["operation_id"]), w, dry), t["n"]
 		}
 	}
 	// A read-only endpoint must not write: a fresh identity is registered
@@ -184,12 +184,12 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 	switch tool {
 	case "operation_get":
 		var ops []D
-		if a["id"] != nil {
-			if old := e.S.Get("operations", str(a["id"])); old != nil && adminOnly(old) && !boolean(w["admin"]) {
+		if a["operation_id"] != nil {
+			if old := e.S.Get("operations", str(a["operation_id"])); old != nil && adminOnly(old) && !boolean(w["admin"]) {
 				fail("not_found", "Operation not found in this tenant")
 			}
-			e.P.Operations.Wait(e.Ctx, t, str(a["id"]), intAt(a, "wait_seconds", 55))
-			ops = []D{e.P.Operations.Find(t, str(a["id"]))}
+			e.P.Operations.Wait(e.Ctx, t, str(a["operation_id"]), intAt(a, "wait_seconds", 55))
+			ops = []D{e.P.Operations.Find(t, str(a["operation_id"]))}
 		} else {
 			ops = e.S.RecentOperations(n, 50)
 		}
@@ -203,17 +203,17 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 		return D{"operations": out}
 	case "operation_retry":
 		// A member must not read or reset an admin's operation (#758).
-		if old := e.S.Get("operations", str(a["id"])); old != nil && adminOnly(old) && !boolean(w["admin"]) {
+		if old := e.S.Get("operations", str(a["operation_id"])); old != nil && adminOnly(old) && !boolean(w["admin"]) {
 			fail("not_found", "Operation not found in this tenant")
 		}
 		if dry {
-			return D{"operation": publicOperation(e.P.Operations.Find(t, str(a["id"])))}
+			return D{"operation": publicOperation(e.P.Operations.Find(t, str(a["operation_id"])))}
 		}
-		r := e.P.Operations.Retry(t, str(a["id"]), w)
-		r["operation"] = e.P.Operations.Wait(e.Ctx, t, str(a["id"]), intAt(a, "wait_seconds", 55))
+		r := e.P.Operations.Retry(t, str(a["operation_id"]), w)
+		r["operation"] = e.P.Operations.Wait(e.Ctx, t, str(a["operation_id"]), intAt(a, "wait_seconds", 55))
 		return r
 	case "operation_cancel":
-		return e.P.Operations.Cancel(t, str(a["id"]), w, dry)
+		return e.P.Operations.Cancel(t, str(a["operation_id"]), w, dry)
 	case "deployment_plan":
 		return e.DeploymentPlan(t, a)
 	case "deployment_apply":
@@ -238,7 +238,7 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 		return D{"id": id, "dry_run": dry, "quota_after": e.Quota(t, "")}
 	case "ssh_key_delete":
 		if !dry {
-			e.S.Remove("keys", fmt.Sprintf("%d-%s", n, str(a["id"])))
+			e.S.Remove("keys", fmt.Sprintf("%d-%s", n, str(a["ssh_key_id"])))
 		}
 		return D{"dry_run": dry, "quota_after": e.Quota(t, "")}
 	case "machine_list", "machine_get":

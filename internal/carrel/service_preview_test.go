@@ -34,7 +34,7 @@ func TestPullRequestPreviews(t *testing.T) {
 		return do(t, a, "POST", "/services/v1/deploy/alice/hook", token, strings.NewReader(`{"image":"`+img+`"}`))
 	}
 
-	assertOK(t, call("service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1", "port": 9000, "memory_mb": 256}))
+	assertOK(t, call("service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1", "port": 9000, "memory_mb": 256}))
 	report(t, a, `{"revision":1,"services":[{"id":"t1-hook","current":"v1","versions":[{"version":"v1","state":"ready"}]}]}`)
 	// The parent has an environment and a schedule a preview must not get.
 	p.Store.Exec("UPDATE objects SET data=json_set(data,'$.env','sealed-production') WHERE kind='service_versions' AND id=?", serviceVersionID("1-hook", "v1"))
@@ -97,7 +97,7 @@ func TestPullRequestPreviews(t *testing.T) {
 		t.Fatalf("second preview: %d", code)
 	}
 	// A service of that name that is no preview is never taken over.
-	assertOK(t, call("service_deploy", D{"name": "pr-9-hook", "image": "ghcr.io/alice/x:1"}))
+	assertOK(t, call("service_deploy", D{"service": "pr-9-hook", "image": "ghcr.io/alice/x:1"}))
 	a.forges.(fakeForge)["pr9"] = pullToken("alice/hook", "42", 9, "nine")
 	if code, _ := deploy("pr9", image("d")); code != 409 {
 		t.Fatalf("taken name: %d", code)
@@ -160,7 +160,7 @@ func TestIdlePreviewsAreReaped(t *testing.T) {
 	p, a := serviceFixture(t)
 	a.forges = fakeForge{"good": push("alice/hook", "42", "main"), "pr7": pullToken("alice/hook", "42", 7, "feature")}
 	alice, ctx := person("alice", false), context.Background()
-	assertOK(t, a.Call(ctx, "service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
+	assertOK(t, a.Call(ctx, "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
 	report(t, a, `{"revision":1,"services":[{"id":"t1-hook","current":"v1","versions":[{"version":"v1","state":"ready"}]}]}`)
 	assertOK(t, a.Call(ctx, "service_link", D{"service": "hook", "repo": "alice/hook", "previews": true}, alice))
 	img := "ghcr.io/alice/hook@sha256:" + strings.Repeat("a", 64)
@@ -187,7 +187,7 @@ func TestClosingPreviewRemovesItsGrantDomain(t *testing.T) {
 	p, a := serviceFixture(t)
 	a.forges = fakeForge{"good": push("alice/hook", "42", "main"), "pr7": pullToken("alice/hook", "42", 7, "feature")}
 	alice, ctx := person("alice", false), context.Background()
-	assertOK(t, a.Call(ctx, "service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
+	assertOK(t, a.Call(ctx, "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
 	report(t, a, `{"revision":1,"services":[{"id":"t1-hook","current":"v1","versions":[{"version":"v1","state":"ready"}]}]}`)
 	assertOK(t, a.Call(ctx, "service_link", D{"service": "hook", "repo": "alice/hook", "previews": true}, alice))
 	img := "ghcr.io/alice/hook@sha256:" + strings.Repeat("a", 64)

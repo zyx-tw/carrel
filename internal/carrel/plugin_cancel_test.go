@@ -19,14 +19,14 @@ func TestCancelStopsARunningPluginOperation(t *testing.T) {
 	id := str(op["id"])
 	awaitStarted(t, f)
 	// A dry run sends nothing.
-	assertOK(t, member(p, "operation_cancel", D{"id": id, "dry_run": true}))
+	assertOK(t, member(p, "operation_cancel", D{"operation_id": id, "dry_run": true}))
 	f.mu.Lock()
 	n := len(f.cancels)
 	f.mu.Unlock()
 	if n != 0 {
 		t.Fatal("dry run sent cancel")
 	}
-	assertOK(t, member(p, "operation_cancel", D{"id": id}))
+	assertOK(t, member(p, "operation_cancel", D{"operation_id": id}))
 	awaitState(t, p, id, "failed")
 	got := p.Store.Get("operations", id)
 	if obj(got["error"])["code"] != "cancelled" {
@@ -48,7 +48,7 @@ func TestCancelRefusedByThePluginLeavesItRunning(t *testing.T) {
 	seedMachine(p, "web", 10100)
 	id := str(obj(member(p, "backup_take", D{"machine": "web", "wait_seconds": 0})["operation"])["id"])
 	awaitStarted(t, f)
-	if code := str(failure(member(p, "operation_cancel", D{"id": id}))["code"]); code != "conflict" {
+	if code := str(failure(member(p, "operation_cancel", D{"operation_id": id}))["code"]); code != "conflict" {
 		t.Fatalf("code %s", code)
 	}
 	if st := p.Store.Get("operations", id)["state"]; st != "running" {
@@ -71,7 +71,7 @@ func TestCancelAnsweredRunningIsAConflict(t *testing.T) {
 	seedMachine(p, "web", 10100)
 	id := str(obj(member(p, "backup_take", D{"machine": "web", "wait_seconds": 0})["operation"])["id"])
 	awaitStarted(t, f)
-	e := failure(member(p, "operation_cancel", D{"id": id}))
+	e := failure(member(p, "operation_cancel", D{"operation_id": id}))
 	if e["code"] != "conflict" || !strings.Contains(str(e["message"]), "did not cancel the operation; it is running") {
 		t.Fatal(encoded(e))
 	}
@@ -94,7 +94,7 @@ func TestCancelOfARunThatAlreadySucceededIsAConflict(t *testing.T) {
 	seedMachine(p, "web", 10100)
 	id := str(obj(member(p, "backup_take", D{"machine": "web", "wait_seconds": 0})["operation"])["id"])
 	awaitStarted(t, f)
-	e := failure(member(p, "operation_cancel", D{"id": id}))
+	e := failure(member(p, "operation_cancel", D{"operation_id": id}))
 	if e["code"] != "conflict" || !strings.Contains(str(e["message"]), "it is succeeded") {
 		t.Fatal(encoded(e))
 	}
@@ -109,10 +109,10 @@ func TestCancelRunningAdminPluginOperationNeedsAnAdmin(t *testing.T) {
 	runQueue(p)
 	id := str(obj(p.Execute(context.Background(), "backup_prune", D{"keep": 2, "wait_seconds": 0}, person("alice", true))["operation"])["id"])
 	awaitStarted(t, f)
-	if code := str(failure(member(p, "operation_cancel", D{"id": id}))["code"]); code != "forbidden" {
+	if code := str(failure(member(p, "operation_cancel", D{"operation_id": id}))["code"]); code != "forbidden" {
 		t.Fatalf("code %s", code)
 	}
-	assertOK(t, p.Execute(context.Background(), "operation_cancel", D{"id": id}, person("alice", true)))
+	assertOK(t, p.Execute(context.Background(), "operation_cancel", D{"operation_id": id}, person("alice", true)))
 	awaitState(t, p, id, "failed")
 }
 

@@ -52,7 +52,7 @@ func TestARetryOfARemovedCoreToolIsRefused(t *testing.T) {
 	runQueue(p)
 	p.Store.Put("operations", "op-gone", 1, D{"id": "op-gone", "tenant_n": 1, "tool": "gone_create", "state": "failed", "args": D{},
 		"error": D{"code": "internal", "recovery": "retry"}})
-	f := failure(p.Execute(context.Background(), "operation_retry", D{"id": "op-gone"}, person("alice", false)))
+	f := failure(p.Execute(context.Background(), "operation_retry", D{"operation_id": "op-gone"}, person("alice", false)))
 	if f["code"] != "conflict" || f["recovery"] != "revise_request" || f["tool"] != "gone_create" {
 		t.Fatalf("retry: %s", encoded(f))
 	}

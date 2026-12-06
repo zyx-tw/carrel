@@ -305,7 +305,7 @@ func TestAPluginErrorMapsAndRetriesUnderTheRightKey(t *testing.T) {
 	}
 	id := str(op["id"])
 	set("", "")
-	member(p, "operation_retry", D{"id": id})
+	member(p, "operation_retry", D{"operation_id": id})
 	awaitState(t, p, id, "succeeded")
 	if last := f.starts[len(f.starts)-1]; last["idempotency_key"] != id+"-1" {
 		t.Fatalf("retry after an unknown outcome used key %v", last["idempotency_key"])
@@ -318,7 +318,7 @@ func TestAPluginErrorMapsAndRetriesUnderTheRightKey(t *testing.T) {
 	}
 	id = str(op["id"])
 	set("", "")
-	member(p, "operation_retry", D{"id": id})
+	member(p, "operation_retry", D{"operation_id": id})
 	awaitState(t, p, id, "succeeded")
 	if last := f.starts[len(f.starts)-1]; last["idempotency_key"] != id+"-2" {
 		t.Fatalf("retry after a failed run used key %v", last["idempotency_key"])
@@ -421,10 +421,10 @@ func TestAMemberCannotCancelAnAdminPluginOperation(t *testing.T) {
 	r := p.Execute(context.Background(), "backup_prune", D{"keep": 2, "wait_seconds": 0}, person("alice", true))
 	id := str(obj(r["operation"])["id"])
 	reportPlugins(p, nil)
-	if code := str(failure(member(p, "operation_cancel", D{"id": id}))["code"]); code != "forbidden" {
+	if code := str(failure(member(p, "operation_cancel", D{"operation_id": id}))["code"]); code != "forbidden" {
 		t.Fatalf("member cancel: %s", code)
 	}
-	if r := p.Execute(context.Background(), "operation_cancel", D{"id": id}, person("alice", true)); !boolean(r["ok"]) {
+	if r := p.Execute(context.Background(), "operation_cancel", D{"operation_id": id}, person("alice", true)); !boolean(r["ok"]) {
 		t.Fatalf("admin cancel: %s", encoded(r))
 	}
 }
@@ -462,7 +462,7 @@ func TestARefusalAfterALostStartKeepsTheKey(t *testing.T) {
 		t.Fatalf("refused: %s", encoded(op))
 	}
 	id := str(op["id"])
-	member(p, "operation_retry", D{"id": id})
+	member(p, "operation_retry", D{"operation_id": id})
 	awaitState(t, p, id, "succeeded")
 	keys := map[any]bool{}
 	for _, s := range f.starts {

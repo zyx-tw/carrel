@@ -427,8 +427,8 @@ func goldenScenario(g *goldenRun) {
 	call("start", "catalog_get", D{}, alice)
 	call("start", "capacity_get", D{}, alice)
 	call("start", "skill_list", D{}, alice)
-	call("start", "skill_get", D{"name": "rescue"}, alice)
-	call("errors", "skill_get", D{"name": "missing"}, alice)
+	call("start", "skill_get", D{"skill": "rescue"}, alice)
+	call("errors", "skill_get", D{"skill": "missing"}, alice)
 	call("errors", "machine_get", D{"machine": "missing"}, alice)
 	call("errors", "quota_get", D{"tenant": "bob"}, alice)
 	call("errors", "machine_create", D{"name": "bad", "extra": true}, alice)
@@ -469,18 +469,18 @@ func goldenScenario(g *goldenRun) {
 	call("ports", "port_create", D{"machine": "web", "port": 8080, "proto": "tcp", "dry_run": true}, alice)
 	opened := call("ports", "port_create", D{"machine": "web", "port": 8080, "proto": "tcp"}, alice)
 	call("ports", "port_list", D{}, alice)
-	call("ports", "port_delete", D{"id": obj(obj(obj(opened["operation"])["result"])["port"])["id"]}, alice)
+	call("ports", "port_delete", D{"port_id": obj(obj(obj(opened["operation"])["result"])["port"])["id"]}, alice)
 
 	call("domains", "domain_create", D{"machine": "web", "sub": "site", "target_port": 8080}, alice)
 	call("domains", "domain_list", D{}, alice)
-	call("domains", "domain_delete", D{"name": "site.alice.winlab.tw"}, alice)
+	call("domains", "domain_delete", D{"domain": "site.alice.winlab.tw"}, alice)
 
 	call("peers", "peer_create", D{"machine": "web", "port": 5432, "from_tenant": "bob"}, alice)
 	peers := call("peers", "peer_list", D{}, alice)
 	if list := dicts(peers["peers"]); len(list) > 0 {
-		call("peers", "peer_delete", D{"id": list[0]["id"]}, alice)
+		call("peers", "peer_delete", D{"peer_id": list[0]["id"]}, alice)
 	} else {
-		call("peers", "peer_delete", D{"id": "missing"}, alice)
+		call("peers", "peer_delete", D{"peer_id": "missing"}, alice)
 	}
 
 	call("snapshots", "snapshot_create", D{"machine": "web", "name": "s1"}, alice)
@@ -494,15 +494,15 @@ func goldenScenario(g *goldenRun) {
 	call("requests", "port_request", D{"public_port": 25565, "reason": "golden special"}, alice)
 	call("requests", "request_list", D{}, alice)
 	call("admin", "request_list_all", D{}, admin)
-	call("admin", "request_approve", D{"id": obj(approved["request"])["id"]}, admin)
-	call("admin", "request_reject", D{"id": obj(rejected["request"])["id"]}, admin)
+	call("admin", "request_approve", D{"request_id": obj(approved["request"])["id"]}, admin)
+	call("admin", "request_reject", D{"request_id": obj(rejected["request"])["id"]}, admin)
 	call("admin", "source_create", D{"name": "old-lab", "api_url": "https://old.example:8006", "token_id": "carrel@pve!import", "secret": "11111111-2222-3333-4444-555555555555", "fingerprint": "bad"}, admin)
 	call("admin", "machine_import", D{"tenant": "alice", "source": "old-lab", "guest": 104, "dry_run": true}, admin)
 	call("admin", "zone_list", D{}, admin)
 	call("admin", "zone_create", D{"name": "lab.example", "token": "zone-token-0123456789abcdef"}, admin)
-	call("admin", "zone_delete", D{"name": "lab.example", "confirm": "lab.example"}, admin)
-	call("admin", "domain_update", D{"name": "lab.winlab.tw", "proxied": true}, admin)
-	call("admin", "domain_transfer", D{"name": "lab.winlab.tw", "tenant": "alice", "dry_run": true}, admin)
+	call("admin", "zone_delete", D{"zone": "lab.example", "confirm": "lab.example"}, admin)
+	call("admin", "domain_update", D{"domain": "lab.winlab.tw", "proxied": true}, admin)
+	call("admin", "domain_transfer", D{"domain": "lab.winlab.tw", "tenant": "alice", "dry_run": true}, admin)
 	call("admin", "tenant_list", D{}, admin)
 	call("admin", "node_list", D{}, admin)
 	call("admin", "usage_get", D{}, admin)
@@ -516,11 +516,11 @@ func goldenScenario(g *goldenRun) {
 	call("apps", "app_list", D{}, alice)
 	call("apps", "app_get", D{"app": "site"}, alice)
 	// Environment sets: an upload link is random, so only its preview runs here.
-	call("apps", "env_upload", D{"set": "shared", "dry_run": true}, alice)
-	call("apps", "env_access_update", D{"set": "shared", "grant": []any{"site"}}, alice)
+	call("apps", "env_upload", D{"env": "shared", "dry_run": true}, alice)
+	call("apps", "env_access_update", D{"env": "shared", "grant": []any{"site"}}, alice)
 	call("apps", "env_list", D{}, alice)
 	call("apps", "env_trust", D{"app": "site", "fingerprint": "SHA256:" + strings.Repeat("A", 43)}, alice)
-	call("apps", "env_delete", D{"set": "shared", "confirm": "shared"}, alice)
+	call("apps", "env_delete", D{"env": "shared", "confirm": "shared"}, alice)
 	// A pairing token is random, so only previews run here.
 	withPairing(g.t, g.p)
 	call("core", "site_pair", D{"dry_run": true}, alice)
@@ -549,8 +549,8 @@ func goldenScenario(g *goldenRun) {
 	call("runners", "runner_list", D{}, alice)
 	call("runners", "runner_delete", D{"runner": "web", "confirm": "web"}, alice)
 
-	call("services", "service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1", "dry_run": true}, alice)
-	call("services", "service_deploy", D{"name": "hook", "image": "ghcr.io/alice/hook:1", "instance": "fresh"}, alice)
+	call("services", "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1", "dry_run": true}, alice)
+	call("services", "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1", "instance": "fresh"}, alice)
 	call("services", "service_list", D{}, alice)
 	call("services", "service_get", D{"service": "hook"}, alice)
 	// No host agent runs here: the request times out at once.
@@ -569,7 +569,7 @@ func goldenScenario(g *goldenRun) {
 	call("services", "domain_create", D{"service": "hook", "sub": "hook2", "target_port": 80}, alice)
 	call("services", "service_get", D{"service": "hook"}, alice)
 	call("services", "service_delete", D{"service": "hook", "confirm": "hook"}, alice)
-	call("services", "domain_delete", D{"name": "hook.alice.winlab.tw"}, alice)
+	call("services", "domain_delete", D{"domain": "hook.alice.winlab.tw"}, alice)
 	call("services", "service_delete", D{"service": "hook", "confirm": "hook"}, alice)
 
 	spec := D{
@@ -582,14 +582,14 @@ func goldenScenario(g *goldenRun) {
 	call("deployment", "deployment_apply", D{"access": []any{D{"machine": "web", "network_access": "restricted", "confirm": "web"}}}, alice)
 
 	id := obj(applied["operation"])["id"]
-	call("operations", "operation_get", D{"id": id}, alice)
-	call("operations", "operation_get", D{"id": id, "detail": "full"}, alice)
-	call("operations", "operation_retry", D{"id": id}, alice)
+	call("operations", "operation_get", D{"operation_id": id}, alice)
+	call("operations", "operation_get", D{"operation_id": id, "detail": "full"}, alice)
+	call("operations", "operation_retry", D{"operation_id": id}, alice)
 	// A finished operation cannot be cancelled (#584).
-	call("operations", "operation_cancel", D{"id": id}, alice)
+	call("operations", "operation_cancel", D{"operation_id": id}, alice)
 
 	call("audit", "audit_list", D{}, alice)
-	call("keys", "ssh_key_delete", D{"id": added["id"]}, alice)
+	call("keys", "ssh_key_delete", D{"ssh_key_id": added["id"]}, alice)
 	// Freeze and thaw (issue #190).
 	call("freeze", "machine_freeze", D{"machine": "box", "confirm": "box"}, alice)
 	reportFreeze(g.p)
@@ -615,7 +615,7 @@ func goldenScenario(g *goldenRun) {
 
 	call("vips", "vip_create", D{"name": "api", "machines": []any{"api", "db"}}, alice)
 	call("vips", "vip_list", D{}, alice)
-	call("vips", "vip_delete", D{"name": "api"}, alice)
+	call("vips", "vip_delete", D{"vip": "api"}, alice)
 
 	call("migrate", "machine_migrate", D{"tenant": "alice", "machine": "api", "node": "carrel01"}, admin)
 	call("migrate", "machine_migrate", D{"tenant": "alice", "machine": "api", "node": "carrel01"}, alice)
@@ -636,7 +636,7 @@ func goldenScenario(g *goldenRun) {
 
 	call("images", "iso_import", D{"name": "netinst", "url": "https://example.com/x.iso", "sha256": strings.Repeat("a", 64)}, alice)
 	call("images", "image_list", D{}, alice)
-	call("images", "image_delete", D{"name": "netinst", "confirm": "netinst"}, alice)
+	call("images", "image_delete", D{"image": "netinst", "confirm": "netinst"}, alice)
 	call("images", "image_import", D{"name": "cloud", "url": "https://example.com/x.qcow2", "sha256": strings.Repeat("a", 64), "format": "qcow2"}, alice)
 	call("images", "machine_media", D{"machine": "api", "action": "eject"}, alice)
 
@@ -651,14 +651,14 @@ func goldenScenario(g *goldenRun) {
 	call("vpn", "vpn_client_create", D{"name": "long", "public_key": vpnKey, "hours": 200}, alice)
 	call("vpn", "vpn_client_list", D{}, alice)
 	call("vpn", "vpn_client_list", D{}, bob)
-	call("vpn", "vpn_client_delete", D{"name": "laptop"}, alice)
-	call("vpn", "vpn_client_delete", D{"name": "laptop"}, alice)
+	call("vpn", "vpn_client_delete", D{"vpn_client": "laptop"}, alice)
+	call("vpn", "vpn_client_delete", D{"vpn_client": "laptop"}, alice)
 
 	// Public addresses (issue #91): the pool comes from NetBox.
 	call("public", "public_ip_request", D{"reason": "no pool yet"}, alice)
 	g.p.Store.SitePut("public_pool", "netbox", D{"ranges": []any{D{"start": "203.0.113.10/24", "end": "203.0.113.11/24"}}})
 	asked := call("public", "public_ip_request", D{"reason": "a mail server on port 25"}, alice)
-	call("admin", "request_approve", D{"id": obj(asked["request"])["id"]}, admin)
+	call("admin", "request_approve", D{"request_id": obj(asked["request"])["id"]}, admin)
 	call("public", "public_ip_list", D{}, alice)
 	call("public", "public_ip_attach", D{"machine": "web", "ports": []any{"tcp/25", "tcp/25"}}, alice)
 	call("public", "public_ip_attach", D{"machine": "web", "ports": []any{"tcp/25", "udp/53"}, "dry_run": true}, alice)
@@ -720,9 +720,9 @@ func edgeScenario(g *goldenRun) {
 			udp = x["id"]
 		}
 	}
-	call("p", "port_delete", D{"id": udp, "dry_run": true}, alice)
-	call("p", "port_delete", D{"id": udp, "detail": "full"}, alice)
-	call("p", "port_delete", D{"id": "missing"}, alice)
+	call("p", "port_delete", D{"port_id": udp, "dry_run": true}, alice)
+	call("p", "port_delete", D{"port_id": udp, "detail": "full"}, alice)
+	call("p", "port_delete", D{"port_id": "missing"}, alice)
 
 	// Peers: new, existing, dry existing, dry new, from a machine, revoke.
 	call("q", "peer_create", D{"machine": "db", "port": 5432, "from_tenant": "bob"}, alice)
@@ -736,9 +736,9 @@ func edgeScenario(g *goldenRun) {
 	call("q", "machine_list", D{"detail": "full"}, alice)
 	call("q", "peer_list", D{}, alice)
 	first := g.p.Store.Objects("peers", 1)[0]["id"]
-	call("q", "peer_delete", D{"id": first, "dry_run": true}, alice)
-	call("q", "peer_delete", D{"id": first, "detail": "full"}, alice)
-	call("q", "peer_delete", D{"id": "missing"}, alice)
+	call("q", "peer_delete", D{"peer_id": first, "dry_run": true}, alice)
+	call("q", "peer_delete", D{"peer_id": first, "detail": "full"}, alice)
+	call("q", "peer_delete", D{"peer_id": "missing"}, alice)
 
 	// Older rows: a peer without proto or operation ID, a port without an
 	// operation ID.
@@ -754,7 +754,7 @@ func edgeScenario(g *goldenRun) {
 	}
 	call("d", "deployment_plan", obj(copyValue(spec)), alice)
 	applied := call("d", "deployment_apply", obj(copyValue(spec)), alice)
-	call("d", "operation_get", D{"id": obj(applied["operation"])["id"], "detail": "full"}, alice)
+	call("d", "operation_get", D{"operation_id": obj(applied["operation"])["id"], "detail": "full"}, alice)
 	call("d", "machine_get", D{"machine": "db", "detail": "full"}, alice)
 	call("d", "deployment_plan", obj(copyValue(spec)), alice)
 	call("d", "deployment_apply", obj(copyValue(spec)), alice)
@@ -767,7 +767,7 @@ func edgeScenario(g *goldenRun) {
 		"publications": []any{D{"machine": "boom", "protocol": "tcp", "port": 8001}},
 	}
 	failed := call("r", "deployment_apply", obj(copyValue(boom)), alice)
-	call("r", "operation_get", D{"id": obj(failed["operation"])["id"], "detail": "full"}, alice)
+	call("r", "operation_get", D{"operation_id": obj(failed["operation"])["id"], "detail": "full"}, alice)
 
 	// Grants still being removed refuse reuse.
 	g.p.Store.Put("ports", "1-20017-tcp", 1, D{"id": "1-20017-tcp", "tenant_n": 1, "vmid": web["vmid"], "ip": web["ip"], "public_port": 20017, "port": 7272, "proto": "tcp", "state": "deleting"})
@@ -805,14 +805,14 @@ func domainScenario(g *goldenRun) {
 	call("a", "domain_create", D{"machine": "api", "sub": "docs", "target_port": 3000, "detail": "full"}, alice)
 	call("a", "domain_list", D{}, alice)
 	call("a", "machine_get", D{"machine": "web", "detail": "full"}, alice)
-	call("a", "domain_delete", D{"name": "site.alice.winlab.tw", "dry_run": true}, alice)
-	call("a", "domain_delete", D{"name": "missing.alice.winlab.tw"}, alice)
+	call("a", "domain_delete", D{"domain": "site.alice.winlab.tw", "dry_run": true}, alice)
+	call("a", "domain_delete", D{"domain": "missing.alice.winlab.tw"}, alice)
 
 	// Publications: HTTPS through a deployment, reused by a second one.
 	spec := D{"publications": []any{D{"machine": "api", "protocol": "https", "port": 3000, "sub": "docs"}, D{"machine": "web", "protocol": "https", "port": 8080, "sub": "shop"}}}
 	call("p", "deployment_plan", obj(copyValue(spec)), alice)
 	applied := call("p", "deployment_apply", obj(copyValue(spec)), alice)
-	call("p", "operation_get", D{"id": obj(applied["operation"])["id"], "detail": "full"}, alice)
+	call("p", "operation_get", D{"operation_id": obj(applied["operation"])["id"], "detail": "full"}, alice)
 	call("p", "deployment_apply", obj(copyValue(spec)), alice)
 	call("p", "domain_list", D{}, alice)
 
@@ -834,7 +834,7 @@ func domainScenario(g *goldenRun) {
 	call("x", "machine_delete", D{"machine": "web", "confirm": "web"}, alice)
 	call("x", "domain_list", D{}, alice)
 	for _, d := range g.p.Store.Objects("domains", 1) {
-		call("x", "domain_delete", D{"name": d["name"]}, alice)
+		call("x", "domain_delete", D{"domain": d["name"]}, alice)
 	}
 	call("x", "domain_list", D{}, alice)
 
@@ -842,6 +842,6 @@ func domainScenario(g *goldenRun) {
 	call("w", "domain_create", D{"machine": "api", "sub": "*", "target_port": 80, "detail": "full"}, alice)
 	call("w", "domain_create", D{"machine": "api", "sub": "named", "target_port": 8080}, alice)
 	call("w", "domain_list", D{}, alice)
-	call("w", "domain_delete", D{"name": "*.alice.winlab.tw", "detail": "full"}, alice)
-	call("w", "domain_delete", D{"name": "named.alice.winlab.tw"}, alice)
+	call("w", "domain_delete", D{"domain": "*.alice.winlab.tw", "detail": "full"}, alice)
+	call("w", "domain_delete", D{"domain": "named.alice.winlab.tw"}, alice)
 }
