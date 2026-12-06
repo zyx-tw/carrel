@@ -304,8 +304,15 @@ func (a *App) span(tool string, args, who D, start time.Time, result D) {
 		return
 	}
 	// A name nobody registered is caller input: one label, not one per guess.
+	// A plugin tool a node listed before keeps its name while no node reports
+	// it: its "unavailable" is the platform's fault, and the name says which
+	// plugin is gone (#1489).
 	if a.schemas[tool] == nil && a.Platform.pluginTools()[tool] == nil {
-		tool = "unknown"
+		remembered := false
+		_ = attempt(func() { remembered = a.Platform.rememberedTool(tool) != nil })
+		if !remembered {
+			tool = "unknown"
+		}
 	}
 	outcome := "ok"
 	if !boolean(result["ok"]) {
