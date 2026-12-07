@@ -247,9 +247,13 @@ carrel-setup --origin https://carrel.example.org \
 
 Run on the console with a value left out, it asks for it. The issuer needs a client whose
 callback is `<origin>/oauth/callback` (see [Identity provider](#identity-provider)), and carrel
-must reach it: `carrel-setup` checks that first, from this machine and then from CT 100. A set left
-out is meant to come from the main site (PLAN 8.4, Federation), which does not exist yet, so today
-both sets are required.
+must reach it: `carrel-setup` checks that first, from this machine and then from CT 100.
+
+An organization that joins the main site takes the sign-in from it instead: its admin runs
+`org_create` with the organization's name and the origin its box serves, and hands over the claim
+code. `carrel-setup --claim <code>` then gives the origin, the issuer, the client and the groups.
+The name stays the organization's own: give its Cloudflare token (or a certificate pair) as
+above. The main site gives no names and writes no DNS records.
 
 A pair you place may come from any certificate authority, also one this machine does not know
 (a lab's own). `carrel-setup` waits until the name answers with the certificate in CT 100, and
@@ -336,6 +340,8 @@ takes a certificate of your own.
   `carrel-setup` by hand expects. With `origin`, give `cloudflare_token`, or `certificate_pem` and
   `key_pem` (the PEM text) for a certificate of your own. `admin_group`, `member_group`,
   `client_id`, `audience`, `username_claim` and `cloudflare_zone` are the flags of `carrel-setup`.
+- `claim_code` replaces `origin` and the sign-in with what the main site registered for the
+  organization; `cloudflare_token`, or `certificate_pem` and `key_pem`, is still required.
 
 Build the image with it: `make-install-image.sh ... --agent-config agent.json`. It refuses a
 config that names no disk or no way to sign in. The image holds the config's secrets, so it is

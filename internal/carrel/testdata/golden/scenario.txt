@@ -147,8 +147,8 @@ admin adapter carrel-node {"op":"reconcile","revision":"<digest>","state":{"doma
 admin mcp {"agent_config":{"disk_serial":"ZK30MJVP","report_token":"","report_url":"https://carrel.winlab.tw/v1/installs/report"},"dry_run":true,"fill_in":["root_password_hash (openssl passwd -6) or root_ssh_keys"],"ok":true}
 admin mcp {"installs":[],"ok":true,"unfinished":0}
 admin mcp {"error":{"code":"not_found","message":"Install not found","recovery":"revise_request","site":"b09","use":"install_list"},"ok":false}
-admin mcp {"error":{"code":"unsupported","message":"This site gives no names to organizations: it needs orgs.domain and a Cloudflare zone and token that hold it","recovery":"use_another_site","site":"b09"},"ok":false}
-admin mcp {"error":{"code":"unsupported","message":"This site gives no names to organizations: it needs orgs.domain and a Cloudflare zone and token that hold it","recovery":"use_another_site","site":"b09"},"ok":false}
+admin mcp {"error":{"code":"unsupported","message":"This site registers no organizations: it needs an orgs block in its config","recovery":"use_another_site","site":"b09"},"ok":false}
+admin mcp {"error":{"code":"unsupported","message":"This site registers no organizations: it needs an orgs block in its config","recovery":"use_another_site","site":"b09"},"ok":false}
 admin mcp {"error":{"code":"unsupported","issuer_admin_url":"https://issuer.test","message":"This site signs people in with its issuer; add them to its groups there","recovery":"use_issuer","site":"b09"},"ok":false}
 admin mcp {"error":{"code":"unsupported","issuer_admin_url":"https://issuer.test","message":"This site signs people in with its issuer; add them to its groups there","recovery":"use_issuer","site":"b09"},"ok":false}
 admin mcp {"error":{"code":"unsupported","issuer_admin_url":"https://issuer.test","message":"This site signs people in with its issuer; add them to its groups there","recovery":"use_issuer","site":"b09"},"ok":false}
@@ -531,7 +531,7 @@ db audit id=<id> at=<at> actor=root tenant=4 tool=operation_finished args={"oper
 db audit id=<id> at=<at> actor=root tenant=null tool=install_create args={"disk_serial":"ZK30MJVP","dry_run":true,"name":"server5"} outcome=ok
 db audit id=<id> at=<at> actor=root tenant=null tool=install_list args={} outcome=ok
 db audit id=<id> at=<at> actor=root tenant=null tool=install_get args={"install_id":"ins_0000000000000000"} outcome=not_found
-db audit id=<id> at=<at> actor=root tenant=null tool=org_create args={"dry_run":true,"name":"nycu"} outcome=unsupported
+db audit id=<id> at=<at> actor=root tenant=null tool=org_create args={"dry_run":true,"name":"nycu","origin":"https://carrel.nycu.example"} outcome=unsupported
 db audit id=<id> at=<at> actor=root tenant=null tool=org_list args={} outcome=unsupported
 db audit id=<id> at=<at> actor=root tenant=null tool=account_list args={} outcome=unsupported
 db audit id=<id> at=<at> actor=root tenant=null tool=account_create args={"username":"bob"} outcome=unsupported

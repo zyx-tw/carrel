@@ -6450,14 +6450,18 @@
     },
     {
       "name": "org_create",
-      "description": "Admin: give an organization a name under orgs.domain. Returns a claim code shown only now: the box trades it once, within 7 days, for its web address, sign-in values and a DNS token for its own zone (carrel-setup --claim). Add realm_labs_line to realm/labs in carrel-auth so its people can sign in.",
+      "description": "Admin: register an organization whose box runs on its own machines under its own domain. Returns a claim code shown only now: the box trades it once, within 7 days, for its sign-in values (carrel-setup --claim) and keeps its own DNS. Add realm_labs_line to realm/labs in carrel-auth so its people can sign in.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "name": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,30}$",
-            "description": "The organization's name: its zone is <name>.<orgs.domain>."
+            "description": "The organization's name: its client is carrel-<name>, its groups labs/<name>/admins and labs/<name>/members."
+          },
+          "origin": {
+            "type": "string",
+            "description": "The https address the organization's box serves, on the organization's own domain, such as https://carrel.example.org. Not under this site's domain."
           },
           "dry_run": {
             "type": "boolean",
@@ -6466,7 +6470,8 @@
           }
         },
         "required": [
-          "name"
+          "name",
+          "origin"
         ],
         "additionalProperties": false
       },
@@ -6478,7 +6483,7 @@
     },
     {
       "name": "org_list",
-      "description": "Admin: list organizations with names on this site, and whether each has claimed its name.",
+      "description": "Admin: list the organizations registered on this site, their origins, and whether each box has used its claim code.",
       "inputSchema": {
         "type": "object",
         "properties": {},

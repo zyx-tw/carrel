@@ -33,7 +33,7 @@ type App struct {
 	schemas  map[string]*jsonschema.Schema
 	// installLimit bounds the reports of one install token (#1534).
 	installLimit installLimiter
-	// orgLimit bounds claims per address and DNS calls per token (#1547).
+	// orgLimit bounds claims per address (#1547).
 	orgLimit installLimiter
 	// web holds the site's own sign-in, for the session cookie (web_session.go).
 	web *OAuth

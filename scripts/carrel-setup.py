@@ -20,12 +20,14 @@ the main site's (PLAN 8.4, Federation):
   defaults. A lab that signs in through the main site's realm takes its own
   client and groups there (carrel-auth, "Add a lab").
 
-Or take both sets from the main site: --claim with the claim code its admin
+Or take the sign-in from the main site: --claim with the claim code its admin
 gave your organization (org_create, #1547). The main site answers once with
-the name carrel.<org>.<its domain>, a DNS token for that zone, and its realm's
-issuer, client and groups; the values are kept under /var/lib/carrel/setup so
-a second run with the same code needs no second claim. A flag given with
---claim replaces the value it names. On a terminal, a missing
+the origin the admin registered (on your organization's own domain) and its
+realm's issuer, client and groups; the values are kept under
+/var/lib/carrel/setup so a second run with the same code needs no second
+claim. The name stays yours: give your own Cloudflare token for its zone, or
+a certificate. A flag given with --claim replaces the value it names. On a
+terminal, a missing
 value is asked for: the name then comes through Cloudflare, and the zone is
 looked up from the token. A certificate of your own is given with flags (#1529).
 
@@ -75,7 +77,7 @@ ISSUE = Path("/etc/issue.d/carrel.issue")
 CERTIFICATES = "/var/lib/carrel/certificates"
 ORIGIN_PAIR = f"{CERTIFICATES}/live/_origin"
 PLACED_PAIRS = f"{CERTIFICATES}/placed"
-MAIN_SITE = "give your own, or take both from the main site with --claim"
+MAIN_SITE = "give your own, or the sign-in from the main site with --claim (the name's DNS stays yours)"
 MAIN_ORIGIN = "https://carrel.zyx.tw"
 CLAIMED = "claim.json"
 # What a claim answers with, as the flags would give it.
@@ -84,12 +86,8 @@ CLAIM_VALUES = (
     "admin_group",
     "member_group",
     "origin",
-    "domain",
     "client_id",
     "username_claim",
-    "cloudflare_zone_api",
-    "cloudflare_zone",
-    "cloudflare_token",
 )
 
 SIGN_IN = ("issuer", "admin_group", "member_group")
@@ -118,7 +116,6 @@ ANSWERS = (
     "client_id",
     "audience",
     "username_claim",
-    "cloudflare_zone_api",
     "cloudflare_zone",
     "cloudflare_token",
     "claim_code",
@@ -207,11 +204,6 @@ def control_config(site, values):
         raise SystemExit("--cloudflare-zone is the zone's ID, 32 hex digits, not its name: see the zone's Overview page")
     if zone:
         config["cloudflare_zone"], config["cloudflare_token"] = zone, token
-    # A claimed name writes its DNS through the main site (#1547).
-    if values.get("cloudflare_zone_api"):
-        if not zone or not values["cloudflare_zone_api"].startswith("https://"):
-            raise SystemExit("cloudflare_zone_api is an https URL and needs a Cloudflare zone and token")
-        config["cloudflare_zone_api"] = values["cloudflare_zone_api"].rstrip("/")
     return config
 
 
@@ -355,11 +347,10 @@ def merged(current, new, placed):
     for key in ("origin", "domain", "issuer"):
         out[key] = new[key]
     out["oidc"] = {**current.get("oidc", {}), **new["oidc"]}
-    for key in ("cloudflare_zone_api", "cloudflare_zone", "cloudflare_token"):
+    for key in ("cloudflare_zone", "cloudflare_token"):
         if key in new:
             out[key] = new[key]
-        elif placed or (key == "cloudflare_zone_api" and "cloudflare_zone" in new):
-            # A zone of your own after a claimed one: its token goes to Cloudflare, not the main site.
+        elif placed:
             out.pop(key, None)
     return out
 
@@ -964,7 +955,7 @@ def main(argv=None):
     parser.add_argument("--issuer", help=ASK["issuer"])
     parser.add_argument("--admin-group", help=ASK["admin_group"])
     parser.add_argument("--member-group", help=ASK["member_group"])
-    parser.add_argument("--claim", help="A claim code from the main site's admin: it gives the name and the sign-in (#1547)")
+    parser.add_argument("--claim", help="A claim code from the main site's admin: it gives the origin and the sign-in (#1547)")
     parser.add_argument("--main-site", help=f"The main site a claim code is from (default {MAIN_ORIGIN})")
     parser.add_argument("--answers", type=Path, help="A JSON file of these values, as the install image writes it (#1529)")
     parser.add_argument("--client-id", help="The issuer's client for carrel (default carrel-mcp)")

@@ -105,7 +105,11 @@ func (c OIDCConfig) identity(claims D) (D, error) {
 		}
 	}
 	username, ok := claims[c.UsernameClaim].(string)
-	if !ok || username == "" || str(claims["sub"]) == "" || (!admin && !active) {
+	if !ok || username == "" {
+		// The log names the claim: an approval that set the groups but not the name looks the same otherwise (#1557).
+		return nil, fmt.Errorf("%w: the token has no %s", errNoMembership, c.UsernameClaim)
+	}
+	if str(claims["sub"]) == "" || (!admin && !active) {
 		return nil, errNoMembership
 	}
 	return D{"sub": claims["sub"], "username": username, "admin": admin, "projects": projects}, nil
