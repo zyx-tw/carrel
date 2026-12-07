@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"net/url"
+	"strings"
 )
 
 // webFonts are the fonts the site's own pages load (the home, consent and
@@ -97,9 +99,29 @@ func (a *App) webPage(w http.ResponseWriter, r *http.Request, o *OAuth) {
 		crumb = "<span>" + html.EscapeString(o.Organization) + `</span><span aria-hidden="true">/</span><span>Carrel</span>`
 	}
 	v := webVersion
+	current := func(path string) string {
+		if r.URL.Path == path {
+			return ` aria-current="page"`
+		}
+		return ""
+	}
+	nav := `<a href="/"` + current("/") + `>Machines</a>`
+	if boolean(who["admin"]) {
+		nav += `<a href="/admin"` + current("/admin") + `>Admin</a>`
+	}
 	fmt.Fprintf(w, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Carrel</title>`+
 		`<link rel="stylesheet" href="/web/app.css?v=%s"><script type="module" src="/web/app.js?v=%s"></script></head>`+
-		`<body data-user="%s"><header class="top"><a class="crumb" href="/">%s</a><nav><a href="/" aria-current="page">Machines</a>`+
+		`<body data-user="%s" data-issuer-admin="%s"><header class="top"><a class="crumb" href="/">%s</a><nav>%s`+
 		`<form method="post" action="/signout"><button class="link">Sign out</button></form></nav></header><main id="app" aria-busy="true"></main></body></html>`,
-		v, v, html.EscapeString(str(who["username"])), crumb)
+		v, v, html.EscapeString(str(who["username"])), html.EscapeString(a.issuerAdminURL()), crumb, nav)
+}
+
+// issuerAdminURL is where an admin adds people to the site's groups: the
+// Keycloak admin console of the realm, or the issuer itself.
+func (a *App) issuerAdminURL() string {
+	c := a.Platform.Config
+	if c.KeycloakURL != "" && c.KeycloakRealm != "" {
+		return strings.TrimRight(c.KeycloakURL, "/") + "/admin/" + url.PathEscape(c.KeycloakRealm) + "/console/"
+	}
+	return c.Issuer
 }

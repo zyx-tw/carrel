@@ -94,6 +94,13 @@ func (a *App) oauthRoutes(mux *http.ServeMux, origin, issuer string, ep *endpoin
 	mux.HandleFunc("GET /fonts/{name}", serveFont)
 	mux.HandleFunc("GET /web/{name}", serveWebAsset)
 	mux.HandleFunc("POST /signout", oauth.signOut)
+	mux.HandleFunc("GET /admin", func(w http.ResponseWriter, r *http.Request) {
+		if sessionID(r) == "" {
+			http.Redirect(w, r, "/", 303)
+			return
+		}
+		a.webPage(w, r, oauth)
+	})
 	mux.HandleFunc("GET /m/{name}", func(w http.ResponseWriter, r *http.Request) {
 		if sessionID(r) == "" {
 			http.Redirect(w, r, "/", 303)

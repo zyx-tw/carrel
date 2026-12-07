@@ -2970,10 +2970,15 @@
     },
     {
       "name": "audit_list",
-      "description": "Read your tenant's latest 100 audit entries; secrets and guest commands are redacted.",
+      "description": "Read your tenant's latest 100 audit entries (admin: all true reads the whole site's); secrets and guest commands are redacted.",
       "inputSchema": {
         "type": "object",
         "properties": {
+          "all": {
+            "type": "boolean",
+            "default": false,
+            "description": "Admin only: the latest 100 entries of every tenant. Not combined with tenant."
+          },
           "tenant": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$"

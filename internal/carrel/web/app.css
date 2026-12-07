@@ -84,3 +84,6 @@ input.narrow { width: 8rem; }
 section > h2 > span { display: flex; align-items: center; gap: .5rem; }
 select { cursor: pointer; font-weight: 500; }
 a.row:hover { background: color-mix(in oklch, var(--muted) 50%, transparent); }
+.row.center { justify-content: center; }
+a.button { display: inline-flex; align-items: center; height: 2.5rem; padding: 0 .5rem; color: var(--muted-foreground); font-weight: 500; }
+a.button:hover { color: var(--foreground); }
