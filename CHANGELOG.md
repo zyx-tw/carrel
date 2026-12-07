@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.50.1](https://github.com/zyx-tw/carrel/compare/v0.50.0...v0.50.1) (2026-12-07)
+
+
+### Bug fixes
+
+* rebuild DNS proxy bodies from an allowlist, and never let an agent image erase a carrel disk ([#1555](https://github.com/zyx-tw/carrel/issues/1555)) ([6a9e95e](https://github.com/zyx-tw/carrel/commit/6a9e95ebdf6e90605e00137eae716444d8d8f81d))
+
 ## [0.50.0](https://github.com/zyx-tw/carrel/compare/v0.49.0...v0.50.0) (2026-12-07)
 
 
