@@ -10,7 +10,7 @@ import (
 // no_machines and no_gateway, and nodes stays empty.
 func TestNoMachinesConfig(t *testing.T) {
 	base := func() Config {
-		return Config{Origin: "https://carrel.zyx.tw", Domain: "zyx.tw", Database: "x.db", SSHJump: true,
+		return Config{Origin: "https://carrel.zyx.tw", Domain: "zyx.tw", Database: "x.db",
 			Issuer: "https://auth.carrel.zyx.tw/realms/carrel", OIDC: OIDCConfig{AdminGroups: []string{"carrel-admins"}, MemberGroups: []string{"carrel-members"}}}
 	}
 	ok := base()
@@ -49,7 +49,7 @@ func TestNoMachinesWhoami(t *testing.T) {
 	zone := specialZone
 	t.Cleanup(func() { specialZone = zone })
 	p := NewPlatform(s, b, Config{Origin: "https://carrel.test", Domain: "test", Issuer: "https://issuer.test", OIDC: testOIDC,
-		SSHJump: true, NoGateway: true, NoMachines: true}.WithDefaults())
+		NoGateway: true, NoMachines: true}.WithDefaults())
 	t.Cleanup(func() { p.Close(); s.DB.Close() })
 	app := NewApp(p, testVerifier{who: person("carol", true)})
 	headers := map[string]string{"Authorization": "Bearer test", "Content-Type": "application/json", "Accept": "application/json, text/event-stream"}

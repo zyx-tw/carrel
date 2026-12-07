@@ -442,7 +442,8 @@ func (c Config) Validate() error {
 	}
 	// The guest firewall admits SSH from the tenant and the infra
 	// containers only: with no public port, the jump host is the way in.
-	if c.PublicAddress == "" && !c.SSHJump {
+	// A site with no machines has no SSH to reach.
+	if c.PublicAddress == "" && !c.SSHJump && !c.NoMachines {
 		return errors.New("a site with no public_address needs ssh_jump: its machines have no public SSH port")
 	}
 	if c.CertificateBudget < 0 || c.CertificateBudget > 50 {
