@@ -298,6 +298,9 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 				}
 			}
 		}
+		if want := obj(a["labels"]); tool == "machine_list" && len(want) > 0 {
+			out = slices.DeleteFunc(out, func(m D) bool { return !hasLabels(m, want) })
+		}
 		return D{"machines": out}
 	case "machine_create":
 		// A resumed creation finds the allocation its operation already made.
@@ -373,6 +376,8 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 		return e.Media(tool, e.Machine(t, a["machine"]), a, t)
 	case "machine_rename":
 		return e.RenameMachine(a, t)
+	case "machine_labels_update":
+		return e.LabelMachine(a, t)
 	case "machine_access_update":
 		return e.MachineAccess(a, w, t)
 	case "database_access_update":

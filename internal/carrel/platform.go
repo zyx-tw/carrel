@@ -530,7 +530,17 @@ func validateBootstrapArguments(tool string, args D) {
 	}
 }
 
+// MachineSpec is the record a machine_create or a deployment machine asks
+// for, with the caller's own labels (#1476).
 func (e *Execution) MachineSpec(t, a D, dry bool) D {
+	m := e.machineSpec(t, a, dry)
+	if labels := obj(a["labels"]); len(labels) > 0 {
+		m["labels"] = labels
+	}
+	return m
+}
+
+func (e *Execution) machineSpec(t, a D, dry bool) D {
 	if find(e.S.Objects("machines", integer(t["n"])), func(m D) bool { return m["name"] == a["name"] }) != nil || e.frozenMachine(t, a["name"]) != nil || e.goneMachine(t, a["name"]) != nil {
 		fail("conflict", "Machine name is already allocated", D{"recovery": "revise_request", "machine": a["name"]})
 	}
@@ -628,7 +638,7 @@ func plannedMachine(m D) D {
 	if len(arr(m["ssh_keys"])) == 0 && !unmanaged(m) {
 		req = append(req, "ssh_public_key")
 	}
-	return merge(pick(m, "name", "kind", "image", "cpu", "memory_mb", "disk_gb", "data_disk_gb", "swap_mb", "nested_virt", "packages", "health_checks", "network_access", "database"), D{"state": "planned", "reserved": false, "requirements": req})
+	return merge(pick(m, "name", "kind", "image", "cpu", "memory_mb", "disk_gb", "data_disk_gb", "swap_mb", "nested_virt", "packages", "health_checks", "network_access", "database", "labels"), D{"state": "planned", "reserved": false, "requirements": req})
 }
 func mutationResult(before, result D, dry bool) D {
 	after := obj(fallback(result, "quota_after", before))
