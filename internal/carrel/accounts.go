@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html"
 	"io"
 	"net/http"
 	"net/url"
@@ -40,6 +39,10 @@ const (
 	accountInviteTTL = 48 * 3600
 	// maxPendingAccounts bounds sign-ups waiting for an admin.
 	maxPendingAccounts = 20
+	// pendingAccountTTL is how long a sign-up waits for an admin before it
+	// is dropped and its name is free again; one address holds at most one
+	// waiting sign-up (#1554).
+	pendingAccountTTL = 24 * 3600
 )
 
 // Account states. invited has no passkey yet; pending signed up and waits
@@ -102,6 +105,17 @@ func accountsOpen(s *Store) bool {
 	return false
 }
 
+// expirePending drops sign-ups no admin approved within pendingAccountTTL,
+// with their names, so the people behind them may sign up again.
+func expirePending(tx *Store) {
+	for _, a := range tx.SiteRows(accountKind) {
+		if a["state"] == accountPending && time.Now().Unix()-int64(integer(a["created_at"])) > pendingAccountTTL {
+			tx.SiteRemove(accountKind, str(a["sub"]))
+			tx.SiteRemove(accountNameKind, str(a["username"]))
+		}
+	}
+}
+
 func countAccounts(s *Store, state string) int {
 	n := 0
 	for _, a := range s.SiteRows(accountKind) {
@@ -149,7 +163,7 @@ func inviteAccount(tx *Store, origin, name string, admin bool) D {
 	tx.Exec("DELETE FROM oauth WHERE kind='account_invite' AND json_extract(data,'$.sub')=?", a["sub"])
 	token := random(32)
 	tx.OAuthPut("account_invite", digest(token), D{"sub": a["sub"]}, accountInviteTTL)
-	return D{"account": publicAccount(a), "invite_url": origin + "/accounts/invite/" + token, "expires_in": accountInviteTTL}
+	return D{"account": publicAccount(a), "invite_url": origin + "/accounts/invite#" + token, "expires_in": accountInviteTTL}
 }
 
 // InviteAccount is carrel -invite-account: the way to the first admin, and
@@ -174,6 +188,7 @@ func InviteAccount(store *Store, cfg Config, name string, admin bool) (result D,
 // localIssuer is Carrel as its own issuer.
 type localIssuer struct {
 	store        *Store
+	trustedProxy string
 	origin       string
 	issuer       string
 	clientID     string
@@ -181,12 +196,12 @@ type localIssuer struct {
 	wa           *webauthn.WebAuthn
 }
 
-func newLocalIssuer(store *Store, origin, clientID, organization string) *localIssuer {
+func newLocalIssuer(store *Store, origin, clientID, organization, trustedProxy string) *localIssuer {
 	u, err := url.Parse(origin)
 	must(err)
 	wa, err := webauthn.New(&webauthn.Config{RPID: u.Hostname(), RPDisplayName: "Carrel", RPOrigins: []string{origin}})
 	must(err)
-	return &localIssuer{store: store, origin: origin, issuer: origin + "/accounts", clientID: clientID, organization: organization, wa: wa}
+	return &localIssuer{store: store, trustedProxy: trustedProxy, origin: origin, issuer: origin + "/accounts", clientID: clientID, organization: organization, wa: wa}
 }
 
 // endpoint answers what upstream would send to an external issuer.
@@ -257,8 +272,15 @@ func (l *localIssuer) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /accounts/signin", l.json(l.signin))
 	mux.HandleFunc("GET /accounts/signup", l.signupPage)
 	mux.HandleFunc("POST /accounts/signup", l.json(l.signup))
-	mux.HandleFunc("GET /accounts/invite/{token}", l.invitePage)
-	mux.HandleFunc("POST /accounts/invite/{token}", l.json(l.invite))
+	// The token is in the fragment, which no request carries: the page
+	// posts it, so access logs and Referer never hold it (#1554).
+	mux.HandleFunc("GET /accounts/invite", l.invitePage)
+	mux.HandleFunc("POST /accounts/invite", l.json(l.invite))
+	// Links made before the fragment move there.
+	mux.HandleFunc("GET /accounts/invite/{token}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		http.Redirect(w, r, "/accounts/invite#"+url.PathEscape(r.PathValue("token")), 303)
+	})
 }
 
 // json runs a passkey step: a same-origin JSON request, answered in JSON.
@@ -419,25 +441,30 @@ func (l *localIssuer) signup(r *http.Request, body D) D {
 	c, session := l.takeCeremony(str(body["ceremony"]))
 	u := account{D{"sub": c["sub"], "username": c["username"], "passkeys": "[]"}}
 	cred := l.finishRegistration(u, session, body)
+	from := digest("signup:" + clientIP(r, l.trustedProxy))
 	l.store.Transaction(func(tx *Store) {
+		expirePending(tx)
 		if countAccounts(tx, accountPending) >= maxPendingAccounts {
 			fail("busy", "Too many sign-ups are waiting for an admin. Try again later.")
 		}
+		for _, p := range tx.SiteRows(accountKind) {
+			if p["state"] == accountPending && p["signup_from"] == from {
+				fail("busy", "A sign-up from this address is already waiting for an admin. Try again once they answer it, or after a day.")
+			}
+		}
 		// The passkey names the sub it was made for.
 		a := newAccount(tx, str(c["sub"]), str(c["username"]), accountPending, false)
+		a.D["signup_from"] = from
 		a.setCredentials([]webauthn.Credential{*cred})
 		tx.SitePut(accountKind, str(a.D["sub"]), a.D)
 	})
 	return D{"message": "Your account is waiting for an admin. Sign in once they approve it."}
 }
 
+// invitePage is the same page for every link: the token stays in the
+// fragment until the button posts it.
 func (l *localIssuer) invitePage(w http.ResponseWriter, r *http.Request) {
-	a := l.invited(r.PathValue("token"))
-	if a == nil {
-		accountPage(w, 404, l.organization, "Invitation", `<div><h1>Invitation</h1><p>This link has expired or was used. Ask your admin for a new one.</p></div><a class="button" href="/">Home</a>`)
-		return
-	}
-	accountPage(w, 200, l.organization, "Invitation", `<div><h1>Welcome, `+html.EscapeString(str(a["username"]))+`</h1></div>`+
+	accountPage(w, 200, l.organization, "Invitation", `<div><h1>Invitation</h1></div>`+
 		`<button class="primary" data-step="invite">Create passkey</button><p role="status"></p>`)
 }
 
@@ -452,7 +479,7 @@ func (l *localIssuer) invited(token string) D {
 // invite sets up the passkey an invitation was for. It replaces any passkey
 // the account had and activates it, unless an admin revoked it.
 func (l *localIssuer) invite(r *http.Request, body D) D {
-	token := r.PathValue("token")
+	token := str(body["token"])
 	a := l.invited(token)
 	if a == nil {
 		fail("expired", "This link has expired or was used. Ask your admin for a new one.")
@@ -525,6 +552,7 @@ func (e *Execution) requireAccounts() {
 func (e *Execution) accountTool(tool string, a, w D) D {
 	e.requireAccounts()
 	if tool == "account_list" {
+		e.Transaction(func(tx *Execution) { expirePending(tx.S) })
 		out := []D{}
 		for _, acct := range e.S.SiteRows(accountKind) {
 			out = append(out, publicAccount(acct))

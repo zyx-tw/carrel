@@ -53,12 +53,13 @@ async function post(path, body) {
   return data;
 }
 
-// run makes or uses a passkey at path. first holds what the options need.
-async function run(path, first, create) {
-  const start = await post(path, first);
+// run makes or uses a passkey at path. first holds what the options need;
+// keep goes with both requests.
+async function run(path, first, create, keep = {}) {
+  const start = await post(path, { ...keep, ...first });
   const options = create ? creationOptions(start.options) : requestOptions(start.options);
   const credential = create ? await navigator.credentials.create({ publicKey: options }) : await navigator.credentials.get({ publicKey: options });
-  return post(path, { ceremony: start.ceremony, credential: credentialJSON(credential) });
+  return post(path, { ...keep, ceremony: start.ceremony, credential: credentialJSON(credential) });
 }
 
 function show(text) {
@@ -104,7 +105,9 @@ const invite = document.querySelector("[data-step=invite]");
 if (invite) {
   invite.addEventListener("click", () =>
     step(invite, async () => {
-      const done = await run(location.pathname, {}, true);
+      // The token is in the fragment, so no request line or Referer holds it.
+      const done = await run("/accounts/invite", {}, true, { token: decodeURIComponent(location.hash.slice(1)) });
+      history.replaceState(null, "", location.pathname);
       invite.hidden = true;
       show(done.message);
       const next = document.createElement("a");
