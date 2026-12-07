@@ -551,7 +551,10 @@ def test_an_agent_install_on_bios_turns_off_for_the_stick_to_come_out():
 def test_a_report_url_check_agent_refuses_gets_no_token(monkeypatch):
     # Review of 2026-12-07: the token never goes over plain http by mistake.
     assert installer.agent_reporter({"report_url": "http://x.test/r", "report_token": "cit_t"}).url is None
-    assert installer.agent_reporter({"report_url": "http://x.test/r", "insecure_report_url": True}).url == "http://x.test/r"
+    assert (
+        installer.agent_reporter({"report_url": "http://x.test/r", "insecure_report_url": True}).url
+        == "http://x.test/r"
+    )
     assert installer.agent_reporter({"report_url": "https://[::1", "report_token": "cit_t"}).url is None
     assert installer.agent_reporter([]).url is None
     assert installer.agent_reporter({"report_url": "https://x.test/r"}).url == "https://x.test/r"
