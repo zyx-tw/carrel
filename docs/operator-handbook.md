@@ -929,11 +929,14 @@ Upgrades on the admin page). `carrel-setup` turns them on for a site it installs
 unless an admin chose before; a site deployed by hand, such as B09 or staging, stays off. The
 window is the host's local time, 03:00 to 05:00 unless changed. The timer:
 
+- installs one release a run, so a site three releases behind takes three hours;
 - waits while operations are active, and tries again at the next hour;
-- holds a release that failed and does not try it again until a person runs
-  `carrel upgrade apply`;
-- holds the release a `carrel upgrade rollback` left;
+- stops after a release fails, or after any rollback (also `install-control.py rollback`), until
+  a person runs `carrel upgrade apply`;
 - writes each run's result where `upgrade_get` and the admin page show it.
+
+The archive is checked against the `SHA256SUMS` of the same GitHub release: this catches a broken
+download, not a release someone with write access to the repository replaced.
 
 A release that migrated the database and then failed its health check leaves a schema the
 previous binary refuses: carrel stays down and the run reports `failed`. Restore the copy taken
@@ -952,8 +955,9 @@ database:
 
 ### Roll back the running release
 
-On the first exit node, run `python3 /var/lib/carrel/<newest go-upgrade-*>/install-control.py rollback`.
-It undoes the upgrade that installed the running release:
+On the first exit node, run `carrel upgrade rollback`, which runs
+`python3 /var/lib/carrel/<newest go-upgrade-*>/install-control.py rollback` and stops automatic
+upgrades until a person runs `carrel upgrade apply`. It undoes the upgrade that installed the running release:
 
 - It picks the newest stage whose `release.json` matches the installed one and whose previous
   release differs. A newer upgrade that failed and put the previous release back is skipped, and so

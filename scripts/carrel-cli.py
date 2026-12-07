@@ -22,9 +22,10 @@ previous release back when the new one fails its health check.
 as root: the same tools as MCP, the REST API and the admin page.
 
 With --auto the run does nothing unless an admin turned automatic upgrades on
-(upgrade_update) and the host's local time is inside the window. A release
-that failed is held: the timer does not try it again until a person runs
-`carrel upgrade apply`. A rollback holds the release it left.
+(upgrade_update) and the host's local time is inside the window, and it
+installs one release a run. After a release failed, or a rollback (this
+command's or install-control.py's), the timer stops until a person runs
+`carrel upgrade apply`.
 """
 
 import argparse
@@ -49,6 +50,8 @@ DOWNLOADS = STAGES / "upgrade"
 STATE = STAGES / "upgrade-state.json"
 LOCK = STAGES / "upgrade.lock"
 TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
+# The first release whose binary has `carrel tool`.
+TOOL_SINCE = (0, 51, 0)
 # Refusals before anything changed: the deploy can run again later.
 LATER = ("Active operations", "another deploy-go.py --local is running")
 
@@ -60,13 +63,27 @@ def version_key(tag):
     return tuple(int(x) for x in m.groups())
 
 
-def run(argv, **kwargs):
-    return subprocess.run(argv, text=True, capture_output=True, check=False, **kwargs)
+def run(argv, timeout=120, **kwargs):
+    try:
+        return subprocess.run(argv, text=True, capture_output=True, check=False, timeout=timeout, **kwargs)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(argv, 124, "", f"{argv[0]} did not finish in {timeout} s")
+
+
+def has_tool(current):
+    """Whether a binary of this release has `carrel tool`. An older one reads
+    no arguments: `carrel tool ...` would start it as a server, as root."""
+    try:
+        return current is not None and version_key("v" + current["version"]) >= TOOL_SINCE
+    except (KeyError, ValueError):
+        return False
 
 
 def tool(name, args=None, runner=run):
     """Call a tool of the serving carrel; returns its answer, or None when
-    carrel does not answer or does not know the tool."""
+    carrel does not answer, does not know the tool or is too old for it."""
+    if not has_tool(running(runner)):
+        return None
     argv = ["pct", "exec", CT, "--", BINARY, "tool", name or "list"]
     if args is not None:
         argv.append(json.dumps(args))
@@ -136,9 +153,9 @@ def fetch(tag, get=download):
         get(f"https://github.com/{REPO}/releases/download/{tag}/{file}", work / file)
     sums = {}
     for line in (work / "SHA256SUMS").read_text().splitlines():
-        if line.strip():
-            digest, file = line.split()
-            sums[file.lstrip("*")] = digest
+        fields = line.split(None, 1)
+        if len(fields) == 2:
+            sums[fields[1].strip().lstrip("*")] = fields[0]
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     if sums.get(archive.name) != digest:
         raise SystemExit(f"The archive of {tag} does not match its SHA256SUMS: nothing was installed")
@@ -156,7 +173,13 @@ def fetch(tag, get=download):
 def install(tag, runner=None, get=download):
     """Install one release with its own deploy-go.py. Returns ("ok" | "later"
     | "failed", detail): later is a refusal before anything changed."""
-    archive, digest, script = fetch(tag, get)
+    try:
+        archive, digest, script = fetch(tag, get)
+    except OSError as error:
+        # The network, or a release whose files are not uploaded yet.
+        return "later", f"{tag} could not be downloaded: {error}"[:500]
+    except SystemExit as error:
+        return "failed", str(error)[:500]
     argv = ["python3", str(script), "--local", "--release", tag, "--archive", str(archive), "--archive-sha256", digest]
     done = (runner or (lambda a: subprocess.run(a, text=True, capture_output=True, check=False)))(argv)
     shutil.rmtree(DOWNLOADS / tag, ignore_errors=True)
@@ -190,6 +213,16 @@ def in_window(window, now=None):
     return a <= minute < b if a <= b else minute >= a or minute < b
 
 
+def rolled_back():
+    """Releases a rollback left: a stage marked rolled-back names them."""
+    out = set()
+    for stage in STAGES.glob("go-upgrade-*"):
+        if (stage / "rolled-back").exists():
+            with contextlib.suppress(OSError, ValueError, KeyError):
+                out.add("v" + json.loads((stage / "release.json").read_text())["version"])
+    return out
+
+
 def apply(args, out, runner=run, installer=install, published=None, now=None):
     current = running(runner)
     if not current:
@@ -210,14 +243,22 @@ def apply(args, out, runner=run, installer=install, published=None, now=None):
     out.update({"from": version, "latest": latest, "steps": steps})
     state = load_state()
     if not steps:
+        if not args.auto and state.pop("held", None):
+            save_state(state)
         out["result"] = "up_to_date"
         report(args, out, runner)
         return 0
-    if args.auto and state.get("held") in steps:
-        out["result"], out["to"] = "held", state["held"]
-        out["detail"] = f"{state['held']} failed before: run carrel upgrade apply to try it again"
-        report(args, out, runner)
-        return 0
+    if args.auto:
+        # After a failure or a rollback the timer stops until a person runs
+        # carrel upgrade apply: also one that failed after its health check.
+        held = state.get("held") or next((t for t in steps if t in rolled_back()), None)
+        if held:
+            out["result"], out["to"] = "held", held
+            out["detail"] = f"{held} failed or was rolled back: run carrel upgrade apply to go on"
+            report(args, out, runner)
+            return 0
+        # One release a run: the next run, an hour later, takes the next.
+        steps = steps[:1]
     done = []
     for tag in steps:
         result, detail = installer(tag)
@@ -321,6 +362,9 @@ def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["tool"]:
         # The binary in CT 100 prints for people or, with --json, for programs.
+        if not has_tool(running()):
+            print("carrel tool needs carrel v0.51.0 or newer in CT 100", file=sys.stderr)
+            return 2
         return subprocess.run(["pct", "exec", CT, "--", BINARY, *argv], check=False).returncode
     parser = argparse.ArgumentParser(prog="carrel", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--json", action="store_true", help="print one JSON object")

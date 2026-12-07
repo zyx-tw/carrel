@@ -788,7 +788,7 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/carrel upgrade apply --auto
-TimeoutStartSec=3h
+TimeoutStartSec=infinity
 """,
     "carrel-upgrade.timer": """[Unit]
 Description=Look for a newer Carrel release every hour

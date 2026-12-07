@@ -16,17 +16,18 @@ spec = importlib.util.spec_from_file_location("carrel_cli", ROOT / "scripts" / "
 cli = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cli)
 
-PUBLISHED = [{"tag": t} for t in ("v0.49.0", "v0.50.0", "v0.50.1", "v0.51.0", "v0.52.0")]
+PUBLISHED = [{"tag": t} for t in ("v0.49.0", "v0.50.0", "v0.50.1", "v0.51.0", "v0.52.0", "v0.53.0")]
 
 
 @pytest.fixture(autouse=True)
 def scratch(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "STATE", tmp_path / "upgrade-state.json")
     monkeypatch.setattr(cli, "DOWNLOADS", tmp_path / "upgrade")
+    monkeypatch.setattr(cli, "STAGES", tmp_path)
     return tmp_path
 
 
-def box(version="0.50.1", setting=None):
+def box(version="0.51.0", setting=None):
     """A fake host: CT 100's binary is version, and upgrade_get answers setting."""
     calls = []
 
@@ -55,9 +56,9 @@ def args(**kw):
 
 
 def test_the_plan_goes_one_release_at_a_time():
-    assert cli.plan("v0.50.0", PUBLISHED) == ["v0.50.1", "v0.51.0", "v0.52.0"]
+    assert cli.plan("v0.50.0", PUBLISHED) == ["v0.50.1", "v0.51.0", "v0.52.0", "v0.53.0"]
     assert cli.plan("v0.50.0", PUBLISHED, "v0.51.0") == ["v0.50.1", "v0.51.0"]
-    assert cli.plan("v0.52.0", PUBLISHED) == []
+    assert cli.plan("v0.53.0", PUBLISHED) == []
     with pytest.raises(SystemExit):
         cli.plan("v0.52.0", PUBLISHED, "v0.50.1")
 
@@ -101,6 +102,18 @@ def test_an_archive_is_installed_only_when_it_matches_its_sums():
     bad = release_files("v0.51.0", tamper=True)
     with pytest.raises(SystemExit, match="SHA256SUMS"):
         cli.fetch("v0.51.0", lambda url, path: path.write_bytes(bad[url.rsplit("/", 1)[1]]))
+    # A line that is not "digest  file" is skipped, not a traceback.
+    odd = {**files, "SHA256SUMS": b"garbage\n" + files["SHA256SUMS"]}
+    cli.fetch("v0.51.0", lambda url, path: path.write_bytes(odd[url.rsplit("/", 1)[1]]))
+
+
+def test_a_download_that_fails_waits_and_a_bad_sum_fails():
+    def offline(url, path):
+        raise OSError("network is unreachable")
+
+    assert cli.install("v0.51.0", lambda argv: pytest.fail("ran"), offline)[0] == "later"
+    bad = release_files("v0.51.0", tamper=True)
+    assert cli.install("v0.51.0", lambda argv: pytest.fail("ran"), lambda url, path: path.write_bytes(bad[url.rsplit("/", 1)[1]]))[0] == "failed"
 
 
 def test_install_runs_the_releases_own_deploy_go(monkeypatch):
@@ -122,9 +135,27 @@ def test_apply_steps_through_every_release_and_reports():
     installed = []
     out = {}
     assert cli.apply(args(), out, run, lambda tag: (installed.append(tag), ("ok", ""))[1], PUBLISHED) == 0
-    assert installed == ["v0.51.0", "v0.52.0"]
-    assert out["result"] == "upgraded" and out["to"] == "v0.52.0"
-    assert reports(calls) == [{"result": "upgraded", "from": "v0.50.1", "to": "v0.52.0", "latest": "v0.52.0"}]
+    assert installed == ["v0.52.0", "v0.53.0"]
+    assert out["result"] == "upgraded" and out["to"] == "v0.53.0"
+    assert reports(calls) == [{"result": "upgraded", "from": "v0.51.0", "to": "v0.53.0", "latest": "v0.53.0"}]
+
+
+def test_auto_installs_one_release_a_run():
+    run, _ = box(setting={"auto": True, "window": "00:00-23:59"})
+    installed = []
+    out = {}
+    assert cli.apply(args(auto=True), out, run, lambda tag: (installed.append(tag), ("ok", ""))[1], PUBLISHED) == 0
+    assert installed == ["v0.52.0"] and out["to"] == "v0.52.0"
+
+
+def test_tool_is_not_run_on_a_binary_older_than_it():
+    # An older binary reads no arguments: `carrel tool` would start a server.
+    run, calls = box("0.50.1", setting={"auto": True, "window": "00:00-23:59"})
+    assert cli.tool("upgrade_get", runner=run) is None
+    assert not any("tool" in c for c in calls)
+    out = {}
+    assert cli.apply(args(auto=True), out, run, lambda tag: pytest.fail("installed"), PUBLISHED) == 0
+    assert out["result"] == "off"
 
 
 def test_auto_does_nothing_when_off_or_outside_the_window():
@@ -144,10 +175,9 @@ def test_a_failed_release_is_held_until_a_person_applies_it():
     out = {}
     failing = lambda tag: ("failed", "health check failed") if tag == "v0.52.0" else ("ok", "")
     assert cli.apply(args(auto=True), out, run, failing, PUBLISHED) == 1
-    assert out["result"] == "failed" and out["to"] == "v0.52.0" and out["upgraded"] == ["v0.51.0"]
+    assert out["result"] == "failed" and out["to"] == "v0.52.0" and out["upgraded"] == []
     assert json.loads(cli.STATE.read_text())["held"] == "v0.52.0"
-    # The box is now at v0.51.0; the timer does not try v0.52.0 again.
-    run, calls = box("0.51.0", setting={"auto": True, "window": "00:00-23:59"})
+    # The timer does not try v0.52.0 again.
     out = {}
     assert cli.apply(args(auto=True), out, run, lambda tag: pytest.fail("retried"), PUBLISHED) == 0
     assert out["result"] == "held" and reports(calls)[0]["result"] == "held"
@@ -155,6 +185,26 @@ def test_a_failed_release_is_held_until_a_person_applies_it():
     out = {}
     assert cli.apply(args(), out, run, lambda tag: ("ok", ""), PUBLISHED) == 0
     assert "held" not in json.loads(cli.STATE.read_text())
+
+
+def test_a_rollback_by_hand_stops_the_timer():
+    stage = cli.STAGES / "go-upgrade-1"
+    stage.mkdir()
+    (stage / "release.json").write_text(json.dumps({"version": "0.52.0"}))
+    (stage / "rolled-back").write_text("")
+    run, _ = box(setting={"auto": True, "window": "00:00-23:59"})
+    out = {}
+    assert cli.apply(args(auto=True), out, run, lambda tag: pytest.fail("reinstalled"), PUBLISHED) == 0
+    assert out["result"] == "held" and out["to"] == "v0.52.0"
+
+
+def test_a_person_clears_a_hold_on_the_newest_release():
+    # The newest release failed after its health check and still runs.
+    cli.save_state({"held": "v0.53.0"})
+    run, _ = box("0.53.0", setting={"auto": True, "window": "00:00-23:59"})
+    out = {}
+    assert cli.apply(args(), out, run, lambda tag: pytest.fail("installed"), PUBLISHED) == 0
+    assert out["result"] == "up_to_date" and "held" not in cli.load_state()
 
 
 def test_a_refusal_before_any_change_is_tried_again_later():
@@ -174,14 +224,14 @@ def test_install_tells_a_refusal_from_a_failure(monkeypatch):
 
 
 def test_check_and_status_read_the_box():
-    run, _ = box(setting={"auto": True, "window": "03:00-05:00", "last": {"result": "upgraded", "to": "v0.50.1"}})
+    run, _ = box(setting={"auto": True, "window": "03:00-05:00", "last": {"result": "upgraded", "to": "v0.51.0"}})
     out = {}
     cli.check(out, run, PUBLISHED)
-    assert out["steps"] == ["v0.51.0", "v0.52.0"] and "v0.51.0, v0.52.0" in cli.human("check", out)
+    assert out["steps"] == ["v0.52.0", "v0.53.0"] and "v0.52.0, v0.53.0" in cli.human("check", out)
     out = {}
     cli.status(out, run)
     text = cli.human("status", out)
-    assert "carrel v0.50.1: answers" in text and "on, window 03:00-05:00" in text
+    assert "carrel v0.51.0: answers" in text and "on, window 03:00-05:00" in text
     run, _ = box(setting=None)
     out = {}
     cli.status(out, run)
