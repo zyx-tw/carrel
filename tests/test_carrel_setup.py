@@ -1143,3 +1143,33 @@ def test_the_derived_site_file_keeps_the_issuer_addresses(tmp_path, monkeypatch,
     module.SITE.write_text(json.dumps({"issuer_addresses": ["192.168.1.30:443"]}))
     module.main(["site-file"])
     assert json.loads(capsys.readouterr().out)["issuer_addresses"] == ["192.168.1.30:443"]
+
+
+def test_setup_turns_automatic_upgrades_on_unless_an_admin_chose(capsys):
+    from types import SimpleNamespace
+
+    def box(answer):
+        calls = []
+
+        def run(argv, **kwargs):
+            calls.append(argv)
+            name = argv[argv.index("tool") + 1]
+            body = answer if name == "upgrade_get" else {"ok": True, "auto": True}
+            return SimpleNamespace(returncode=0, stdout=json.dumps(body), stderr="")
+
+        return run, calls
+
+    module = load()
+    run, calls = box({"ok": True, "auto": False, "window": "03:00-05:00"})
+    module.automatic_upgrades(run)
+    assert json.loads(calls[-1][calls[-1].index("upgrade_update") + 1]) == {"auto": True}
+    # An admin turned it off before: setup leaves it.
+    run, calls = box(
+        {"ok": True, "auto": False, "window": "03:00-05:00", "changed_at": "2026-12-08T00:00:00Z"}
+    )
+    module.automatic_upgrades(run)
+    assert len(calls) == 1
+    # A release from before the tool: nothing to turn on.
+    run, calls = box({"ok": False, "error": {"code": "not_found"}})
+    module.automatic_upgrades(run)
+    assert len(calls) == 1

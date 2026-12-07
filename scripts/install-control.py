@@ -760,6 +760,7 @@ def install(stage, version):
     finally:
         # Absent only when a first install failed before its units existed.
         subprocess.run(["pct", "exec", CT, "--", "systemctl", "enable", "--now", "carrel-backup.timer"], check=False)
+    host_command(stage)
     # The node's agent starts or stops only now, against a healthy control
     # plane: a failed upgrade above never touched it.
     agents(stage)
@@ -776,6 +777,46 @@ def install(stage, version):
         shutil.rmtree(old)
     # After everything the site needs: a jump host that does not answer holds nothing up.
     warn_jump(stage)
+
+
+HOST_COMMAND = Path("/usr/local/sbin/carrel")
+HOST_UNITS = {
+    "carrel-upgrade.service": """[Unit]
+Description=Carrel automatic upgrade, when an admin turned it on (upgrade_update)
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/carrel upgrade apply --auto
+TimeoutStartSec=infinity
+""",
+    "carrel-upgrade.timer": """[Unit]
+Description=Look for a newer Carrel release every hour
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=900
+[Install]
+WantedBy=timers.target
+""",
+}
+
+
+def host_command(stage):
+    """Install root's carrel command and its upgrade timer on this host (#1568, #1567).
+
+    Kept across a rollback: it only installs releases through their own
+    deploy-go.py, and it holds a release that failed or was rolled back. The
+    timer does nothing until an admin turns automatic upgrades on."""
+    script = stage / "carrel-cli.py"
+    if not script.is_file():
+        return
+    run("install", "-m", "755", script, str(HOST_COMMAND) + ".next")
+    os.replace(str(HOST_COMMAND) + ".next", HOST_COMMAND)
+    for name, text in HOST_UNITS.items():
+        (UNIT_DIR / name).write_text(text)
+    run("systemctl", "daemon-reload")
+    # enable --now only starts a stopped timer: a running upgrade is not touched.
+    run("systemctl", "enable", "--now", "carrel-upgrade.timer")
 
 
 def agents(stage):

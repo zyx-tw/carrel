@@ -50,6 +50,32 @@ jobs:
         with:
           name: carrel-linux-amd64
           path: dist/
+  # Every upgrade works (#1567): this build starts on what the 2 newest
+  # releases wrote, as a site upgrading one release at a time does.
+  upgrade:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27.1"
+      - run: CGO_ENABLED=0 go build -trimpath -o /tmp/new/carrel ./cmd/carrel
+      - run: |
+          tags=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName \
+            --jq '[.[].tagName | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))][0:3][]')
+          olds=()
+          for tag in $tags; do
+            [ "${#olds[@]}" = 2 ] && break
+            mkdir -p "/tmp/$tag"
+            # A release just published may not have its archive yet: skip it.
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'carrel-*-linux-amd64.tar.gz' --dir "/tmp/$tag" || continue
+            tar -xzf /tmp/$tag/carrel-*-linux-amd64.tar.gz -C "/tmp/$tag" --strip-components=2 --wildcards '*/dist/carrel'
+            olds+=("/tmp/$tag/carrel")
+          done
+          [ "${#olds[@]}" = 2 ]
+          scripts/upgrade-test.sh /tmp/new/carrel "${olds[@]}"
+        env:
+          GH_TOKEN: ${{ github.token }}
   python:
     runs-on: ubuntu-latest
     steps:

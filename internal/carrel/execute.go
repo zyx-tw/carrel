@@ -78,7 +78,11 @@ func (p *Platform) Execute(ctx context.Context, tool string, a, w D) (result D) 
 		// The version read is kept, so usage_get can tell versions apart.
 		logged = merge(a, D{"skill_version": obj(r["skill"])["version"]})
 	}
-	e.S.Log(str(w["sub"]), n, tool, logged, "ok")
+	// The upgrade timer reads its setting every hour: that read would bury
+	// the audit people read (review of 2026-12-07).
+	if tool != "upgrade_get" || w["sub"] != rootCaller["sub"] {
+		e.S.Log(str(w["sub"]), n, tool, logged, "ok")
+	}
 	result = merge(D{"ok": true}, r)
 	e.addSuggestions(tool, a, integer(n), result)
 	return result

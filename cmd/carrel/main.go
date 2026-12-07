@@ -47,6 +47,9 @@ func main() {
 		slog.Error("read configuration", "error", err)
 		os.Exit(1)
 	}
+	if flag.Arg(0) == "tool" {
+		os.Exit(toolCommand(content, flag.Args()[1:]))
+	}
 	cfg, err := carrel.LoadConfig(content)
 	if err != nil && (*moveBack || *moveFrozenBack) {
 		// A rollback reads only the database (#1268): a configuration the
@@ -229,7 +232,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	platform.Start()
-	if err := carrel.ServeControl(ctx, carrel.ControlSocket(cfg), platform.ControlHandler(filepath.Dir(*configFile))); err != nil {
+	if err := carrel.ServeControl(ctx, carrel.ControlSocket(cfg), app.ControlHandler(filepath.Dir(*configFile))); err != nil {
 		slog.Error("control_socket_failed", "error", err)
 	}
 	go func() {

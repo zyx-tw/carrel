@@ -520,6 +520,8 @@ func goldenScenario(g *goldenRun) {
 	// Without an orgs block the site registers no organizations.
 	call("admin", "org_create", D{"name": "nycu", "origin": "https://carrel.nycu.example", "dry_run": true}, admin)
 	call("admin", "org_list", D{}, admin)
+	call("admin", "upgrade_get", D{}, admin)
+	call("admin", "upgrade_update", D{"auto": true, "window": "02:00-04:00"}, admin)
 	// A site with an issuer has no Carrel accounts: each names the issuer.
 	call("admin", "account_list", D{}, admin)
 	for _, tool := range accountTools[1:] {

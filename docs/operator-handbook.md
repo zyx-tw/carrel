@@ -901,6 +901,47 @@ A control plane serves its own agent protocol version and the one before it (#56
 one release behind keeps working while its site waits, and a site must not skip a release of the
 control plane.
 
+### The carrel command and automatic upgrades
+
+Every deploy installs root's `carrel` command on the first exit node (`/usr/local/sbin/carrel`,
+#1568) and a timer that runs `carrel upgrade apply --auto` every hour (#1567):
+
+```sh
+carrel status                       # running release, health, upgrade setting, last run
+carrel upgrade check                # the releases that would install next, one at a time
+carrel upgrade apply [--to vX.Y.Z]  # install them, one at a time
+carrel upgrade rollback [--database]  # install-control.py rollback, and hold that release
+carrel tool list                    # the tools, as MCP and the API have them, as root
+carrel tool upgrade_update '{"auto": false}'
+```
+
+Each command prints for people; `--json` prints one JSON object. `carrel tool` reaches the serving
+carrel in CT 100 through its control socket, as an admin named root; the socket is the carrel
+user's file, mode 0600.
+
+`carrel upgrade apply` never skips a release. For each one it downloads the archive and the
+release's `SHA256SUMS`, refuses an archive that does not match, and runs that release's own
+`deploy-go.py --local`, which copies the database first and puts the previous release back when
+the new one fails its health check.
+
+Automatic upgrades are off until an admin turns them on (`upgrade_update`, or Turn on under
+Upgrades on the admin page). `carrel-setup` turns them on for a site it installs from the image,
+unless an admin chose before; a site deployed by hand, such as B09 or staging, stays off. The
+window is the host's local time, 03:00 to 05:00 unless changed. The timer:
+
+- installs one release a run, so a site three releases behind takes three hours;
+- waits while operations are active, and tries again at the next hour;
+- stops after a release fails, or after any rollback (also `install-control.py rollback`), until
+  a person runs `carrel upgrade apply`;
+- writes each run's result where `upgrade_get` and the admin page show it.
+
+The archive is checked against the `SHA256SUMS` of the same GitHub release: this catches a broken
+download, not a release someone with write access to the repository replaced.
+
+A release that migrated the database and then failed its health check leaves a schema the
+previous binary refuses: carrel stays down and the run reports `failed`. Restore the copy taken
+before the upgrade as "What a rollback needs" says; the timer does not do it by itself.
+
 ### What a rollback needs
 
 Release N always reads the data release N-1 wrote. Going back from N to N-1 depends on the
@@ -914,8 +955,9 @@ database:
 
 ### Roll back the running release
 
-On the first exit node, run `python3 /var/lib/carrel/<newest go-upgrade-*>/install-control.py rollback`.
-It undoes the upgrade that installed the running release:
+On the first exit node, run `carrel upgrade rollback`, which runs
+`python3 /var/lib/carrel/<newest go-upgrade-*>/install-control.py rollback` and stops automatic
+upgrades until a person runs `carrel upgrade apply`. It undoes the upgrade that installed the running release:
 
 - It picks the newest stage whose `release.json` matches the installed one and whose previous
   release differs. A newer upgrade that failed and put the previous release back is skipped, and so

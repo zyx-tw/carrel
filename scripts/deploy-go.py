@@ -38,6 +38,7 @@ SCRIPTS = ("install-control.py", "node-agent.py", "configure-reader.py", "config
 # The jump host's push helpers, gone with the push (#1396). The installer of 0.38.0 and older still
 # installs them, so they are staged when the release has them.
 RETIRED = ("jump-sync.py", "jump-cert.py")
+HOST_SCRIPTS = ("carrel-cli.py",)
 # The firewall check and the two installers it renders from; a release from before #1199 has none.
 FIREWALL_CHECK = ("firewall-drift.py", "install-network.py", "bootstrap-platform.py")
 # With --local: CT 100, its configuration and carrel's health endpoint there.
@@ -283,6 +284,8 @@ def main():
         revision = run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True).stdout.strip()
     sources = [artifacts / name for name in BINARIES] + [scripts / name for name in SCRIPTS]
     sources += [scripts / name for name in RETIRED if (scripts / name).is_file()]
+    # Root's carrel command on the host (#1568); a release from before it has none.
+    sources += [scripts / name for name in HOST_SCRIPTS if (scripts / name).is_file()]
     # A development build is this checkout, which has the agent.
     checked = all((scripts / name).is_file() for name in FIREWALL_CHECK)
     if checked:
