@@ -273,9 +273,9 @@ func (a *App) orgRecords(w http.ResponseWriter, r *http.Request, zone, rest stri
 		jsonResponse(w, 200, D{"success": true, "errors": []any{}, "messages": []any{}, "result": kept,
 			"result_info": D{"count": len(kept), "total_count": len(kept), "page": 1, "per_page": len(kept), "total_pages": 1}})
 	case rest == "" && r.Method == "POST":
-		var rec D
-		if json.Unmarshal(body, &rec) != nil || !underZone(str(rec["name"]), zone) || !slices.Contains(orgRecordTypes, str(rec["type"])) {
-			cfError(w, 403, "Only A, AAAA, CNAME and TXT records under "+zone)
+		rec, ok := orgRecord(body, zone, true)
+		if !ok {
+			cfError(w, 403, orgRecordRule+zone)
 			return
 		}
 		status, d := p.orgCloudflare(r.Context(), "POST", "", rec)
@@ -294,9 +294,9 @@ func (a *App) orgRecords(w http.ResponseWriter, r *http.Request, zone, rest stri
 		}
 		var rec D
 		if r.Method != "DELETE" {
-			if json.Unmarshal(body, &rec) != nil || (rec["name"] != nil && !underZone(str(rec["name"]), zone)) ||
-				(rec["type"] != nil && !slices.Contains(orgRecordTypes, str(rec["type"]))) {
-				cfError(w, 403, "Only A, AAAA, CNAME and TXT records under "+zone)
+			var ok bool
+			if rec, ok = orgRecord(body, zone, r.Method == "PUT"); !ok {
+				cfError(w, 403, orgRecordRule+zone)
 				return
 			}
 		}
@@ -305,6 +305,60 @@ func (a *App) orgRecords(w http.ResponseWriter, r *http.Request, zone, rest stri
 	default:
 		cfError(w, 404, "Not found")
 	}
+}
+
+const orgRecordRule = "Only A, AAAA, CNAME and TXT records with name, type, content, ttl, proxied and comment, under "
+
+// orgRecord is the record body a box sent, rebuilt from the keys it may
+// set, each spelled exactly once with a value of its type: anything else is
+// refused, so the main site's token sends Cloudflare only what was checked.
+// whole asks for name and type, as a new or replaced record needs.
+func orgRecord(body []byte, zone string, whole bool) (D, bool) {
+	dec := json.NewDecoder(bytes.NewReader(body))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil, false
+	}
+	rec := D{}
+	for dec.More() {
+		t, err := dec.Token()
+		key, isKey := t.(string)
+		if err != nil || !isKey || rec[key] != nil {
+			return nil, false
+		}
+		var v any
+		if dec.Decode(&v) != nil || v == nil {
+			return nil, false
+		}
+		var fits bool
+		switch key {
+		case "name":
+			n, is := v.(string)
+			fits = is && underZone(n, zone)
+		case "type":
+			ty, is := v.(string)
+			fits = is && slices.Contains(orgRecordTypes, ty)
+		case "content", "comment":
+			_, fits = v.(string)
+		case "ttl":
+			_, fits = v.(float64)
+		case "proxied":
+			_, fits = v.(bool)
+		}
+		if !fits {
+			return nil, false
+		}
+		rec[key] = v
+	}
+	if t, err := dec.Token(); err != nil || t != json.Delim('}') || dec.More() {
+		return nil, false
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, false
+	}
+	if whole && (rec["name"] == nil || rec["type"] == nil) {
+		return nil, false
+	}
+	return rec, true
 }
 
 // orgCloudflare calls the records of the main site's own zone, and returns

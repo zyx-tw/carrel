@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -124,6 +125,40 @@ func TestAnOrganizationClaimsItsName(t *testing.T) {
 	for _, body := range []string{`{"type":"A","name":"www.orgs.test","content":"192.0.2.1"}`, `{"type":"NS","name":"nycu.orgs.test","content":"ns.evil"}`} {
 		if status, _ := dns("POST", records, body, token); status != 403 {
 			t.Fatalf("%s: %d", body, status)
+		}
+	}
+	// Only the exact keys a box writes pass, each once, and the body that goes
+	// on is rebuilt from them (review 12-07).
+	for _, body := range []string{
+		`{"type":"A","Name":"www.orgs.test","content":"192.0.2.1"}`,
+		`{"type":"A","name":"z.nycu.orgs.test","NAME":"www.orgs.test","content":"192.0.2.1"}`,
+		`{"type":"A","TYPE":"NS","name":"n.nycu.orgs.test","content":"ns.evil"}`,
+		`{"type":"A","name":"z.nycu.orgs.test","name":"www.orgs.test","content":"192.0.2.1"}`,
+		`{"type":"A","name":"z.nycu.orgs.test","content":"192.0.2.1","data":{"target":"x"}}`,
+		`{"type":"A","name":"z.nycu.orgs.test","content":"192.0.2.1"} {"name":"www.orgs.test"}`,
+		`{"type":"A","name":"z.nycu.orgs.test","content":192}`,
+	} {
+		if status, _ := dns("POST", records, body, token); status != 403 {
+			t.Fatalf("%s: %d", body, status)
+		}
+	}
+	own := ""
+	for id, rec := range zone.records {
+		if rec["name"] == "carrel.nycu.orgs.test" {
+			own = id
+		}
+	}
+	for _, body := range []string{`{"Name":"www.orgs.test"}`, `{"Type":"NS","content":"ns.evil"}`, `{"name":"carrel.nycu.orgs.test","name":"www.orgs.test"}`, `{"type":"NS"}`} {
+		if status, _ := dns("PATCH", records+"/"+own, body, token); status != 403 {
+			t.Fatalf("PATCH %s: %d", body, status)
+		}
+	}
+	if status, _ := dns("PATCH", records+"/"+own, `{"content":"192.0.2.2","ttl":60,"proxied":false,"comment":"carrel"}`, token); status != 200 {
+		t.Fatalf("own PATCH: %d", status)
+	}
+	for key := range zone.records[own] {
+		if !slices.Contains([]string{"id", "name", "type", "content", "ttl", "proxied", "comment"}, key) {
+			t.Fatalf("Cloudflare was sent %q", key)
 		}
 	}
 	if _, d := dns("GET", records, "", token); len(arr(d["result"])) != 1 {
