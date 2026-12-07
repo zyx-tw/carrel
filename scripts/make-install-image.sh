@@ -211,8 +211,9 @@ sed -i -e 's/^\( *set timeout-style\)=menu$/\1=hidden/' -e 's/^\( *set timeout\)
 cp "$work/grub.cfg" "$work/grub.head"
 # A machine that already runs carrel starts it from its disk: the stick can
 # stay in through the restart. The menu shows for 5 seconds to install again.
-# An agent image always installs: nobody is at the menu to choose.
-[[ -n $agent_config ]] || cat >>"$work/grub.cfg" <<'EOF'
+# An agent image does the same: with nobody at the menu, a stick left in
+# must not erase the disk it just installed (review 12-07).
+cat >>"$work/grub.cfg" <<'EOF'
 
 # carrel: a disk this image installed starts from the disk
 insmod lvm

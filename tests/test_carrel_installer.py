@@ -154,6 +154,56 @@ def test_only_one_disk_with_the_serial_is_erased():
     assert installer.by_serial(found, "")[0] is None
 
 
+def test_a_stick_with_the_targets_serial_erases_neither():
+    """Counted before the mounted stick is left out (review 12-07)."""
+    stick = {**LSBLK["blockdevices"][2], "serial": "ZK30MJVP"}
+    listed = json.dumps({"blockdevices": [LSBLK["blockdevices"][0], stick]})
+    disk, why = installer.by_serial(installer.disks(listed, mounted=True), "ZK30MJVP")
+    assert disk is None and "matches 2 disks" in why
+    # The serial of the mounted stick alone is not a disk to erase either.
+    disk, why = installer.by_serial(installer.disks(json.dumps(LSBLK), mounted=True), "S1")
+    assert disk is None and "mounted" in why
+    disk, _ = installer.by_serial(installer.disks(json.dumps(LSBLK), mounted=True), "ZK30MJVP")
+    assert disk["name"] == "sda"
+
+
+def test_a_disk_that_runs_carrel_is_not_erased_by_an_agent_image(tmp_path):
+    def runner(pvs, installed=True, mounts=True):
+        calls = []
+
+        def run(argv, **kwargs):
+            calls.append(argv[0])
+            if argv[0] == "pvs":
+                return SimpleNamespace(returncode=0, stdout=pvs, stderr="")
+            if argv[0] == "mount":
+                if installed and mounts:
+                    Path(argv[-1], "etc/carrel").mkdir(parents=True)
+                    Path(argv[-1], "etc/carrel/installed").write_text("2026-12-07\n")
+                return SimpleNamespace(returncode=0 if mounts else 32)
+            if argv[0] == "umount":
+                for f in sorted(Path(argv[-1]).rglob("*"), reverse=True):
+                    f.unlink() if f.is_file() else f.rmdir()
+            return SimpleNamespace(returncode=0)
+
+        return run, calls
+
+    run, calls = runner("  /dev/sda3 pve\n  /dev/sdb1 data\n")
+    assert installer.carrel_installed("sda", run) is True and calls[-1] == "vgchange"
+    run, _ = runner("  /dev/sda3 pve\n", installed=False)
+    assert installer.carrel_installed("sda", run) is False
+    # Another disk's pve, or none: nothing to protect on this one.
+    run, calls = runner("  /dev/sdaa3 pve\n  /dev/sda1 data\n")
+    assert installer.carrel_installed("sda", run) is False and "mount" not in calls
+    # Unsure is installed: nothing is erased.
+    run, _ = runner("  /dev/nvme0n1p3 pve\n", mounts=False)
+    assert installer.carrel_installed("nvme0n1", run) is True
+
+    def broken(argv, **kwargs):
+        raise FileNotFoundError(argv[0])
+
+    assert installer.carrel_installed("sda", broken) is True
+
+
 def test_the_answer_file_gets_the_chosen_disk_in_place_of_none():
     toml = 'filesystem = "ext4"\ndisk-list = ["carrel-installer-chooses-the-disk"]\n'
     assert installer.with_disk(toml, "sdb") == 'filesystem = "ext4"\ndisk-list = ["sdb"]\n'

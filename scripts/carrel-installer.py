@@ -29,12 +29,14 @@ screens use box lines, blocks, √, ● and →, and English only. They write AN
 sequences themselves: ncurses swaps glyphs it doubts for '#' here.
 """
 
+import contextlib
 import json
 import os
 import re
 import select
 import subprocess
 import sys
+import tempfile
 import termios
 import time
 import tty
@@ -289,8 +291,11 @@ def human(n):
     return ""
 
 
-def disks(listed=None):
-    """The disks the install may erase: never the medium this runs from (it is mounted)."""
+def disks(listed=None, mounted=False):
+    """The disks the install may erase: never the medium this runs from (it is mounted).
+
+    With mounted, the mounted ones are listed too, marked, so a serial is
+    counted over every disk before any is left out."""
     if listed is None:
         listed = subprocess.run(
             ["lsblk", "-J", "-b", "-o", "NAME,SIZE,MODEL,SERIAL,TYPE,TRAN,FSTYPE,MOUNTPOINT,MOUNTPOINTS"],
@@ -303,7 +308,7 @@ def disks(listed=None):
         if d.get("type") != "disk" or d["name"].startswith(("loop", "sr", "zram", "ram", "fd")):
             continue
         kids = d.get("children") or []
-        if mounted_under(d):
+        if mounted_under(d) and not mounted:
             continue
         kinds = sorted(
             {k.get("fstype") for k in kids if k.get("fstype")} | ({d["fstype"]} if d.get("fstype") else set())
@@ -317,9 +322,44 @@ def disks(listed=None):
                 "bus": d.get("tran") or "",
                 "parts": len(kids),
                 "kinds": kinds,
+                "mounted": mounted_under(d),
             }
         )
     return found
+
+
+def carrel_installed(name, run=subprocess.run):
+    """Whether the disk holds a system carrel installed: the pve volume group on
+    it with /etc/carrel/installed in its root. Unsure counts as installed."""
+    try:
+        found = run(["pvs", "--noheadings", "-o", "pv_name,vg_name"], capture_output=True, text=True, check=False)
+    except OSError as e:
+        log("pvs did not run", repr(e))
+        return True
+    on_disk = [
+        line.split()
+        for line in found.stdout.splitlines()
+        if len(line.split()) == 2 and re.fullmatch(rf"/dev/{re.escape(name)}p?\d*", line.split()[0])
+    ]
+    if found.returncode != 0:
+        log("pvs failed", found.returncode, found.stderr)
+        return True
+    if not any(vg == "pve" for _, vg in on_disk):
+        return False
+    where = tempfile.mkdtemp(prefix="carrel-root-")
+    try:
+        if run(["vgchange", "-ay", "pve"], capture_output=True, check=False).returncode:
+            return True
+        if run(["mount", "-o", "ro", "/dev/pve/root", where], capture_output=True, check=False).returncode:
+            return True
+        try:
+            return Path(where, "etc/carrel/installed").exists()
+        finally:
+            run(["umount", where], capture_output=True, check=False)
+    finally:
+        run(["vgchange", "-an", "pve"], capture_output=True, check=False)
+        with contextlib.suppress(OSError):
+            os.rmdir(where)
 
 
 def mounted_under(device):
@@ -332,8 +372,12 @@ def mounted_under(device):
 def by_serial(found, serial):
     """The one disk with this serial, or None and why: two disks with one serial erase neither."""
     hits = [d for d in found if serial and d["serial"] == serial]
-    if len(hits) == 1:
+    # Counted before the mounted disk (the stick) is left out: a stick with the
+    # target's serial makes 2, and neither is erased.
+    if len(hits) == 1 and not hits[0].get("mounted"):
         return hits[0], ""
+    if len(hits) == 1:
+        return None, f"disk_serial {serial!r} names {hits[0]['name']}, which is mounted. Nothing was erased"
     seen = ", ".join(f"{d['name']} {d['serial'] or '(no serial)'}" for d in found) or "none"
     return None, f"disk_serial {serial!r} matches {len(hits)} disks (the disks: {seen}). Nothing was erased"
 
@@ -1119,7 +1163,12 @@ def agent_install(con, answers, config):
             failed_lines(0, why, ["BootNext is spent: the system this machine had starts next."]),
         )
     con.frame(progress_lines(0, 0.2, "looking for the disk by its serial", since, note))
-    disk, why = by_serial(disks(), config["disk_serial"])
+    disk, why = by_serial(disks(mounted=True), config["disk_serial"])
+    if disk and carrel_installed(disk["name"]):
+        why = f"{disk['name']} already runs carrel (/etc/carrel/installed). Nothing was erased"
+        report(0, "failed", 0.0, why, force=True)
+        # Off, not restarted: a stick left in would only come back here.
+        return finish(con, "poweroff", 30, failed_lines(0, why, ["Wipe the disk first to install on it again."]))
     if disk:
         values = {k: v for k, v in config.items() if k in SETUP_KEYS | {"report_url", "report_token"}}
         for key, default in DEFAULT_GROUPS.items():
