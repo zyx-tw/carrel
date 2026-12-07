@@ -85,6 +85,20 @@ func (a *App) oauthRoutes(mux *http.ServeMux, origin, issuer string, ep *endpoin
 	mux.Handle("/oauth/", oauth)
 	mux.Handle("/console/", console)
 	mux.Handle("/.well-known/", oauth)
+	mux.HandleFunc("GET /signin", oauth.signIn)
+	// Pages are for GET. Another method lands here also on a path that has
+	// only a GET route (/status), so it gets a 405, as it did before.
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method != "GET" && r.Method != "HEAD":
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "method not allowed", 405)
+		case r.URL.Path == "/":
+			oauth.home(w, "")
+		default:
+			oauth.notFound(w)
+		}
+	})
 	mux.HandleFunc("GET /openapi.json", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(servedOpenAPI(strings.TrimRight(p.Config.Origin, "/")))

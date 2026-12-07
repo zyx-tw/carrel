@@ -230,6 +230,31 @@
         }
       }
     },
+    "/": {
+      "get": {
+        "x-carrel-audience": "public",
+        "summary": "The home page: what Carrel is, how an agent connects, and a sign-in. Any other unknown GET path answers an HTML 404 page",
+        "responses": {
+          "200": {
+            "description": "HTML page"
+          },
+          "404": {
+            "description": "HTML page"
+          }
+        }
+      }
+    },
+    "/signin": {
+      "get": {
+        "x-carrel-audience": "public",
+        "summary": "Sign in from the home page: redirects to the issuer, and the callback shows who signed in and whether they may use the site. It keeps no session",
+        "responses": {
+          "302": {
+            "description": "To the issuer's authorize endpoint"
+          }
+        }
+      }
+    },
     "/.well-known/oauth-authorization-server": {
       "get": {
         "x-carrel-audience": "public",
