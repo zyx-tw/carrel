@@ -113,6 +113,8 @@ address=$(python3 -c 'import json; print(json.load(open("/etc/carrel/site.json")
 if [[ ! -f $answers ]]; then
 	# An agent config may leave the control plane for later.
 	python3 "$installer" step 7 done "carrel $tag is installed at $address."$'\n'"Next: run carrel-setup. It asks for the name and the sign-in of this site."
+	# The report token reports this install only.
+	rm -f /etc/carrel/report.json
 	say "carrel $tag is installed on this machine, at $address." \
 		"Next: run carrel-setup. It asks for the name and the sign-in of this site."
 	echo "== $(date -Is) first-boot.sh done, without a control plane"
@@ -124,4 +126,5 @@ origin=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("o
 step 6 "starting the control plane at $origin"
 CARREL_INSTALL_SCREEN=1 python3 "$scripts/carrel-setup.py" --answers "$answers"
 python3 "$installer" step 7 done "carrel answers at $origin"$'\n'"This machine is $address. Sign in at $origin with your account."
+rm -f /etc/carrel/report.json
 echo "== $(date -Is) first-boot.sh done"

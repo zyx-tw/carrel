@@ -875,7 +875,7 @@ def watch():
             n, state, detail = now["step"], now["state"], now.get("detail", "")
             if state == "done":
                 lines = header() + [[T("√ ", Console.OK, True), T(name, Console.DIM)] for name in STEPS] + [[]]
-                lines += [[T("  " + chunk, Console.TEXT, True)] for chunk in detail.split("\n")]
+                lines += [[T("  " + chunk, Console.TEXT, True)] for part in detail.split("\n") for chunk in wrap(part, 72)]
                 lines += [[], [T("  Enter gives the login prompt.", Console.DIM)]]
                 con.frame(lines)
             elif state == "failed":
