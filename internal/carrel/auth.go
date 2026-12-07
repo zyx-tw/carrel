@@ -646,7 +646,11 @@ func (o *OAuth) exchange(w http.ResponseWriter, r *http.Request, client D, resou
 		if errors.As(err, &unavailable) {
 			oauthError(w, "temporarily_unavailable", 503)
 		} else {
-			slog.Warn("oauth_exchange_refused", "grant", grant, "reason", "token_not_accepted")
+			args := []any{"grant", grant, "reason", "token_not_accepted"}
+			if errors.Is(err, errNoMembership) {
+				args = append(args, "detail", err.Error())
+			}
+			slog.Warn("oauth_exchange_refused", args...)
 			oauthError(w, "invalid_grant", 400)
 		}
 		return
