@@ -15,7 +15,10 @@ the main site's (PLAN 8.4, Federation):
 - The name: --origin, with a certificate you place (--certificate and --key) or
   a Cloudflare zone carrel gets one from (--cloudflare-zone, the zone's ID, and
   --cloudflare-token-file).
-- The sign-in: --issuer with --admin-group and --member-group.
+- The sign-in: --issuer with --admin-group and --member-group, and the
+  issuer's --client-id and --username-claim when they are not carrel's
+  defaults. A lab that signs in through the main site's realm takes its own
+  client and groups there (carrel-auth, "Add a lab").
 
 Leave a set out and the main site provides it. The main site does not exist
 yet (#1479, step 2), so today both sets are required. On a terminal, a missing
@@ -147,9 +150,13 @@ def control_config(site, values):
         "ssh_jump": True,
         "nodes": [{"name": n["name"], "target": n["name"]} for n in site["nodes"]],
     }
-    for key in ("client_id", "audience"):
+    for key in ("client_id", "audience", "username_claim"):
         if values.get(key):
             config["oidc"][key] = values[key]
+    # The client is the audience unless told otherwise, as on the main site's
+    # realm: a token one site receives names only that site.
+    if values.get("client_id") and not values.get("audience"):
+        config["oidc"]["audience"] = values["client_id"]
     zone, token = values.get("cloudflare_zone"), values.get("cloudflare_token")
     if bool(zone) != bool(token):
         raise SystemExit("--cloudflare-zone and --cloudflare-token-file go together")
@@ -769,6 +776,10 @@ def main(argv=None):
     parser.add_argument("--member-group", help=ASK["member_group"])
     parser.add_argument("--client-id", help="The issuer's client for carrel (default carrel-mcp)")
     parser.add_argument("--audience", help="The audience of the issuer's tokens (default: the client)")
+    parser.add_argument(
+        "--username-claim",
+        help="The token claim that holds a person's Carrel name (default preferred_username; the main site's realm: carrel_username)",
+    )
     args = parser.parse_args(argv)
     if args.command == "site-file":
         derived = site_file(*host_facts())

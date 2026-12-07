@@ -70,6 +70,18 @@ def test_config_carries_the_client_and_the_dns_provider():
     assert (config["cloudflare_zone"], config["cloudflare_token"]) == (ZONE, "t")
 
 
+def test_a_lab_on_the_main_sites_realm():
+    """A client alone is the audience too, and the name comes from the claim given."""
+    module = load()
+    values = dict(OWN, client_id="carrel-wiselab", username_claim="carrel_username")
+    oidc = module.control_config(module.site_file("pve1", "192.168.1.20"), values)["oidc"]
+    assert oidc["client_id"] == oidc["audience"] == "carrel-wiselab"
+    assert oidc["username_claim"] == "carrel_username"
+    # Without a client, carrel's own defaults stay.
+    plain = module.control_config(module.site_file("pve1", "192.168.1.20"), dict(OWN))["oidc"]
+    assert not {"client_id", "audience", "username_claim"} & set(plain)
+
+
 @pytest.mark.parametrize(
     "change",
     [
