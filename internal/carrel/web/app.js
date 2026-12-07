@@ -111,7 +111,7 @@ async function overview() {
   const rows = list.length
     ? h("div.box", list.map((m) => {
         const s = state(m);
-        return h("div.row", h(`span.${s.dot.replace(" ", ".")}`), h("div.grow", h("div.name", m.name), h("div.sub", size(m))), h("span.sub", s.word));
+        return h("a.row", { href: `/m/${encodeURIComponent(m.name)}` }, h(`span.${s.dot.replace(" ", ".")}`), h("div.grow", h("div.name", m.name), h("div.sub", size(m))), h("span.sub", s.word));
       }))
     : h("div.box", h("div.note", "No machines yet."));
   const side = h("div.stack", quota(tenant), site(capacity));
@@ -188,4 +188,164 @@ function site(c) {
     meter("Memory", a.memory_gib?.committed || 0, a.memory_gib?.limit || 0, " GiB", true)));
 }
 
-overview();
+// ---- One machine: power, SSH, services, snapshots ----
+
+const running = (m) => m.power_state === "running" || (m.power_state === undefined && m.state === "ready");
+
+// act runs a tool from a button, shows its error next to it, then reloads.
+function act(button, status, run, after) {
+  return async () => {
+    button.disabled = true;
+    status.textContent = "";
+    try {
+      const r = await run();
+      const op = r?.operation || r?.operations?.[0];
+      if (op && !op.done) {
+        status.textContent = "Working…";
+        await wait(op, () => {});
+      }
+      after();
+    } catch (e) {
+      status.textContent = e.message;
+      button.disabled = false;
+    }
+  };
+}
+
+async function machinePage(name) {
+  document.querySelector("header.top a.crumb").replaceChildren(h("span", "Machines"), h("span", { "aria-hidden": "true" }, "/"), h("span", name));
+  document.querySelector('nav a[aria-current]')?.removeAttribute("aria-current");
+  app.setAttribute("aria-busy", "true");
+  let m, domains, ports, apps, snaps;
+  try {
+    const [g, d, p, a, s] = await Promise.all([
+      call("machine_get", { machine: name }),
+      call("domain_list").catch(() => ({ domains: [] })),
+      call("port_list").catch(() => ({ ports: [] })),
+      call("app_list").catch(() => ({ apps: [] })),
+      call("snapshot_list", { machine: name }).catch((e) => ({ error: e.message })),
+    ]);
+    m = g.machines?.[0];
+    domains = (d.domains || []).filter((x) => x.machine === name);
+    ports = (p.ports || []).filter((x) => x.machine === name);
+    apps = (a.apps || []).filter((x) => x.machine === name);
+    snaps = s;
+  } catch (e) {
+    app.replaceChildren(failed(e.message, () => machinePage(name)));
+    app.removeAttribute("aria-busy");
+    return;
+  }
+  const reload = () => machinePage(name);
+  const status = h("span.sub");
+  const slot = h("div");
+  const s = state(m);
+  const on = running(m);
+  const power = h("button.primary", {}, on ? "Shut down" : "Start");
+  power.addEventListener("click", act(power, status, () => call("machine_power", { machine: name, action: on ? "shutdown" : "start", wait_seconds: 0 }), reload));
+  const more = h("select", { "aria-label": "More actions", onchange: (e) => { const v = e.target.value; e.target.value = ""; moreAction(v); } },
+    h("option", { value: "" }, "More"),
+    on && h("option", { value: "reboot" }, "Reboot"),
+    on && h("option", { value: "stop" }, "Force stop"),
+    h("option", { value: "rename" }, "Rename"),
+    h("option", { value: "delete" }, "Delete"));
+  function moreAction(v) {
+    if (v === "reboot" || v === "stop") act(more, status, () => call("machine_power", { machine: name, action: v, wait_seconds: 0 }), reload)();
+    if (v === "rename") slot.replaceChildren(typedForm(slot, "New name", "Rename", async (value) => {
+      await call("machine_rename", { machine: name, name: value, confirm: name });
+      location.href = `/m/${encodeURIComponent(value)}`;
+    }));
+    if (v === "delete") slot.replaceChildren(typedForm(slot, `Type ${name} to delete it and its disks`, "Delete", async (value) => {
+      await call("machine_delete", { machine: name, confirm: value, wait_seconds: 0 });
+      location.href = "/";
+    }));
+  }
+  const head = h("div.head", h("div.title", h(`span.${s.dot.replace(" ", ".")}`), h("span.name", s.word), h("span.muted", size(m))), h("div.actions", status, power, more));
+
+  const command = m.ssh || m.ssh_short || "";
+  const copy = h("button", { onclick: () => navigator.clipboard?.writeText(command).then(() => (copy.textContent = "Copied")) }, "Copy");
+  const consoleStatus = h("span.sub");
+  const open = h("button.quiet", {}, "Open console");
+  open.addEventListener("click", async () => {
+    try {
+      const r = await call("machine_console_create", { machine: name });
+      const url = r.url || r.console?.url;
+      if (url) window.open(url, "_blank", "noopener");
+    } catch (e) {
+      consoleStatus.textContent = e.message;
+    }
+  });
+  const ssh = h("section", h("h2", "SSH", h("span", consoleStatus, open)),
+    h("div.box", command ? h("div.row", h("pre", command), copy) : h("div.note", "No SSH for this machine.")));
+
+  const rows = [];
+  for (const d of domains) {
+    const b = h("button.quiet", {}, "Remove");
+    const st = h("span.sub");
+    b.addEventListener("click", act(b, st, () => call("domain_delete", { domain: d.name, wait_seconds: 0 }), reload));
+    rows.push(h("div.row", h("div.grow", h("div.name", d.url || d.name), h("div.sub", `Domain, port ${d.target_port}`)), st, b));
+  }
+  for (const a of apps) {
+    const b = h("button.quiet", {}, "Roll back");
+    const st = h("span.sub");
+    b.addEventListener("click", act(b, st, () => call("app_rollback", { app: a.name }), reload));
+    rows.push(h("div.row", h("div.grow", h("div.name", a.name), h("div.sub", `App, ${a.branch || ""}`)), st, a.previous && b));
+  }
+  for (const p of ports) {
+    const b = h("button.quiet", {}, "Remove");
+    const st = h("span.sub");
+    b.addEventListener("click", act(b, st, () => call("port_delete", { port_id: p.id, wait_seconds: 0 }), reload));
+    rows.push(h("div.row", h("div.grow", h("div.name", `${(p.proto || "tcp").toUpperCase()} ${p.public_port} to ${p.port}`), h("div.sub", p.endpoint || "Public port")), st, b));
+  }
+  const services = h("section", h("h2", "Services"), h("div.box", rows.length ? rows : h("div.note", "Nothing published.")));
+
+  const snapStatus = h("span.sub");
+  const take = h("button.quiet", {}, "Take snapshot");
+  const snapSlot = h("div");
+  take.addEventListener("click", () => snapSlot.replaceChildren(typedForm(snapSlot, "Snapshot name", "Take", async (value) => {
+    const r = await call("snapshot_create", { machine: name, name: value });
+    const op = r.operation || r.operations?.[0];
+    if (op && !op.done) await wait(op, () => {});
+    reload();
+  })));
+  const list = snaps.error ? [h("div.note", snaps.error)] : (snaps.snapshots || []).map((n) => {
+    const label = typeof n === "string" ? n : n.name;
+    const b = h("button.quiet", {}, "Restore");
+    const st = h("span.sub");
+    b.addEventListener("click", () => {
+      if (!confirm(`Restore ${label}? Changes made after it are lost, and the machine restarts.`)) return;
+      act(b, st, () => call("snapshot_rollback", { machine: name, name: label, confirm: label }), reload)();
+    });
+    return h("div.row", h("div.grow", h("div.name", label)), st, b);
+  });
+  const snapshots = h("section", h("h2", "Snapshots", h("span", snapStatus, take)), snapSlot, h("div.box", list.length ? list : h("div.note", "No snapshots.")));
+
+  app.replaceChildren(head, slot, h("div.grid", h("div.stack", ssh, services), snapshots));
+  app.removeAttribute("aria-busy");
+}
+
+// typedForm asks for one value and runs submit with it.
+function typedForm(slot, placeholder, label, submit) {
+  const input = h("input", { name: "name", placeholder, "aria-label": placeholder, required: true, autocomplete: "off" });
+  const status = h("span.sub");
+  const button = h("button.primary", { type: "submit" }, label);
+  const form = h("form.inline", {
+    onsubmit: async (e) => {
+      e.preventDefault();
+      button.disabled = true;
+      status.textContent = "";
+      try {
+        await submit(input.value);
+        slot.replaceChildren();
+      } catch (err) {
+        status.textContent = err.message;
+        button.disabled = false;
+      }
+    },
+  }, input, button, h("button.quiet", { type: "button", onclick: () => slot.replaceChildren() }, "Cancel"), status);
+  setTimeout(() => input.focus());
+  return form;
+}
+
+const route = location.pathname.match(/^\/m\/([^/]+)$/);
+if (route) machinePage(decodeURIComponent(route[1]));
+else overview();

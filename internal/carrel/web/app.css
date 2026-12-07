@@ -80,3 +80,7 @@ form.inline input[name="name"], form.inline input[name="reason"] { flex: 1; }
 .error { color: var(--foreground); }
 main[aria-busy="true"] { opacity: .6; }
 input.narrow { width: 8rem; }
+.actions { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+section > h2 > span { display: flex; align-items: center; gap: .5rem; }
+select { cursor: pointer; font-weight: 500; }
+a.row:hover { background: color-mix(in oklch, var(--muted) 50%, transparent); }
