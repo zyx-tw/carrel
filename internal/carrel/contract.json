@@ -380,6 +380,18 @@
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
             "description": "Site to create the machine on, from catalog_get sites[].name. Omit while the tenant can use 1 site."
+          },
+          "labels": {
+            "type": "object",
+            "maxProperties": 16,
+            "propertyNames": {
+              "pattern": "^[a-z][a-z0-9._-]{0,62}$"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "description": "Your own labels, such as {\"hive.project\": \"dpu-research\"}: at most 16, keys lowercase, values up to 128 characters. Carrel only stores them, for machine_list to filter by; they change nothing else."
           }
         },
         "required": [
@@ -411,6 +423,18 @@
             ],
             "default": "summary",
             "description": "summary (default) or full."
+          },
+          "labels": {
+            "type": "object",
+            "maxProperties": 16,
+            "propertyNames": {
+              "pattern": "^[a-z][a-z0-9._-]{0,62}$"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "description": "Only machines that have every one of these labels."
           }
         },
         "required": [],
@@ -695,6 +719,47 @@
           "machine",
           "name",
           "confirm"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "machine_labels_update",
+      "description": "Replace one of your machines' labels; {} clears them. Labels are yours to mark and find machines (machine_list labels); Carrel stores them and nothing else reads them. Refused while an operation on the machine runs.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "labels": {
+            "type": "object",
+            "maxProperties": 16,
+            "propertyNames": {
+              "pattern": "^[a-z][a-z0-9._-]{0,62}$"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "description": "Your own labels, such as {\"hive.project\": \"dpu-research\"}: at most 16, keys lowercase, values up to 128 characters. Carrel only stores them, for machine_list to filter by; they change nothing else."
+          },
+          "tenant": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          }
+        },
+        "required": [
+          "machine",
+          "labels"
         ],
         "additionalProperties": false
       },
@@ -5416,6 +5481,18 @@
                   "type": "boolean",
                   "default": true,
                   "description": "false: no public SSH port; the machine is reached through the site's SSH jump host (ssh -J jump@<origin>), so it uses none of the tenant's 10 public ports. The returned ssh_config sets ProxyJump."
+                },
+                "labels": {
+                  "type": "object",
+                  "maxProperties": 16,
+                  "propertyNames": {
+                    "pattern": "^[a-z][a-z0-9._-]{0,62}$"
+                  },
+                  "additionalProperties": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "description": "Your own labels, such as {\"hive.project\": \"dpu-research\"}: at most 16, keys lowercase, values up to 128 characters. Carrel only stores them, for machine_list to filter by; they change nothing else."
                 }
               },
               "required": [
@@ -5789,6 +5866,18 @@
                   "type": "boolean",
                   "default": true,
                   "description": "false: no public SSH port; the machine is reached through the site's SSH jump host (ssh -J jump@<origin>), so it uses none of the tenant's 10 public ports. The returned ssh_config sets ProxyJump."
+                },
+                "labels": {
+                  "type": "object",
+                  "maxProperties": 16,
+                  "propertyNames": {
+                    "pattern": "^[a-z][a-z0-9._-]{0,62}$"
+                  },
+                  "additionalProperties": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "description": "Your own labels, such as {\"hive.project\": \"dpu-research\"}: at most 16, keys lowercase, values up to 128 characters. Carrel only stores them, for machine_list to filter by; they change nothing else."
                 }
               },
               "required": [
@@ -6758,7 +6847,8 @@
     "account_create",
     "account_approve",
     "account_reject",
-    "account_revoke"
+    "account_revoke",
+    "machine_labels_update"
   ],
   "async_tools": [
     "deployment_apply",
@@ -6911,6 +7001,7 @@
       "machine_power",
       "machine_update",
       "machine_rename",
+      "machine_labels_update",
       "machine_access_update",
       "database_access_update",
       "machine_access_reset",

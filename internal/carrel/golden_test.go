@@ -456,6 +456,9 @@ func goldenScenario(g *goldenRun) {
 	call("rename", "machine_rename", D{"machine": "box", "name": "crate", "confirm": "box", "dry_run": true}, alice)
 	call("rename", "machine_rename", D{"machine": "box", "name": "crate", "confirm": "box"}, alice)
 	call("rename", "machine_rename", D{"machine": "crate", "name": "box", "confirm": "crate"}, alice)
+	call("labels", "machine_labels_update", D{"machine": "box", "labels": D{"hive.project": "dpu"}}, alice)
+	call("labels", "machine_list", D{"labels": D{"hive.project": "dpu"}}, alice)
+	call("labels", "machine_labels_update", D{"machine": "box", "labels": D{}}, alice)
 	call("access", "machine_access_update", D{"machine": "box"}, alice)
 	call("access", "database_access_update", D{"machine": "box"}, alice)
 
