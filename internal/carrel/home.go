@@ -80,6 +80,12 @@ func (o *OAuth) notFound(w http.ResponseWriter) {
 	page(w, 404, o.Organization, "Not found", `<div><h1>Not found</h1><p>There is no page at this address.</p></div><a class="button" href="/">Home</a>`)
 }
 
+// signInFailed is the page for a sign-in that did not finish, in the
+// site's look, with a way to start again.
+func (o *OAuth) signInFailed(w http.ResponseWriter, status int) {
+	page(w, status, o.Organization, "Sign-in failed", `<div><h1>Sign-in failed</h1><p>The sign-in did not finish. Try again.</p></div><a class="button" href="/signin">Try again</a>`)
+}
+
 // signIn sends the browser to the issuer. The callback comes back through
 // /oauth/callback, which hands it to signedIn.
 func (o *OAuth) signIn(w http.ResponseWriter, r *http.Request) {

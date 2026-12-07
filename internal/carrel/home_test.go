@@ -122,3 +122,49 @@ func TestSignInIsRateLimited(t *testing.T) {
 		t.Fatalf("61st /signin: %d", last)
 	}
 }
+
+// An error from the issuer, as after its restart drops the session, starts
+// the sign-in once more with prompt=login; a second one shows a page with
+// Try again, not JSON.
+func TestAnIssuerErrorSignsInAgainOnce(t *testing.T) {
+	p, _ := fixture(t)
+	keycloak := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		jsonResponse(w, 200, D{"access_token": "token-alice"})
+	}))
+	defer keycloak.Close()
+	srv := httptest.NewUnstartedServer(nil)
+	origin := "http://" + srv.Listener.Addr().String()
+	oauth := &OAuth{Store: p.Store, Origin: origin, Issuer: keycloak.URL, ClientID: "carrel-mcp", Verifier: membershipVerifier{}, HTTP: keycloak.Client()}
+	mux := http.NewServeMux()
+	mux.Handle("/oauth/", oauth)
+	mux.HandleFunc("GET /signin", oauth.signIn)
+	srv.Config.Handler = mux
+	srv.Start()
+	defer srv.Close()
+	client := &http.Client{Jar: newJar(), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	refused := func(location string) *http.Response {
+		to, _ := url.Parse(location)
+		return must2(client.Get(origin + "/oauth/callback?" + url.Values{"state": {to.Query().Get("state")}, "error": {"access_denied"}, "iss": {keycloak.URL}}.Encode()))
+	}
+	r := must2(client.Get(origin + "/signin"))
+	first, _ := url.Parse(r.Header.Get("Location"))
+	if first.Query().Get("prompt") != "" {
+		t.Fatalf("first sign-in asks prompt: %s", first)
+	}
+	r = refused(first.String())
+	again, _ := url.Parse(r.Header.Get("Location"))
+	if r.StatusCode != 302 || again.Query().Get("prompt") != "login" || again.Query().Get("state") == first.Query().Get("state") ||
+		again.Query().Get("code_challenge") != first.Query().Get("code_challenge") {
+		t.Fatalf("retry: %d %s", r.StatusCode, again)
+	}
+	r = refused(again.String())
+	body := readAll(r)
+	if !strings.Contains(body, "Sign-in failed") || !strings.Contains(body, `href="/signin">Try again</a>`) || !strings.HasPrefix(r.Header.Get("Content-Type"), "text/html") {
+		t.Fatalf("second refusal: %d %s", r.StatusCode, body)
+	}
+	// A callback with no sign-in behind it is a page too.
+	r = must2(client.Get(origin + "/oauth/callback?state=nope&error=access_denied"))
+	if r.StatusCode != 400 || !strings.Contains(readAll(r), "Try again") {
+		t.Fatalf("unknown state: %d", r.StatusCode)
+	}
+}
