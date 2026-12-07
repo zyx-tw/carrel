@@ -97,8 +97,13 @@ def release_files(tag, tamper=False):
 
 def test_an_archive_is_installed_only_when_it_matches_its_sums():
     files = release_files("v0.51.0")
-    archive, digest, script = cli.fetch("v0.51.0", lambda url, path: path.write_bytes(files[url.rsplit("/", 1)[1]]))
-    assert script.read_text() == "print('deploy')\n" and digest == hashlib.sha256(archive.read_bytes()).hexdigest()
+    archive, digest, script = cli.fetch(
+        "v0.51.0", lambda url, path: path.write_bytes(files[url.rsplit("/", 1)[1]])
+    )
+    assert (
+        script.read_text() == "print('deploy')\n"
+        and digest == hashlib.sha256(archive.read_bytes()).hexdigest()
+    )
     bad = release_files("v0.51.0", tamper=True)
     with pytest.raises(SystemExit, match="SHA256SUMS"):
         cli.fetch("v0.51.0", lambda url, path: path.write_bytes(bad[url.rsplit("/", 1)[1]]))
@@ -113,7 +118,14 @@ def test_a_download_that_fails_waits_and_a_bad_sum_fails():
 
     assert cli.install("v0.51.0", lambda argv: pytest.fail("ran"), offline)[0] == "later"
     bad = release_files("v0.51.0", tamper=True)
-    assert cli.install("v0.51.0", lambda argv: pytest.fail("ran"), lambda url, path: path.write_bytes(bad[url.rsplit("/", 1)[1]]))[0] == "failed"
+    assert (
+        cli.install(
+            "v0.51.0",
+            lambda argv: pytest.fail("ran"),
+            lambda url, path: path.write_bytes(bad[url.rsplit("/", 1)[1]]),
+        )[0]
+        == "failed"
+    )
 
 
 def test_install_runs_the_releases_own_deploy_go(monkeypatch):
@@ -124,10 +136,15 @@ def test_install_runs_the_releases_own_deploy_go(monkeypatch):
         seen.append(argv)
         return SimpleNamespace(returncode=0, stdout="{}", stderr="")
 
-    assert cli.install("v0.51.0", runner, lambda url, path: path.write_bytes(files[url.rsplit("/", 1)[1]])) == ("ok", "")
+    assert cli.install(
+        "v0.51.0", runner, lambda url, path: path.write_bytes(files[url.rsplit("/", 1)[1]])
+    ) == ("ok", "")
     argv = seen[0]
     assert argv[1].endswith("v0.51.0/deploy-go.py") and argv[2:5] == ["--local", "--release", "v0.51.0"]
-    assert argv[argv.index("--archive-sha256") + 1] == hashlib.sha256(files["carrel-v0.51.0-linux-amd64.tar.gz"]).hexdigest()
+    assert (
+        argv[argv.index("--archive-sha256") + 1]
+        == hashlib.sha256(files["carrel-v0.51.0-linux-amd64.tar.gz"]).hexdigest()
+    )
 
 
 def test_apply_steps_through_every_release_and_reports():
@@ -144,7 +161,10 @@ def test_auto_installs_one_release_a_run():
     run, _ = box(setting={"auto": True, "window": "00:00-23:59"})
     installed = []
     out = {}
-    assert cli.apply(args(auto=True), out, run, lambda tag: (installed.append(tag), ("ok", ""))[1], PUBLISHED) == 0
+    assert (
+        cli.apply(args(auto=True), out, run, lambda tag: (installed.append(tag), ("ok", ""))[1], PUBLISHED)
+        == 0
+    )
     assert installed == ["v0.52.0"] and out["to"] == "v0.52.0"
 
 
@@ -166,7 +186,14 @@ def test_auto_does_nothing_when_off_or_outside_the_window():
         assert out["result"] == result
     run, _ = box(setting={"auto": True, "window": "03:00-05:00"})
     out = {}
-    cli.apply(args(auto=True), out, run, lambda tag: pytest.fail("installed"), PUBLISHED, now=datetime.datetime(2026, 12, 8, 12, 0))  # noqa: DTZ001
+    cli.apply(
+        args(auto=True),
+        out,
+        run,
+        lambda tag: pytest.fail("installed"),
+        PUBLISHED,
+        now=datetime.datetime(2026, 12, 8, 12, 0),  # noqa: DTZ001
+    )
     assert out["result"] == "waiting"
 
 
@@ -209,21 +236,30 @@ def test_a_person_clears_a_hold_on_an_older_release():
 def test_a_refusal_before_any_change_is_tried_again_later():
     run, _ = box(setting={"auto": True, "window": "00:00-23:59"})
     out = {}
-    assert cli.apply(args(auto=True), out, run, lambda tag: ("later", "Active operations; retry"), PUBLISHED) == 1
+    assert (
+        cli.apply(args(auto=True), out, run, lambda tag: ("later", "Active operations; retry"), PUBLISHED)
+        == 1
+    )
     assert out["result"] == "waiting" and "held" not in cli.load_state()
 
 
 def test_install_tells_a_refusal_from_a_failure(monkeypatch):
     files = release_files("v0.51.0")
     get = lambda url, path: path.write_bytes(files[url.rsplit("/", 1)[1]])
-    refused = lambda argv: SimpleNamespace(returncode=1, stdout="", stderr="Traceback\nSystemExit: Active operations; retry deployment after completion\nx")
+    refused = lambda argv: SimpleNamespace(
+        returncode=1,
+        stdout="",
+        stderr="Traceback\nSystemExit: Active operations; retry deployment after completion\nx",
+    )
     assert cli.install("v0.51.0", refused, get)[0] == "later"
     broken = lambda argv: SimpleNamespace(returncode=1, stdout="", stderr="carrel failed its health check")
     assert cli.install("v0.51.0", broken, get) == ("failed", "carrel failed its health check")
 
 
 def test_check_and_status_read_the_box():
-    run, _ = box(setting={"auto": True, "window": "03:00-05:00", "last": {"result": "upgraded", "to": "v0.51.0"}})
+    run, _ = box(
+        setting={"auto": True, "window": "03:00-05:00", "last": {"result": "upgraded", "to": "v0.51.0"}}
+    )
     out = {}
     cli.check(out, run, PUBLISHED)
     assert out["steps"] == ["v0.52.0", "v0.53.0"] and "v0.52.0, v0.53.0" in cli.human("check", out)
@@ -240,7 +276,9 @@ def test_check_and_status_read_the_box():
 def test_a_lock_of_install_control_is_a_wait_not_a_failure():
     files = release_files("v0.51.0")
     get = lambda url, path: path.write_bytes(files[url.rsplit("/", 1)[1]])
-    busy = lambda argv: SimpleNamespace(returncode=1, stdout="", stderr="SystemExit: Another deploy or rollback is running on this node")
+    busy = lambda argv: SimpleNamespace(
+        returncode=1, stdout="", stderr="SystemExit: Another deploy or rollback is running on this node"
+    )
     assert cli.install("v0.51.0", busy, get)[0] == "later"
     assert not (cli.DOWNLOADS / "v0.51.0").exists()
 
@@ -249,7 +287,10 @@ def test_a_failure_names_install_controls_reason_not_the_traceback():
     files = release_files("v0.51.0")
     get = lambda url, path: path.write_bytes(files[url.rsplit("/", 1)[1]])
     err = "Health check failed\nTraceback (most recent call last):\n  File x\nsubprocess.CalledProcessError: Command 'sh' returned 1."
-    assert cli.install("v0.51.0", lambda argv: SimpleNamespace(returncode=1, stdout="", stderr=err), get) == ("failed", "Health check failed")
+    assert cli.install("v0.51.0", lambda argv: SimpleNamespace(returncode=1, stdout="", stderr=err), get) == (
+        "failed",
+        "Health check failed",
+    )
 
 
 def test_a_person_redeploys_a_held_release_that_runs():

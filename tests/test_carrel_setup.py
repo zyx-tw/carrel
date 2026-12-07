@@ -1161,7 +1161,9 @@ def test_setup_turns_automatic_upgrades_on_unless_an_admin_chose(capsys):
     module.automatic_upgrades(run)
     assert json.loads(calls[-1][calls[-1].index("upgrade_update") + 1]) == {"auto": True}
     # An admin turned it off before: setup leaves it.
-    run, calls = box({"ok": True, "auto": False, "window": "03:00-05:00", "changed_at": "2026-12-08T00:00:00Z"})
+    run, calls = box(
+        {"ok": True, "auto": False, "window": "03:00-05:00", "changed_at": "2026-12-08T00:00:00Z"}
+    )
     module.automatic_upgrades(run)
     assert len(calls) == 1
     # A release from before the tool: nothing to turn on.
