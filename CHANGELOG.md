@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.49.0](https://github.com/zyx-tw/carrel/compare/v0.48.0...v0.49.0) (2026-12-07)
+
+
+### Features
+
+* a page for each machine: power, SSH, services and snapshots ([#1544](https://github.com/zyx-tw/carrel/issues/1544)) ([74aabb0](https://github.com/zyx-tw/carrel/commit/74aabb090e53e6b481103cf55b58bca729d0fa1d))
+* **orgs:** a claim code gives an organization its name, DNS and sign-in ([#1547](https://github.com/zyx-tw/carrel/issues/1547)) ([#1548](https://github.com/zyx-tw/carrel/issues/1548)) ([bebe957](https://github.com/zyx-tw/carrel/commit/bebe95767064984c7d499b2fdb8cef9f13287ec6))
+* the admin page: requests and members, capacity, nodes and audit ([#1546](https://github.com/zyx-tw/carrel/issues/1546)) ([06bd33f](https://github.com/zyx-tw/carrel/commit/06bd33fa922adda19363d3c8fadef09878a4cd08))
+
 ## [0.48.0](https://github.com/zyx-tw/carrel/compare/v0.47.0...v0.48.0) (2026-12-07)
 
 
