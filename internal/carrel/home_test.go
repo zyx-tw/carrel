@@ -104,3 +104,15 @@ func TestSignInOnTheHomePage(t *testing.T) {
 		t.Fatalf("state used twice: %d", r.StatusCode)
 	}
 }
+
+// /signin writes a state each time, so it shares the OAuth rate limit.
+func TestSignInIsRateLimited(t *testing.T) {
+	app, _ := noMachinesApp(t)
+	last := 0
+	for range 61 {
+		last = requestApp(app, "GET", "/signin", "", map[string]string{"Host": "carrel.test"}).Code
+	}
+	if last != 429 {
+		t.Fatalf("61st /signin: %d", last)
+	}
+}

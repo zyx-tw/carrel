@@ -220,7 +220,8 @@ func originCheck(origin string) func(http.Handler) http.Handler {
 }
 func (a *App) oauthRateLimit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/oauth/") {
+		// /signin writes a state, as /oauth/authorize does.
+		if strings.HasPrefix(r.URL.Path, "/oauth/") || r.URL.Path == "/signin" {
 			// Per client address: one noisy client cannot lock everyone out of login.
 			a.mu.Lock()
 			minute := time.Now().Unix() / 60
