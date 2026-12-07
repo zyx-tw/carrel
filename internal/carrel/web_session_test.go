@@ -33,6 +33,12 @@ func TestASessionCallsToolsFromTheSitesOwnPages(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `src="/web/app.js`) || !strings.Contains(w.Header().Get("Content-Security-Policy"), "script-src 'self'") {
 		t.Fatalf("signed-in page: %d %s", w.Code, w.Body)
 	}
+	if w := requestApp(app, "GET", "/m/web-1", "", map[string]string{"Cookie": cookie}); w.Code != 200 || !strings.Contains(w.Body.String(), `src="/web/app.js`) {
+		t.Fatalf("machine page: %d", w.Code)
+	}
+	if w := requestApp(app, "GET", "/m/web-1", "", nil); w.Code != 303 || w.Header().Get("Location") != "/" {
+		t.Fatalf("machine page without a session: %d", w.Code)
+	}
 	if w := requestApp(app, "GET", "/web/app.js", "", nil); w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/javascript") {
 		t.Fatalf("app.js: %d", w.Code)
 	}

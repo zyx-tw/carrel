@@ -94,6 +94,13 @@ func (a *App) oauthRoutes(mux *http.ServeMux, origin, issuer string, ep *endpoin
 	mux.HandleFunc("GET /fonts/{name}", serveFont)
 	mux.HandleFunc("GET /web/{name}", serveWebAsset)
 	mux.HandleFunc("POST /signout", oauth.signOut)
+	mux.HandleFunc("GET /m/{name}", func(w http.ResponseWriter, r *http.Request) {
+		if sessionID(r) == "" {
+			http.Redirect(w, r, "/", 303)
+			return
+		}
+		a.webPage(w, r, oauth)
+	})
 	a.web = oauth
 	// Pages are for GET. Another method lands here also on a path that has
 	// only a GET route (/status), so it gets a 405, as it did before.
