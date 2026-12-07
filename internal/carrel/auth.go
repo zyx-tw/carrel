@@ -172,9 +172,11 @@ type OAuth struct {
 	// ClientSecretFile, when set, makes Carrel a confidential client: the
 	// secret is sent with every token and revocation request.
 	ClientSecretFile string
-	locks            [64]sync.Mutex
-	replayMu         sync.Mutex
-	replay           map[string]rotated
+	// Organization names whose accounts sign in, on the consent page.
+	Organization string
+	locks        [64]sync.Mutex
+	replayMu     sync.Mutex
+	replay       map[string]rotated
 }
 
 // replayed returns the response already issued for a refresh token rotated
@@ -444,7 +446,7 @@ func (o *OAuth) callback(w http.ResponseWriter, r *http.Request) {
 	consent := random(32)
 	txn["code"] = q.Get("code")
 	o.Store.OAuthPut("consent", consent, txn, 300)
-	consentPage(w, str(txn["name"]), str(txn["redirect"]), consent)
+	consentPage(w, o.Organization, str(txn["name"]), str(txn["redirect"]), consent)
 }
 func (o *OAuth) consent(w http.ResponseWriter, r *http.Request) {
 	if r.ParseForm() != nil {
@@ -537,6 +539,12 @@ func (o *OAuth) exchange(w http.ResponseWriter, r *http.Request, client D, resou
 		key = digest(code)
 		txn = o.Store.OAuthGet(kind, key)
 		if txn == nil || txn["client"] != cid || q.Get("redirect_uri") != str(txn["redirect"]) || !matches(`^[A-Za-z0-9._~-]{43,128}$`, verifier) || !secureEqual(challenge(verifier), str(txn["challenge"])) {
+			// Why, without the values: an unknown or used code, or one this client cannot redeem.
+			reason := "code_unknown_or_used"
+			if txn != nil {
+				reason = "client_redirect_or_verifier_mismatch"
+			}
+			slog.Warn("oauth_exchange_refused", "grant", grant, "reason", reason)
 			oauthError(w, "invalid_grant", 400)
 			return
 		}
@@ -564,6 +572,11 @@ func (o *OAuth) exchange(w http.ResponseWriter, r *http.Request, client D, resou
 	}
 	tokens, status, err := o.upstream(r.Context(), "token_endpoint", body)
 	if err == nil && status == 400 && tokens["error"] == "invalid_grant" {
+		// A refresh token that expired is routine: no line. A code the issuer
+		// refuses is usually a consent page left open past its code lifespan.
+		if kind == "code" {
+			slog.Warn("oauth_exchange_refused", "grant", grant, "reason", "issuer_refused")
+		}
 		o.Store.OAuthPop(kind, key)
 		oauthError(w, "invalid_grant", 400)
 		return
@@ -579,6 +592,7 @@ func (o *OAuth) exchange(w http.ResponseWriter, r *http.Request, client D, resou
 		if errors.As(err, &unavailable) {
 			oauthError(w, "temporarily_unavailable", 503)
 		} else {
+			slog.Warn("oauth_exchange_refused", "grant", grant, "reason", "token_not_accepted")
 			oauthError(w, "invalid_grant", 400)
 		}
 		return
@@ -655,7 +669,9 @@ button.primary:hover { background: color-mix(in oklch, var(--primary) 90%, trans
 button:focus-visible { box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }
 `
 
-func consentPage(w http.ResponseWriter, name, redirect, nonce string) {
+// consentPage asks the person to let an agent in. organization names whose
+// accounts sign in here (Config.OrganizationName); empty shows Carrel alone.
+func consentPage(w http.ResponseWriter, organization, name, redirect, nonce string) {
 	u, err := url.Parse(redirect)
 	must(err)
 	host := u.Hostname()
@@ -674,5 +690,11 @@ func consentPage(w http.ResponseWriter, name, redirect, nonce string) {
 	w.Header().Set("Referrer-Policy", "strict-origin")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>連接 Carrel</title><style>%s</style></head><body><header><span>WinLab</span><span aria-hidden="true">/</span><span>Carrel</span></header><main><form method="post" action="/oauth/consent" aria-labelledby="title"><h1 id="title">連接 Carrel</h1><div class="text"><p>允許 <strong>%s</strong> 以你的帳號權限管理 Carrel 資源。</p><p>登入會持續保留，關閉瀏覽器後仍可使用。你可以在 WinLab 帳號的應用程式頁面撤銷存取。</p></div><input type="hidden" name="consent" value="%s"><div class="actions"><button name="allow" value="no">取消</button><button class="primary" name="allow" value="yes">允許</button></div></form></main></body></html>`, consentStyle, html.EscapeString(name), html.EscapeString(nonce))
+	header, revoke := "<span>Carrel</span>", ""
+	if organization != "" {
+		org := html.EscapeString(organization)
+		header = "<span>" + org + `</span><span aria-hidden="true">/</span><span>Carrel</span>`
+		revoke = "你可以在 " + org + " 帳號的應用程式頁面撤銷存取。"
+	}
+	fmt.Fprintf(w, `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>連接 Carrel</title><style>%s</style></head><body><header>%s</header><main><form method="post" action="/oauth/consent" aria-labelledby="title"><h1 id="title">連接 Carrel</h1><div class="text"><p>允許 <strong>%s</strong> 以你的帳號權限管理 Carrel 資源。</p><p>登入會持續保留，關閉瀏覽器後仍可使用。%s</p></div><input type="hidden" name="consent" value="%s"><div class="actions"><button name="allow" value="no">取消</button><button class="primary" name="allow" value="yes">允許</button></div></form></main></body></html>`, consentStyle, header, html.EscapeString(name), revoke, html.EscapeString(nonce))
 }
