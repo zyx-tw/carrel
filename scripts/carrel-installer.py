@@ -184,6 +184,19 @@ def check_agent(config):
     for group in ("admin_group", "member_group"):
         if group in config and not (isinstance(config[group], str) and config[group].strip()):
             problems.append(f"{group} is a group name; leave it out for the default")
+    if not config.get("origin"):
+        orphans = sorted(k for k in SETUP_KEYS - {"origin", "issuer"} if config.get(k))
+        if orphans:
+            problems.append(f"{', '.join(orphans)} only work with origin and issuer")
+    elif config.get("domain"):
+        parts = url_parts(config["origin"])
+        host = (parts.hostname or "") if parts else ""
+        if not host.endswith("." + str(config["domain"])):
+            problems.append("origin's host is a name under domain, such as carrel.example.org under example.org")
+    if config.get("certificate_pem") and "-----BEGIN CERTIFICATE-----" not in str(config["certificate_pem"]):
+        problems.append("certificate_pem is a PEM certificate chain, the leaf first")
+    if config.get("key_pem") and not re.search(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", str(config["key_pem"])):
+        problems.append("key_pem is a PEM private key with no passphrase")
     if config.get("issuer") and issuer_fault(config["issuer"]):
         problems.append(f"issuer is {issuer_fault(config['issuer'])}")
     return problems
@@ -767,14 +780,14 @@ def hand_over(disk, values, root):
 HANDOFF_LABEL = "carrel installer (once)"
 
 
-def handoff_medium(listed=None, mounted=None, disks_listed=None):
+def handoff_medium(listed=None, mounted=None, disks_listed=None, parent_listed=None):
     """The spare disk carrel-handoff.sh wrote this image to, when the firmware started it
     through that script's entry: its serial, the image's size and the entry. The image
     holds the agent config's secrets, so the new system wipes it (first-boot.sh)."""
     if listed is None:
         listed = subprocess.run(["efibootmgr"], capture_output=True, text=True, check=False).stdout
     current = re.search(r"^BootCurrent: ([0-9A-F]{4})$", listed, re.MULTILINE)
-    if not current or not re.search(rf"^Boot{current.group(1)}\*? {re.escape(HANDOFF_LABEL)}\t", listed, re.MULTILINE):
+    if not current or not re.search(rf"^Boot{current.group(1)}\*? {re.escape(HANDOFF_LABEL)}(\t|$)", listed, re.MULTILINE):
         return None
     if mounted is None:
         mounted = subprocess.run(["findmnt", "-no", "SOURCE", "/cdrom"], capture_output=True, text=True, check=False).stdout.strip()
@@ -784,6 +797,15 @@ def handoff_medium(listed=None, mounted=None, disks_listed=None):
         device = json.loads(disks_listed)["blockdevices"][0]
     except (ValueError, KeyError, IndexError):
         return None
+    # The image can be mounted from its partition: the serial is its disk's.
+    if device.get("type") == "part" and device.get("pkname"):
+        if parent_listed is None:
+            parent = "/dev/" + device["pkname"]
+            parent_listed = subprocess.run(["lsblk", "-dJ", "-b", "-o", "NAME,SERIAL,SIZE,TYPE,PKNAME", parent], capture_output=True, text=True, check=False).stdout
+        try:
+            device = json.loads(parent_listed)["blockdevices"][0]
+        except (ValueError, KeyError, IndexError):
+            return None
     if device.get("type") != "disk" or not (device.get("serial") or "").strip():
         return None
     size = subprocess.run(["isosize", mounted], capture_output=True, text=True, check=False).stdout.strip()

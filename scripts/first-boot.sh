@@ -87,8 +87,12 @@ fi
 # carrel-handoff.sh wrote the image, with the agent config's secrets, to a
 # spare disk: overwrite it now that this system is up, and drop its entry.
 if [[ -f /etc/carrel/medium.json ]]; then
-	read -r serial bytes medium_entry < <(python3 -c 'import json, sys; m = json.load(open(sys.argv[1])); print(m["serial"], m["bytes"], m["boot_entry"])' /etc/carrel/medium.json)
-	spare=$(lsblk -dn -o NAME,SERIAL,TYPE | awk -v s="$serial" '$2 == s && $3 == "disk" {print "/dev/" $1}')
+	# The serial last and tab-separated: one with spaces in it stays whole.
+	IFS=$'\t' read -r bytes medium_entry serial < <(python3 -c 'import json, sys; m = json.load(open(sys.argv[1])); print(m["bytes"], m["boot_entry"], m["serial"], sep="\t")' /etc/carrel/medium.json)
+	spare=$(lsblk -dJ -o NAME,SERIAL,TYPE | python3 -c 'import json, sys
+for d in json.load(sys.stdin)["blockdevices"]:
+    if d["type"] == "disk" and (d["serial"] or "").strip() == sys.argv[1]:
+        print("/dev/" + d["name"])' "$serial")
 	# The disk under / through any LVM: lsblk -s walks from / down to it.
 	root_disk=/dev/$(lsblk -rnso NAME,TYPE "$(findmnt -no SOURCE /)" | awk '$2 == "disk" {print $1; exit}')
 	if [[ $(grep -c . <<<"$spare") == 1 && $spare != "$root_disk" ]] && ! lsblk -no MOUNTPOINTS "$spare" | grep -q . && ((bytes > 0)); then

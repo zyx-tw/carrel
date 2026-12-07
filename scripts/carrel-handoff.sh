@@ -72,7 +72,7 @@ done
 echo "the image goes on $spare_disk ($spare); the install erases $target_disk ($target)"
 
 work=$(mktemp -d /var/tmp/carrel-handoff.XXXXXX)
-trap 'umount "$work/iso" 2>/dev/null; rm -rf "$work"' EXIT
+trap 'umount "$work/iso" 2>/dev/null || true; rm -rf "$work"' EXIT
 curl -fsSL -o "$work/carrel.iso" "$url" || die "cannot fetch $url"
 echo "$sum  $work/carrel.iso" | sha256sum -c --strict --quiet 2>/dev/null || die "the image at $url does not match $sum"
 # The image erases the disk its own config names: that must be the target here.

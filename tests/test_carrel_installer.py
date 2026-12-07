@@ -73,7 +73,8 @@ def test_an_agent_config_with_an_unknown_key_or_half_a_pair_is_refused():
     named = {**GOOD, "origin": "https://carrel.example.org", "issuer": "https://sso.example.org"}
     assert any("cloudflare_token" in p for p in installer.check_agent(named))
     assert installer.check_agent({**named, "cloudflare_token": "t" * 40}) == []
-    assert installer.check_agent({**named, "certificate_pem": "c", "key_pem": "k"}) == []
+    pem = {"certificate_pem": "-----BEGIN CERTIFICATE-----\nc", "key_pem": "-----BEGIN PRIVATE KEY-----\nk"}
+    assert installer.check_agent({**named, **pem}) == []
     assert any(
         "go together" in p
         for p in installer.check_agent({**named, "cloudflare_token": "t" * 40, "certificate_pem": "c"})
@@ -85,6 +86,21 @@ def test_an_agent_config_with_an_unknown_key_or_half_a_pair_is_refused():
         )
     )
     assert installer.check_agent([]) == ["it is not a JSON object"]
+
+
+def test_an_agent_config_without_a_site_holds_no_site_values():
+    assert any("only work with" in p for p in installer.check_agent({**GOOD, "cloudflare_token": "t" * 40}))
+    named = {
+        **GOOD,
+        "origin": "https://carrel.example.org",
+        "issuer": "https://sso.example.org",
+        "cloudflare_token": "t",
+    }
+    assert any("under domain" in p for p in installer.check_agent({**named, "domain": "other.org"}))
+    assert installer.check_agent({**named, "domain": "example.org"}) == []
+    pair = {**named, "cloudflare_token": None, "certificate_pem": "not a cert", "key_pem": "not a key"}
+    problems = installer.check_agent(pair)
+    assert any("certificate_pem is" in p for p in problems) and any("key_pem is" in p for p in problems)
 
 
 def test_an_agent_config_gets_its_certificate_one_way_and_names_real_groups():
@@ -324,6 +340,9 @@ def test_the_handoff_disk_is_named_for_the_wipe(monkeypatch):
     )
     medium = installer.handoff_medium(EFI_HANDOFF, "/dev/sdc", SPARE)
     assert medium == {"serial": "7VQ08G3S", "bytes": 1810104320, "boot_entry": "0004"}
+    # Mounted from the image's partition: the serial is its disk's.
+    part = json.dumps({"blockdevices": [{"name": "sdc1", "serial": None, "type": "part", "pkname": "sdc"}]})
+    assert installer.handoff_medium(EFI_HANDOFF, "/dev/sdc1", part, SPARE) == medium
 
 
 def test_a_stick_or_virtual_media_is_not_wiped():
