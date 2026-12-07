@@ -26,7 +26,9 @@ func (e *Execution) upgradeGet() D {
 	if window == "" {
 		window = upgradeWindow
 	}
-	out := D{"running": Build(), "auto": boolean(s["auto"]), "window": window}
+	// host is false on a site with no nodes, such as the main site: no host
+	// there runs the timer, so the admin page offers no switch.
+	out := D{"running": Build(), "host": !e.P.Config.NoMachines, "auto": boolean(s["auto"]), "window": window}
 	if last := obj(s["last"]); len(last) > 0 {
 		out["last"] = merge(last, D{"at": eventTime(last["at"])})
 	}

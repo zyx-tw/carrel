@@ -152,8 +152,8 @@ admin mcp {"installs":[],"ok":true,"unfinished":0}
 admin mcp {"error":{"code":"not_found","message":"Install not found","recovery":"revise_request","site":"b09","use":"install_list"},"ok":false}
 admin mcp {"error":{"code":"unsupported","message":"This site registers no organizations: it needs an orgs block in its config","recovery":"use_another_site","site":"b09"},"ok":false}
 admin mcp {"error":{"code":"unsupported","message":"This site registers no organizations: it needs an orgs block in its config","recovery":"use_another_site","site":"b09"},"ok":false}
-admin mcp {"auto":false,"ok":true,"running":{"modified":false,"release":false,"revision":"unknown","version":"<version>"},"window":"03:00-05:00"}
-admin mcp {"auto":true,"changed_at":"<stamp>","changed_by":"root","ok":true,"running":{"modified":false,"release":false,"revision":"unknown","version":"<version>"},"window":"02:00-04:00"}
+admin mcp {"auto":false,"host":true,"ok":true,"running":{"modified":false,"release":false,"revision":"unknown","version":"<version>"},"window":"03:00-05:00"}
+admin mcp {"auto":true,"changed_at":"<stamp>","changed_by":"root","host":true,"ok":true,"running":{"modified":false,"release":false,"revision":"unknown","version":"<version>"},"window":"02:00-04:00"}
 admin mcp {"error":{"code":"unsupported","issuer_admin_url":"https://issuer.test","message":"This site signs people in with its issuer; add them to its groups there","recovery":"use_issuer","site":"b09"},"ok":false}
 admin mcp {"error":{"code":"unsupported","issuer_admin_url":"https://issuer.test","message":"This site signs people in with its issuer; add them to its groups there","recovery":"use_issuer","site":"b09"},"ok":false}
 admin mcp {"error":{"code":"unsupported","issuer_admin_url":"https://issuer.test","message":"This site signs people in with its issuer; add them to its groups there","recovery":"use_issuer","site":"b09"},"ok":false}

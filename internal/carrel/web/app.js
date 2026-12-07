@@ -419,9 +419,9 @@ async function adminPage() {
   const nodesBox = h("section", h("h2", "Nodes"), h("div.box", nodeRows.length ? nodeRows : h("div.note", "No nodes.")));
 
   // The box's host upgrades itself when this is on (carrel upgrade, #1567).
-  // The main site (no_machines) does not list upgrade_get, so upgrade is null.
+  // A site with no nodes, such as the main site, has no host to do it.
   let upgradeBox = null;
-  if (upgrade) {
+  if (upgrade?.host) {
     const st = h("span.sub");
     const b = h("button.quiet", {}, upgrade.auto ? "Turn off" : "Turn on");
     b.addEventListener("click", act(b, st, () => call("upgrade_update", { auto: !upgrade.auto }), reload));

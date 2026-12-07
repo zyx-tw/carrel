@@ -307,3 +307,27 @@ def test_the_timer_reports_only_a_change():
     run, calls = box("0.53.0", setting={"auto": True, "window": "00:00-23:59", "last": last})
     cli.apply(args(auto=True), {}, run, lambda tag: pytest.fail("installed"), PUBLISHED)
     assert reports(calls) == []
+
+
+def test_a_held_newest_release_stays_held_for_the_timer():
+    cli.save_state({"held": "v0.53.0"})
+    run, calls = box("0.53.0", setting={"auto": True, "window": "00:00-23:59"})
+    out = {}
+    assert cli.apply(args(auto=True), out, run, lambda tag: pytest.fail("installed"), PUBLISHED) == 0
+    assert out["result"] == "held" and reports(calls)[-1]["result"] == "held"
+
+
+def test_an_apply_that_stops_before_the_held_release_keeps_the_hold():
+    cli.save_state({"held": "v0.53.0"})
+    run, _ = box("0.51.0", setting={"auto": True, "window": "00:00-23:59"})
+    assert cli.apply(args(to="v0.52.0"), {}, run, lambda tag: ("ok", ""), PUBLISHED) == 0
+    assert cli.load_state()["held"] == "v0.53.0"
+    # --to the held release that runs deploys it again.
+    cli.save_state({"held": "v0.52.0"})
+    run, _ = box("0.52.0", setting={"auto": True, "window": "00:00-23:59"})
+    installed = []
+    assert (
+        cli.apply(args(to="v0.52.0"), {}, run, lambda tag: (installed.append(tag), ("ok", ""))[1], PUBLISHED)
+        == 0
+    )
+    assert installed == ["v0.52.0"] and "held" not in cli.load_state()

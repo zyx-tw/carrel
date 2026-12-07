@@ -80,8 +80,8 @@ def has_tool(current):
     """Whether a binary of this release has `carrel tool`. An older one reads
     no arguments: `carrel tool ...` would start it as a server, as root."""
     try:
-        return current is not None and version_key("v" + current["version"]) >= TOOL_SINCE
-    except (KeyError, ValueError):
+        return version_key("v" + current["version"]) >= TOOL_SINCE
+    except (KeyError, TypeError, ValueError):
         return False
 
 
@@ -256,23 +256,15 @@ def apply(args, out, runner=run, installer=install, published=None, now=None):
             out["result"], out["detail"] = "waiting", f"outside the window {setting.get('window')}"
             return 0
     published = published if published is not None else releases()
-    steps = plan(version, published, args.to)
+    state = load_state()
+    held_here = state.get("held") == version
+    steps = [] if held_here and args.to == version else plan(version, published, args.to)
     latest = published[-1]["tag"] if published else version
     out.update({"from": version, "latest": latest, "steps": steps})
-    state = load_state()
-    if not args.auto and state.get("held") == version:
-        # The held release runs but its deploy did not finish (agents,
-        # firewall): a person's apply deploys it again first.
-        steps = [version, *steps]
-    if not steps:
-        if not args.auto and state.pop("held", None):
-            save_state(state)
-        out["result"] = "up_to_date"
-        report(args, out, runner, setting and setting.get("last"))
-        return 0
     if args.auto:
         # After a failure or a rollback the timer stops until a person runs
-        # carrel upgrade apply: also one that failed after its health check.
+        # carrel upgrade apply: also one that failed after its health check,
+        # and also when it was the newest release.
         held = state.get("held") or next((t for t in steps if t in rolled_back()), None)
         if held:
             out["result"], out["to"] = "held", held
@@ -281,6 +273,17 @@ def apply(args, out, runner=run, installer=install, published=None, now=None):
             return 0
         # One release a run: the next run, an hour later, takes the next.
         steps = steps[:1]
+    elif held_here:
+        # The held release runs but its deploy did not finish (agents,
+        # firewall): a person's apply deploys it again first.
+        steps = [version, *steps]
+    if not steps:
+        out["result"] = "up_to_date"
+        if state.get("held") and version_key(state["held"]) < version_key(version):
+            state.pop("held")
+            save_state(state)
+        report(args, out, runner, setting and setting.get("last"))
+        return 0
     done = []
     for tag in steps:
         result, detail = installer(tag)
@@ -298,8 +301,11 @@ def apply(args, out, runner=run, installer=install, published=None, now=None):
         out["upgraded"] = done
         report(args, out, runner)
         return 1
-    state.pop("held", None)
-    save_state(state)
+    # A hold ends once a person installed that release or one past it; an
+    # apply --to that stops before it keeps it.
+    if state.get("held") and version_key(state["held"]) <= version_key(done[-1]):
+        state.pop("held")
+        save_state(state)
     out.update({"result": "upgraded", "to": done[-1], "upgraded": done})
     report(args, out, runner)
     return 0
