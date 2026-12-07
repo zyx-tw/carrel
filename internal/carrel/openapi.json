@@ -32,6 +32,11 @@
         "type": "http",
         "scheme": "bearer",
         "description": "The token carrel gave the agent when it was installed or linked."
+      },
+      "installToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The report token install_create returns (cit_...)."
       }
     },
     "parameters": {
@@ -1794,6 +1799,77 @@
           },
           "403": {
             "description": "Not the jump host, a wrong token, or jump is off"
+          }
+        }
+      }
+    },
+    "/v1/installs/report": {
+      "post": {
+        "x-carrel-audience": "agent",
+        "security": [
+          {
+            "installToken": []
+          }
+        ],
+        "summary": "The carrel install image reports one step of an agent-mode install (#1534): step, steps, step_name, state, step_progress, detail and time. 204 when kept; 401 for any token that does not report, including one whose install is done; 429 past 120 reports a minute.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "step",
+                  "steps",
+                  "state"
+                ],
+                "properties": {
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "steps": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20
+                  },
+                  "step_name": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "starting",
+                      "installing",
+                      "restarting",
+                      "failed",
+                      "done"
+                    ]
+                  },
+                  "step_progress": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "detail": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "time": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Kept"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
           }
         }
       }

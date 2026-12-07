@@ -510,6 +510,10 @@ func goldenScenario(g *goldenRun) {
 	call("admin", "quota_update", D{"tenant": "alice", "dimension": "domains", "amount": 12}, admin)
 	call("admin", "reconcile_run", D{"dry_run": true}, admin)
 	call("admin", "reconcile_run", D{}, admin)
+	// A report token is random, so only the preview of install_create runs here.
+	call("admin", "install_create", D{"name": "server5", "disk_serial": "ZK30MJVP", "dry_run": true}, admin)
+	call("admin", "install_list", D{}, admin)
+	call("admin", "install_get", D{"install_id": "ins_0000000000000000"}, admin)
 
 	call("apps", "app_create", D{"machine": "web", "name": "site", "repo": "alice/site", "start": "./run", "port": 8080, "dry_run": true}, alice)
 	call("apps", "app_create", D{"machine": "web", "name": "site", "repo": "alice/site", "start": "./run", "port": 8080}, alice)

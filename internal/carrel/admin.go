@@ -126,6 +126,12 @@ func (e *Execution) Admin(tool string, a, w D) D {
 		return e.DrainNode(tool, a, w)
 	case "site_revoke":
 		return e.RevokeSite(a)
+	case "install_create":
+		return e.installCreate(a, w)
+	case "install_get":
+		return e.installGet(a)
+	case "install_list":
+		return e.installList(a)
 	case "site_access_update":
 		return e.SiteAccessSet(a)
 	case "machine_unfence":

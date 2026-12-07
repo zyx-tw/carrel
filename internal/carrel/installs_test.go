@@ -1,0 +1,130 @@
+package carrel
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+func installReportBody(step int, state string) string {
+	return string(encoded(D{"step": step, "steps": 8, "step_name": "Erasing the disk", "state": state, "step_progress": 0.5, "detail": "", "time": 1}))
+}
+
+func postReport(app *App, token, body string) int {
+	headers := map[string]string{"Content-Type": "application/json", "Host": "carrel.test"}
+	if token != "" {
+		headers["Authorization"] = "Bearer " + token
+	}
+	return requestApp(app, "POST", "/v1/installs/report", body, headers).Code
+}
+
+// install_create on the main site returns an agent config with a report
+// token the image reports with; install_get follows it, and the token stops
+// working once the install is done (#1534).
+func TestInstallReportsFollowOneInstall(t *testing.T) {
+	app, _ := noMachinesApp(t)
+	admin := person("carol", true)
+	e := func() *Execution { return app.Platform.execution(context.Background()) }
+
+	preview := e().Admin("install_create", D{"name": "server5", "disk_serial": "ZK30MJVP", "dry_run": true}, admin)
+	if obj(preview["agent_config"])["report_token"] != "" || len(dicts(e().Admin("install_list", D{}, admin)["installs"])) != 0 {
+		t.Fatalf("a preview made an install: %s", encoded(preview))
+	}
+	out := e().Admin("install_create", D{"name": "server5", "disk_serial": "ZK30MJVP", "origin": "https://carrel.example.org"}, admin)
+	config := obj(out["agent_config"])
+	token := str(config["report_token"])
+	if !strings.HasPrefix(token, installTokenPrefix) || config["report_url"] != "https://carrel.test/v1/installs/report" || config["disk_serial"] != "ZK30MJVP" {
+		t.Fatalf("agent config %s", encoded(config))
+	}
+	if len(arr(out["fill_in"])) != 2 {
+		t.Fatalf("fill_in %v", out["fill_in"])
+	}
+	id := str(obj(out["install"])["id"])
+	if strings.Contains(string(encoded(e().Admin("install_list", D{}, admin))), digest(token)) {
+		t.Fatal("install_list shows the token's digest")
+	}
+	if err := attempt(func() { e().Admin("install_create", D{"name": "server5", "disk_serial": "OTHER"}, admin) }); err == nil {
+		t.Fatal("a second unfinished install with the same name was made")
+	}
+
+	for _, c := range []struct {
+		token, body string
+		code        int
+	}{
+		{"", installReportBody(1, "starting"), 401},
+		{"cit_wrong", installReportBody(1, "starting"), 401},
+		{token, installReportBody(9, "starting"), 400},
+		{token, installReportBody(1, "exploded"), 400},
+		{token, "{", 400},
+		{token, installReportBody(1, "starting"), 204},
+		{token, installReportBody(3, "installing"), 204},
+	} {
+		if got := postReport(app, c.token, c.body); got != c.code {
+			t.Fatalf("report %q with %q: %d, want %d", c.body, c.token, got, c.code)
+		}
+	}
+	got := obj(e().Admin("install_get", D{"install_id": id}, admin)["install"])
+	if got["state"] != "installing" || integer(got["step"]) != 3 || integer(got["reports"]) != 2 || len(arr(got["history"])) != 2 || got["token_sha256"] != nil {
+		t.Fatalf("install %s", encoded(got))
+	}
+	listed := e().Admin("install_list", D{"state": "unfinished"}, admin)
+	if integer(listed["unfinished"]) != 1 {
+		t.Fatalf("list %s", encoded(listed))
+	}
+
+	if code := postReport(app, token, installReportBody(8, "done")); code != 204 {
+		t.Fatalf("done: %d", code)
+	}
+	if code := postReport(app, token, installReportBody(8, "done")); code != 401 {
+		t.Fatalf("a token reported after done: %d", code)
+	}
+	if listed := e().Admin("install_list", D{"state": "unfinished"}, admin); len(dicts(listed["installs"])) != 0 {
+		t.Fatalf("a done install is unfinished: %s", encoded(listed))
+	}
+	if all := e().Admin("install_list", D{}, admin); len(dicts(all["installs"])) != 1 {
+		t.Fatalf("a done install is not listed: %s", encoded(all))
+	}
+	// The name is free again once the install is done.
+	e().Admin("install_create", D{"name": "server5", "disk_serial": "ZK30MJVP", "dry_run": false}, admin)
+	if err := attempt(func() { e().Admin("install_get", D{"install_id": "ins_missing"}, admin) }); err == nil {
+		t.Fatal("install_get found a missing install")
+	}
+}
+
+// One token gets installReportsPerMinute reports a minute, then 429.
+func TestInstallReportsAreLimited(t *testing.T) {
+	app, _ := noMachinesApp(t)
+	out := app.Platform.execution(context.Background()).Admin("install_create", D{"name": "x", "disk_serial": "S"}, person("carol", true))
+	token := str(obj(out["agent_config"])["report_token"])
+	for i := 0; i < installReportsPerMinute; i++ {
+		if code := postReport(app, token, installReportBody(2, "installing")); code != 204 {
+			t.Fatalf("report %d: %d", i, code)
+		}
+	}
+	if code := postReport(app, token, installReportBody(2, "installing")); code != 429 {
+		t.Fatalf("report past the limit: %d", code)
+	}
+	if code := postReport(app, "cit_other", installReportBody(2, "installing")); code != 401 {
+		t.Fatalf("another token was limited too: %d", code)
+	}
+}
+
+// The install tools are admin tools on the main site's /mcp.
+func TestInstallToolsOnTheMainSite(t *testing.T) {
+	app, _ := noMachinesApp(t)
+	callTool(t, app, "install_list")
+	var c struct {
+		AdminTools []string `json:"admin_tools"`
+	}
+	must(json.Unmarshal([]byte(contractJSON), &c))
+	seen := 0
+	for _, name := range c.AdminTools {
+		if strings.HasPrefix(name, "install_") {
+			seen++
+		}
+	}
+	if seen != 3 {
+		t.Fatalf("admin_tools has %d install tools", seen)
+	}
+}
