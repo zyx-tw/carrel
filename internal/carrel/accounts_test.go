@@ -352,3 +352,33 @@ func TestAdminsManageCarrelAccounts(t *testing.T) {
 		t.Fatalf("issuer site: %v", r)
 	}
 }
+
+// An invite for an existing name gives admin only when its link is used, and
+// takes an unapproved sign-up's name over without its passkey (review of
+// 2026-12-07).
+func TestAnInviteGivesAdminOnlyWhenUsed(t *testing.T) {
+	app := accountsApp(t)
+	s := app.Platform.Store
+	s.Transaction(func(tx *Store) {
+		a := newAccount(tx, "", "eve", accountPending, false)
+		a.D["passkeys"] = `[{"id":"ZXZl"}]`
+		a.D["signup_from"] = "x"
+		tx.SitePut(accountKind, str(a.D["sub"]), a.D)
+		newAccount(tx, "", "dave", accountActive, false)
+	})
+	for _, name := range []string{"eve", "dave"} {
+		r, err := InviteAccount(s, app.Platform.Config, name, true)
+		must(err)
+		if boolean(accountByName(s, name)["admin"]) {
+			t.Fatalf("%s is an admin before the link was used", name)
+		}
+		_, token, _ := strings.Cut(str(r["invite_url"]), "#")
+		if i := s.OAuthGet("account_invite", digest(token)); !boolean(i["admin"]) {
+			t.Fatalf("%s's invite does not carry admin: %v", name, i)
+		}
+	}
+	eve := accountByName(s, "eve")
+	if eve["state"] != accountInvited || eve["passkeys"] != "[]" || eve["signup_from"] != nil {
+		t.Fatalf("the sign-up kept its hold: %v", eve)
+	}
+}

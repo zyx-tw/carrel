@@ -75,7 +75,7 @@ func (a account) setCredentials(creds []webauthn.Credential) {
 
 // publicAccount is an account without its passkeys.
 func publicAccount(a D) D {
-	return D{"username": a["username"], "state": a["state"], "admin": boolean(a["admin"]), "created_at": a["created_at"]}
+	return D{"sub": a["sub"], "username": a["username"], "state": a["state"], "admin": boolean(a["admin"]), "created_at": a["created_at"]}
 }
 
 func accountGet(s *Store, sub string) D {
@@ -156,13 +156,19 @@ func inviteAccount(tx *Store, origin, name string, admin bool) D {
 	a := accountByName(tx, name)
 	if a == nil {
 		a = newAccount(tx, "", name, accountInvited, admin).D
-	} else if admin && !boolean(a["admin"]) {
-		a["admin"] = true
+	} else if a["state"] == accountPending {
+		// A sign-up nobody approved yet may be anyone's: the invite takes the
+		// name over, and the sign-up's passkey goes (review of 2026-12-07).
+		a["state"] = accountInvited
+		a["passkeys"] = "[]"
+		delete(a, "signup_from")
 		tx.SitePut(accountKind, str(a["sub"]), a)
 	}
 	tx.Exec("DELETE FROM oauth WHERE kind='account_invite' AND json_extract(data,'$.sub')=?", a["sub"])
 	token := random(32)
-	tx.OAuthPut("account_invite", digest(token), D{"sub": a["sub"]}, accountInviteTTL)
+	// An existing account becomes an admin only when the link is used, so the
+	// old passkey and its tokens never hold admin.
+	tx.OAuthPut("account_invite", digest(token), D{"sub": a["sub"], "admin": admin}, accountInviteTTL)
 	return D{"account": publicAccount(a), "invite_url": origin + "/accounts/invite#" + token, "expires_in": accountInviteTTL}
 }
 
@@ -390,6 +396,9 @@ func (l *localIssuer) signin(r *http.Request, body D) D {
 	}
 	l.store.Transaction(func(tx *Store) {
 		a := accountGet(tx, str(found.D["sub"]))
+		if a == nil {
+			fail("refused", "That passkey is not for an account here.")
+		}
 		creds := account{a}.WebAuthnCredentials()
 		for i := range creds {
 			if string(creds[i].ID) == string(cred.ID) {
@@ -432,6 +441,7 @@ func (l *localIssuer) signup(r *http.Request, body D) D {
 		if !portalUsername.MatchString(name) {
 			fail("invalid", "Use lower-case letters, digits, dots, dashes or underscores.")
 		}
+		l.store.Transaction(expirePending)
 		if l.store.SiteGet(accountNameKind, name) != nil {
 			fail("conflict", "That username is taken.")
 		}
@@ -494,10 +504,14 @@ func (l *localIssuer) invite(r *http.Request, body D) D {
 	}
 	cred := l.finishRegistration(account{D{"sub": a["sub"], "username": a["username"], "passkeys": "[]"}}, session, body)
 	l.store.Transaction(func(tx *Store) {
-		if tx.OAuthPop("account_invite", digest(token)) == nil {
+		i := tx.OAuthPop("account_invite", digest(token))
+		a := accountGet(tx, str(c["sub"]))
+		if i == nil || a == nil {
 			fail("expired", "This link has expired or was used. Ask your admin for a new one.")
 		}
-		a := accountGet(tx, str(c["sub"]))
+		if boolean(i["admin"]) {
+			a["admin"] = true
+		}
 		endAccountTokens(tx, str(a["sub"]))
 		account{a}.setCredentials([]webauthn.Credential{*cred})
 		if a["state"] != accountRevoked {
@@ -603,6 +617,9 @@ func (e *Execution) accountTool(tool string, a, w D) D {
 	}
 	e.S.Transaction(func(tx *Store) {
 		acct = accountGet(tx, str(acct["sub"]))
+		if acct == nil {
+			fail("not_found", "No such account", D{"recovery": "use_account_list"})
+		}
 		acct["state"] = to
 		tx.SitePut(accountKind, str(acct["sub"]), acct)
 		if to == accountRevoked || to == accountRejected {

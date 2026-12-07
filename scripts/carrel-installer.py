@@ -836,6 +836,29 @@ def choose_disk(con, found):
 # ---------------------------------------------------------------- reporting
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A report never follows a redirect: urllib would send the token on."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def agent_reporter(config):
+    """A Reporter for an agent config, or one that sends nothing when the
+    config is not an object or its report_url is not one check_agent allows:
+    the token never goes over plain http by mistake (review of 2026-12-07)."""
+    if not isinstance(config, dict):
+        return Reporter(None, None)
+    url = config.get("report_url")
+    schemes = ("https", "http") if config.get("insecure_report_url") is True else ("https",)
+    try:
+        parts = urlsplit(url) if isinstance(url, str) else None
+        ok = parts is not None and parts.scheme in schemes and bool(parts.hostname)
+    except ValueError:
+        ok = False
+    return Reporter(url if ok else None, config.get("report_token"))
+
+
 class Reporter:
     """POSTs each step as JSON to report_url. The install goes on when nobody listens."""
 
@@ -864,7 +887,7 @@ class Reporter:
             self.url, body, {"Content-Type": "application/json", "Authorization": f"Bearer {self.token}"}
         )
         try:
-            urllib.request.urlopen(request, timeout=5).read()
+            urllib.request.build_opener(NoRedirect).open(request, timeout=5).read()
         except Exception as e:  # noqa: BLE001 (a report that fails never stops the install)
             log("report failed", e)
 
@@ -1119,12 +1142,12 @@ def install(answers):
                 raise
             log("crashed:", repr(e))
             if agent is not None:
-                Reporter(agent.get("report_url"), agent.get("report_token"))(
+                agent_reporter(agent)(
                     0, "failed", 0.0, f"the installer crashed: {e}", force=True
                 )
             return finish(
                 con,
-                "reboot",
+                after_failure() if agent is not None else "reboot",
                 30 if agent is not None else 0,
                 failed_lines(0, f"The installer crashed: {e}", [f"The log is {LOG}."]),
             )
@@ -1168,9 +1191,16 @@ def person_install(con, answers):
     return 0
 
 
+def after_failure():
+    """Restart after a failed agent install on UEFI, where BootNext is spent;
+    on BIOS a stick first in the boot order would start the install again,
+    so turn off (review of 2026-12-07)."""
+    return "reboot" if Path("/sys/firmware/efi").is_dir() else "poweroff"
+
+
 def agent_install(con, answers, config):
     problems = check_agent(config)
-    report = Reporter(config.get("report_url"), config.get("report_token"))
+    report = agent_reporter(config)
     note = "agent mode: every step is reported to the report URL"
     since = time.time()
     if problems:
@@ -1178,7 +1208,7 @@ def agent_install(con, answers, config):
         report(0, "failed", 0.0, why, force=True)
         return finish(
             con,
-            "reboot",
+            after_failure(),
             30,
             failed_lines(0, why, ["BootNext is spent: the system this machine had starts next."]),
         )
@@ -1202,7 +1232,7 @@ def agent_install(con, answers, config):
         report(0, "failed", 0.0, why, force=True)
         return finish(
             con,
-            "reboot",
+            after_failure(),
             30,
             failed_lines(0, why, ["BootNext is spent: the system this machine had starts next."]),
         )
@@ -1218,13 +1248,13 @@ def agent_install(con, answers, config):
     if code:
         why = f"the Proxmox VE installer stopped (exit {code}); {disk['name']} may be half written"
         report(step, "failed", frac, why, force=True)
-        return finish(con, "reboot", 30, failed_lines(step, why, [f"The log is {LOG}."]))
+        return finish(con, after_failure(), 30, failed_lines(step, why, [f"The log is {LOG}."]))
     root = {"hash": config.get("root_password_hash"), "keys": config.get("root_ssh_keys") or []}
     entry = hand_over(disk["name"], values, root)
     how, detail = after_install(disk["name"], entry, Path("/sys/firmware/efi").is_dir())
     if how == "failed":
         report(4, "failed", 0.0, detail, force=True)
-        return finish(con, "reboot", 30, failed_lines(4, detail, [f"The log is {LOG}."]))
+        return finish(con, after_failure(), 30, failed_lines(4, detail, [f"The log is {LOG}."]))
     report(4, "restarting", 0.0, detail, force=True)
     if how == "poweroff":
         return finish(con, "poweroff", 30, progress_lines(4, 1.0, detail, since, note))

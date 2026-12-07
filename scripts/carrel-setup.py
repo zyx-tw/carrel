@@ -298,8 +298,14 @@ def claim_post(url, code):
     try:
         with urllib.request.urlopen(request, timeout=30) as answer:
             return answer.status, json.loads(answer.read())
+    except ValueError as e:
+        raise OSError(f"the answer is not JSON ({e})") from e
     except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b"{}")
+        try:
+            return e.code, json.loads(e.read() or b"{}")
+        except ValueError:
+            # A proxy's HTML error page: the status says enough.
+            return e.code, {}
 
 
 def claimed(code, main_site=MAIN_ORIGIN, post=claim_post):
@@ -313,6 +319,10 @@ def claimed(code, main_site=MAIN_ORIGIN, post=claim_post):
         held = json.loads(kept.read_text())
         if held.get("code_sha256") == code_sha256:
             return held["values"]
+    parts = urlsplit(main_site)
+    if parts.scheme != "https" or not parts.hostname:
+        # The claim code and the issuer it returns must not cross plain http.
+        raise SystemExit(f"carrel-setup: --main-site {main_site} is not an https URL. Nothing was changed")
     url = main_site.rstrip("/") + "/v1/orgs/claim"
     try:
         status, body = post(url, code)

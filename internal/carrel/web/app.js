@@ -92,7 +92,7 @@ async function overview() {
       call("whoami"),
       call("machine_list"),
       call("operation_list", { state: "unfinished" }),
-      call("capacity_get").catch(() => null),
+      call("capacity_get").then((r) => r.capacity).catch(() => null),
     ]);
   } catch (e) {
     app.replaceChildren(failed(e.message, overview));
@@ -355,7 +355,7 @@ async function adminPage() {
     [requests, tenants, capacity, nodes, audit, accounts] = await Promise.all([
       call("request_list", { all: true }),
       call("tenant_list"),
-      call("capacity_get").catch(() => null),
+      call("capacity_get").then((r) => r.capacity).catch(() => null),
       call("node_list").catch((e) => ({ error: e.message })),
       call("audit_list", { all: true }).catch((e) => ({ error: e.message })),
       "accounts" in document.body.dataset ? call("account_list").then((r) => r.accounts) : null,
@@ -436,11 +436,12 @@ async function adminPage() {
 // accountsSection is Members on a site with no issuer: Carrel accounts, each
 // with its one next step, and the requests waiting above them.
 function accountsSection(accounts, tenants, pending, reload) {
-  const bySlug = Object.fromEntries(tenants.map((t) => [t.slug, t]));
+  // A tenant is the account's by subject: a slug folds "." and "_" into "-".
+  const bySubject = Object.fromEntries(tenants.map((t) => [t.subject, t]));
   const slot = h("div");
   const rows = accounts.filter((a) => a.state !== "rejected").map((a) => {
     const st = h("span.sub");
-    const t = bySlug[a.username];
+    const t = bySubject[`user:${a.sub}`];
     const run = (tool, button) => act(button, st, () => call(tool, { username: a.username }), reload);
     const machines = t ? `${t.quota?.used?.machines || 0} machines` : "";
     let sub = "", actions = [];
