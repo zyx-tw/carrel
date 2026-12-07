@@ -180,7 +180,7 @@ def test_a_failed_release_is_held_until_a_person_applies_it():
     # The timer does not try v0.52.0 again.
     out = {}
     assert cli.apply(args(auto=True), out, run, lambda tag: pytest.fail("retried"), PUBLISHED) == 0
-    assert out["result"] == "held" and reports(calls)[0]["result"] == "held"
+    assert out["result"] == "held" and reports(calls)[-1]["result"] == "held"
     # A person runs it: it tries again, and success clears the hold.
     out = {}
     assert cli.apply(args(), out, run, lambda tag: ("ok", ""), PUBLISHED) == 0
