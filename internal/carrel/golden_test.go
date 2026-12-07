@@ -514,8 +514,8 @@ func goldenScenario(g *goldenRun) {
 	call("admin", "install_create", D{"name": "server5", "disk_serial": "ZK30MJVP", "dry_run": true}, admin)
 	call("admin", "install_list", D{}, admin)
 	call("admin", "install_get", D{"install_id": "ins_0000000000000000"}, admin)
-	// Without orgs.domain the site gives no names.
-	call("admin", "org_create", D{"name": "nycu", "dry_run": true}, admin)
+	// Without an orgs block the site registers no organizations.
+	call("admin", "org_create", D{"name": "nycu", "origin": "https://carrel.nycu.example", "dry_run": true}, admin)
 	call("admin", "org_list", D{}, admin)
 	// A site with an issuer has no Carrel accounts: each names the issuer.
 	call("admin", "account_list", D{}, admin)

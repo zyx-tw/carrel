@@ -443,13 +443,29 @@ def test_every_screen_ends_with_the_licence_line(monkeypatch):
 CODE = "ccc_" + "a" * 32
 
 
-def test_a_claim_code_stands_for_the_name_and_the_sign_in():
-    assert installer.check_agent({**GOOD, "claim_code": CODE}) == []
-    assert installer.check_agent({**GOOD, "claim_code": CODE, "main_site": "https://carrel.test"}) == []
-    assert any("ccc_" in p for p in installer.check_agent({**GOOD, "claim_code": "nope"}))
+TOKEN = "t" * 40
+
+
+def test_a_claim_code_stands_for_the_origin_and_the_sign_in_not_the_dns():
+    claim = {**GOOD, "claim_code": CODE, "cloudflare_token": TOKEN}
+    assert installer.check_agent(claim) == []
+    assert installer.check_agent({**claim, "main_site": "https://carrel.test"}) == []
+    pem = {
+        "certificate_pem": "-----BEGIN CERTIFICATE-----\nc",
+        "key_pem": "-----BEGIN " + "PRIVATE KEY-----\nk",
+    }
+    assert installer.check_agent({**GOOD, "claim_code": CODE, **pem}) == []
+    # The name's DNS stays the organization's own: one way to the certificate, always.
+    assert any("needs cloudflare_token" in p for p in installer.check_agent({**GOOD, "claim_code": CODE}))
     assert any(
-        "leave out origin" in p
-        for p in installer.check_agent({**GOOD, "claim_code": CODE, "origin": "https://carrel.x.org"})
+        "needs cloudflare_token" in p
+        for p in installer.check_agent({**claim, "certificate_pem": "c", "key_pem": "k"})
+    )
+    assert any(
+        "ccc_" in p for p in installer.check_agent({**GOOD, "claim_code": "nope", "cloudflare_token": TOKEN})
+    )
+    assert any(
+        "leave out origin" in p for p in installer.check_agent({**claim, "origin": "https://carrel.x.org"})
     )
     assert any(
         "only works with claim_code" in p for p in installer.check_agent({**GOOD, "main_site": "https://x"})
@@ -473,14 +489,16 @@ def typed(text):
     return [*text, "enter"]
 
 
-def test_a_claim_code_on_the_screen_asks_only_for_the_root_password(monkeypatch):
+def test_a_claim_code_on_the_screen_asks_for_the_cloudflare_token_and_the_root_password(monkeypatch):
     monkeypatch.setattr(installer, "check_answers", lambda values: (None, ""))
     password = "correct horse battery"
-    con = Keys([*typed(CODE), *typed(password), *typed(password)])
+    con = Keys([*typed(CODE), *typed(TOKEN), *typed(password), *typed(password)])
     values = installer.ask(con)
     assert values["claim_code"] == CODE and not values.get("origin") and values["password"] == password
+    assert values["cloudflare_token"] == TOKEN
     # The questions the code stands for are not on the screen once it is given.
     assert "Web address" in con.frames[0] and "Web address" not in con.frames[-1]
+    assert "Cloudflare token" in con.frames[-1] and "Sign-in issuer" not in con.frames[-1]
     # Enter on an empty code asks the questions as before.
     con = Keys(["enter", "up", *typed("nope")])
     with pytest.raises(IndexError):

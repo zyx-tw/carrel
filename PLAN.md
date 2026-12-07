@@ -93,6 +93,7 @@ Ask your agent for a machine, get an SSH line back, and never touch Proxmox.
 | 2026-11-29 | A standalone install by another organization is a goal. The licence and the handbook's audience change with that work (section 8.4, issue #570) |
 | 2026-11-29 | A control plane feature that not every shape needs is a module that a setting switches. The control plane gets no plugin point (section 8.5) |
 | 2026-12-06 | Tool names follow one vocabulary: `<noun>_<verb>` with a closed verb list, `create` and `delete` for every kind of thing, and arguments named after the thing they select. The old names are not accepted, with no alias period, since the API is still in development (section 4.7, issue #1490) |
+| 2026-12-07 | An organization's site runs on its own machines under its own domain, with its own DNS provider or certificate. The main site registers the organization and binds its sign-in with a claim code; it gives no names and writes no DNS records (section 8.4, issues #1479 and #1547) |
 
 ### 1.6 Current core and deferred work
 

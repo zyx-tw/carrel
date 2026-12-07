@@ -1931,7 +1931,7 @@
     "/v1/orgs/claim": {
       "post": {
         "x-carrel-audience": "public",
-        "summary": "A box trades the claim code org_create gave its organization for its zone, web address, issuer, client, groups and a DNS token (#1547). Works once, within 7 days. 401 for any code that does not; 429 past 120 tries a minute from one address.",
+        "summary": "A box trades the claim code org_create gave its organization for its origin, issuer, client and groups (#1547). Works once, within 7 days. 401 for any code that does not; 429 past 120 tries a minute from one address.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1953,27 +1953,13 @@
         },
         "responses": {
           "200": {
-            "description": "The values for carrel-setup, with cloudflare_token shown only now"
+            "description": "The sign-in values for carrel-setup"
           },
           "401": {
             "description": "Refused"
           },
           "429": {
             "description": "Rate limited"
-          }
-        }
-      }
-    },
-    "/v1/dns/client/v4/zones": {
-      "get": {
-        "x-carrel-audience": "agent",
-        "summary": "A Cloudflare-compatible subset for a box's own zone (#1547): the zone lookup, and under /zones/{id}/dns_records the list, create, read, update and delete of A, AAAA, CNAME and TXT records in that zone. The bearer is the DNS token from /v1/orgs/claim; the main site writes through its own Cloudflare token.",
-        "responses": {
-          "200": {
-            "description": "Cloudflare's envelope"
-          },
-          "401": {
-            "description": "Invalid access token"
           }
         }
       }

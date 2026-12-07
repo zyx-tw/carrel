@@ -94,14 +94,11 @@ AGENT_KEYS = {
     "claim_code",
     "main_site",
 }
-# A claim code from the main site gives the name and the sign-in (#1547).
+# A claim code from the main site gives the origin and the sign-in (#1547).
+# The name's DNS stays the organization's own: a Cloudflare token, or a pair.
 CLAIM_CODE = r"ccc_[A-Za-z0-9_-]{20,}"
-CLAIMED_KEYS = {"origin", "domain", "issuer", "admin_group", "member_group", "client_id", "audience", "username_claim"} | {
-    "cloudflare_zone",
-    "cloudflare_token",
-    "certificate_pem",
-    "key_pem",
-}
+CLAIMED_KEYS = {"origin", "domain", "issuer", "admin_group", "member_group", "client_id", "audience", "username_claim"}
+OWN_DNS = {"cloudflare_zone", "cloudflare_token", "certificate_pem", "key_pem"}
 # The keys carrel-setup reads from the answers file.
 SETUP_KEYS = AGENT_KEYS - {"disk_serial", "report_url", "report_token", "root_password_hash", "root_ssh_keys"}
 MIN_PASSWORD = 12
@@ -195,7 +192,10 @@ def check_agent(config):
             problems.append("claim_code is the code org_create gave, ccc_ and then letters and digits")
         given = sorted(k for k in CLAIMED_KEYS if config.get(k))
         if given:
-            problems.append(f"claim_code gives the name and the sign-in: leave out {', '.join(given)}")
+            problems.append(f"claim_code gives the origin and the sign-in: leave out {', '.join(given)}")
+        placed = config.get("certificate_pem") and config.get("key_pem")
+        if bool(placed) == bool(config.get("cloudflare_token")):
+            problems.append("claim_code needs cloudflare_token for the origin's zone, or certificate_pem with key_pem")
     elif config.get("main_site"):
         problems.append("main_site only works with claim_code")
     if config.get("main_site") and urlsplit(str(config["main_site"])).scheme != "https":
@@ -222,7 +222,8 @@ def check_agent(config):
         if group in config and not (isinstance(config[group], str) and config[group].strip()):
             problems.append(f"{group} is a group name; leave it out for the default")
     if not config.get("origin"):
-        orphans = sorted(k for k in SETUP_KEYS - {"origin", "issuer", "claim_code", "main_site"} if config.get(k))
+        kept = {"origin", "issuer", "claim_code", "main_site"} | (OWN_DNS if config.get("claim_code") else set())
+        orphans = sorted(k for k in SETUP_KEYS - kept if config.get(k))
         if orphans:
             problems.append(f"{', '.join(orphans)} only work with origin and issuer")
     elif config.get("domain"):
@@ -267,8 +268,10 @@ def check_answers(values, setup=None):
         document, why = setup.discovery(values["issuer"].rstrip("/"), curl_like)
         if document is None:
             return "issuer", f"no discovery document at {values['issuer']}: {why or 'no reason given'}"
+    # With a claim code the origin comes at first boot: carrel-setup finds the zone then.
     if (
         values.get("cloudflare_token")
+        and values.get("origin")
         and not values.get("cloudflare_zone")
         and not values.get("certificate_pem")
     ):
@@ -622,7 +625,7 @@ def wrap(text, width):
 FIELDS = [
     ("claim_code", "Claim code", "from the main site's admin; Enter to give your own", False),
     ("origin", "Web address", "such as https://carrel.example.org", False),
-    ("cloudflare_token", "Cloudflare token", "with Zone Read and DNS Edit on that name's zone", True),
+    ("cloudflare_token", "Cloudflare token", "with Zone Read and DNS Edit on the name's zone", True),
     ("issuer", "Sign-in issuer", "the OpenID Connect issuer people sign in with", False),
     ("admin_group", "Admin group", "the issuer's group whose members are admins", False),
     ("member_group", "Member group", "the issuer's group whose members may sign in", False),
@@ -636,9 +639,9 @@ assert all(len(hint) <= 52 for _, _, hint, _ in FIELDS)
 
 
 def fields(values):
-    """The questions still asked: a claim code leaves only the root password."""
+    """The questions still asked: a claim code leaves the Cloudflare token and the root password."""
     if values.get("claim_code"):
-        return [f for f in FIELDS if f[0] in ("claim_code", "password", "password_again")]
+        return [f for f in FIELDS if f[0] in ("claim_code", "cloudflare_token", "password", "password_again")]
     return FIELDS
 
 
