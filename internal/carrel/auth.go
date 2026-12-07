@@ -174,9 +174,11 @@ type OAuth struct {
 	ClientSecretFile string
 	// Organization names whose accounts sign in, on the consent page.
 	Organization string
-	locks        [64]sync.Mutex
-	replayMu     sync.Mutex
-	replay       map[string]rotated
+	// local is Carrel as its own issuer, on a site with no issuer.
+	local    *localIssuer
+	locks    [64]sync.Mutex
+	replayMu sync.Mutex
+	replay   map[string]rotated
 }
 
 // replayed returns the response already issued for a refresh token rotated
@@ -236,6 +238,10 @@ func oauthError(w http.ResponseWriter, code string, status int) {
 }
 func secureEqual(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }
 func (o *OAuth) upstream(ctx context.Context, endpoint string, values url.Values) (D, int, error) {
+	if o.local != nil {
+		d, status := o.local.endpoint(endpoint, values)
+		return d, status, nil
+	}
 	target, _ := o.endpoints.lookup(o.Issuer, endpoint)
 	if o.ClientSecretFile != "" {
 		secret, err := os.ReadFile(o.ClientSecretFile)
@@ -411,6 +417,9 @@ func (o *OAuth) authorize(w http.ResponseWriter, r *http.Request) {
 // authorizeURL is the provider's authorization endpoint with params, kept
 // apart from any query the endpoint already has.
 func (o *OAuth) authorizeURL(params url.Values) string {
+	if o.local != nil {
+		return o.local.issuer + "/signin?" + params.Encode()
+	}
 	u := o.endpoints.url(o.Issuer, "authorization_endpoint")
 	if strings.Contains(u, "?") {
 		return u + "&" + params.Encode()

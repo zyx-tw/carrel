@@ -43,13 +43,22 @@ func NewApp(p *Platform, verifier IdentityVerifier) *App {
 	origin := strings.TrimRight(p.Config.Origin, "/")
 	issuer := strings.TrimRight(p.Config.Issuer, "/")
 	ep := newEndpoints(issuer)
+	// No issuer: Carrel accounts (accounts.go), with Carrel as the issuer.
+	var local *localIssuer
+	if issuer == "" {
+		local = newLocalIssuer(p.Store, origin, p.Config.OIDC.WithDefaults().ClientID, p.Config.OrganizationName())
+		issuer, ep = local.issuer, nil
+		if verifier == nil {
+			verifier = localVerifier{p.Store}
+		}
+	}
 	if verifier == nil {
 		verifier = NewVerifier(issuer, p.Config.OIDC, ep)
 	}
 	a := &App{Platform: p, verifier: verifier, forges: NewForgeVerifier(p.ciAudience(), p.Config.GitLabIssuers), schemas: map[string]*jsonschema.Schema{}}
 	a.compileSchemas()
 	mux := http.NewServeMux()
-	a.oauthRoutes(mux, origin, issuer, ep)
+	a.oauthRoutes(mux, origin, issuer, ep, local)
 	a.guestRoutes(mux)
 	a.jumpAccessRoutes(mux)
 	a.appRoutes(mux)
@@ -84,10 +93,14 @@ func (a *App) compileSchemas() {
 		a.schemas[name] = schema
 	}
 }
-func (a *App) oauthRoutes(mux *http.ServeMux, origin, issuer string, ep *endpoints) {
+func (a *App) oauthRoutes(mux *http.ServeMux, origin, issuer string, ep *endpoints, local *localIssuer) {
 	p := a.Platform
 	oauth := &OAuth{Store: p.Store, Origin: origin, Issuer: issuer, ClientID: p.Config.OIDC.WithDefaults().ClientID, Hosted: []string{}, Verifier: a.verifier, endpoints: ep, HTTP: &http.Client{Timeout: 15 * time.Second, CheckRedirect: noRedirect}, ClientSecretFile: p.Config.OIDC.ClientSecretFile, Organization: p.Config.OrganizationName()}
 	oauth.Hosted = append(oauth.Hosted, p.Config.HostedRedirects...)
+	if local != nil {
+		oauth.local = local
+		local.routes(mux)
+	}
 	console := consoleHandler{p: p, o: oauth}
 	oauth.Console = console.finish
 	mux.Handle("/oauth/", oauth)
@@ -247,7 +260,8 @@ func originCheck(origin string) func(http.Handler) http.Handler {
 func (a *App) oauthRateLimit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// /signin writes a state, as /oauth/authorize does.
-		if strings.HasPrefix(r.URL.Path, "/oauth/") || r.URL.Path == "/signin" {
+		// A passkey step (accounts.go) writes a ceremony, and a sign-up an account.
+		if strings.HasPrefix(r.URL.Path, "/oauth/") || r.URL.Path == "/signin" || (strings.HasPrefix(r.URL.Path, "/accounts/") && r.Method == "POST") {
 			// Per client address: one noisy client cannot lock everyone out of login.
 			a.mu.Lock()
 			minute := time.Now().Unix() / 60

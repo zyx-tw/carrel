@@ -2048,6 +2048,90 @@
           }
         }
       }
+    },
+    "/accounts/signin": {
+      "get": {
+        "x-carrel-audience": "public",
+        "summary": "The sign-in page Carrel shows as its own issuer: one passkey button. Only Carrel's own callback may receive the code. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys.",
+        "responses": {
+          "200": {
+            "description": "The page"
+          },
+          "400": {
+            "description": "Not a valid authorization request"
+          }
+        }
+      },
+      "post": {
+        "x-carrel-audience": "public",
+        "summary": "A passkey sign-in step from that page, as JSON: without credential it returns the options and a ceremony, with one it returns the callback address with a code. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys.",
+        "responses": {
+          "200": {
+            "description": "Options, or the callback address"
+          },
+          "400": {
+            "description": "A message to show"
+          },
+          "403": {
+            "description": "Another origin, or not JSON"
+          }
+        }
+      }
+    },
+    "/accounts/signup": {
+      "get": {
+        "x-carrel-audience": "public",
+        "summary": "The sign-up page: a username and a passkey make an account an admin approves. Open once the site has an admin. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys.",
+        "responses": {
+          "200": {
+            "description": "The page"
+          }
+        }
+      },
+      "post": {
+        "x-carrel-audience": "public",
+        "summary": "A sign-up step from that page, as JSON: options first, then the passkey; the account waits for an admin. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys.",
+        "responses": {
+          "200": {
+            "description": "Options, or a message"
+          },
+          "400": {
+            "description": "A message to show"
+          },
+          "403": {
+            "description": "Another origin, or not JSON"
+          }
+        }
+      }
+    },
+    "/accounts/invite/{token}": {
+      "get": {
+        "x-carrel-audience": "public",
+        "summary": "An invitation: one button sets up the account's passkey. The link is used once and expires after 48 hours. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys.",
+        "responses": {
+          "200": {
+            "description": "The page"
+          },
+          "404": {
+            "description": "Expired or used"
+          }
+        }
+      },
+      "post": {
+        "x-carrel-audience": "public",
+        "summary": "The invitation's passkey step, as JSON: options first, then the passkey, which replaces the account's old ones and activates it. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys.",
+        "responses": {
+          "200": {
+            "description": "Options, or a message"
+          },
+          "400": {
+            "description": "A message to show"
+          },
+          "403": {
+            "description": "Another origin, or not JSON"
+          }
+        }
+      }
     }
   }
 }

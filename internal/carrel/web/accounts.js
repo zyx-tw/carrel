@@ -1,0 +1,117 @@
+// Passkey steps of the sign-in, sign-up and invitation pages (accounts.go).
+// Each step asks the site for options, lets the browser make or use a
+// passkey, and sends the answer back.
+
+const b64 = {
+  encode(buf) {
+    let s = "";
+    for (const b of new Uint8Array(buf)) s += String.fromCharCode(b);
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  },
+  decode(s) {
+    s = s.replace(/-/g, "+").replace(/_/g, "/");
+    const bin = atob(s + "=".repeat((4 - (s.length % 4)) % 4));
+    return Uint8Array.from(bin, (c) => c.charCodeAt(0)).buffer;
+  },
+};
+
+function creationOptions(o) {
+  const k = o.publicKey;
+  k.challenge = b64.decode(k.challenge);
+  k.user.id = b64.decode(k.user.id);
+  for (const c of k.excludeCredentials || []) c.id = b64.decode(c.id);
+  return k;
+}
+
+function requestOptions(o) {
+  const k = o.publicKey;
+  k.challenge = b64.decode(k.challenge);
+  for (const c of k.allowCredentials || []) c.id = b64.decode(c.id);
+  return k;
+}
+
+function credentialJSON(c) {
+  const r = c.response;
+  const response = { clientDataJSON: b64.encode(r.clientDataJSON) };
+  if (r.attestationObject) {
+    response.attestationObject = b64.encode(r.attestationObject);
+    if (r.getTransports) response.transports = r.getTransports();
+  } else {
+    response.authenticatorData = b64.encode(r.authenticatorData);
+    response.signature = b64.encode(r.signature);
+    if (r.userHandle) response.userHandle = b64.encode(r.userHandle);
+  }
+  return { id: c.id, rawId: b64.encode(c.rawId), type: c.type, response, clientExtensionResults: c.getClientExtensionResults() };
+}
+
+const status = document.querySelector("[role=status]");
+
+async function post(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.message || "Something went wrong. Reload the page and try again.");
+  return data;
+}
+
+// run makes or uses a passkey at path. first holds what the options need.
+async function run(path, first, create) {
+  const start = await post(path, first);
+  const options = create ? creationOptions(start.options) : requestOptions(start.options);
+  const credential = create ? await navigator.credentials.create({ publicKey: options }) : await navigator.credentials.get({ publicKey: options });
+  return post(path, { ceremony: start.ceremony, credential: credentialJSON(credential) });
+}
+
+function show(text) {
+  status.textContent = text;
+}
+
+async function step(control, work) {
+  control.disabled = true;
+  show("");
+  try {
+    await work();
+  } catch (e) {
+    show(e.name === "NotAllowedError" ? "The passkey step was cancelled. Try again." : e.message);
+  } finally {
+    control.disabled = false;
+  }
+}
+
+const signin = document.querySelector("[data-step=signin]");
+if (signin) {
+  signin.addEventListener("click", () =>
+    step(signin, async () => {
+      const done = await run("/accounts/signin", { query: location.search.slice(1) }, false);
+      location.assign(done.redirect);
+    }),
+  );
+}
+
+const signup = document.querySelector("[data-step=signup]");
+if (signup) {
+  signup.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const button = signup.querySelector("button");
+    step(button, async () => {
+      const done = await run("/accounts/signup", { username: signup.username.value.trim() }, true);
+      signup.hidden = true;
+      show(done.message);
+    });
+  });
+}
+
+const invite = document.querySelector("[data-step=invite]");
+if (invite) {
+  invite.addEventListener("click", () =>
+    step(invite, async () => {
+      const done = await run(location.pathname, {}, true);
+      invite.hidden = true;
+      show(done.message);
+      const next = document.createElement("a");
+      next.className = "button";
+      next.href = done.next;
+      next.textContent = "Sign in";
+      status.after(next);
+    }),
+  );
+}

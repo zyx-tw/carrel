@@ -44,3 +44,27 @@ func TestWebPreview(t *testing.T) {
 	t.Logf("serving %s", addr)
 	_ = srv.ListenAndServe()
 }
+
+// TestAccountsPreview serves a site with no issuer, for a browser with a
+// virtual passkey. CARREL_ACCOUNTS_PREVIEW is the port on localhost, the
+// origin passkeys are bound to. It logs an invitation for the admin alice
+// and serves for 10 minutes.
+func TestAccountsPreview(t *testing.T) {
+	port := os.Getenv("CARREL_ACCOUNTS_PREVIEW")
+	if port == "" {
+		t.Skip("set CARREL_ACCOUNTS_PREVIEW to serve the pages")
+	}
+	app := accountsApp(t)
+	origin := "http://localhost:" + port
+	app.Platform.Config.Origin = origin
+	app = NewApp(app.Platform, nil)
+	invite, err := InviteAccount(app.Platform.Store, app.Platform.Config, "alice", true)
+	must(err)
+	t.Logf("invite %s", invite["invite_url"])
+	srv := &http.Server{Addr: "127.0.0.1:" + port, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.RemoteAddr = "203.0.113.9:1234"
+		app.ServeHTTP(w, r)
+	})}
+	go func() { time.Sleep(10 * time.Minute); _ = srv.Close() }()
+	_ = srv.ListenAndServe()
+}

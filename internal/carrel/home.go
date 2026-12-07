@@ -24,13 +24,32 @@ a.button { display: inline-flex; align-items: center; height: 2.5rem; padding: 0
   color: var(--primary-foreground); font-weight: 500; text-decoration: none; }
 a.button:hover { background: color-mix(in oklch, var(--primary) 90%, transparent); }
 a.button:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }
+form[data-step] { max-width: 24rem; align-items: stretch; gap: .75rem; text-align: left; }
+label { font-weight: 500; }
+input { height: 2.5rem; padding: 0 .75rem; border: 1px solid var(--border); border-radius: .75rem; background: var(--background);
+  color: var(--foreground); font: inherit; }
+input:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }
+p[role=status]:empty { display: none; }
+section > a:not(.button) { display: inline-block; padding: .5rem 0; margin: -.5rem 0; color: var(--muted-foreground); }
 `
 
 // page writes one of the site's own pages: the header names the organization
 // (Config.OrganizationName) before Carrel, as on the consent page.
 func page(w http.ResponseWriter, status int, organization, title, body string) {
+	pageWith(w, status, organization, title, body, "")
+}
+
+// pageWith is page with a script of the site's own, for the passkey pages
+// (accounts.go). The script may call the site; nothing else may load.
+func pageWith(w http.ResponseWriter, status int, organization, title, body, script string) {
 	sum := sha256.Sum256([]byte(homeStyle))
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'; font-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'")
+	csp := "default-src 'none'; style-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'; font-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'"
+	head := ""
+	if script != "" {
+		csp += "; script-src 'self'; connect-src 'self'"
+		head = `<script type="module" src="` + html.EscapeString(script) + `"></script>`
+	}
+	w.Header().Set("Content-Security-Policy", csp)
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -40,8 +59,8 @@ func page(w http.ResponseWriter, status int, organization, title, body string) {
 	if organization != "" {
 		header = "<span>" + html.EscapeString(organization) + `</span><span aria-hidden="true">/</span><span>Carrel</span>`
 	}
-	fmt.Fprintf(w, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>%s</title><style>%s</style></head><body><header>%s</header><main><section>%s</section></main></body></html>`,
-		html.EscapeString(title), homeStyle, header, body)
+	fmt.Fprintf(w, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>%s</title><style>%s</style>%s</head><body><header>%s</header><main><section>%s</section></main></body></html>`,
+		html.EscapeString(title), homeStyle, head, header, body)
 }
 
 // home is the page at /: what Carrel is, how an agent connects, and a

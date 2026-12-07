@@ -1,0 +1,269 @@
+package carrel
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/json"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/go-webauthn/webauthn/protocol/webauthncbor"
+)
+
+// accountsApp is a site with no issuer: Carrel accounts.
+func accountsApp(t *testing.T) *App {
+	s, err := OpenStore(filepath.Join(t.TempDir(), "state.db"))
+	must(err)
+	zone := specialZone
+	t.Cleanup(func() { specialZone = zone })
+	p := NewPlatform(s, &fakeBackend{inventory: D{}}, Config{Origin: "https://carrel.test", Domain: "test", NoGateway: true, NoMachines: true}.WithDefaults())
+	t.Cleanup(func() { p.Close(); s.DB.Close() })
+	return NewApp(p, nil)
+}
+
+// authenticator is a passkey device: one P-256 key per credential.
+type authenticator struct {
+	keys    map[string]*ecdsa.PrivateKey
+	handles map[string][]byte
+	count   uint32
+}
+
+func newAuthenticator() *authenticator {
+	return &authenticator{keys: map[string]*ecdsa.PrivateKey{}, handles: map[string][]byte{}}
+}
+
+var b64url = base64.RawURLEncoding
+
+func clientData(kind, challenge string) []byte {
+	return encoded(D{"type": kind, "challenge": challenge, "origin": "https://carrel.test", "crossOrigin": false})
+}
+
+// create answers navigator.credentials.create for options.
+func (a *authenticator) create(t *testing.T, options D) D {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	must(err)
+	pk := obj(options["publicKey"])
+	id := make([]byte, 16)
+	_, _ = rand.Read(id)
+	handle, err := b64url.DecodeString(str(obj(pk["user"])["id"]))
+	must(err)
+	a.keys[string(id)], a.handles[string(id)] = key, handle
+	x, y := make([]byte, 32), make([]byte, 32)
+	key.PublicKey.X.FillBytes(x)
+	key.PublicKey.Y.FillBytes(y)
+	cose, err := webauthncbor.Marshal(map[int]any{1: 2, 3: -7, -1: 1, -2: x, -3: y})
+	must(err)
+	rp := sha256.Sum256([]byte(str(obj(pk["rp"])["id"])))
+	auth := append(append([]byte{}, rp[:]...), 0x45, 0, 0, 0, 0)
+	auth = append(auth, make([]byte, 16)...)
+	auth = binary.BigEndian.AppendUint16(auth, uint16(len(id)))
+	auth = append(append(auth, id...), cose...)
+	att, err := webauthncbor.Marshal(map[string]any{"fmt": "none", "attStmt": map[string]any{}, "authData": auth})
+	must(err)
+	return D{"id": b64url.EncodeToString(id), "rawId": b64url.EncodeToString(id), "type": "public-key",
+		"response": D{"clientDataJSON": b64url.EncodeToString(clientData("webauthn.create", str(pk["challenge"]))), "attestationObject": b64url.EncodeToString(att)}}
+}
+
+// get answers navigator.credentials.get with the one passkey it holds.
+func (a *authenticator) get(t *testing.T, options D) D {
+	pk := obj(options["publicKey"])
+	for id, key := range a.keys {
+		a.count++
+		rp := sha256.Sum256([]byte(str(pk["rpId"])))
+		auth := binary.BigEndian.AppendUint32(append(append([]byte{}, rp[:]...), 0x05), a.count)
+		cd := clientData("webauthn.get", str(pk["challenge"]))
+		sum := sha256.Sum256(cd)
+		digest := sha256.Sum256(append(append([]byte{}, auth...), sum[:]...))
+		sig, err := ecdsa.SignASN1(rand.Reader, key, digest[:])
+		must(err)
+		return D{"id": b64url.EncodeToString([]byte(id)), "rawId": b64url.EncodeToString([]byte(id)), "type": "public-key",
+			"response": D{"clientDataJSON": b64url.EncodeToString(cd), "authenticatorData": b64url.EncodeToString(auth), "signature": b64url.EncodeToString(sig), "userHandle": b64url.EncodeToString(a.handles[id])}}
+	}
+	t.Fatal("no passkey")
+	return nil
+}
+
+func postJSON(app *App, path string, body D, cookie string) (int, D) {
+	w := requestApp(app, "POST", path, string(encoded(body)), map[string]string{"Content-Type": "application/json", "Origin": "https://carrel.test", "Host": "carrel.test", "Cookie": cookie})
+	var out D
+	_ = json.Unmarshal(w.Body.Bytes(), &out)
+	return w.Code, out
+}
+
+// passkey runs one passkey step at path: options, then the device's answer.
+func passkey(t *testing.T, app *App, path string, first D, device func(*testing.T, D) D) (int, D) {
+	t.Helper()
+	code, start := postJSON(app, path, first, "")
+	if code != 200 {
+		return code, start
+	}
+	return postJSON(app, path, D{"ceremony": start["ceremony"], "credential": device(t, obj(start["options"]))}, "")
+}
+
+// signIn goes from the home page's Sign in to a session cookie.
+func accountSignIn(t *testing.T, app *App, device *authenticator) (int, D, string) {
+	t.Helper()
+	w := requestApp(app, "GET", "/signin", "", map[string]string{"Host": "carrel.test"})
+	to, _ := url.Parse(w.Header().Get("Location"))
+	if w.Code != 302 || to.Path != "/accounts/signin" {
+		t.Fatalf("signin: %d %s", w.Code, to)
+	}
+	oauthCookie := strings.Split(w.Header().Get("Set-Cookie"), ";")[0]
+	if page := requestApp(app, "GET", to.RequestURI(), "", nil); page.Code != 200 || !strings.Contains(page.Body.String(), `src="/web/accounts.js`) {
+		t.Fatalf("sign-in page: %d %s", page.Code, page.Body)
+	}
+	code, done := passkey(t, app, "/accounts/signin", D{"query": to.RawQuery}, device.get)
+	if code != 200 {
+		return code, done, ""
+	}
+	back, _ := url.Parse(str(done["redirect"]))
+	if back.Query().Get("iss") != "https://carrel.test/accounts" {
+		t.Fatalf("iss: %s", back)
+	}
+	w = requestApp(app, "GET", back.RequestURI(), "", map[string]string{"Cookie": oauthCookie, "Host": "carrel.test"})
+	if w.Code != 303 {
+		return w.Code, D{"body": w.Body.String()}, ""
+	}
+	return 200, done, strings.Split(w.Header().Get("Set-Cookie"), ";")[0]
+}
+
+func whoami(app *App, cookie string) (int, string) {
+	w := requestApp(app, "POST", "/v1/tools/whoami", "{}", map[string]string{"Cookie": cookie, "Origin": "https://carrel.test", "Host": "carrel.test"})
+	return w.Code, w.Body.String()
+}
+
+// A site with no issuer: the first admin comes from an invitation printed on
+// the server, signs in with a passkey and gets the site's pages; a person who
+// signs up waits for an admin; a disabled account stops at its next call.
+func TestCarrelAccountsSignInWithPasskeys(t *testing.T) {
+	app := accountsApp(t)
+	s := app.Platform.Store
+	// No accounts: no sign-in and no sign-up.
+	w := requestApp(app, "GET", "/signin", "", map[string]string{"Host": "carrel.test"})
+	to, _ := url.Parse(w.Header().Get("Location"))
+	if page := requestApp(app, "GET", to.RequestURI(), "", nil); !strings.Contains(page.Body.String(), "no accounts yet") || strings.Contains(page.Body.String(), `data-step="`) {
+		t.Fatalf("closed sign-in: %s", page.Body)
+	}
+	if code, out := postJSON(app, "/accounts/signup", D{"username": "eve"}, ""); code != 400 || !strings.Contains(str(out["message"]), "sign-ups") {
+		t.Fatalf("closed sign-up: %d %v", code, out)
+	}
+	invite, err := InviteAccount(s, app.Platform.Config, "alice", true)
+	must(err)
+	link, _ := url.Parse(str(invite["invite_url"]))
+	if page := requestApp(app, "GET", link.Path, "", nil); page.Code != 200 || !strings.Contains(page.Body.String(), "Welcome, alice") {
+		t.Fatalf("invite page: %d %s", page.Code, page.Body)
+	}
+	alice := newAuthenticator()
+	if code, out := passkey(t, app, link.Path, D{}, alice.create); code != 200 || out["next"] != "/signin" {
+		t.Fatalf("invite: %d %v", code, out)
+	}
+	if page := requestApp(app, "GET", link.Path, "", nil); page.Code != 404 {
+		t.Fatalf("used invitation: %d", page.Code)
+	}
+	code, out, cookie := accountSignIn(t, app, alice)
+	if code != 200 || cookie == "" {
+		t.Fatalf("alice signs in: %d %v", code, out)
+	}
+	if code, body := whoami(app, cookie); code != 200 || !strings.Contains(body, `"username":"alice"`) || !strings.Contains(body, `"admin":true`) {
+		t.Fatalf("whoami: %d %s", code, body)
+	}
+	// Sign-up opens once an admin exists, and waits for approval.
+	bob := newAuthenticator()
+	if code, out := passkey(t, app, "/accounts/signup", D{"username": "bob"}, bob.create); code != 200 || !strings.Contains(str(out["message"]), "waiting for an admin") {
+		t.Fatalf("sign-up: %d %v", code, out)
+	}
+	if a := accountByName(s, "bob"); a["state"] != accountPending || boolean(a["admin"]) {
+		t.Fatalf("bob: %v", a)
+	}
+	if code, out, _ := accountSignIn(t, app, bob); code != 400 || !strings.Contains(str(out["message"]), "approve") {
+		t.Fatalf("pending sign-in: %d %v", code, out)
+	}
+	if code, out := postJSON(app, "/accounts/signup", D{"username": "alice"}, ""); code != 400 || !strings.Contains(str(out["message"]), "taken") {
+		t.Fatalf("taken name: %d %v", code, out)
+	}
+	// Another site's page cannot run a step.
+	w = requestApp(app, "POST", "/accounts/signup", `{"username":"mallory"}`, map[string]string{"Content-Type": "application/json", "Origin": "https://evil.test"})
+	if w.Code != 403 {
+		t.Fatalf("cross-origin step: %d", w.Code)
+	}
+	// Disabling ends the session at its next call.
+	a := accountByName(s, "alice")
+	a["state"] = accountDisabled
+	s.SitePut(accountKind, str(a["sub"]), a)
+	if code, _ := whoami(app, cookie); code != 401 {
+		t.Fatalf("disabled whoami: %d", code)
+	}
+}
+
+// An agent authorizes through /oauth/authorize, signs in on the same page and
+// gets tokens Carrel issued; refresh rotates them.
+func TestAnAgentSignsInWithACarrelAccount(t *testing.T) {
+	app := accountsApp(t)
+	invite, err := InviteAccount(app.Platform.Store, app.Platform.Config, "alice", false)
+	must(err)
+	link, _ := url.Parse(str(invite["invite_url"]))
+	alice := newAuthenticator()
+	if code, out := passkey(t, app, link.Path, D{}, alice.create); code != 200 {
+		t.Fatalf("invite: %d %v", code, out)
+	}
+	callback := "http://127.0.0.1:4567/callback"
+	code, client := postJSON(app, "/oauth/register", D{"redirect_uris": []string{callback}, "client_name": "Claude"}, "")
+	if code != 201 && code != 200 {
+		t.Fatalf("register: %d %v", code, client)
+	}
+	verifier := random(48)
+	w := requestApp(app, "GET", "/oauth/authorize?"+url.Values{"client_id": {str(client["client_id"])}, "redirect_uri": {callback}, "response_type": {"code"}, "state": {"s1"},
+		"code_challenge": {challenge(verifier)}, "code_challenge_method": {"S256"}, "resource": {"https://carrel.test/mcp"}}.Encode(), "", map[string]string{"Host": "carrel.test"})
+	to, _ := url.Parse(w.Header().Get("Location"))
+	if w.Code != 302 || to.Path != "/accounts/signin" {
+		t.Fatalf("authorize: %d %s %s", w.Code, to, w.Body)
+	}
+	cookie := strings.Split(w.Header().Get("Set-Cookie"), ";")[0]
+	code, done := passkey(t, app, "/accounts/signin", D{"query": to.RawQuery}, alice.get)
+	if code != 200 {
+		t.Fatalf("passkey: %d %v", code, done)
+	}
+	back, _ := url.Parse(str(done["redirect"]))
+	w = requestApp(app, "GET", back.RequestURI(), "", map[string]string{"Cookie": cookie, "Host": "carrel.test"})
+	m := regexp.MustCompile(`name="consent" value="([^"]+)"`).FindStringSubmatch(w.Body.String())
+	nonce := ""
+	if m != nil {
+		nonce = m[1]
+	}
+	if w.Code != 200 || nonce == "" {
+		t.Fatalf("consent page: %d %s", w.Code, w.Body)
+	}
+	w = requestApp(app, "POST", "/oauth/consent", url.Values{"consent": {nonce}, "allow": {"yes"}}.Encode(), map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Cookie": cookie, "Origin": "https://carrel.test", "Host": "carrel.test"})
+	granted, _ := url.Parse(w.Header().Get("Location"))
+	if granted.Query().Get("code") == "" {
+		t.Fatalf("consent: %d %s %s", w.Code, w.Header().Get("Location"), w.Body)
+	}
+	token := func(form url.Values) D {
+		w := requestApp(app, "POST", "/oauth/token", form.Encode(), map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Host": "carrel.test"})
+		var out D
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		if w.Code != 200 {
+			t.Fatalf("token: %d %s", w.Code, w.Body)
+		}
+		return out
+	}
+	tokens := token(url.Values{"grant_type": {"authorization_code"}, "client_id": {str(client["client_id"])}, "code": {granted.Query().Get("code")}, "code_verifier": {verifier}, "redirect_uri": {callback}})
+	call := func(access string) *httptest.ResponseRecorder {
+		return requestApp(app, "POST", "/v1/tools/whoami", "{}", map[string]string{"Authorization": "Bearer " + access, "Host": "carrel.test"})
+	}
+	if w := call(str(tokens["access_token"])); w.Code != 200 || !strings.Contains(w.Body.String(), `"username":"alice"`) {
+		t.Fatalf("agent whoami: %d %s", w.Code, w.Body)
+	}
+	fresh := token(url.Values{"grant_type": {"refresh_token"}, "client_id": {str(client["client_id"])}, "refresh_token": {str(tokens["refresh_token"])}})
+	if fresh["access_token"] == tokens["access_token"] || call(str(fresh["access_token"])).Code != 200 {
+		t.Fatalf("refresh: %v", fresh)
+	}
+}
