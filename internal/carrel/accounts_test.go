@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-webauthn/webauthn/protocol/webauthncbor"
 )
@@ -101,11 +102,18 @@ func postJSON(app *App, path string, body D, cookie string) (int, D) {
 // passkey runs one passkey step at path: options, then the device's answer.
 func passkey(t *testing.T, app *App, path string, first D, device func(*testing.T, D) D) (int, D) {
 	t.Helper()
-	code, start := postJSON(app, path, first, "")
+	return passkeyKeeping(t, app, path, first, D{}, device)
+}
+
+// passkeyKeeping is passkey with keep sent in both requests, as the
+// invitation page sends its token.
+func passkeyKeeping(t *testing.T, app *App, path string, first, keep D, device func(*testing.T, D) D) (int, D) {
+	t.Helper()
+	code, start := postJSON(app, path, merge(keep, first), "")
 	if code != 200 {
 		return code, start
 	}
-	return postJSON(app, path, D{"ceremony": start["ceremony"], "credential": device(t, obj(start["options"]))}, "")
+	return postJSON(app, path, merge(keep, D{"ceremony": start["ceremony"], "credential": device(t, obj(start["options"]))}), "")
 }
 
 // signIn goes from the home page's Sign in to a session cookie.
@@ -158,15 +166,23 @@ func TestCarrelAccountsSignInWithPasskeys(t *testing.T) {
 	invite, err := InviteAccount(s, app.Platform.Config, "alice", true)
 	must(err)
 	link, _ := url.Parse(str(invite["invite_url"]))
-	if page := requestApp(app, "GET", link.Path, "", nil); page.Code != 200 || !strings.Contains(page.Body.String(), "Welcome, alice") {
+	// The token is only in the fragment: no request line carries it.
+	if link.Path != "/accounts/invite" || link.Fragment == "" {
+		t.Fatalf("invite link: %s", link)
+	}
+	if page := requestApp(app, "GET", link.Path, "", nil); page.Code != 200 || !strings.Contains(page.Body.String(), `data-step="invite"`) {
 		t.Fatalf("invite page: %d %s", page.Code, page.Body)
 	}
+	// A link made before the move goes to the fragment form.
+	if w := requestApp(app, "GET", "/accounts/invite/"+link.Fragment, "", nil); w.Code != 303 || w.Header().Get("Location") != "/accounts/invite#"+link.Fragment {
+		t.Fatalf("old link: %d %s", w.Code, w.Header().Get("Location"))
+	}
 	alice := newAuthenticator()
-	if code, out := passkey(t, app, link.Path, D{}, alice.create); code != 200 || out["next"] != "/signin" {
+	if code, out := passkeyKeeping(t, app, link.Path, D{}, D{"token": link.Fragment}, alice.create); code != 200 || out["next"] != "/signin" {
 		t.Fatalf("invite: %d %v", code, out)
 	}
-	if page := requestApp(app, "GET", link.Path, "", nil); page.Code != 404 {
-		t.Fatalf("used invitation: %d", page.Code)
+	if code, out := postJSON(app, link.Path, D{"token": link.Fragment}, ""); code != 400 || !strings.Contains(str(out["message"]), "expired") {
+		t.Fatalf("used invitation: %d %v", code, out)
 	}
 	code, out, cookie := accountSignIn(t, app, alice)
 	if code != 200 || cookie == "" {
@@ -188,6 +204,20 @@ func TestCarrelAccountsSignInWithPasskeys(t *testing.T) {
 	}
 	if code, out := postJSON(app, "/accounts/signup", D{"username": "alice"}, ""); code != 400 || !strings.Contains(str(out["message"]), "taken") {
 		t.Fatalf("taken name: %d %v", code, out)
+	}
+	// One address holds one waiting sign-up.
+	if code, out := passkey(t, app, "/accounts/signup", D{"username": "carl"}, newAuthenticator().create); code != 400 || !strings.Contains(str(out["message"]), "this address") {
+		t.Fatalf("second sign-up from one address: %d %v", code, out)
+	}
+	// A sign-up no admin answered within a day goes, with its name.
+	b := accountByName(s, "bob")
+	b["created_at"] = time.Now().Unix() - pendingAccountTTL - 1
+	s.SitePut(accountKind, str(b["sub"]), b)
+	if code, out := passkey(t, app, "/accounts/signup", D{"username": "carl"}, newAuthenticator().create); code != 200 {
+		t.Fatalf("sign-up after the first expired: %d %v", code, out)
+	}
+	if accountByName(s, "bob") != nil || s.SiteGet(accountNameKind, "bob") != nil {
+		t.Fatal("the expired sign-up stays")
 	}
 	// Another site's page cannot run a step.
 	w = requestApp(app, "POST", "/accounts/signup", `{"username":"mallory"}`, map[string]string{"Content-Type": "application/json", "Origin": "https://evil.test"})
@@ -211,7 +241,7 @@ func TestAnAgentSignsInWithACarrelAccount(t *testing.T) {
 	must(err)
 	link, _ := url.Parse(str(invite["invite_url"]))
 	alice := newAuthenticator()
-	if code, out := passkey(t, app, link.Path, D{}, alice.create); code != 200 {
+	if code, out := passkeyKeeping(t, app, link.Path, D{}, D{"token": link.Fragment}, alice.create); code != 200 {
 		t.Fatalf("invite: %d %v", code, out)
 	}
 	callback := "http://127.0.0.1:4567/callback"
@@ -280,7 +310,7 @@ func TestAdminsManageCarrelAccounts(t *testing.T) {
 	admin := D{"sub": alice["sub"], "username": "alice", "admin": true, "projects": []string{}}
 	call := func(tool string, args D) D { return app.Call(ctx, tool, args, admin) }
 	r := call("account_create", D{"username": "bob"})
-	if !boolean(r["ok"]) || !strings.HasPrefix(str(r["invite_url"]), "https://carrel.test/accounts/invite/") {
+	if !boolean(r["ok"]) || !strings.HasPrefix(str(r["invite_url"]), "https://carrel.test/accounts/invite#") {
 		t.Fatalf("create: %v", r)
 	}
 	if r := call("account_create", D{"username": "Bad Name"}); boolean(r["ok"]) {

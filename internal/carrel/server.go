@@ -46,7 +46,7 @@ func NewApp(p *Platform, verifier IdentityVerifier) *App {
 	// No issuer: Carrel accounts (accounts.go), with Carrel as the issuer.
 	var local *localIssuer
 	if issuer == "" {
-		local = newLocalIssuer(p.Store, origin, p.Config.OIDC.WithDefaults().ClientID, p.Config.OrganizationName())
+		local = newLocalIssuer(p.Store, origin, p.Config.OIDC.WithDefaults().ClientID, p.Config.OrganizationName(), p.Config.TrustedProxy)
 		issuer, ep = local.issuer, nil
 		if verifier == nil {
 			verifier = localVerifier{p.Store}
