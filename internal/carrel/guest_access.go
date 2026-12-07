@@ -28,7 +28,7 @@ func (a *App) guestAccessRoutes(mux *http.ServeMux) {
 		var body, out D
 		err := attempt(func() {
 			must(json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body))
-			out = p.execution(r.Context()).GuestAccess(body, clientIP(r))
+			out = p.execution(r.Context()).GuestAccess(body, clientIP(r, p.Config.TrustedProxy))
 		})
 		if err != nil {
 			// Only a refused guest gets 403; a server fault must not lock members out.

@@ -115,6 +115,10 @@ func (e *Execution) Admin(tool string, a, w D) D {
 			}
 			return out
 		}
+		// A site with no machines (no_machines) has no node to report.
+		if len(nodes) == 0 {
+			return D{"nodes": nodes, "control_plane": Build()}
+		}
 		return D{"inventory": nodes[0]["inventory"], "nodes": nodes, "control_plane": Build(), "stale_nodes": stale, "lagging_nodes": lagging, "degraded_nodes": degraded}
 	case "machine_migrate":
 		return e.PlanMigration(a)

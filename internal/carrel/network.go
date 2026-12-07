@@ -457,6 +457,10 @@ func (p *Platform) reconcileKey(s site) string {
 }
 
 func (e *Execution) Reconcile() D {
+	// No nodes, nothing to send: a control plane with no machines.
+	if e.P.Config.NoMachines {
+		return D{}
+	}
 	state := e.withoutPrivateMachines(e.S.Desired())
 	// Left out when empty: node-agent reads a missing list as none, and
 	// a lab with no private site sends what it sent before.

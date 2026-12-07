@@ -272,6 +272,10 @@ func (e *Execution) nodeCapacities(s site, proposed D, cached bool) ([]D, int) {
 // machine still has to fit on one node, so every dimension also reports the
 // most any single node has left.
 func combine(nodes []D) D {
+	// A site with no machines (no_machines) has no node to sum.
+	if len(nodes) == 0 {
+		return D{"checked_at": time.Now().UTC().Format(time.RFC3339Nano), "nodes": 0, "physical": D{}, "allocatable": D{}}
+	}
 	if len(nodes) == 1 {
 		return nodes[0]
 	}

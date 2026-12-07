@@ -382,8 +382,13 @@ func TestOAuthLimitsEachClientAddressSeparately(t *testing.T) {
 	direct := httptest.NewRequest("GET", "https://carrel.test/oauth/authorize", nil)
 	direct.RemoteAddr = "10.200.3.10:4000"
 	direct.Header.Set("X-Forwarded-For", "198.51.100.9")
-	if got := clientIP(direct); got != "10.200.3.10" {
+	if got := clientIP(direct, "10.200.0.2"); got != "10.200.3.10" {
 		t.Fatalf("trusted a header from %s", got)
+	}
+	// A site behind another gateway names it in trusted_proxy.
+	direct.RemoteAddr = "10.10.10.200:4000"
+	if got := clientIP(direct, "10.10.10.200"); got != "198.51.100.9" {
+		t.Fatalf("the configured proxy's header was not used: %s", got)
 	}
 }
 
