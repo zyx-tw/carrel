@@ -689,7 +689,7 @@ func (a *App) mcpServer(admin bool, sel selection) *mcp.Server {
 		if !admin && named("admin_tools", name) || sel.readOnly && name != "whoami" && !boolean(obj(definition["annotations"])["readOnlyHint"]) {
 			continue
 		}
-		listed[name] = sel.lists(definition, admin)
+		listed[name] = sel.lists(definition, admin) && a.Platform.Config.listsTool(name)
 		var tool mcp.Tool
 		must(json.Unmarshal(encoded(definition), &tool))
 		server.AddTool(&tool, func(ctx context.Context, request *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
