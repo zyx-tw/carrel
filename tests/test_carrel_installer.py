@@ -266,6 +266,41 @@ def test_the_answers_are_checked_before_the_erase():
     assert installer.check_answers({**values, "certificate_pem": "c"}, setup_stub(zone=None)) == (None, "")
 
 
+def test_the_claim_code_is_traded_before_the_erase():
+    asked = []
+
+    def claimed(code, main_site):
+        asked.append((code, main_site))
+        if code != CODE:
+            raise SystemExit("carrel-setup: the main site refused the claim code: unknown, used or expired.")
+        return {
+            "origin": "https://carrel.nycu.example",
+            "issuer": "https://auth.example/realms/carrel",
+            "admin_group": "labs/nycu/admins",
+            "member_group": "labs/nycu/members",
+            "client_id": "carrel-nycu",
+            "username_claim": "carrel_username",
+        }
+
+    stub = setup_stub()
+    stub.claimed, stub.MAIN_ORIGIN = claimed, "https://carrel.zyx.tw"
+    values = {"claim_code": CODE, "cloudflare_token": "t" * 40}
+    assert installer.check_answers(values, stub) == (None, "")
+    # The claimed values replace the code, and the zone is found for the claimed origin.
+    assert asked == [(CODE, "https://carrel.zyx.tw")] and "claim_code" not in values
+    assert values["origin"] == "https://carrel.nycu.example" and values["cloudflare_zone"] == "0" * 32
+    key, why = installer.check_answers({"claim_code": "ccc_bad", "cloudflare_token": "t" * 40}, stub)
+    assert key == "claim_code" and why.startswith("the main site refused")
+
+
+def test_report_url_is_https_but_for_a_local_test():
+    config = {**GOOD, "report_url": "http://127.0.0.1:8080/r", "report_token": "cit_x"}
+    assert any("https URL" in p for p in installer.check_agent(config))
+    assert installer.check_agent({**config, "insecure_report_url": True}) == []
+    assert any("true or false" in p for p in installer.check_agent({**config, "insecure_report_url": "yes"}))
+    assert installer.check_agent({**config, "report_url": "https://carrel.test/r"}) == []
+
+
 def test_the_check_runs_against_the_real_carrel_setup():
     setup = installer.setup_module()
     calls = []

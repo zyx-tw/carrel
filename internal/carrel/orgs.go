@@ -103,7 +103,7 @@ func (e *Execution) orgCreate(a, w D) D {
 		tx.S.SitePut(orgTokenKind, str(org["claim_sha256"]), D{"org": name, "kind": "claim"})
 	})
 	return D{"dry_run": false, "org": orgView(org), "claim_code": code, "realm_labs_line": realm,
-		"next_action": "Add realm_labs_line to realm/labs in carrel-auth and deploy, then approve the person who installs the box as an admin of site " + name + " (Approve a person in carrel-auth AGENTS.md, to=admins), so they can sign in. Give them the claim code: carrel-setup --claim, or the claim code on the install screen. It is shown only now and works once, for 7 days. The box keeps its own DNS: its Cloudflare token for the origin's zone."}
+		"next_action": "Add realm_labs_line to realm/labs in carrel-auth and deploy, then approve the person who installs the box as an admin of site " + name + " (Approve a person in carrel-auth AGENTS.md, to=admins), so they can sign in. Give them the claim code: carrel-setup --claim, or the claim code on the install screen. It is shown only now and works for 7 days. The box keeps its own DNS: its Cloudflare token for the origin's zone."}
 }
 
 // orgView is an organization as the tools return it: never a digest.
@@ -128,9 +128,10 @@ func (e *Execution) orgList() D {
 	return D{"orgs": out}
 }
 
-// claimOrg trades a claim code for the box's sign-in. A code works once.
-// Every refusal is the same nil, so a caller learns nothing about which
-// codes exist.
+// claimOrg trades a claim code for the box's sign-in. The values hold no
+// secret, so the same code answers again until it expires: an installer
+// whose reply was lost asks once more (#1554). Every refusal is the same
+// nil, so a caller learns nothing about which codes exist.
 func (p *Platform) claimOrg(ctx context.Context, code string) D {
 	if !strings.HasPrefix(code, orgClaimPrefix) || !p.Config.orgsOn() {
 		return nil
@@ -145,12 +146,13 @@ func (p *Platform) claimOrg(ctx context.Context, code string) D {
 			return
 		}
 		o := tx.S.SiteGet(orgKind, str(ref["org"]))
-		if o == nil || o["claimed_at"] != nil || !secureEqual(str(o["claim_sha256"]), sum) || num(o["claim_expires"]) < now() {
+		if o == nil || !secureEqual(str(o["claim_sha256"]), sum) || num(o["claim_expires"]) < now() {
 			return
 		}
-		o["claimed_at"] = now()
-		tx.S.SitePut(orgKind, str(o["name"]), o)
-		tx.S.SiteRemove(orgTokenKind, sum)
+		if o["claimed_at"] == nil {
+			o["claimed_at"] = now()
+			tx.S.SitePut(orgKind, str(o["name"]), o)
+		}
 		out = p.Config.orgValues(o)
 	})
 	return out

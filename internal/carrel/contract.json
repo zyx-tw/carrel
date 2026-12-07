@@ -6450,7 +6450,7 @@
     },
     {
       "name": "org_create",
-      "description": "Admin: register an organization whose box runs on its own machines under its own domain. Returns a claim code shown only now: the box trades it once, within 7 days, for its sign-in values (carrel-setup --claim) and keeps its own DNS. Add realm_labs_line to realm/labs in carrel-auth so its people can sign in.",
+      "description": "Admin: register an organization whose box runs on its own machines under its own domain. Returns a claim code shown only now: the box trades it within 7 days for its sign-in values (carrel-setup --claim) and keeps its own DNS. Add realm_labs_line to realm/labs in carrel-auth so its people can sign in.",
       "inputSchema": {
         "type": "object",
         "properties": {

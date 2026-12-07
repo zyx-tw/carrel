@@ -68,8 +68,9 @@ func TestAnOrganizationClaimsItsSignIn(t *testing.T) {
 		values["admin_group"] != "labs/nycu/admins" {
 		t.Fatalf("claim: %d %s", status, encoded(values))
 	}
-	if status, _ := claim(code); status != 401 {
-		t.Fatalf("a used code: %d", status)
+	// A lost reply: the same code answers the same values again.
+	if status, again := claim(code); status != 200 || string(encoded(again)) != string(encoded(values)) {
+		t.Fatalf("the same code again: %d %s", status, encoded(again))
 	}
 	if status, _ := claim("ccc_unknown"); status != 401 {
 		t.Fatalf("an unknown code: %d", status)

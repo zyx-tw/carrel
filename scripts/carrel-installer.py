@@ -19,7 +19,8 @@ system puts that entry first in BootOrder once it is up (first-boot.sh). This
 program changes no BootOrder itself; the official installer's grub-install
 may add its own "proxmox" entry, as it does on any install.
 
-With report_url in the agent config, every step is POSTed there as JSON with
+With report_url (https; http only with insecure_report_url, for local tests)
+in the agent config, every step is POSTed there as JSON with
 the report_token as a bearer token, so an agent follows the install without
 a screen. A refused or failed agent install restarts: BootNext is spent, so
 a machine that was started into the installer once starts its old system.
@@ -77,6 +78,7 @@ AGENT_KEYS = {
     "disk_serial",
     "report_url",
     "report_token",
+    "insecure_report_url",
     "root_password_hash",
     "root_ssh_keys",
     "origin",
@@ -100,7 +102,7 @@ CLAIM_CODE = r"ccc_[A-Za-z0-9_-]{20,}"
 CLAIMED_KEYS = {"origin", "domain", "issuer", "admin_group", "member_group", "client_id", "audience", "username_claim"}
 OWN_DNS = {"cloudflare_zone", "cloudflare_token", "certificate_pem", "key_pem"}
 # The keys carrel-setup reads from the answers file.
-SETUP_KEYS = AGENT_KEYS - {"disk_serial", "report_url", "report_token", "root_password_hash", "root_ssh_keys"}
+SETUP_KEYS = AGENT_KEYS - {"disk_serial", "report_url", "report_token", "insecure_report_url", "root_password_hash", "root_ssh_keys"}
 MIN_PASSWORD = 12
 DISKS_SHOWN = 6
 
@@ -175,8 +177,13 @@ def check_agent(config):
         problems.append("disk_serial names the disk to erase, by its serial: it is required")
     if bool(config.get("report_url")) != bool(config.get("report_token")):
         problems.append("report_url and report_token go together")
-    if config.get("report_url") and urlsplit(config["report_url"]).scheme not in ("https", "http"):
-        problems.append("report_url is an http or https URL")
+    # The report carries a bearer token: https only, but for a local test
+    # that sets insecure_report_url (#1554).
+    schemes = ("https", "http") if config.get("insecure_report_url") is True else ("https",)
+    if config.get("report_url") and urlsplit(config["report_url"]).scheme not in schemes:
+        problems.append("report_url is an https URL (insecure_report_url: true lets a local test use http)")
+    if "insecure_report_url" in config and not isinstance(config["insecure_report_url"], bool):
+        problems.append("insecure_report_url is true or false")
     hashed = config.get("root_password_hash")
     keys = config.get("root_ssh_keys")
     if hashed is not None and not re.fullmatch(r"\$(6|y|5)\$\S+", str(hashed)):
@@ -264,14 +271,22 @@ def curl_like(*argv):
 def check_answers(values, setup=None):
     """Check the answers against the world before the erase: (key at fault, reason) or (None, "")."""
     setup = setup or setup_module()
+    # The claim comes before the erase: a bad code shows while the disk is
+    # whole, and the main site answers the same code again if a reply is lost.
+    if values.get("claim_code"):
+        try:
+            given = setup.claimed(values["claim_code"], values.get("main_site") or setup.MAIN_ORIGIN)
+        except SystemExit as e:
+            return "claim_code", str(e).removeprefix("carrel-setup: ")
+        values.update(given)
+        values.pop("claim_code")
+        values.pop("main_site", None)
     if values.get("issuer"):
         document, why = setup.discovery(values["issuer"].rstrip("/"), curl_like)
         if document is None:
             return "issuer", f"no discovery document at {values['issuer']}: {why or 'no reason given'}"
-    # With a claim code the origin comes at first boot: carrel-setup finds the zone then.
     if (
         values.get("cloudflare_token")
-        and values.get("origin")
         and not values.get("cloudflare_zone")
         and not values.get("certificate_pem")
     ):
