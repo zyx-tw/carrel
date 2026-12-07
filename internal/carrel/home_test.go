@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The site answers / with a home page and any other path with a page, not
@@ -114,6 +115,11 @@ func TestSignInOnTheHomePage(t *testing.T) {
 // /signin writes a state each time, so it shares the OAuth rate limit.
 func TestSignInIsRateLimited(t *testing.T) {
 	app, _ := noMachinesApp(t)
+	// The limit counts per clock minute: 61 requests that cross into the
+	// next minute start a new count, so they start well inside one.
+	if s := time.Now().Second(); s > 50 {
+		time.Sleep(time.Duration(61-s) * time.Second)
+	}
 	last := 0
 	for range 61 {
 		last = requestApp(app, "GET", "/signin", "", map[string]string{"Host": "carrel.test"}).Code

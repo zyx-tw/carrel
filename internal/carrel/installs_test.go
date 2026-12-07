@@ -3,6 +3,7 @@ package carrel
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -112,6 +113,17 @@ func TestInstallReportsAreLimited(t *testing.T) {
 	before := len(app.installLimit.counts)
 	if code := postReport(app, "garbage", installReportBody(2, "installing")); code != 401 || len(app.installLimit.counts) != before {
 		t.Fatalf("a token of the wrong shape: %d, %d keys", code, len(app.installLimit.counts))
+	}
+	// Made-up tokens from one address stop at its own limit, before they
+	// fill the keys a real install's token needs (review of 2026-12-07).
+	limited := 0
+	for i := 0; i < installReportsPerAddress; i++ {
+		if postReport(app, fmt.Sprintf("cit_madeup%04d", i), installReportBody(2, "installing")) == 429 {
+			limited++
+		}
+	}
+	if limited == 0 || len(app.installLimit.counts) > installReportsPerAddress+2 {
+		t.Fatalf("one address: %d limited, %d keys", limited, len(app.installLimit.counts))
 	}
 	// One minute counts a bounded number of keys.
 	var l installLimiter

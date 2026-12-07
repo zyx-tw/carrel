@@ -546,3 +546,22 @@ def test_an_agent_install_on_bios_turns_off_for_the_stick_to_come_out():
     assert how == "poweroff" and "take the stick out" in detail
     assert installer.after_install("sda", "0007", efi=True)[0] == "reboot"
     assert installer.after_install("sda", "", efi=True)[0] == "failed"
+
+
+def test_a_report_url_check_agent_refuses_gets_no_token(monkeypatch):
+    # Review of 2026-12-07: the token never goes over plain http by mistake.
+    assert installer.agent_reporter({"report_url": "http://x.test/r", "report_token": "cit_t"}).url is None
+    assert (
+        installer.agent_reporter({"report_url": "http://x.test/r", "insecure_report_url": True}).url
+        == "http://x.test/r"
+    )
+    assert installer.agent_reporter({"report_url": "https://[::1", "report_token": "cit_t"}).url is None
+    assert installer.agent_reporter([]).url is None
+    assert installer.agent_reporter({"report_url": "https://x.test/r"}).url == "https://x.test/r"
+
+
+def test_a_failed_agent_install_on_bios_turns_off(monkeypatch):
+    monkeypatch.setattr(installer.Path, "is_dir", lambda self: str(self) != "/sys/firmware/efi")
+    assert installer.after_failure() == "poweroff"
+    monkeypatch.setattr(installer.Path, "is_dir", lambda self: True)
+    assert installer.after_failure() == "reboot"

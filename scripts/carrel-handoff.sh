@@ -65,8 +65,14 @@ for disk in "$spare_disk" "$target_disk"; do
 	mounts=$(lsblk -no MOUNTPOINTS "$disk") || die "lsblk cannot read $disk"
 	[[ -z ${mounts//[[:space:]]/} ]] || die "$disk has a mounted filesystem"
 	# The disk itself or one of its partitions: /dev/sda1 but not /dev/sdaa.
-	! pvs --noheadings -o pv_name 2>/dev/null | grep -qE "^ *$disk(p?[0-9]+)? *$" || die "$disk is in an LVM volume group of this system"
-	! lsblk -no FSTYPE "$disk" | grep -qxE 'zfs_member|linux_raid_member' || die "$disk is part of a ZFS pool or a RAID array"
+	# A system without LVM tools has no volume group to check.
+	if command -v pvs >/dev/null; then
+		pvs_out=$(pvs --noheadings -o pv_name) || die "pvs cannot list the LVM physical volumes"
+		! grep -qE "^ *$disk(p?[0-9]+)? *$" <<<"$pvs_out" || die "$disk is in an LVM volume group of this system"
+	fi
+	fstypes=$(lsblk -no FSTYPE "$disk") || die "lsblk cannot read $disk"
+	# Also when this system has no LVM or LUKS tools to say whose they are.
+	! grep -qxE 'zfs_member|linux_raid_member|LVM2_member|crypto_LUKS' <<<"$fstypes" || die "$disk is part of a ZFS pool, a RAID array, an LVM volume group or an encrypted volume"
 	if command -v zpool >/dev/null && zpool status -P 2>/dev/null | grep -qE "^\s+$disk(p?[0-9]+|-part[0-9]+)?\s"; then
 		die "$disk is in a ZFS pool of this system"
 	fi

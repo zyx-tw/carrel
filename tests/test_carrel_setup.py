@@ -255,6 +255,9 @@ def test_a_claim_code_gives_the_origin_and_the_sign_in_once(tmp_path, monkeypatc
     assert module.claimed("ccc_x", "https://carrel.example", post) == values and len(posts) == 1
     with pytest.raises(SystemExit, match="refused"):
         module.claimed("ccc_other", "https://carrel.example", post)
+    # The code never crosses plain http (review of 2026-12-07).
+    with pytest.raises(SystemExit, match="not an https URL"):
+        module.claimed("ccc_plain", "http://carrel.example", post)
     # The name's DNS is the organization's own: its zone and token, on Cloudflare.
     values = {**values, "cloudflare_zone": ZONE, "cloudflare_token": "t"}
     assert module.missing(values) == ([], [])

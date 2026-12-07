@@ -33,6 +33,11 @@ func TestASessionCallsToolsFromTheSitesOwnPages(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `src="/web/app.js`) || !strings.Contains(w.Header().Get("Content-Security-Policy"), "script-src 'self'") {
 		t.Fatalf("signed-in page: %d %s", w.Code, w.Body)
 	}
+	// A browser sends the Sign out form with Origin: null under no-referrer,
+	// and the origin check refuses that (review of 2026-12-07).
+	if p := w.Header().Get("Referrer-Policy"); p != "same-origin" {
+		t.Fatalf("the signed-in page's Referrer-Policy is %q", p)
+	}
 	if w := requestApp(app, "GET", "/m/web-1", "", map[string]string{"Cookie": cookie}); w.Code != 200 || !strings.Contains(w.Body.String(), `src="/web/app.js`) {
 		t.Fatalf("machine page: %d", w.Code)
 	}

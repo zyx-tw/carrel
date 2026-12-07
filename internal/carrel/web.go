@@ -90,7 +90,9 @@ func (a *App) webPage(w http.ResponseWriter, r *http.Request, o *OAuth) {
 		return
 	}
 	w.Header().Set("Content-Security-Policy", webCSP)
-	w.Header().Set("Referrer-Policy", "no-referrer")
+	// same-origin, not no-referrer: under no-referrer a browser sends the
+	// Sign out form with Origin: null, which the origin check refuses.
+	w.Header().Set("Referrer-Policy", "same-origin")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
