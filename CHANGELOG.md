@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.48.0](https://github.com/zyx-tw/carrel/compare/v0.47.0...v0.48.0) (2026-12-07)
+
+
+### Features
+
+* a home page, a sign-in that says where you stand, and a 404 page ([#1535](https://github.com/zyx-tw/carrel/issues/1535)) ([b99dcfc](https://github.com/zyx-tw/carrel/commit/b99dcfcb5fa9722d075d1ceac38d2c733e0da4c2))
+* **install:** install_create, install_get, install_list and the report endpoint ([#1536](https://github.com/zyx-tw/carrel/issues/1536)) ([6421ece](https://github.com/zyx-tw/carrel/commit/6421eceaa9999287ba2d9b1e8be1ac63ca126823)), closes [#1534](https://github.com/zyx-tw/carrel/issues/1534)
+* **install:** the approved licence notice on the stick and its screens ([#1543](https://github.com/zyx-tw/carrel/issues/1543)) ([5981476](https://github.com/zyx-tw/carrel/commit/59814760b1d4bfd16b9b0f038f5da7ba1925c9de))
+* **install:** the stick asks first, and an agent mode ([#1533](https://github.com/zyx-tw/carrel/issues/1533)) ([3c5ee76](https://github.com/zyx-tw/carrel/commit/3c5ee76e5be1768e4e18811c51bc67d6f1a31752))
+* sign in to the site's own pages, starting with an overview of your machines ([#1541](https://github.com/zyx-tw/carrel/issues/1541)) ([af1b5fd](https://github.com/zyx-tw/carrel/commit/af1b5fd607b73cfeea709826ee30e15516422c74))
+* the site's own home page replaces the separate site on its origin ([#1538](https://github.com/zyx-tw/carrel/issues/1538)) ([6ac7828](https://github.com/zyx-tw/carrel/commit/6ac78280844ee553329243b8f8d14487f6345cc2))
+
 ## [0.47.0](https://github.com/zyx-tw/carrel/compare/v0.46.0...v0.47.0) (2026-12-07)
 
 
