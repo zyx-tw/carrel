@@ -24,6 +24,8 @@ in the agent config, every step is POSTed there as JSON with
 the report_token as a bearer token, so an agent follows the install without
 a screen. A refused or failed agent install restarts: BootNext is spent, so
 a machine that was started into the installer once starts its old system.
+On BIOS, which has no BootNext, a finished agent install turns the machine
+off instead, so the stick can come out before the new system starts.
 
 The console draws 8 colours and the 512 glyphs of a Terminus font: the
 screens use box lines, blocks, √, ● and →, and English only. They write ANSI
@@ -1219,18 +1221,27 @@ def agent_install(con, answers, config):
         return finish(con, "reboot", 30, failed_lines(step, why, [f"The log is {LOG}."]))
     root = {"hash": config.get("root_password_hash"), "keys": config.get("root_ssh_keys") or []}
     entry = hand_over(disk["name"], values, root)
-    if not entry and Path("/sys/firmware/efi").is_dir():
-        why = f"Proxmox VE is on {disk['name']}, but no boot entry for it could be made: the machine starts its old system"
-        report(4, "failed", 0.0, why, force=True)
-        return finish(con, "reboot", 30, failed_lines(4, why, [f"The log is {LOG}."]))
-    report(
-        4,
-        "restarting",
-        0.0,
-        f"the new system starts next (boot entry {entry}, once)" if entry else "the new system starts next",
-        force=True,
-    )
+    how, detail = after_install(disk["name"], entry, Path("/sys/firmware/efi").is_dir())
+    if how == "failed":
+        report(4, "failed", 0.0, detail, force=True)
+        return finish(con, "reboot", 30, failed_lines(4, detail, [f"The log is {LOG}."]))
+    report(4, "restarting", 0.0, detail, force=True)
+    if how == "poweroff":
+        return finish(con, "poweroff", 30, progress_lines(4, 1.0, detail, since, note))
     return 0
+
+
+def after_install(disk, entry, efi):
+    """How an agent install ends: ("reboot" | "poweroff" | "failed", detail).
+
+    UEFI starts the new system once through BootNext. BIOS has no such entry:
+    a stick first in the boot order would start the installer again, so the
+    machine turns off and the stick comes out before it starts (#1553)."""
+    if efi and not entry:
+        return "failed", f"Proxmox VE is on {disk}, but no boot entry for it could be made: the machine starts its old system"
+    if entry:
+        return "reboot", f"the new system starts next (boot entry {entry}, once)"
+    return "poweroff", f"Proxmox VE is on {disk}; this BIOS machine turns off: take the stick out, then turn it on"
 
 
 # ---------------------------------------------------------------- the first boot

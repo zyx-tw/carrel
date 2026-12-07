@@ -392,6 +392,8 @@ Each step is POSTed to `report_url` as JSON, with `Authorization: Bearer <report
 reports `failed` with the reason and restarts: `BootNext` is spent, so the machine starts the
 system it had. A finished install starts the new system once; the new system puts itself first in
 `BootOrder` only when it is up.
+A machine that starts with BIOS has no `BootNext`: a finished install there reports `restarting`
+and powers off instead. Take the stick out, then turn the machine on.
 
 ## Turn a feature on
 

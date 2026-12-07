@@ -539,3 +539,10 @@ def test_a_claim_code_on_the_screen_asks_for_the_cloudflare_token_and_the_root_p
     with pytest.raises(IndexError):
         installer.ask(con)
     assert "Web address" in con.frames[1] and "starting ccc_" in con.frames[-1]
+
+
+def test_an_agent_install_on_bios_turns_off_for_the_stick_to_come_out():
+    how, detail = installer.after_install("sda", "", efi=False)
+    assert how == "poweroff" and "take the stick out" in detail
+    assert installer.after_install("sda", "0007", efi=True)[0] == "reboot"
+    assert installer.after_install("sda", "", efi=True)[0] == "failed"
