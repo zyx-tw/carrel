@@ -235,7 +235,7 @@ CLAIM = {
     "username_claim": "carrel_username",
     "admin_group": "labs/nycu/admins",
     "member_group": "labs/nycu/members",
-    "cloudflare_api": "https://carrel.example/v1/dns/client/v4",
+    "cloudflare_zone_api": "https://carrel.example/v1/dns/client/v4",
     "cloudflare_zone": ZONE,
     "cloudflare_token": "cod_t",
 }
@@ -260,10 +260,17 @@ def test_a_claim_code_gives_both_sets_once(tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="refused"):
         module.claimed("ccc_other", "https://carrel.example", post)
     config = module.control_config(module.site_file("pve1", "192.168.1.20"), values)
-    assert config["cloudflare_api"] == CLAIM["cloudflare_api"] and config["domain"] == "nycu.orgs.example"
+    assert (
+        config["cloudflare_zone_api"] == CLAIM["cloudflare_zone_api"]
+        and config["domain"] == "nycu.orgs.example"
+    )
     assert (
         config["oidc"]["audience"] == "carrel-nycu" and config["oidc"]["username_claim"] == "carrel_username"
     )
+    # A rerun with a zone of your own sends its token to Cloudflare, not the main site.
+    own = dict(OWN, cloudflare_zone=ZONE, cloudflare_token="t")
+    own = module.control_config(module.site_file("pve1", "192.168.1.20"), own)
+    assert "cloudflare_zone_api" not in module.merged(config, own, False)
 
 
 def test_a_claim_answer_without_the_values_changes_nothing(tmp_path, monkeypatch):

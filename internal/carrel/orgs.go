@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -22,7 +23,7 @@ import (
 // The DNS token opens a Cloudflare-compatible subset under /v1/dns/client/v4
 // that writes only names in the organization's zone, through the main site's
 // own Cloudflare token: the box runs its usual Cloudflare code with
-// cloudflare_api pointed here, and the main site's token never leaves it.
+// cloudflare_zone_api pointed here, and the main site's token never leaves it.
 //
 // Sign-in is a realm/labs line in carrel-auth: the main site does not
 // administer the issuer. Codes and tokens are stored as their SHA-256 only.
@@ -64,7 +65,7 @@ func (c Config) orgValues(name string) D {
 		"org": name, "domain": zone, "origin": "https://carrel." + zone, "issuer": issuer,
 		"client_id": "carrel-" + name, "username_claim": "carrel_username",
 		"admin_group": "labs/" + name + "/admins", "member_group": "labs/" + name + "/members",
-		"cloudflare_api": strings.TrimRight(c.Origin, "/") + "/v1/dns/client/v4", "cloudflare_zone": orgZoneID(name),
+		"cloudflare_zone_api": strings.TrimRight(c.Origin, "/") + "/v1/dns/client/v4", "cloudflare_zone": orgZoneID(name),
 	}
 }
 
@@ -247,19 +248,30 @@ func (a *App) orgRecords(w http.ResponseWriter, r *http.Request, zone, rest stri
 			jsonResponse(w, 200, D{"success": true, "errors": []any{}, "messages": []any{}, "result": []any{}, "result_info": D{"count": 0, "total_count": 0}})
 			return
 		}
-		status, d := p.orgCloudflare(r.Context(), "GET", "?"+q.Encode(), nil)
-		// Only the zone's own records come back.
-		if list, ok := d["result"].([]any); ok {
-			kept := []any{}
+		// The main zone is read whole, page by page, and only the zone's own
+		// records come back: a page of it would depend on the other records.
+		q.Del("page")
+		q.Set("per_page", "5000")
+		kept := []any{}
+		for page := 1; ; page++ {
+			q.Set("page", strconv.Itoa(page))
+			status, d := p.orgCloudflare(r.Context(), "GET", "?"+q.Encode(), nil)
+			list, ok := d["result"].([]any)
+			if status != 200 || !ok {
+				jsonResponse(w, status, d)
+				return
+			}
 			for _, rec := range list {
 				if underZone(str(obj(rec)["name"]), zone) {
 					kept = append(kept, rec)
 				}
 			}
-			d["result"] = kept
-			d["result_info"] = D{"count": len(kept), "total_count": len(kept), "page": 1, "per_page": len(kept), "total_pages": 1}
+			if page >= int(num(obj(d["result_info"])["total_pages"])) || page >= 20 {
+				break
+			}
 		}
-		jsonResponse(w, status, d)
+		jsonResponse(w, 200, D{"success": true, "errors": []any{}, "messages": []any{}, "result": kept,
+			"result_info": D{"count": len(kept), "total_count": len(kept), "page": 1, "per_page": len(kept), "total_pages": 1}})
 	case rest == "" && r.Method == "POST":
 		var rec D
 		if json.Unmarshal(body, &rec) != nil || !underZone(str(rec["name"]), zone) || !slices.Contains(orgRecordTypes, str(rec["type"])) {

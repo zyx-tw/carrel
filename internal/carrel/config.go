@@ -52,9 +52,13 @@ type Config struct {
 	CloudflareZone  string `json:"cloudflare_zone,omitempty"`
 	CloudflareToken string `json:"cloudflare_token,omitempty"`
 	CloudflareAPI   string `json:"cloudflare_api,omitempty"`
-	CertificateDir  string `json:"certificate_dir,omitempty"`
-	ZoneDir         string `json:"zone_dir,omitempty"`
-	SourceDir       string `json:"source_dir,omitempty"`
+	// CloudflareZoneAPI, when set, is where CloudflareZone's records are
+	// written instead of CloudflareAPI: the main site, for a name an
+	// organization claimed (#1547). Added zones keep CloudflareAPI.
+	CloudflareZoneAPI string `json:"cloudflare_zone_api,omitempty"`
+	CertificateDir    string `json:"certificate_dir,omitempty"`
+	ZoneDir           string `json:"zone_dir,omitempty"`
+	SourceDir         string `json:"source_dir,omitempty"`
 	// Import* tell a source's Proxmox where machine_import moves a guest to
 	// (PLAN 10.6): the target node's API address (host or host:port), the
 	// configured node behind that address (remote migration lands the guest

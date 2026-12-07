@@ -96,7 +96,7 @@ func TestAnOrganizationClaimsItsName(t *testing.T) {
 	status, v := claim(code)
 	token := str(v["cloudflare_token"])
 	if status != 200 || !strings.HasPrefix(token, orgDNSPrefix) || v["origin"] != "https://carrel.nycu.orgs.test" ||
-		v["client_id"] != "carrel-nycu" || v["cloudflare_api"] != "https://carrel.test/v1/dns/client/v4" || v["issuer"] != "https://issuer.test" {
+		v["client_id"] != "carrel-nycu" || v["cloudflare_zone_api"] != "https://carrel.test/v1/dns/client/v4" || v["issuer"] != "https://issuer.test" {
 		t.Fatalf("claim: %d %s", status, encoded(v))
 	}
 	if status, _ := claim(code); status != 401 {

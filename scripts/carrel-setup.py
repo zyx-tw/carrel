@@ -87,7 +87,7 @@ CLAIM_VALUES = (
     "domain",
     "client_id",
     "username_claim",
-    "cloudflare_api",
+    "cloudflare_zone_api",
     "cloudflare_zone",
     "cloudflare_token",
 )
@@ -118,7 +118,7 @@ ANSWERS = (
     "client_id",
     "audience",
     "username_claim",
-    "cloudflare_api",
+    "cloudflare_zone_api",
     "cloudflare_zone",
     "cloudflare_token",
     "claim_code",
@@ -208,10 +208,10 @@ def control_config(site, values):
     if zone:
         config["cloudflare_zone"], config["cloudflare_token"] = zone, token
     # A claimed name writes its DNS through the main site (#1547).
-    if values.get("cloudflare_api"):
-        if not zone or not values["cloudflare_api"].startswith("https://"):
-            raise SystemExit("cloudflare_api is an https URL and needs a Cloudflare zone and token")
-        config["cloudflare_api"] = values["cloudflare_api"].rstrip("/")
+    if values.get("cloudflare_zone_api"):
+        if not zone or not values["cloudflare_zone_api"].startswith("https://"):
+            raise SystemExit("cloudflare_zone_api is an https URL and needs a Cloudflare zone and token")
+        config["cloudflare_zone_api"] = values["cloudflare_zone_api"].rstrip("/")
     return config
 
 
@@ -355,10 +355,11 @@ def merged(current, new, placed):
     for key in ("origin", "domain", "issuer"):
         out[key] = new[key]
     out["oidc"] = {**current.get("oidc", {}), **new["oidc"]}
-    for key in ("cloudflare_api", "cloudflare_zone", "cloudflare_token"):
+    for key in ("cloudflare_zone_api", "cloudflare_zone", "cloudflare_token"):
         if key in new:
             out[key] = new[key]
-        elif placed:
+        elif placed or (key == "cloudflare_zone_api" and "cloudflare_zone" in new):
+            # A zone of your own after a claimed one: its token goes to Cloudflare, not the main site.
             out.pop(key, None)
     return out
 
