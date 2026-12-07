@@ -85,3 +85,21 @@ func TestASessionRefreshesItsToken(t *testing.T) {
 		t.Fatalf("refused refresh: %v", err)
 	}
 }
+
+// audit_list all reads the whole site's audit, for admins only.
+func TestAdminsReadTheWholeAudit(t *testing.T) {
+	p, _ := fixture(t)
+	ctx := t.Context()
+	app := NewApp(p, testVerifier{who: person("alice", false)})
+	app.Call(ctx, "ssh_key_list", D{}, person("bob", false))
+	if r := app.Call(ctx, "audit_list", D{"all": true}, person("alice", false)); boolean(r["ok"]) {
+		t.Fatalf("a member read the whole audit: %v", r)
+	}
+	r := app.Call(ctx, "audit_list", D{"all": true}, person("alice", true))
+	if !boolean(r["ok"]) || len(arr(r["entries"])) == 0 {
+		t.Fatalf("admin: %v", r)
+	}
+	if r := app.Call(ctx, "audit_list", D{"all": true, "tenant": "alice"}, person("alice", true)); boolean(r["ok"]) {
+		t.Fatal("all with tenant was accepted")
+	}
+}

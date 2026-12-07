@@ -30,7 +30,7 @@ var controlPaths = []string{"/mcp", "/mcp/*", "/oauth/*", "/.well-known/*", "/he
 // fonts the pages load. Every other path on the origin is rewritten to
 // notFoundPath before it reaches carrel, so an internal route is never one
 // typo away from the internet.
-var pagePaths = []string{"/", "/signin", "/signout", "/fonts/*", "/web/*", "/m/*"}
+var pagePaths = []string{"/", "/signin", "/signout", "/fonts/*", "/web/*", "/m/*", "/admin"}
 
 const notFoundPath = "/not-found"
 

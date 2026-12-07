@@ -346,6 +346,88 @@ function typedForm(slot, placeholder, label, submit) {
   return form;
 }
 
+// ---- Admin: requests and members, capacity, nodes, audit ----
+
+async function adminPage() {
+  app.setAttribute("aria-busy", "true");
+  let requests, tenants, capacity, nodes, audit;
+  try {
+    [requests, tenants, capacity, nodes, audit] = await Promise.all([
+      call("request_list", { all: true }),
+      call("tenant_list"),
+      call("capacity_get").catch(() => null),
+      call("node_list").catch((e) => ({ error: e.message })),
+      call("audit_list", { all: true }).catch((e) => ({ error: e.message })),
+    ]);
+  } catch (e) {
+    app.replaceChildren(failed(e.message, adminPage));
+    app.removeAttribute("aria-busy");
+    return;
+  }
+  const reload = () => adminPage();
+  const slugs = Object.fromEntries((tenants.tenants || []).map((t) => [t.n, t.slug]));
+
+  const pending = (requests.requests || []).filter((r) => r.status === "pending").map((r) => {
+    const st = h("span.sub");
+    const approve = h("button.primary", {}, "Approve");
+    const reject = h("button", {}, "Reject");
+    approve.addEventListener("click", act(approve, st, () => call("request_approve", { request_id: r.id }), reload));
+    reject.addEventListener("click", act(reject, st, () => call("request_reject", { request_id: r.id }), reload));
+    const what = r.kind === "quota" ? `${r.dimension} ${r.amount}` : r.name || r.port || r.kind;
+    return h("div.row", h("div.grow", h("div.name", `${slugs[r.tenant_n] || "?"} asks for ${what}`), h("div.sub", r.reason || "")), st, reject, approve);
+  });
+  const members = (tenants.tenants || []).map((t) => {
+    const used = t.quota?.used || {};
+    const limit = t.quota?.limit || {};
+    const st = h("span.sub");
+    const active = t.status === "active";
+    const b = h("button.quiet", {}, active ? "Suspend" : "Resume");
+    b.addEventListener("click", () => {
+      if (active && !confirm(`Suspend ${t.slug}? Its machines stop and it cannot change anything until resumed.`)) return;
+      act(b, st, () => call(active ? "tenant_suspend" : "tenant_resume", { tenant: t.slug }), reload)();
+    });
+    const kind = String(t.subject || "").startsWith("user:") ? "" : "Project, ";
+    return h("div.row", h("div.grow", h("div.name", t.slug), h("div.sub", `${kind}${used.machines || 0} machines, ${used.vcpu || 0} of ${limit.vcpu || 0} vCPU`)), h("span.sub", capital(t.status)), st, b);
+  });
+  // Accounts live with the issuer: an admin adds a person to its groups there.
+  const issuer = document.body.dataset.issuerAdmin;
+  const membersBox = h("section", h("h2", "Members", issuer && h("a.button.quiet", { href: issuer, target: "_blank", rel: "noopener" }, "Add people")), h("div.box", [...pending, ...members].length ? [...pending, ...members] : h("div.note", "No members yet.")));
+
+  const a = capacity?.allocatable || {};
+  const capacityBox = h("section", h("h2", "Capacity"), capacity ? h("div.box",
+    meter("vCPU", a.vcpu?.committed || 0, a.vcpu?.limit || 0),
+    meter("Memory", a.memory_gib?.committed || 0, a.memory_gib?.limit || 0, " GiB"),
+    meter("Storage", a.disk_gib?.committed || 0, a.disk_gib?.limit || 0, " GiB")) : h("div.box", h("div.note", "Capacity is not available right now.")));
+
+  const nodeRows = nodes.error ? [h("div.note", nodes.error)] : (nodes.nodes || []).map((n) => {
+    const st = h("span.sub");
+    const b = h("button.quiet", {}, n.drained ? "Undrain" : "Drain");
+    b.addEventListener("click", () => {
+      if (!n.drained && !confirm(`Drain ${n.name}? New machines go elsewhere and its machines move away.`)) return;
+      act(b, st, () => call(n.drained ? "node_undrain" : "node_drain", { node: n.name }), reload)();
+    });
+    const sub = n.error ? n.error.message : n.drained ? "Draining" : "Normal";
+    return h("div.row", h(n.error ? "span.dot.off" : n.drained ? "span.dot.busy" : "span.dot"), h("div.grow", h("div.name", n.name), h("div.sub", sub)), st, b);
+  });
+  const nodesBox = h("section", h("h2", "Nodes"), h("div.box", nodeRows.length ? nodeRows : h("div.note", "No nodes.")));
+
+  const entries = audit.error ? [] : audit.entries || [];
+  const shown = h("tbody");
+  const two = (n) => String(n).padStart(2, "0");
+  const time = (at) => { const d = new Date(at * 1000); return `${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`; };
+  const fill = (n) => shown.replaceChildren(...entries.slice(0, n).map((e) => h("tr", h("td.num", time(e.at)), h("td", e.tenant_slug || e.actor || ""), h("td", e.tool), h("td.hide-phone", e.outcome || ""))));
+  fill(10);
+  const all = h("button.quiet", { onclick: () => { fill(entries.length); all.remove(); } }, "Show all");
+  const auditBox = h("section", h("h2", "Audit"), h("div.box", audit.error ? h("div.note", audit.error) : [
+    h("table", h("thead", h("tr", h("th", "Time"), h("th", "Who"), h("th", "Action"), h("th.hide-phone", "Outcome"))), shown),
+    entries.length > 10 && h("div.row.center", all),
+  ]));
+
+  app.replaceChildren(h("div.head", h("h1", "Admin")), h("div.grid", h("div.stack", membersBox, auditBox), h("div.stack", capacityBox, nodesBox)));
+  app.removeAttribute("aria-busy");
+}
+
 const route = location.pathname.match(/^\/m\/([^/]+)$/);
 if (route) machinePage(decodeURIComponent(route[1]));
+else if (location.pathname === "/admin") adminPage();
 else overview();

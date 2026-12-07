@@ -149,6 +149,22 @@ func (e *Execution) Dispatch(tool string, a, w D) (D, any) {
 			return e.P.Operations.Cancel(t, str(a["operation_id"]), w, dry), t["n"]
 		}
 	}
+	if tool == "audit_list" && boolean(a["all"]) {
+		// The latest entries of the whole site, for the admin's view.
+		if !boolean(w["admin"]) {
+			fail("forbidden", "admin membership required")
+		}
+		if a["tenant"] != nil {
+			fail("invalid", "all lists every tenant; leave out tenant", D{"recovery": "revise_request"})
+		}
+		rows := e.S.Rows("SELECT * FROM audit ORDER BY id DESC LIMIT 100")
+		for _, r := range rows {
+			if t := e.S.TenantN(integer(r["tenant"])); r["tenant"] != nil && t != nil {
+				r["tenant_slug"] = t["slug"]
+			}
+		}
+		return D{"entries": rows}, nil
+	}
 	if tool == "request_list" && boolean(a["all"]) {
 		// Every tenant's requests: the caller's own tenant plays no part, so
 		// an admin without one is not registered for asking.

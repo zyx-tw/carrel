@@ -273,6 +273,20 @@
         }
       }
     },
+    "/admin": {
+      "get": {
+        "x-carrel-audience": "public",
+        "summary": "The site's admin page: requests, members, capacity, nodes and audit. Without a session it redirects to the home page; the tools refuse a member who is not an admin",
+        "responses": {
+          "200": {
+            "description": "The page"
+          },
+          "303": {
+            "description": "To the home page, to sign in"
+          }
+        }
+      }
+    },
     "/m/{name}": {
       "get": {
         "x-carrel-audience": "public",
