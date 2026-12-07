@@ -108,6 +108,40 @@ func TestInstallReportsAreLimited(t *testing.T) {
 	if code := postReport(app, "cit_other", installReportBody(2, "installing")); code != 401 {
 		t.Fatalf("another token was limited too: %d", code)
 	}
+	// A made-up token of the wrong shape is refused before it is counted.
+	before := len(app.installLimit.counts)
+	if code := postReport(app, "garbage", installReportBody(2, "installing")); code != 401 || len(app.installLimit.counts) != before {
+		t.Fatalf("a token of the wrong shape: %d, %d keys", code, len(app.installLimit.counts))
+	}
+	// One minute counts a bounded number of keys.
+	var l installLimiter
+	for i := 0; i < installLimiterKeys; i++ {
+		l.allow(str(i))
+	}
+	if l.allow("one more") || !l.allow("0") {
+		t.Fatal("the limiter grew past its keys, or forgot a known one")
+	}
+}
+
+// A report token stops working 7 days after install_create, failed or not.
+func TestAnInstallTokenExpires(t *testing.T) {
+	app, _ := noMachinesApp(t)
+	e := app.Platform.execution(context.Background())
+	out := e.Admin("install_create", D{"name": "x", "disk_serial": "S"}, person("carol", true))
+	token := str(obj(out["agent_config"])["report_token"])
+	if code := postReport(app, token, installReportBody(2, "failed")); code != 204 {
+		t.Fatalf("first report: %d", code)
+	}
+	id := str(obj(out["install"])["id"])
+	i := e.S.SiteGet(installKind, id)
+	i["created_at"] = now() - installTokenTTL - 1
+	e.S.SitePut(installKind, id, i)
+	if code := postReport(app, token, installReportBody(2, "failed")); code != 401 {
+		t.Fatalf("an expired token: %d", code)
+	}
+	if e.S.SiteGet(installTokenKind, digest(token)) != nil {
+		t.Fatal("the expired token's row stays")
+	}
 }
 
 // The install tools are admin tools on the main site's /mcp.
