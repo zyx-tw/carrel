@@ -388,3 +388,51 @@ def test_every_screen_ends_with_the_licence_line(monkeypatch):
     monkeypatch.setattr(con, "dims", lambda: (28, 91), raising=False)
     con.frame([[installer.T(f"row {i}")] for i in range(28)])
     assert "Proxmox" not in full.getvalue()
+
+
+CODE = "ccc_" + "a" * 32
+
+
+def test_a_claim_code_stands_for_the_name_and_the_sign_in():
+    assert installer.check_agent({**GOOD, "claim_code": CODE}) == []
+    assert installer.check_agent({**GOOD, "claim_code": CODE, "main_site": "https://carrel.test"}) == []
+    assert any("ccc_" in p for p in installer.check_agent({**GOOD, "claim_code": "nope"}))
+    assert any(
+        "leave out origin" in p
+        for p in installer.check_agent({**GOOD, "claim_code": CODE, "origin": "https://carrel.x.org"})
+    )
+    assert any(
+        "only works with claim_code" in p for p in installer.check_agent({**GOOD, "main_site": "https://x"})
+    )
+
+
+class Keys:
+    """A console that records each frame and types the keys it is given."""
+
+    def __init__(self, keys):
+        self.keys, self.frames = list(keys), []
+
+    def frame(self, lines):
+        self.frames.append("".join(part[0] for line in lines for part in line))
+
+    def key(self):
+        return self.keys.pop(0)
+
+
+def typed(text):
+    return [*text, "enter"]
+
+
+def test_a_claim_code_on_the_screen_asks_only_for_the_root_password(monkeypatch):
+    monkeypatch.setattr(installer, "check_answers", lambda values: (None, ""))
+    password = "correct horse battery"
+    con = Keys([*typed(CODE), *typed(password), *typed(password)])
+    values = installer.ask(con)
+    assert values["claim_code"] == CODE and not values.get("origin") and values["password"] == password
+    # The questions the code stands for are not on the screen once it is given.
+    assert "Web address" in con.frames[0] and "Web address" not in con.frames[-1]
+    # Enter on an empty code asks the questions as before.
+    con = Keys(["enter", "up", *typed("nope")])
+    with pytest.raises(IndexError):
+        installer.ask(con)
+    assert "Web address" in con.frames[1] and "starting ccc_" in con.frames[-1]

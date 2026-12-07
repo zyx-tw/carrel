@@ -226,6 +226,56 @@ def test_an_answers_file_is_read_as_the_flags(tmp_path, monkeypatch):
         module.load_answers(held)
 
 
+CLAIM = {
+    "org": "nycu",
+    "domain": "nycu.orgs.example",
+    "origin": "https://carrel.nycu.orgs.example",
+    "issuer": "https://auth.example/realms/carrel",
+    "client_id": "carrel-nycu",
+    "username_claim": "carrel_username",
+    "admin_group": "labs/nycu/admins",
+    "member_group": "labs/nycu/members",
+    "cloudflare_api": "https://carrel.example/v1/dns/client/v4",
+    "cloudflare_zone": ZONE,
+    "cloudflare_token": "cod_t",
+}
+
+
+def test_a_claim_code_gives_both_sets_once(tmp_path, monkeypatch):
+    module = load()
+    monkeypatch.setattr(module, "WORK", tmp_path / "work")
+    posts = []
+
+    def post(url, code):
+        posts.append((url, code))
+        return (200, {"ok": True, "result": CLAIM}) if len(posts) == 1 else (401, {"ok": False})
+
+    values = module.claimed("ccc_x", "https://carrel.example/", post)
+    assert posts == [("https://carrel.example/v1/orgs/claim", "ccc_x")]
+    assert "org" not in values and module.missing(values) == ([], [])
+    assert (tmp_path / "work" / "claim.json").stat().st_mode & 0o777 == 0o600
+    assert "ccc_x" not in (tmp_path / "work" / "claim.json").read_text()
+    # A second run reads what the first one was given: the code works only once.
+    assert module.claimed("ccc_x", "https://carrel.example", post) == values and len(posts) == 1
+    with pytest.raises(SystemExit, match="refused"):
+        module.claimed("ccc_other", "https://carrel.example", post)
+    config = module.control_config(module.site_file("pve1", "192.168.1.20"), values)
+    assert config["cloudflare_api"] == CLAIM["cloudflare_api"] and config["domain"] == "nycu.orgs.example"
+    assert (
+        config["oidc"]["audience"] == "carrel-nycu" and config["oidc"]["username_claim"] == "carrel_username"
+    )
+
+
+def test_a_claim_answer_without_the_values_changes_nothing(tmp_path, monkeypatch):
+    module = load()
+    monkeypatch.setattr(module, "WORK", tmp_path / "work")
+    with pytest.raises(SystemExit, match="without the values"):
+        module.claimed(
+            "ccc_x", "https://carrel.example", lambda url, code: (200, {"result": {"origin": "x"}})
+        )
+    assert not (tmp_path / "work" / "claim.json").exists()
+
+
 def test_a_second_run_keeps_what_it_does_not_set():
     module = load()
     held = {

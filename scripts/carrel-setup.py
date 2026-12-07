@@ -20,8 +20,12 @@ the main site's (PLAN 8.4, Federation):
   defaults. A lab that signs in through the main site's realm takes its own
   client and groups there (carrel-auth, "Add a lab").
 
-Leave a set out and the main site provides it. The main site does not exist
-yet (#1479, step 2), so today both sets are required. On a terminal, a missing
+Or take both sets from the main site: --claim with the claim code its admin
+gave your organization (org_create, #1547). The main site answers once with
+the name carrel.<org>.<its domain>, a DNS token for that zone, and its realm's
+issuer, client and groups; the values are kept under /var/lib/carrel/setup so
+a second run with the same code needs no second claim. A flag given with
+--claim replaces the value it names. On a terminal, a missing
 value is asked for: the name then comes through Cloudflare, and the zone is
 looked up from the token. A certificate of your own is given with flags (#1529).
 
@@ -46,6 +50,7 @@ host, with the issuer_addresses of the one in place. It changes nothing.
 """
 
 import argparse
+import hashlib
 import http.client
 import ipaddress
 import json
@@ -70,7 +75,22 @@ ISSUE = Path("/etc/issue.d/carrel.issue")
 CERTIFICATES = "/var/lib/carrel/certificates"
 ORIGIN_PAIR = f"{CERTIFICATES}/live/_origin"
 PLACED_PAIRS = f"{CERTIFICATES}/placed"
-MAIN_SITE = "the main site provides it from step 2 of #1479 on; until then give your own"
+MAIN_SITE = "give your own, or take both from the main site with --claim"
+MAIN_ORIGIN = "https://carrel.zyx.tw"
+CLAIMED = "claim.json"
+# What a claim answers with, as the flags would give it.
+CLAIM_VALUES = (
+    "issuer",
+    "admin_group",
+    "member_group",
+    "origin",
+    "domain",
+    "client_id",
+    "username_claim",
+    "cloudflare_api",
+    "cloudflare_zone",
+    "cloudflare_token",
+)
 
 SIGN_IN = ("issuer", "admin_group", "member_group")
 ASK = {
@@ -98,8 +118,11 @@ ANSWERS = (
     "client_id",
     "audience",
     "username_claim",
+    "cloudflare_api",
     "cloudflare_zone",
     "cloudflare_token",
+    "claim_code",
+    "main_site",
     "certificate_pem",
     "key_pem",
     "report_url",
@@ -184,6 +207,11 @@ def control_config(site, values):
         raise SystemExit("--cloudflare-zone is the zone's ID, 32 hex digits, not its name: see the zone's Overview page")
     if zone:
         config["cloudflare_zone"], config["cloudflare_token"] = zone, token
+    # A claimed name writes its DNS through the main site (#1547).
+    if values.get("cloudflare_api"):
+        if not zone or not values["cloudflare_api"].startswith("https://"):
+            raise SystemExit("cloudflare_api is an https URL and needs a Cloudflare zone and token")
+        config["cloudflare_api"] = values["cloudflare_api"].rstrip("/")
     return config
 
 
@@ -268,6 +296,49 @@ def load_answers(path):
     return values
 
 
+def claim_post(url, code):
+    """POST a claim code to the main site: (status, JSON body)."""
+    import urllib.error
+    import urllib.request
+
+    body = json.dumps({"code": code}).encode()
+    request = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=30) as answer:
+            return answer.status, json.loads(answer.read())
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}")
+
+
+def claimed(code, main_site=MAIN_ORIGIN, post=claim_post):
+    """The values the main site gives for a claim code (#1547).
+
+    A code works once, so the answer is kept, readable by root only: a second
+    run with the same code reads it instead of claiming again."""
+    code_sha256 = hashlib.sha256(code.encode()).hexdigest()
+    kept = WORK / CLAIMED
+    if kept.exists():
+        held = json.loads(kept.read_text())
+        if held.get("code_sha256") == code_sha256:
+            return held["values"]
+    url = main_site.rstrip("/") + "/v1/orgs/claim"
+    try:
+        status, body = post(url, code)
+    except OSError as e:
+        raise SystemExit(f"carrel-setup: {url} did not answer ({e}). Nothing was changed")
+    if status == 401:
+        raise SystemExit("carrel-setup: the main site refused the claim code: unknown, used or expired. Ask its admin for a new one")
+    result = body.get("result") if isinstance(body, dict) else None
+    if status != 200 or not isinstance(result, dict) or any(not result.get(k) for k in CLAIM_VALUES):
+        raise SystemExit(f"carrel-setup: {url} answered {status} without the values of a claim. Nothing was changed")
+    values = {k: result[k] for k in CLAIM_VALUES}
+    WORK.mkdir(mode=0o700, parents=True, exist_ok=True)
+    kept.touch(mode=0o600)
+    kept.write_text(json.dumps({"code_sha256": code_sha256, "values": values}))
+    say(f"the main site gave this host {values['origin']}")
+    return values
+
+
 def mark(step, detail):
     """Tell the install screen and its report URL which step runs now, on a host the image installed (#1529)."""
     installer = Path("/usr/local/lib/carrel-install/carrel-installer.py")
@@ -284,7 +355,7 @@ def merged(current, new, placed):
     for key in ("origin", "domain", "issuer"):
         out[key] = new[key]
     out["oidc"] = {**current.get("oidc", {}), **new["oidc"]}
-    for key in ("cloudflare_zone", "cloudflare_token"):
+    for key in ("cloudflare_api", "cloudflare_zone", "cloudflare_token"):
         if key in new:
             out[key] = new[key]
         elif placed:
@@ -711,7 +782,15 @@ def setup(args):
     values = {k: v for k, v in vars(args).items() if v and k != "answers"}
     if args.answers:
         values = {**load_answers(args.answers), **values}
-    elif sys.stdin.isatty() and any(missing(values)):
+    # --claim on the command line, or claim_code from the install screen's answers.
+    code = values.pop("claim", None) or values.pop("claim_code", None)
+    values.pop("claim_code", None)
+    main_site = values.pop("main_site", MAIN_ORIGIN)
+    if code:
+        if os.geteuid() != 0:
+            raise SystemExit("carrel-setup: run as root")
+        values = {**claimed(code, main_site), **values}
+    if sys.stdin.isatty() and not args.answers and any(missing(values)):
         values = ask(values)
     name, sign_in = missing(values)
     if name or sign_in:
@@ -884,6 +963,8 @@ def main(argv=None):
     parser.add_argument("--issuer", help=ASK["issuer"])
     parser.add_argument("--admin-group", help=ASK["admin_group"])
     parser.add_argument("--member-group", help=ASK["member_group"])
+    parser.add_argument("--claim", help="A claim code from the main site's admin: it gives the name and the sign-in (#1547)")
+    parser.add_argument("--main-site", help=f"The main site a claim code is from (default {MAIN_ORIGIN})")
     parser.add_argument("--answers", type=Path, help="A JSON file of these values, as the install image writes it (#1529)")
     parser.add_argument("--client-id", help="The issuer's client for carrel (default carrel-mcp)")
     parser.add_argument("--audience", help="The audience of the issuer's tokens (default: the client)")
