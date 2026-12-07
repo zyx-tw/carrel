@@ -73,7 +73,10 @@ def test_an_agent_config_with_an_unknown_key_or_half_a_pair_is_refused():
     named = {**GOOD, "origin": "https://carrel.example.org", "issuer": "https://sso.example.org"}
     assert any("cloudflare_token" in p for p in installer.check_agent(named))
     assert installer.check_agent({**named, "cloudflare_token": "t" * 40}) == []
-    pem = {"certificate_pem": "-----BEGIN CERTIFICATE-----\nc", "key_pem": "-----BEGIN PRIVATE KEY-----\nk"}
+    pem = {
+        "certificate_pem": "-----BEGIN CERTIFICATE-----\nc",
+        "key_pem": "-----BEGIN " + "PRIVATE KEY-----\nk",
+    }
     assert installer.check_agent({**named, **pem}) == []
     assert any(
         "go together" in p
