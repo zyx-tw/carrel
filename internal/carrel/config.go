@@ -118,6 +118,10 @@ type Config struct {
 	// no HTTPS gateway (#991): the sync carries the hosts file only, and
 	// nothing that publishes a name is offered. Absent means a gateway.
 	NoGateway bool `json:"no_gateway,omitempty"`
+	// NoMachines is a control plane with no nodes, such as the main site:
+	// people sign in and call whoami, and nothing runs machines (#1479).
+	// It needs no_gateway and an empty nodes list.
+	NoMachines bool `json:"no_machines,omitempty"`
 
 	// BackupStorage and FreezeVerifyWait are read and ignored since #720:
 	// the freeze plugin's environment names the storage and the wait. A
@@ -396,6 +400,9 @@ var sitePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 
 func (c Config) Validate() error {
 	if len(c.Sites) > 0 {
+		if c.NoMachines {
+			return errors.New("no_machines takes the flat config, not sites")
+		}
 		if c.Site != "" || c.PublicAddress != "" || len(c.Nodes) > 0 || c.Fetch || c.NoGateway || len(c.ServiceHosts) > 0 || c.IPv6Prefix != "" {
 			return errors.New("sites replaces site, public_address, nodes, fetch, no_gateway, service_hosts and ipv6_prefix: set one or the other")
 		}
@@ -487,7 +494,10 @@ func (c Config) Validate() error {
 	if c.Database == "" {
 		return errors.New("database is required")
 	}
-	if len(c.Nodes) == 0 {
+	if c.NoMachines && (len(c.Nodes) > 0 || !c.NoGateway) {
+		return errors.New("no_machines needs no_gateway and no nodes")
+	}
+	if len(c.Nodes) == 0 && !c.NoMachines {
 		return errors.New("nodes must list at least one node")
 	}
 	if c.PortalKeysURL != "" {
