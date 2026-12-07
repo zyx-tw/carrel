@@ -1,0 +1,118 @@
+package carrel
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+// The site answers / with a home page and any other path with a page, not
+// Go's plain text (#1479 main site).
+func TestTheHomePageAndNotFound(t *testing.T) {
+	app, _ := noMachinesApp(t)
+	host := map[string]string{"Host": "carrel.test"}
+	w := requestApp(app, "GET", "/", "", host)
+	body := w.Body.String()
+	if w.Code != 200 || !strings.Contains(body, "claude mcp add --transport http carrel https://carrel.test/mcp") ||
+		!strings.Contains(body, `href="/signin"`) || !strings.Contains(body, `<html lang="en">`) {
+		t.Fatalf("home: %d %s", w.Code, body)
+	}
+	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") {
+		t.Fatalf("home csp: %q", csp)
+	}
+	w = requestApp(app, "GET", "/nothing/here", "", host)
+	if w.Code != 404 || !strings.Contains(w.Body.String(), "<h1>Not found</h1>") || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {
+		t.Fatalf("not found: %d %s", w.Code, w.Body)
+	}
+	// /mcp and the OAuth routes keep their own handlers.
+	if w = requestApp(app, "GET", "/healthz", "", host); w.Code != 200 {
+		t.Fatalf("healthz: %d", w.Code)
+	}
+	w = requestApp(app, "GET", "/signin", "", host)
+	to, _ := url.Parse(w.Header().Get("Location"))
+	if w.Code != 302 || to.Query().Get("code_challenge_method") != "S256" || to.Query().Get("state") == "" {
+		t.Fatalf("signin: %d %s", w.Code, w.Header().Get("Location"))
+	}
+}
+
+type membershipVerifier struct{}
+
+func (membershipVerifier) Verify(_ context.Context, token string) (D, error) {
+	switch token {
+	case "token-alice":
+		return D{"sub": "alice", "username": "alice<b>"}, nil
+	case "token-bob":
+		return nil, errNoMembership
+	}
+	return nil, errors.New("bad signature")
+}
+
+// Sign in on the home page says who signed in and whether they may use the
+// site. It keeps no session and shows no token.
+func TestSignInOnTheHomePage(t *testing.T) {
+	p, _ := fixture(t)
+	login := "alice"
+	keycloak := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		jsonResponse(w, 200, D{"access_token": "token-" + login})
+	}))
+	defer keycloak.Close()
+	srv := httptest.NewUnstartedServer(nil)
+	origin := "http://" + srv.Listener.Addr().String()
+	oauth := &OAuth{Store: p.Store, Origin: origin, Issuer: keycloak.URL, ClientID: "carrel-mcp", Verifier: membershipVerifier{}, HTTP: keycloak.Client()}
+	mux := http.NewServeMux()
+	mux.Handle("/oauth/", oauth)
+	mux.HandleFunc("GET /signin", oauth.signIn)
+	srv.Config.Handler = mux
+	srv.Start()
+	defer srv.Close()
+	client := &http.Client{Jar: newJar(), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	signIn := func() (int, string) {
+		r, err := client.Get(origin + "/signin")
+		must(err)
+		to, _ := url.Parse(r.Header.Get("Location"))
+		r, err = client.Get(origin + "/oauth/callback?" + url.Values{"state": {to.Query().Get("state")}, "code": {"c"}, "iss": {keycloak.URL}}.Encode())
+		must(err)
+		for _, c := range r.Cookies() {
+			if c.Name != oauthCookie {
+				t.Fatalf("sign-in set cookie %s", c.Name)
+			}
+		}
+		return r.StatusCode, readAll(r)
+	}
+	if code, body := signIn(); code != 200 || !strings.Contains(body, "Signed in as <strong>alice&lt;b&gt;</strong>.") || strings.Contains(body, "token-alice") {
+		t.Fatalf("member: %d %s", code, body)
+	}
+	login = "bob"
+	if code, body := signIn(); code != 200 || !strings.Contains(body, "An admin has to approve your account") {
+		t.Fatalf("not approved: %d %s", code, body)
+	}
+	login = "eve"
+	if code, body := signIn(); code != 200 || !strings.Contains(body, "Sign-in failed") {
+		t.Fatalf("bad token: %d %s", code, body)
+	}
+	// A state from /signin is spent once.
+	r, err := client.Get(origin + "/signin")
+	must(err)
+	to, _ := url.Parse(r.Header.Get("Location"))
+	callback := origin + "/oauth/callback?" + url.Values{"state": {to.Query().Get("state")}, "code": {"c"}, "iss": {keycloak.URL}}.Encode()
+	must2(client.Get(callback))
+	if r = must2(client.Get(callback)); r.StatusCode != 400 {
+		t.Fatalf("state used twice: %d", r.StatusCode)
+	}
+}
+
+// /signin writes a state each time, so it shares the OAuth rate limit.
+func TestSignInIsRateLimited(t *testing.T) {
+	app, _ := noMachinesApp(t)
+	last := 0
+	for range 61 {
+		last = requestApp(app, "GET", "/signin", "", map[string]string{"Host": "carrel.test"}).Code
+	}
+	if last != 429 {
+		t.Fatalf("61st /signin: %d", last)
+	}
+}

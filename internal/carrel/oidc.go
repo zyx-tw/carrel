@@ -81,10 +81,14 @@ func matchesAny(patterns []string, g string) bool {
 
 // identity turns verified claims into a member, or refuses someone who is
 // neither an admin nor a current member.
+// errNoMembership: the token is the person's, but no group of this site
+// holds them yet, or they have no Carrel name.
+var errNoMembership = errors.New("current lab membership required")
+
 func (c OIDCConfig) identity(claims D) (D, error) {
 	groups, ok := claims[c.GroupsClaim].([]any)
 	if !ok {
-		return nil, errors.New("missing groups claim")
+		return nil, errNoMembership
 	}
 	admin, active := false, false
 	projects := []string{}
@@ -102,7 +106,7 @@ func (c OIDCConfig) identity(claims D) (D, error) {
 	}
 	username, ok := claims[c.UsernameClaim].(string)
 	if !ok || username == "" || str(claims["sub"]) == "" || (!admin && !active) {
-		return nil, errors.New("current lab membership required")
+		return nil, errNoMembership
 	}
 	return D{"sub": claims["sub"], "username": username, "admin": admin, "projects": projects}, nil
 }

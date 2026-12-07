@@ -439,6 +439,10 @@ func (o *OAuth) callback(w http.ResponseWriter, r *http.Request) {
 		oauthError(w, "access_denied", 400)
 		return
 	}
+	if txn["home"] != nil {
+		o.signedIn(w, r, txn, q.Get("code"))
+		return
+	}
 	if txn["console"] != nil && o.Console != nil {
 		o.Console(w, r, txn, q.Get("code"))
 		return
