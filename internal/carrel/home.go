@@ -62,8 +62,7 @@ func (o *OAuth) notFound(w http.ResponseWriter) {
 }
 
 // signIn sends the browser to the issuer. The callback comes back through
-// /oauth/callback, which hands it to signedIn. Nothing is kept after it: the
-// page only says who signed in and whether they may use the site.
+// /oauth/callback, which hands it to signedIn.
 func (o *OAuth) signIn(w http.ResponseWriter, r *http.Request) {
 	state, cookie, verifier := random(32), random(32), random(48)
 	o.Store.OAuthPut("state", state, D{"home": true, "verifier": verifier, "cookie": digest(cookie)}, 600)
@@ -72,8 +71,9 @@ func (o *OAuth) signIn(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, o.authorizeURL(params), 302)
 }
 
-// signedIn exchanges the code and shows the result on the home page. The
-// tokens are not kept and not shown.
+// signedIn exchanges the code. A member gets a session (web_session.go) and
+// the site's pages; anyone else sees on the home page why not. The tokens are
+// never shown.
 func (o *OAuth) signedIn(w http.ResponseWriter, r *http.Request, txn D, code string) {
 	body := url.Values{"client_id": {o.ClientID}, "grant_type": {"authorization_code"}, "code": {code}, "code_verifier": {str(txn["verifier"])}, "redirect_uri": {o.Origin + "/oauth/callback"}}
 	tokens, status, err := o.upstream(r.Context(), "token_endpoint", body)
@@ -83,13 +83,15 @@ func (o *OAuth) signedIn(w http.ResponseWriter, r *http.Request, txn D, code str
 		o.home(w, "Sign-in failed. Try again.")
 		return
 	}
-	who, err := o.Verifier.Verify(r.Context(), access)
+	_, err = o.Verifier.Verify(r.Context(), access)
 	switch {
 	case errors.Is(err, errNoMembership):
 		o.home(w, "Signed in. An admin has to approve your account before you can use this site.")
 	case err != nil:
 		o.home(w, "Sign-in failed. Try again.")
 	default:
-		o.home(w, "Signed in as <strong>"+html.EscapeString(str(who["username"]))+"</strong>.")
+		// A member gets a session and lands on the site's own pages.
+		o.startSession(w, tokens)
+		http.Redirect(w, r, "/", 303)
 	}
 }

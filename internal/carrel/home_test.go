@@ -51,8 +51,8 @@ func (membershipVerifier) Verify(_ context.Context, token string) (D, error) {
 	return nil, errors.New("bad signature")
 }
 
-// Sign in on the home page says who signed in and whether they may use the
-// site. It keeps no session and shows no token.
+// Sign in on the home page gives a member a session, and tells anyone else
+// why not. It shows no token.
 func TestSignInOnTheHomePage(t *testing.T) {
 	p, _ := fixture(t)
 	login := "alice"
@@ -76,14 +76,20 @@ func TestSignInOnTheHomePage(t *testing.T) {
 		to, _ := url.Parse(r.Header.Get("Location"))
 		r, err = client.Get(origin + "/oauth/callback?" + url.Values{"state": {to.Query().Get("state")}, "code": {"c"}, "iss": {keycloak.URL}}.Encode())
 		must(err)
+		session := false
 		for _, c := range r.Cookies() {
-			if c.Name != oauthCookie {
-				t.Fatalf("sign-in set cookie %s", c.Name)
-			}
+			session = session || (c.Name == webCookie && c.Value != "" && c.HttpOnly && c.Secure)
+		}
+		if r.StatusCode == 303 != session {
+			t.Fatalf("session cookie %v with status %d", session, r.StatusCode)
+		}
+		if r.StatusCode == 303 {
+			return r.StatusCode, r.Header.Get("Location")
 		}
 		return r.StatusCode, readAll(r)
 	}
-	if code, body := signIn(); code != 200 || !strings.Contains(body, "Signed in as <strong>alice&lt;b&gt;</strong>.") || strings.Contains(body, "token-alice") {
+	// A member gets a session and the site's pages; the token stays on the server.
+	if code, body := signIn(); code != 303 || body != "/" || strings.Contains(body, "token-alice") {
 		t.Fatalf("member: %d %s", code, body)
 	}
 	login = "bob"

@@ -273,10 +273,48 @@
         }
       }
     },
+    "/signout": {
+      "post": {
+        "x-carrel-audience": "public",
+        "summary": "End the site's own session: the issuer revokes its refresh token and the cookie is dropped. Only from the site's own pages",
+        "responses": {
+          "303": {
+            "description": "To the home page"
+          },
+          "403": {
+            "description": "Another origin"
+          }
+        }
+      }
+    },
+    "/web/{name}": {
+      "get": {
+        "x-carrel-audience": "public",
+        "summary": "The script or style of the site's own pages, served from the binary",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "app.js or app.css"
+          },
+          "404": {
+            "description": "No asset by that name"
+          }
+        }
+      }
+    },
     "/signin": {
       "get": {
         "x-carrel-audience": "public",
-        "summary": "Sign in from the home page: redirects to the issuer, and the callback shows who signed in and whether they may use the site. It keeps no session",
+        "summary": "Sign in from the home page: redirects to the issuer. The callback gives a member a session cookie and the site's own pages, and tells anyone else why not",
         "responses": {
           "302": {
             "description": "To the issuer's authorize endpoint"

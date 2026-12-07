@@ -28,6 +28,13 @@ func (a *App) bearerMember(w http.ResponseWriter, r *http.Request, origin, resou
 	err := errors.New("missing token")
 	if strings.HasPrefix(authorization, "Bearer ") {
 		who, err = a.verifier.Verify(r.Context(), authorization[7:])
+	} else if authorization == "" && a.web != nil && sessionID(r) != "" {
+		// The site's own pages: the session cookie stands for the token.
+		if !sameOrigin(r, origin) {
+			jsonResponse(w, 403, D{"ok": false, "error": D{"code": "forbidden", "message": "A session works only from the site's own pages"}})
+			return nil, false
+		}
+		who, err = a.web.sessionWho(r)
 	}
 	if err == nil {
 		return who, true
