@@ -31,6 +31,8 @@ type App struct {
 	hour     int64
 	signUps  map[string]int
 	schemas  map[string]*jsonschema.Schema
+	// installLimit bounds the reports of one install token (#1534).
+	installLimit installLimiter
 }
 
 func NewApp(p *Platform, verifier IdentityVerifier) *App {
@@ -54,6 +56,7 @@ func NewApp(p *Platform, verifier IdentityVerifier) *App {
 	a.askRoute(mux, p)
 	a.mcpRoutes(mux, origin)
 	a.toolRoutes(mux, origin)
+	a.installRoutes(mux)
 	a.pluginRoutes(mux)
 	a.handler = chain(mux, a.networkGate(origin), originCheck(origin), a.oauthRateLimit, limitBody)
 	return a

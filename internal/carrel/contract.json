@@ -6313,6 +6313,135 @@
         "destructiveHint": false,
         "openWorldHint": false
       }
+    },
+    {
+      "name": "install_create",
+      "description": "Admin: start an agent-mode install of a machine with the carrel install image. Returns the agent config for make-install-image.sh --agent-config, with a report token shown only now; the image reports each step here, and install_get follows it. The control plane never holds the Cloudflare token, a private key or the root password: fill_in names what to add to the config.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+            "description": "A name for the machine, unique among unfinished installs."
+          },
+          "disk_serial": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9._:-]+$",
+            "description": "The serial of the one disk the install erases, as lsblk -o NAME,SERIAL shows it on that machine. Nothing is erased unless exactly one disk has it."
+          },
+          "origin": {
+            "type": "string",
+            "pattern": "^https://[a-z0-9.-]+$",
+            "description": "The web address the installed carrel answers at. Without it the host stops after the node side."
+          },
+          "issuer": {
+            "type": "string",
+            "pattern": "^https://",
+            "description": "The OpenID Connect issuer people sign in with."
+          },
+          "admin_group": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "member_group": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "root_ssh_keys": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "pattern": "^(ssh-|ecdsa-|sk-)",
+              "maxLength": 2000
+            },
+            "description": "Public keys that sign in as root."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "description": "Preview only: the config without a token, and nothing is stored."
+          }
+        },
+        "required": [
+          "name",
+          "disk_serial"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "install_get",
+      "description": "Admin: one agent-mode install, its latest step and the reports it sent, oldest first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "install_id": {
+            "type": "string",
+            "pattern": "^ins_[0-9a-f]{16}$"
+          },
+          "detail": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "full"
+            ],
+            "default": "summary",
+            "description": "summary (default) or full."
+          }
+        },
+        "required": [
+          "install_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "install_list",
+      "description": "Admin: list agent-mode installs. Every unfinished one is returned, however old (failed ones included, since the same image can run again); the latest 50 finished ones follow, newest first. state=unfinished leaves them out. Read one with install_get.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "all",
+              "unfinished"
+            ],
+            "default": "all",
+            "description": "all (default) adds the latest finished installs; unfinished returns only those not done."
+          },
+          "detail": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "full"
+            ],
+            "default": "summary",
+            "description": "summary (default) or full."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
     }
   ],
   "admin_tools": [
@@ -6339,7 +6468,10 @@
     "zone_list",
     "zone_delete",
     "site_revoke",
-    "site_access_update"
+    "site_access_update",
+    "install_create",
+    "install_get",
+    "install_list"
   ],
   "mutations": [
     "app_deploy",
@@ -6425,7 +6557,8 @@
     "site_pair_cancel",
     "site_revoke",
     "site_access_update",
-    "site_request"
+    "site_request",
+    "install_create"
   ],
   "async_tools": [
     "deployment_apply",
@@ -6697,7 +6830,10 @@
       "zone_list",
       "zone_delete",
       "site_revoke",
-      "site_access_update"
+      "site_access_update",
+      "install_create",
+      "install_get",
+      "install_list"
     ]
   }
 }
