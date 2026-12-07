@@ -1,0 +1,360 @@
+"""scripts/carrel-installer.py and install-image-hook.sh, without a console or a disk (#1529)."""
+
+import importlib.util
+import json
+import shutil
+import subprocess
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from types import SimpleNamespace
+from typing import ClassVar
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("carrel_installer", ROOT / "scripts" / "carrel-installer.py")
+installer = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(installer)
+
+GOOD = {"disk_serial": "ZK30MJVP", "root_password_hash": "$6$salt$hash"}
+LSBLK = {
+    "blockdevices": [
+        {
+            "name": "sda",
+            "size": 2000398934016,
+            "model": "ST2000DM008",
+            "serial": "ZK30MJVP",
+            "type": "disk",
+            "tran": "sata",
+        },
+        {
+            "name": "sdb",
+            "size": 2000398934016,
+            "model": "ST2000DM008",
+            "serial": "ZK30MHWL",
+            "type": "disk",
+            "tran": "sata",
+            "children": [{"name": "sdb1", "fstype": "ext4", "mountpoint": None}],
+        },
+        # The stick this runs from: mounted, so never offered.
+        {
+            "name": "sdc",
+            "size": 32000000000,
+            "model": "Stick",
+            "serial": "S1",
+            "type": "disk",
+            "children": [{"name": "sdc1", "mountpoint": "/cdrom"}],
+        },
+        {"name": "sr0", "size": 1, "type": "rom"},
+        {"name": "zram0", "size": 1, "type": "disk"},
+    ]
+}
+
+
+def test_an_agent_config_names_its_disk_and_a_way_in():
+    assert installer.check_agent(GOOD) == []
+    assert (
+        installer.check_agent({**GOOD, "root_password_hash": None, "root_ssh_keys": ["ssh-ed25519 AAAA x"]})
+        == []
+    )
+    assert any("disk_serial" in p for p in installer.check_agent({"root_password_hash": "$6$a$b"}))
+    assert any("disk_serial" in p for p in installer.check_agent({**GOOD, "disk_serial": " "}))
+    assert any("nobody signs in" in p for p in installer.check_agent({"disk_serial": "X"}))
+    assert any("crypt hash" in p for p in installer.check_agent({**GOOD, "root_password_hash": "hunter2"}))
+
+
+def test_an_agent_config_with_an_unknown_key_or_half_a_pair_is_refused():
+    assert any("disk_index" in p for p in installer.check_agent({**GOOD, "disk_index": 0}))
+    assert any(
+        "go together" in p for p in installer.check_agent({**GOOD, "report_url": "https://x.example.org/r"})
+    )
+    named = {**GOOD, "origin": "https://carrel.example.org", "issuer": "https://sso.example.org"}
+    assert any("cloudflare_token" in p for p in installer.check_agent(named))
+    assert installer.check_agent({**named, "cloudflare_token": "t" * 40}) == []
+    pem = {
+        "certificate_pem": "-----BEGIN CERTIFICATE-----\nc",
+        "key_pem": "-----BEGIN " + "PRIVATE KEY-----\nk",
+    }
+    assert installer.check_agent({**named, **pem}) == []
+    assert any(
+        "go together" in p
+        for p in installer.check_agent({**named, "cloudflare_token": "t" * 40, "certificate_pem": "c"})
+    )
+    assert any(
+        "origin is" in p
+        for p in installer.check_agent(
+            {**named, "origin": "https://example.org", "cloudflare_token": "t" * 40}
+        )
+    )
+    assert installer.check_agent([]) == ["it is not a JSON object"]
+
+
+def test_an_agent_config_without_a_site_holds_no_site_values():
+    assert any("only work with" in p for p in installer.check_agent({**GOOD, "cloudflare_token": "t" * 40}))
+    named = {
+        **GOOD,
+        "origin": "https://carrel.example.org",
+        "issuer": "https://sso.example.org",
+        "cloudflare_token": "t",
+    }
+    assert any("under domain" in p for p in installer.check_agent({**named, "domain": "other.org"}))
+    assert installer.check_agent({**named, "domain": "example.org"}) == []
+    pair = {**named, "cloudflare_token": None, "certificate_pem": "not a cert", "key_pem": "not a key"}
+    problems = installer.check_agent(pair)
+    assert any("certificate_pem is" in p for p in problems) and any("key_pem is" in p for p in problems)
+
+
+def test_an_agent_config_gets_its_certificate_one_way_and_names_real_groups():
+    named = {**GOOD, "origin": "https://carrel.example.org", "issuer": "https://sso.example.org"}
+    both = {**named, "cloudflare_token": "t" * 40, "certificate_pem": "c", "key_pem": "k"}
+    assert any("not both" in p for p in installer.check_agent(both))
+    token = {**named, "cloudflare_token": "t" * 40}
+    assert installer.check_agent({**token, "cloudflare_zone": "0123456789abcdef0123456789abcdef"}) == []
+    assert any("zone id" in p for p in installer.check_agent({**token, "cloudflare_zone": "example.org"}))
+    assert any("admin_group" in p for p in installer.check_agent({**GOOD, "admin_group": ""}))
+    assert any("member_group" in p for p in installer.check_agent({**GOOD, "member_group": 3}))
+
+
+def test_the_check_agent_command_says_why(tmp_path):
+    good, bad = tmp_path / "good.json", tmp_path / "bad.json"
+    good.write_text(json.dumps(GOOD))
+    bad.write_text("{not json")
+    script = str(ROOT / "scripts" / "carrel-installer.py")
+    assert (
+        subprocess.run(
+            [sys.executable, script, "check-agent", str(good)], capture_output=True, check=False
+        ).returncode
+        == 0
+    )
+    run = subprocess.run(
+        [sys.executable, script, "check-agent", str(bad)], capture_output=True, text=True, check=False
+    )
+    assert run.returncode == 1 and "not JSON" in run.stderr
+
+
+def test_the_disks_on_offer_leave_out_the_medium_and_what_is_not_a_disk():
+    found = installer.disks(json.dumps(LSBLK))
+    assert [d["name"] for d in found] == ["sda", "sdb"]
+    assert found[1]["parts"] == 1 and found[1]["kinds"] == ["ext4"] and found[0]["parts"] == 0
+
+
+def test_only_one_disk_with_the_serial_is_erased():
+    found = installer.disks(json.dumps(LSBLK))
+    disk, why = installer.by_serial(found, "ZK30MHWL")
+    assert disk["name"] == "sdb" and why == ""
+    disk, why = installer.by_serial(found, "7VQ08G3S")
+    assert disk is None and "matches 0 disks" in why and "sda ZK30MJVP" in why and "Nothing was erased" in why
+    # The medium has a serial too, and is still not a disk to erase.
+    assert installer.by_serial(found, "S1")[0] is None
+    twins = found + [{**found[0], "name": "sdd"}]
+    disk, why = installer.by_serial(twins, "ZK30MJVP")
+    assert disk is None and "matches 2 disks" in why
+    assert installer.by_serial(found, "")[0] is None
+
+
+def test_the_answer_file_gets_the_chosen_disk_in_place_of_none():
+    toml = 'filesystem = "ext4"\ndisk-list = ["carrel-installer-chooses-the-disk"]\n'
+    assert installer.with_disk(toml, "sdb") == 'filesystem = "ext4"\ndisk-list = ["sdb"]\n'
+    data = {"disk-setup": {"filesystem": "ext4", "disk-list": ["carrel-installer-chooses-the-disk"]}}
+    assert json.loads(installer.with_disk(json.dumps(data), "sdb"))["disk-setup"]["disk-list"] == ["sdb"]
+    with pytest.raises(SystemExit):
+        installer.with_disk('disk-list = ["sda"]\n', "sdb")
+    with pytest.raises(SystemExit):
+        installer.with_disk(json.dumps({"disk-setup": {"disk-list": ["sda"]}}), "sdb")
+
+
+def test_the_official_percentage_maps_onto_3_steps():
+    assert installer.official_step(0.0) == (1, 0.0)
+    assert installer.official_step(0.05) == (2, 0.0)
+    assert installer.official_step(0.5) == (3, 0.0)
+    step, frac = installer.official_step(0.75)
+    assert step == 3 and frac == pytest.approx(0.5)
+
+
+def test_a_web_address_must_be_a_name_under_a_zone():
+    assert installer.origin_fault("https://carrel.example.org") == ""
+    assert installer.origin_fault("http://carrel.example.org")
+    assert installer.origin_fault("https://example.org")
+    assert installer.origin_fault("https://carrel.example.org/x")
+    assert installer.origin_fault("https://carrel.example.org:8443")
+
+
+def test_the_password_is_typed_twice():
+    values = {"password": "a" * 12}
+    assert installer.field_fault("password", "short", {}) != ""
+    assert installer.field_fault("password", "a" * 12, {}) == ""
+    assert installer.field_fault("password_again", "b" * 12, values).startswith("not the same")
+    assert installer.field_fault("password_again", "a" * 12, values) == ""
+
+
+def setup_stub(issuer_ok=True, zone="0" * 32):
+    return SimpleNamespace(
+        discovery=lambda issuer, run: ({"issuer": issuer}, "") if issuer_ok else (None, "it answered 404"),
+        cloudflare_zone_id=lambda token, host, fetch: (
+            (zone, "") if zone else (None, "the token sees no zone for that name")
+        ),
+    )
+
+
+def test_the_answers_are_checked_before_the_erase():
+    values = {
+        "origin": "https://carrel.example.org",
+        "issuer": "https://sso.example.org",
+        "cloudflare_token": "t" * 40,
+    }
+    assert installer.check_answers(dict(values), setup_stub()) == (None, "")
+    held = dict(values)
+    installer.check_answers(held, setup_stub())
+    assert held["cloudflare_zone"] == "0" * 32
+    key, why = installer.check_answers(dict(values), setup_stub(issuer_ok=False))
+    assert key == "issuer" and "404" in why
+    key, why = installer.check_answers(dict(values), setup_stub(zone=None))
+    assert key == "cloudflare_token" and "no zone" in why
+    # A certificate of the agent's own needs no zone.
+    assert installer.check_answers({**values, "certificate_pem": "c"}, setup_stub(zone=None)) == (None, "")
+
+
+def test_the_check_runs_against_the_real_carrel_setup():
+    setup = installer.setup_module()
+    calls = []
+
+    def fetch(url, token):
+        calls.append(url)
+        return (
+            {"success": True, "result": [{"id": "a" * 32, "name": "example.org"}]}
+            if url.endswith("=example.org")
+            else {"success": True, "result": []}
+        )
+
+    assert setup.cloudflare_zone_id("t", "carrel.lab.example.org", fetch) == ("a" * 32, "")
+    assert calls[-1].endswith("name=example.org")
+
+
+class Sink(BaseHTTPRequestHandler):
+    got: ClassVar[list] = []
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        Sink.got.append((self.headers["Authorization"], json.loads(body)))
+        self.send_response(204)
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+def test_a_report_carries_the_step_and_the_token_as_a_bearer():
+    server = HTTPServer(("127.0.0.1", 0), Sink)
+    threading.Thread(target=server.handle_request, daemon=True).start()
+    report = installer.Reporter(f"http://127.0.0.1:{server.server_port}/v1/installs/report", "tok")
+    report(2, "installing", 0.5, "copying", force=True)
+    server.server_close()
+    auth, body = Sink.got[-1]
+    assert auth == "Bearer tok" and "token" not in body
+    assert body["step"] == 3 and body["steps"] == 8 and body["step_name"] == "Copy Proxmox VE"
+    assert body["state"] == "installing" and body["step_progress"] == 0.5
+
+
+def test_a_report_nobody_hears_does_not_stop_the_install():
+    installer.Reporter("http://127.0.0.1:9/nobody", "tok")(0, "failed", 0.0, "x", force=True)
+
+
+def test_a_step_is_kept_for_the_screen(tmp_path, monkeypatch):
+    monkeypatch.setattr(installer, "PROGRESS", tmp_path / "progress.json")
+    monkeypatch.setattr(installer, "REPORT", tmp_path / "report.json")
+    installer.step(5, "installing", "fetching the release")
+    first = json.loads((tmp_path / "progress.json").read_text())
+    installer.step(6, "installing", "starting the control plane")
+    now = json.loads((tmp_path / "progress.json").read_text())
+    assert (
+        now["step"] == 6 and now["detail"] == "starting the control plane" and now["since"] == first["since"]
+    )
+
+
+UNCONFIGURED = """#!/bin/bash
+if [ -f /run/automatic-installer-answers ]; then
+    if /usr/bin/proxmox-auto-installer </run/automatic-installer-answers; then
+        reboot
+    fi
+fi
+"""
+
+
+def hooked(tmp_path, text):
+    carrel, root = tmp_path / "carrel", tmp_path / "root"
+    carrel.mkdir()
+    (root / "usr/sbin").mkdir(parents=True)
+    shutil.copy(ROOT / "scripts" / "install-image-hook.sh", carrel / "hook")
+    (carrel / "carrel-installer.py").write_text("installer")
+    (carrel / "carrel-setup.py").write_text("setup")
+    (root / "usr/sbin/unconfigured.sh").write_text(text)
+    run = subprocess.run(["sh", str(carrel / "hook"), str(root)], capture_output=True, text=True, check=True)
+    return run.stdout, root
+
+
+def test_the_hook_runs_the_screens_in_place_of_the_installer(tmp_path):
+    out, root = hooked(tmp_path, UNCONFIGURED)
+    text = (root / "usr/sbin/unconfigured.sh").read_text()
+    assert (
+        "    if TERM=linux LANG=C.UTF-8 /usr/bin/python3 /usr/local/lib/carrel-install/carrel-installer.py install /run/automatic-installer-answers; then\n"
+        in text
+    )
+    assert "proxmox-auto-installer <" not in text
+    assert (root / "usr/local/lib/carrel-install/carrel-setup.py").read_text() == "setup"
+    assert "in place" in out
+
+
+def test_the_hook_changes_nothing_in_an_installer_it_does_not_know(tmp_path):
+    other = UNCONFIGURED.replace("proxmox-auto-installer <", "proxmox-auto-installer --x <")
+    out, root = hooked(tmp_path, other)
+    assert (root / "usr/sbin/unconfigured.sh").read_text() == other
+    assert not (root / "usr/local").exists() and "not the one this image knows" in out
+
+
+def test_only_entries_named_carrel_are_counted():
+    listed = "BootCurrent: 0002\nBootOrder: 0002,0000\nBoot0000* debian\tHD(1)\nBoot0003* carrel\tHD(2)\nBoot0004* carrel installer (once)\tHD(3)\n"
+    assert installer.boot_entries(listed) == {"0003"}
+
+
+def test_origin_and_issuer_go_together():
+    # carrel-setup runs after the erase: half a sign-in would fail with the disk already gone.
+    assert any(
+        "go together" in p
+        for p in installer.check_agent(
+            {**GOOD, "origin": "https://carrel.example.org", "cloudflare_token": "t" * 40}
+        )
+    )
+    assert any(
+        "go together" in p for p in installer.check_agent({**GOOD, "issuer": "https://sso.example.org"})
+    )
+
+
+EFI_HANDOFF = "BootCurrent: 0004\nBootOrder: 0002,0000\nBoot0002* debian\tHD(1)\nBoot0004* carrel installer (once)\tHD(2)\n"
+SPARE = json.dumps(
+    {"blockdevices": [{"name": "sdc", "serial": "7VQ08G3S", "size": 4294967296, "type": "disk"}]}
+)
+
+
+def test_the_handoff_disk_is_named_for_the_wipe(monkeypatch):
+    monkeypatch.setattr(
+        installer.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout="1810104320\n", returncode=0)
+    )
+    medium = installer.handoff_medium(EFI_HANDOFF, "/dev/sdc", SPARE)
+    assert medium == {"serial": "7VQ08G3S", "bytes": 1810104320, "boot_entry": "0004"}
+    # Mounted from the image's partition: the serial is its disk's.
+    part = json.dumps({"blockdevices": [{"name": "sdc1", "serial": None, "type": "part", "pkname": "sdc"}]})
+    assert installer.handoff_medium(EFI_HANDOFF, "/dev/sdc1", part, SPARE) == medium
+
+
+def test_a_stick_or_virtual_media_is_not_wiped():
+    # Started through another entry: a stick, a BMC's virtual media.
+    assert (
+        installer.handoff_medium(
+            EFI_HANDOFF.replace("BootCurrent: 0004", "BootCurrent: 0002"), "/dev/sdc", SPARE
+        )
+        is None
+    )
+    rom = json.dumps({"blockdevices": [{"name": "sr0", "serial": "QM3", "size": 1, "type": "rom"}]})
+    assert installer.handoff_medium(EFI_HANDOFF, "/dev/sr0", rom) is None

@@ -137,23 +137,23 @@ Check: ask the agent to run `whoami`. It answers with your username; a member of
 
 ## Install from a stick
 
-A stick installs Proxmox VE and the node side of carrel on a blank machine, with no shell. It suits
-one host on a network that has DHCP and reaches the internet, with no public address. The stick
-does what [Minimal install](#minimal-install) does on the host by hand; the name and the sign-in
-are given afterwards with one command.
+A stick installs Proxmox VE and carrel on a blank machine, with no shell. It suits one host on a
+network that has DHCP and reaches the internet, with no public address. The stick asks every
+question before it erases a disk, then installs Proxmox VE, the node side and the control plane
+by itself: nobody waits at the keyboard after the questions.
 
 ### 1. Make the image
 
-On a Debian or Proxmox VE host with `proxmox-auto-install-assistant` and `xorriso`:
+On a Debian or Proxmox VE host with `proxmox-auto-install-assistant`, `xorriso`, `zstd` and `cpio`:
 
 ```sh
-tag=v0.44.0
+tag=v0.47.0
 curl -fsSLO https://enterprise.proxmox.com/iso/proxmox-ve_9.3-1.iso
 scripts/make-install-image.sh --iso proxmox-ve_9.3-1.iso --release $tag
 ```
 
-The release must be v0.44.0 or newer, and no older than the script: the script refuses a release
-whose `carrel-setup` would not check what the image pins.
+The release must have the install screens (#1529), and be no older than the script: the script
+refuses a release whose `carrel-setup` would not check what the image pins.
 
 The image pins 2 things of that release, as they are on the day it is made:
 
@@ -161,55 +161,62 @@ The image pins 2 things of that release, as they are on the day it is made:
 - **The guest template image**, by the SHA-256 of its checksum file (`debian-13-minimal.SHA256SUMS`).
   `carrel-setup` fetches that image later, and refuses one whose checksum file is another file.
 
-Check: it prints `carrel-v0.44.0.iso`, those 2 digests and the SHA-256 of the image. Check the
+Check: it prints `carrel-v0.47.0.iso`, those 2 digests and the SHA-256 of the image. Check the
 Proxmox ISO against
 [its published checksum](https://enterprise.proxmox.com/iso/SHA256SUMS) first.
 
 Write the image to a stick of 2 GB or more as a raw image: `dd`, or the "DD image" mode of a
 writing tool. A tool that copies the files onto its own file system (Rufus in ISO mode, Ventoy)
-makes a stick the installer can take for the machine's first disk.
+makes a stick the image does not start from.
 `--ssh-key root.pub` adds a public key that signs in as root; `--country`, `--timezone`,
 `--keyboard` and `--fqdn` set what the Proxmox installer would ask.
 
-### 2. Boot the machine from the stick
+### 2. Answer the questions
 
-The boot menu waits. Its first entry is `Install carrel (ERASES the first disk)`: nothing is erased
-until someone chooses it. The other entries are the Proxmox installers, unchanged.
+Boot the machine from the stick. The image starts by itself and asks, one line each:
 
-The install asks nothing:
+- **Web address**: the name people reach this carrel at, such as `https://carrel.example.org`.
+- **Cloudflare token**: a token with Zone Read and DNS Edit on the zone that holds that name. The
+  image finds the zone with it. A certificate of your own goes through
+  [agent mode](#install-with-no-one-at-the-machine), not a question.
+- **Sign-in issuer**, **Admin group** and **Member group**: the groups default to `carrel-admin`
+  and `carrel-member`.
+- **Root password**, typed twice: 12 characters or more. It signs in on the console and over SSH.
 
-- It uses the first disk of the machine (ext4, with the LVM thin pool `local-lvm` for guests) and
-  leaves other disks alone. The first disk is the first one the installer finds, and an external
-  drive counts: unplug every drive that must keep its data before choosing the entry.
-- It takes the address from DHCP and keeps it as a static one. Reserve that address for the machine
-  on the DHCP server, so no other device is given it later.
+Before going on, it fetches the issuer's discovery document and asks Cloudflare for the zone. A
+wrong answer comes back to its question with the reason, and nothing is erased.
 
-When the install is done the machine turns itself off. Pull the stick and turn the machine on.
+### 3. Choose the disk
 
-### 3. Wait for the console message
+The image lists the machine's disks with their size, model, serial and what they hold. The stick
+is not in the list. Type the name of the disk to erase (`sda`, `nvme0n1`) and press Enter: only
+that disk is erased, and the other disks are not touched. Esc goes back to the questions.
 
-On its first start the machine runs `first-boot.sh`: it sets a root password of this machine's own,
-fetches the pinned release, checks its digest, derives the site file from the host and runs
-`install.sh` for the network and the 3 containers: CT 100 (carrel), CT 101 (the gateway) and
-CT 102 (the jump host).
+The install uses ext4, with the LVM thin pool `local-lvm` for guests. It takes the address from
+DHCP and keeps it as a static one: reserve that address for the machine on the DHCP server, so no
+other device is given it later.
 
-Check: the console shows
+### 4. Wait for the console
 
-```
-carrel v0.44.0 is installed on this machine, at 192.168.1.20.
-Sign in here as root with the password <4 groups of 6 letters and digits>
-Next: run carrel-setup. It asks for the name and the sign-in of this site.
-```
+The machine restarts once by itself, into the new system; the stick can stay in. The console then
+shows each step: it fetches the pinned release, checks its digest, derives the site file from the
+host, runs `install.sh` for the network and the 3 containers (CT 100 carrel, CT 101 the gateway,
+CT 102 the jump host), then runs `carrel-setup` with the answers ([step 5](#5-run-carrel-setup-by-hand)), which starts the
+control plane and gets its certificate.
 
-If it says that carrel could not finish installing, the reason is at the end of
-`/var/log/carrel-first-boot.log`, and the message names the command that runs the step again.
+Check: the console ends with `carrel answers at https://carrel.example.org` and the machine's
+address. Press Enter for the login prompt. Point the name at that address in your DNS.
 
-Write the password down, or sign in and change it with `passwd`: the console stops showing it once
-`carrel-setup` is done.
+If a step fails, the console says which and why. The reason is also at the end of
+`/var/log/carrel-first-boot.log`; to run the steps again, sign in as root and run
+`bash /usr/local/lib/carrel-install/first-boot.sh`. The answers stay in `/etc/carrel/answers.json`
+(readable by root only) until the control plane answers; then they are removed.
 
-### 4. Give the name and the sign-in
+### 5. Run carrel-setup by hand
 
-Sign in on the console, or over SSH, and run `carrel-setup`. It takes 2 sets of values:
+The image runs `carrel-setup` for you. Run it by hand to correct a value, to change where the
+certificate comes from, or on a host an agent config installed without a name. It takes 2 sets
+of values:
 
 - The name: `--origin`, and how its certificate comes: `--certificate` and `--key` for a pair you
   place, or `--cloudflare-zone` (the zone's ID) and `--cloudflare-token-file` for a zone carrel
@@ -286,6 +293,76 @@ Point carrel.example.org at 192.168.1.20 in your DNS, then connect an agent:
 ```
 
 Then continue with step 6 of [Minimal install](#minimal-install).
+
+## Install with no one at the machine
+
+Agent mode installs from the same image with no keyboard and no screen: an agent config holds
+the answers, names the disk to erase by its serial, and gets each step reported to a URL. It also
+takes a certificate of your own.
+
+### 1. Write the agent config
+
+```json
+{
+  "disk_serial": "ZK30MJVP",
+  "root_ssh_keys": ["ssh-ed25519 AAAA... admin"],
+  "report_url": "https://agent.example.org/install-report",
+  "report_token": "<a random string>",
+  "origin": "https://carrel.example.org",
+  "issuer": "https://sso.example.org/realms/lab",
+  "cloudflare_token": "<token>"
+}
+```
+
+- `disk_serial` is required: the install erases the one disk with that serial, and nothing when no
+  disk or more than one has it. Read it with `lsblk -o NAME,SERIAL` on the machine: names like
+  `sda` can differ between the running system and the installer.
+- `root_password_hash` (`openssl passwd -6`), `root_ssh_keys` or both: one is required.
+- `origin` and the sign-in are optional: without them the host stops after the node side, as
+  `carrel-setup` by hand expects. With `origin`, give `cloudflare_token`, or `certificate_pem` and
+  `key_pem` (the PEM text) for a certificate of your own. `admin_group`, `member_group`,
+  `client_id`, `audience`, `username_claim` and `cloudflare_zone` are the flags of `carrel-setup`.
+
+Build the image with it: `make-install-image.sh ... --agent-config agent.json`. It refuses a
+config that names no disk or no way to sign in. The image holds the config's secrets, so it is
+written readable by its owner only: keep it off public storage.
+
+### 2. Start the image
+
+With a BMC, mount the image as virtual media and start the machine from it once. On a machine
+that runs Linux with UEFI and has a spare disk, `carrel-handoff.sh` does it with no BMC:
+
+```sh
+carrel-handoff.sh --iso-url https://files.example.org/carrel-agent.iso --iso-sha256 <hex> \
+  --spare-serial 7VQ08G3S --target-serial ZK30MJVP --reboot
+```
+
+It writes the image to the spare disk and adds a boot entry for it that the firmware uses once
+(`BootNext`); `BootOrder` does not change. It refuses before writing when a serial matches no disk
+or more than one, when the 2 disks are the same, or when either holds the running system, a
+mounted file system, or a member of an LVM group, a ZFS pool or a RAID array.
+
+The image on the spare disk holds the config's secrets. The installed system overwrites it and
+drops the boot entry as soon as it is up. When the install refuses and the machine starts its old
+system again, the image is still there: overwrite the spare disk yourself before you reuse it.
+
+Proxmox's own installer renames any other volume group called `pve` on the machine to
+`pve-OLD-<id>`. A machine that already runs Proxmox VE on another disk starts that system again
+after a refusal only once the group has its name back.
+
+### 3. Follow the reports
+
+Each step is POSTed to `report_url` as JSON, with `Authorization: Bearer <report_token>`:
+
+```json
+{"step": 3, "steps": 8, "step_name": "Copy Proxmox VE", "state": "installing",
+ "step_progress": 0.42, "detail": "creating root filesystem", "time": 1796626838}
+```
+
+`state` is `starting`, `installing`, `restarting`, `failed` or `done`. A refused or failed install
+reports `failed` with the reason and restarts: `BootNext` is spent, so the machine starts the
+system it had. A finished install starts the new system once; the new system puts itself first in
+`BootOrder` only when it is up.
 
 ## Turn a feature on
 
