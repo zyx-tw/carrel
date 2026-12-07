@@ -229,6 +229,8 @@ def test_an_agent_config_goes_into_the_image_readable_by_its_owner(tmp_path):
     assert run.returncode == 0, run.stderr
     assert json.loads((tmp_path / "mapped" / "_carrel_agent.json").read_text()) == AGENT
     assert (tmp_path / "out.iso").stat().st_mode & 0o777 == 0o600
+    # Nobody is at an agent image's menu: it never starts an old system instead.
+    assert "lvm/pve-root" not in (tmp_path / "mapped" / "_boot_grub_grub.cfg").read_text()
     assert "agent mode" in run.stdout
 
 

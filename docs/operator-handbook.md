@@ -339,8 +339,16 @@ carrel-handoff.sh --iso-url https://files.example.org/carrel-agent.iso --iso-sha
 
 It writes the image to the spare disk and adds a boot entry for it that the firmware uses once
 (`BootNext`); `BootOrder` does not change. It refuses before writing when a serial matches no disk
-or more than one, when the 2 disks are the same, or when either holds the running system or a
-mounted file system.
+or more than one, when the 2 disks are the same, or when either holds the running system, a
+mounted file system, or a member of an LVM group, a ZFS pool or a RAID array.
+
+The image on the spare disk holds the config's secrets. The installed system overwrites it and
+drops the boot entry as soon as it is up. When the install refuses and the machine starts its old
+system again, the image is still there: overwrite the spare disk yourself before you reuse it.
+
+Proxmox's own installer renames any other volume group called `pve` on the machine to
+`pve-OLD-<id>`. A machine that already runs Proxmox VE on another disk starts that system again
+after a refusal only once the group has its name back.
 
 ### 3. Follow the reports
 

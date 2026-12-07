@@ -51,11 +51,14 @@ disk_of() {
 spare_disk=$(disk_of "$spare")
 target_disk=$(disk_of "$target")
 [[ $spare_disk != "$target_disk" ]] || die "the spare and the target are the same disk, $spare_disk"
-running=/dev/$(lsblk -no PKNAME "$(findmnt -no SOURCE /)" | head -n 1)
+root_source=$(findmnt -no SOURCE /)
+[[ $root_source == /dev/* ]] || die "the running system's root is $root_source, not a disk partition this script can check"
+running=/dev/$(lsblk -rnso NAME,TYPE "$root_source" | awk '$2 == "disk" {print $1; exit}')
 for disk in "$spare_disk" "$target_disk"; do
 	[[ $disk != "$running" ]] || die "$disk holds the running system"
 	! lsblk -no MOUNTPOINTS "$disk" | grep -q . || die "$disk has a mounted filesystem"
 	! pvs --noheadings -o pv_name 2>/dev/null | grep -q "^ *$disk" || die "$disk is in an LVM volume group of this system"
+	! lsblk -no FSTYPE "$disk" | grep -qxE 'zfs_member|linux_raid_member' || die "$disk is part of a ZFS pool or a RAID array"
 done
 echo "the image goes on $spare_disk ($spare); the install erases $target_disk ($target)"
 

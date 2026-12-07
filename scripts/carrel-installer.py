@@ -15,7 +15,9 @@ disk has it. Then it runs the official proxmox-auto-installer with that one
 disk in the answer file and draws its progress. It hands the answers to the
 new system: /etc/carrel/answers.json for carrel-setup, the root password,
 and on UEFI a boot entry that starts the new system once (BootNext). The new
-system puts that entry first in BootOrder only once it is up (first-boot.sh).
+system puts that entry first in BootOrder once it is up (first-boot.sh). This
+program changes no BootOrder itself; the official installer's grub-install
+may add its own "proxmox" entry, as it does on any install.
 
 With report_url in the agent config, every step is POSTed there as JSON with
 the report_token as a bearer token, so an agent follows the install without
@@ -152,6 +154,8 @@ def check_agent(config):
         problems.append("root_ssh_keys is a list of public keys")
     if not hashed and not keys:
         problems.append("root_password_hash or root_ssh_keys: without one nobody signs in as root")
+    if bool(config.get("origin")) != bool(config.get("issuer")):
+        problems.append("origin and issuer go together: carrel-setup needs both, and it runs after the erase")
     if config.get("origin"):
         fault = origin_fault(config["origin"])
         if fault:
@@ -696,7 +700,8 @@ def hand_over(disk, values, root):
         if root.get("password"):
             sh("chroot", target, "chpasswd", input=f"root:{root['password']}\n")
         if root.get("hash"):
-            sh("chroot", target, "usermod", "-p", root["hash"], "root")
+            # On stdin: an error message carries the command line, never the hash.
+            sh("chroot", target, "chpasswd", "-e", input=f"root:{root['hash']}\n")
         if root.get("keys"):
             ssh = target / "root/.ssh"
             ssh.mkdir(mode=0o700, exist_ok=True)
@@ -708,10 +713,39 @@ def hand_over(disk, values, root):
             entry = boot_once(disk, target)
             if entry:
                 (etc / "boot-entry").write_text(entry + "\n")
+            medium = handoff_medium()
+            if medium:
+                (etc / "medium.json").write_text(json.dumps(medium) + "\n")
         return entry
     finally:
         subprocess.run(["umount", str(target)], check=False)
         subprocess.run(["vgchange", "-an", "pve"], check=False, capture_output=True)
+
+
+HANDOFF_LABEL = "carrel installer (once)"
+
+
+def handoff_medium(listed=None, mounted=None, disks_listed=None):
+    """The spare disk carrel-handoff.sh wrote this image to, when the firmware started it
+    through that script's entry: its serial, the image's size and the entry. The image
+    holds the agent config's secrets, so the new system wipes it (first-boot.sh)."""
+    if listed is None:
+        listed = subprocess.run(["efibootmgr"], capture_output=True, text=True, check=False).stdout
+    current = re.search(r"^BootCurrent: ([0-9A-F]{4})$", listed, re.MULTILINE)
+    if not current or not re.search(rf"^Boot{current.group(1)}\*? {re.escape(HANDOFF_LABEL)}\t", listed, re.MULTILINE):
+        return None
+    if mounted is None:
+        mounted = subprocess.run(["findmnt", "-no", "SOURCE", "/cdrom"], capture_output=True, text=True, check=False).stdout.strip()
+    if disks_listed is None:
+        disks_listed = subprocess.run(["lsblk", "-J", "-b", "-o", "NAME,SERIAL,SIZE,TYPE,PKNAME", mounted], capture_output=True, text=True, check=False).stdout
+    try:
+        device = json.loads(disks_listed)["blockdevices"][0]
+    except (ValueError, KeyError, IndexError):
+        return None
+    if device.get("type") != "disk" or not (device.get("serial") or "").strip():
+        return None
+    size = subprocess.run(["isosize", mounted], capture_output=True, text=True, check=False).stdout.strip()
+    return {"serial": device["serial"].strip(), "bytes": int(size) if size.isdigit() else 0, "boot_entry": current.group(1)}
 
 
 def boot_entries(listed=None):

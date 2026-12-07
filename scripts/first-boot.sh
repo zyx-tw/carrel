@@ -72,9 +72,25 @@ systemd-run --quiet --collect --unit=carrel-install-screen -p TTYPath=/dev/tty1 
 
 if [[ -s /etc/carrel/boot-entry ]] && [[ -d /sys/firmware/efi ]]; then
 	entry=$(cat /etc/carrel/boot-entry)
-	rest=$(efibootmgr | sed -n 's/^BootOrder: //p' | tr ',' '\n' | grep -vx "$entry" | paste -sd, -)
+	rest=$(efibootmgr | sed -n 's/^BootOrder: //p' | tr ',' '\n' | { grep -vx "$entry" || true; } | paste -sd, -)
 	efibootmgr -q -o "$entry${rest:+,$rest}"
 	rm /etc/carrel/boot-entry
+fi
+# carrel-handoff.sh wrote the image, with the agent config's secrets, to a
+# spare disk: overwrite it now that this system is up, and drop its entry.
+if [[ -f /etc/carrel/medium.json ]]; then
+	read -r serial bytes medium_entry < <(python3 -c 'import json, sys; m = json.load(open(sys.argv[1])); print(m["serial"], m["bytes"], m["boot_entry"])' /etc/carrel/medium.json)
+	spare=$(lsblk -dn -o NAME,SERIAL,TYPE | awk -v s="$serial" '$2 == s && $3 == "disk" {print "/dev/" $1}')
+	# The disk under / through any LVM: lsblk -s walks from / down to it.
+	root_disk=/dev/$(lsblk -rnso NAME,TYPE "$(findmnt -no SOURCE /)" | awk '$2 == "disk" {print $1; exit}')
+	if [[ $(grep -c . <<<"$spare") == 1 && $spare != "$root_disk" ]] && ! lsblk -no MOUNTPOINTS "$spare" | grep -q . && ((bytes > 0)); then
+		dd if=/dev/zero of="$spare" bs=4M count=$(((bytes + 4194303) / 4194304)) conv=fsync status=none
+		efibootmgr -q -b "$medium_entry" -B || true
+		echo "-- wiped the image on $spare ($serial)"
+	else
+		echo "-- the image's disk $serial is not one plain disk here: not wiped"
+	fi
+	rm /etc/carrel/medium.json
 fi
 step 5 "carrel $tag is up on this disk: fetching the release"
 say "carrel is installing on this machine. The screen on the console shows each step."

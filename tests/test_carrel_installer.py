@@ -70,7 +70,7 @@ def test_an_agent_config_with_an_unknown_key_or_half_a_pair_is_refused():
     assert any(
         "go together" in p for p in installer.check_agent({**GOOD, "report_url": "https://x.example.org/r"})
     )
-    named = {**GOOD, "origin": "https://carrel.example.org"}
+    named = {**GOOD, "origin": "https://carrel.example.org", "issuer": "https://sso.example.org"}
     assert any("cloudflare_token" in p for p in installer.check_agent(named))
     assert installer.check_agent({**named, "cloudflare_token": "t" * 40}) == []
     assert installer.check_agent({**named, "certificate_pem": "c", "key_pem": "k"}) == []
@@ -286,3 +286,42 @@ def test_the_hook_changes_nothing_in_an_installer_it_does_not_know(tmp_path):
 def test_only_entries_named_carrel_are_counted():
     listed = "BootCurrent: 0002\nBootOrder: 0002,0000\nBoot0000* debian\tHD(1)\nBoot0003* carrel\tHD(2)\nBoot0004* carrel installer (once)\tHD(3)\n"
     assert installer.boot_entries(listed) == {"0003"}
+
+
+def test_origin_and_issuer_go_together():
+    # carrel-setup runs after the erase: half a sign-in would fail with the disk already gone.
+    assert any(
+        "go together" in p
+        for p in installer.check_agent(
+            {**GOOD, "origin": "https://carrel.example.org", "cloudflare_token": "t" * 40}
+        )
+    )
+    assert any(
+        "go together" in p for p in installer.check_agent({**GOOD, "issuer": "https://sso.example.org"})
+    )
+
+
+EFI_HANDOFF = "BootCurrent: 0004\nBootOrder: 0002,0000\nBoot0002* debian\tHD(1)\nBoot0004* carrel installer (once)\tHD(2)\n"
+SPARE = json.dumps(
+    {"blockdevices": [{"name": "sdc", "serial": "7VQ08G3S", "size": 4294967296, "type": "disk"}]}
+)
+
+
+def test_the_handoff_disk_is_named_for_the_wipe(monkeypatch):
+    monkeypatch.setattr(
+        installer.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout="1810104320\n", returncode=0)
+    )
+    medium = installer.handoff_medium(EFI_HANDOFF, "/dev/sdc", SPARE)
+    assert medium == {"serial": "7VQ08G3S", "bytes": 1810104320, "boot_entry": "0004"}
+
+
+def test_a_stick_or_virtual_media_is_not_wiped():
+    # Started through another entry: a stick, a BMC's virtual media.
+    assert (
+        installer.handoff_medium(
+            EFI_HANDOFF.replace("BootCurrent: 0004", "BootCurrent: 0002"), "/dev/sdc", SPARE
+        )
+        is None
+    )
+    rom = json.dumps({"blockdevices": [{"name": "sr0", "serial": "QM3", "size": 1, "type": "rom"}]})
+    assert installer.handoff_medium(EFI_HANDOFF, "/dev/sr0", rom) is None
