@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.50.0](https://github.com/zyx-tw/carrel/compare/v0.49.0...v0.50.0) (2026-12-07)
+
+
+### Features
+
+* **accounts:** a site with no issuer signs people in with Carrel accounts and passkeys ([#1549](https://github.com/zyx-tw/carrel/issues/1549)) ([99d4120](https://github.com/zyx-tw/carrel/commit/99d412058ac02d926eb21e7f2a6f89ef31dfb815))
+* **accounts:** account tools and the admin page for Carrel accounts ([#1552](https://github.com/zyx-tw/carrel/issues/1552)) ([ac93948](https://github.com/zyx-tw/carrel/commit/ac93948a615afcd9fe06774aee50ef3df936166b))
+
+
+### Bug fixes
+
+* **auth:** sign in again once when the issuer answers with an error, and show a page, not JSON ([#1550](https://github.com/zyx-tw/carrel/issues/1550)) ([68ece65](https://github.com/zyx-tw/carrel/commit/68ece6589cc13e827599d9ea3f13fe5b6d70d925))
+
 ## [0.49.0](https://github.com/zyx-tw/carrel/compare/v0.48.0...v0.49.0) (2026-12-07)
 
 
