@@ -34,6 +34,8 @@ const (
 	// installReportsPerMinute bounds one token: the image reports a step
 	// change at once and progress at most every 2 seconds.
 	installReportsPerMinute = 120
+	// Several boxes behind one address each report: 5 installs' worth.
+	installReportsPerAddress = 5 * installReportsPerMinute
 	// installTokenTTL is how long a report token works: an install that
 	// failed or stopped reporting does not keep a live token (#1554).
 	installTokenTTL = 7 * 24 * 3600
@@ -165,7 +167,9 @@ type installLimiter struct {
 	counts map[string]int
 }
 
-func (l *installLimiter) allow(key string) bool {
+func (l *installLimiter) allow(key string) bool { return l.allowUpTo(key, installReportsPerMinute) }
+
+func (l *installLimiter) allowUpTo(key string, limit int) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if m := time.Now().Unix() / 60; m != l.minute || l.counts == nil {
@@ -175,7 +179,7 @@ func (l *installLimiter) allow(key string) bool {
 		return false
 	}
 	l.counts[key]++
-	return l.counts[key] <= installReportsPerMinute
+	return l.counts[key] <= limit
 }
 
 var errInstallRefused = errors.New("install report refused")
@@ -238,7 +242,9 @@ func (a *App) installRoutes(mux *http.ServeMux) {
 			jsonResponse(w, 401, D{"ok": false, "error": D{"code": "refused"}})
 			return
 		}
-		if !a.installLimit.allow(digest(token)) {
+		// Per address first: made-up tokens from one address never fill the
+		// keys the real installs' tokens need.
+		if !a.installLimit.allowUpTo("ip:"+clientIP(r, p.Config.TrustedProxy), installReportsPerAddress) || !a.installLimit.allow(digest(token)) {
 			jsonResponse(w, 429, D{"ok": false, "error": D{"code": "rate_limited"}})
 			return
 		}

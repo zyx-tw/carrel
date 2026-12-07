@@ -95,7 +95,12 @@ for d in json.load(sys.stdin)["blockdevices"]:
         print("/dev/" + d["name"])' "$serial")
 	# The disk under / through any LVM: lsblk -s walks from / down to it.
 	root_disk=/dev/$(lsblk -rnso NAME,TYPE "$(findmnt -no SOURCE /)" | awk '$2 == "disk" {print $1; exit}')
-	if [[ $(grep -c . <<<"$spare") == 1 && $spare != "$root_disk" ]] && ! lsblk -no MOUNTPOINTS "$spare" | grep -q . && ((bytes > 0)); then
+	# Read first: under pipefail a failed lsblk piped into grep would pass the check.
+	mounts=x
+	if [[ $(grep -c . <<<"$spare") == 1 ]]; then
+		mounts=$(lsblk -no MOUNTPOINTS "$spare") || mounts=x
+	fi
+	if [[ $(grep -c . <<<"$spare") == 1 && $spare != "$root_disk" && -z ${mounts//[[:space:]]/} ]] && ((bytes > 0)); then
 		dd if=/dev/zero of="$spare" bs=4M count=$(((bytes + 4194303) / 4194304)) conv=fsync status=none
 		efibootmgr -q -b "$medium_entry" -B || true
 		echo "-- wiped the image on $spare ($serial)"
