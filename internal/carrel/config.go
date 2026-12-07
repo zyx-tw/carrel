@@ -122,6 +122,10 @@ type Config struct {
 	// people sign in and call whoami, and nothing runs machines (#1479).
 	// It needs no_gateway and an empty nodes list.
 	NoMachines bool `json:"no_machines,omitempty"`
+	// TrustedProxy is the one address whose X-Forwarded-For names the
+	// client: the site's gateway, 10.200.0.2 by default. The main site sits
+	// behind the zyx gateway instead.
+	TrustedProxy string `json:"trusted_proxy,omitempty"`
 
 	// BackupStorage and FreezeVerifyWait are read and ignored since #720:
 	// the freeze plugin's environment names the storage and the wait. A
@@ -341,6 +345,7 @@ func (c Config) WithDefaults() Config {
 			*v = d
 		}
 	}
+	def(&c.TrustedProxy, "10.200.0.2")
 	if c.Database != "" && c.Database != ":memory:" {
 		def(&c.SiteMarksFile, filepath.Join(filepath.Dir(c.Database), "site-marks.json"))
 	}
@@ -442,6 +447,9 @@ func (c Config) Validate() error {
 	}
 	// The guest firewall admits SSH from the tenant and the infra
 	// containers only: with no public port, the jump host is the way in.
+	if ip, err := netip.ParseAddr(c.TrustedProxy); c.TrustedProxy != "" && (err != nil || ip.Zone() != "") {
+		return errors.New("trusted_proxy must be an IP address")
+	}
 	// A site with no machines has no SSH to reach.
 	if c.PublicAddress == "" && !c.SSHJump && !c.NoMachines {
 		return errors.New("a site with no public_address needs ssh_jump: its machines have no public SSH port")

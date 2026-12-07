@@ -214,7 +214,7 @@ func (a *App) oauthRateLimit(next http.Handler) http.Handler {
 				a.minute = minute
 				a.requests = map[string]int{}
 			}
-			ip := clientIP(r)
+			ip := clientIP(r, a.Platform.Config.TrustedProxy)
 			a.requests[ip]++
 			limited := a.requests[ip] > oauthRequestsPerMinute
 			if r.URL.Path == "/oauth/register" {
@@ -264,9 +264,9 @@ const registrationsPerHour = 20
 // clientIP is the address of the client. Requests arrive through the infra
 // gateway, which sets X-Forwarded-For to the address it saw (it trusts no
 // proxy, so a client cannot choose it); from anyone else the header is ignored.
-func clientIP(r *http.Request) string {
+func clientIP(r *http.Request, proxy string) string {
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)
-	if host == "10.200.0.2" {
+	if host == proxy {
 		if f := r.Header.Get("X-Forwarded-For"); f != "" {
 			parts := strings.Split(f, ",")
 			return strings.TrimSpace(parts[len(parts)-1])
