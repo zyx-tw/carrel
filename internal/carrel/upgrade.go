@@ -39,7 +39,7 @@ func (e *Execution) upgradeGet() D {
 // upgradeUpdate changes what it is given: auto and window from an admin, and
 // report from the host's upgrade run.
 func (e *Execution) upgradeUpdate(a, w D) D {
-	if window, ok := a["window"]; ok && !upgradeWindowPattern.MatchString(str(window)) {
+	if window, ok := a["window"]; ok && (!upgradeWindowPattern.MatchString(str(window)) || str(window)[:5] == str(window)[6:]) {
 		fail("invalid", "window is HH:MM-HH:MM in the host's local time, such as 03:00-05:00", D{"recovery": "revise_request"})
 	}
 	e.Transaction(func(tx *Execution) {

@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 )
@@ -141,7 +142,7 @@ func CallTool(ctx context.Context, path, name string, args []byte) (int, []byte,
 	}}}
 	method, url, body := http.MethodGet, "http://carrel/v1/tools", io.Reader(nil)
 	if name != "" {
-		method, url, body = http.MethodPost, "http://carrel/v1/tools/"+name, bytes.NewReader(args)
+		method, url, body = http.MethodPost, "http://carrel/v1/tools/"+neturl.PathEscape(name), bytes.NewReader(args)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, url, body)
 	if err != nil {

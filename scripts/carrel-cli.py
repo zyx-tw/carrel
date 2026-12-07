@@ -33,6 +33,7 @@ import contextlib
 import datetime
 import fcntl
 import hashlib
+import http.client
 import json
 import re
 import shutil
@@ -53,7 +54,12 @@ TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 # The first release whose binary has `carrel tool`.
 TOOL_SINCE = (0, 51, 0)
 # Refusals before anything changed: the deploy can run again later.
-LATER = ("Active operations", "another deploy-go.py --local is running")
+LATER = (
+    "Active operations",
+    "another deploy-go.py --local is running",
+    # install-control.py's own lock: a deploy over ssh or a rollback.
+    "Another deploy or rollback is running on this node",
+)
 
 
 def version_key(tag):
@@ -174,21 +180,33 @@ def install(tag, runner=None, get=download):
     """Install one release with its own deploy-go.py. Returns ("ok" | "later"
     | "failed", detail): later is a refusal before anything changed."""
     try:
+        return deploy(tag, runner, get)
+    finally:
+        # The archive is large: never left behind, installed or not.
+        shutil.rmtree(DOWNLOADS / tag, ignore_errors=True)
+
+
+def deploy(tag, runner, get):
+    try:
         archive, digest, script = fetch(tag, get)
-    except OSError as error:
+    except (OSError, http.client.HTTPException) as error:
         # The network, or a release whose files are not uploaded yet.
         return "later", f"{tag} could not be downloaded: {error}"[:500]
-    except SystemExit as error:
+    except (SystemExit, tarfile.TarError) as error:
         return "failed", str(error)[:500]
     argv = ["python3", str(script), "--local", "--release", tag, "--archive", str(archive), "--archive-sha256", digest]
     done = (runner or (lambda a: subprocess.run(a, text=True, capture_output=True, check=False)))(argv)
-    shutil.rmtree(DOWNLOADS / tag, ignore_errors=True)
     text = ((done.stdout or "") + "\n" + (done.stderr or "")).strip()
     if done.returncode == 0:
         return "ok", ""
     if any(reason in text for reason in LATER):
         return "later", next(line for line in text.splitlines() if any(r in line for r in LATER))[:500]
-    lines = (done.stderr or done.stdout or "").strip().splitlines()
+    # The whole output goes to the journal; the report keeps the line that says why.
+    print(text, file=sys.stderr)
+    lines = [x for x in (done.stderr or done.stdout or "").strip().splitlines() if x.strip()]
+    if "Traceback (most recent call last):" in lines and lines[-1].startswith("subprocess.CalledProcessError"):
+        # deploy-go.py's own traceback hides install-control.py's message above it.
+        lines = lines[: lines.index("Traceback (most recent call last):")] or lines
     return "failed", (lines[-1] if lines else f"deploy-go.py exited {done.returncode}")[:500]
 
 
@@ -242,11 +260,15 @@ def apply(args, out, runner=run, installer=install, published=None, now=None):
     latest = published[-1]["tag"] if published else version
     out.update({"from": version, "latest": latest, "steps": steps})
     state = load_state()
+    if not args.auto and state.get("held") == version:
+        # The held release runs but its deploy did not finish (agents,
+        # firewall): a person's apply deploys it again first.
+        steps = [version, *steps]
     if not steps:
         if not args.auto and state.pop("held", None):
             save_state(state)
         out["result"] = "up_to_date"
-        report(args, out, runner)
+        report(args, out, runner, setting and setting.get("last"))
         return 0
     if args.auto:
         # After a failure or a rollback the timer stops until a person runs
@@ -255,7 +277,7 @@ def apply(args, out, runner=run, installer=install, published=None, now=None):
         if held:
             out["result"], out["to"] = "held", held
             out["detail"] = f"{held} failed or was rolled back: run carrel upgrade apply to go on"
-            report(args, out, runner)
+            report(args, out, runner, setting.get("last"))
             return 0
         # One release a run: the next run, an hour later, takes the next.
         steps = steps[:1]
@@ -283,11 +305,14 @@ def apply(args, out, runner=run, installer=install, published=None, now=None):
     return 0
 
 
-def report(args, out, runner=run):
-    """Write the result where the admin page and upgrade_get show it."""
+def report(args, out, runner=run, last=None):
+    """Write the result where the admin page and upgrade_get show it; the
+    timer writes only a result that changed, not one an hour."""
     fields = {k: out[k] for k in ("result", "from", "to", "latest") if out.get(k)}
     if out.get("detail"):
         fields["detail"] = str(out["detail"])[:500]
+    if last and all(last.get(k) == v for k, v in fields.items()) and set(fields) >= set(last) - {"at"}:
+        return
     answer = tool("upgrade_update", {"report": fields}, runner=runner)
     if not answer or not answer.get("ok"):
         out["reported"] = False
@@ -311,14 +336,17 @@ def rollback(args, out, runner=None):
     if not stages:
         raise SystemExit("No kept upgrade stage holds install-control.py: deploy the release you want instead")
     argv = ["python3", str(stages[-1] / "install-control.py"), "rollback", *(["--database"] if args.database else [])]
-    done = (runner or (lambda a: subprocess.run(a, text=True, check=False)))(argv)
-    if done.returncode:
-        raise SystemExit(done.returncode)
-    if current:
+    # Its own lines go to stderr, so --json prints one object.
+    done = (runner or (lambda a: subprocess.run(a, text=True, check=False, stdout=sys.stderr)))(argv)
+    after = running()
+    if current and (not done.returncode or not after or after.get("version") != current["version"]):
+        # Hold what was left also when a later step of the rollback failed.
         state = load_state()
         state["held"] = "v" + current["version"]
         save_state(state)
         out["held"] = state["held"]
+    if done.returncode:
+        raise SystemExit(done.returncode)
     out["result"] = "rolled_back"
     return 0
 
@@ -360,12 +388,14 @@ def human(command, out):
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
-    if argv[:1] == ["tool"]:
+    rest = [x for x in argv if x != "--json"]
+    if rest[:1] == ["tool"]:
         # The binary in CT 100 prints for people or, with --json, for programs.
         if not has_tool(running()):
             print("carrel tool needs carrel v0.51.0 or newer in CT 100", file=sys.stderr)
             return 2
-        return subprocess.run(["pct", "exec", CT, "--", BINARY, *argv], check=False).returncode
+        forward = [*rest, "--json"] if "--json" in argv else rest
+        return subprocess.run(["pct", "exec", CT, "--", BINARY, *forward], check=False).returncode
     parser = argparse.ArgumentParser(prog="carrel", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--json", action="store_true", help="print one JSON object")
     sub = parser.add_subparsers(dest="command", required=True)

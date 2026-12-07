@@ -62,11 +62,13 @@ jobs:
       - run: CGO_ENABLED=0 go build -trimpath -o /tmp/new/carrel ./cmd/carrel
       - run: |
           tags=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName \
-            --jq '[.[].tagName | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))][0:2][]')
+            --jq '[.[].tagName | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))][0:3][]')
           olds=()
           for tag in $tags; do
+            [ "${#olds[@]}" = 2 ] && break
             mkdir -p "/tmp/$tag"
-            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'carrel-*-linux-amd64.tar.gz' --dir "/tmp/$tag"
+            # A release just published may not have its archive yet: skip it.
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'carrel-*-linux-amd64.tar.gz' --dir "/tmp/$tag" || continue
             tar -xzf /tmp/$tag/carrel-*-linux-amd64.tar.gz -C "/tmp/$tag" --strip-components=2 --wildcards '*/dist/carrel'
             olds+=("/tmp/$tag/carrel")
           done

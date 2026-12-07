@@ -198,9 +198,8 @@ def test_a_rollback_by_hand_stops_the_timer():
     assert out["result"] == "held" and out["to"] == "v0.52.0"
 
 
-def test_a_person_clears_a_hold_on_the_newest_release():
-    # The newest release failed after its health check and still runs.
-    cli.save_state({"held": "v0.53.0"})
+def test_a_person_clears_a_hold_on_an_older_release():
+    cli.save_state({"held": "v0.52.0"})
     run, _ = box("0.53.0", setting={"auto": True, "window": "00:00-23:59"})
     out = {}
     assert cli.apply(args(), out, run, lambda tag: pytest.fail("installed"), PUBLISHED) == 0
@@ -236,3 +235,34 @@ def test_check_and_status_read_the_box():
     out = {}
     cli.status(out, run)
     assert "does not answer" in cli.human("status", out)
+
+
+def test_a_lock_of_install_control_is_a_wait_not_a_failure():
+    files = release_files("v0.51.0")
+    get = lambda url, path: path.write_bytes(files[url.rsplit("/", 1)[1]])
+    busy = lambda argv: SimpleNamespace(returncode=1, stdout="", stderr="SystemExit: Another deploy or rollback is running on this node")
+    assert cli.install("v0.51.0", busy, get)[0] == "later"
+    assert not (cli.DOWNLOADS / "v0.51.0").exists()
+
+
+def test_a_failure_names_install_controls_reason_not_the_traceback():
+    files = release_files("v0.51.0")
+    get = lambda url, path: path.write_bytes(files[url.rsplit("/", 1)[1]])
+    err = "Health check failed\nTraceback (most recent call last):\n  File x\nsubprocess.CalledProcessError: Command 'sh' returned 1."
+    assert cli.install("v0.51.0", lambda argv: SimpleNamespace(returncode=1, stdout="", stderr=err), get) == ("failed", "Health check failed")
+
+
+def test_a_person_redeploys_a_held_release_that_runs():
+    cli.save_state({"held": "v0.53.0"})
+    run, _ = box("0.53.0", setting={"auto": True, "window": "00:00-23:59"})
+    installed = []
+    out = {}
+    assert cli.apply(args(), out, run, lambda tag: (installed.append(tag), ("ok", ""))[1], PUBLISHED) == 0
+    assert installed == ["v0.53.0"] and "held" not in cli.load_state()
+
+
+def test_the_timer_reports_only_a_change():
+    last = {"result": "up_to_date", "from": "v0.53.0", "latest": "v0.53.0", "at": 1}
+    run, calls = box("0.53.0", setting={"auto": True, "window": "00:00-23:59", "last": last})
+    cli.apply(args(auto=True), {}, run, lambda tag: pytest.fail("installed"), PUBLISHED)
+    assert reports(calls) == []
