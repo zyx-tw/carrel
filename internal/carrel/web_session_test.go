@@ -103,3 +103,25 @@ func TestAdminsReadTheWholeAudit(t *testing.T) {
 		t.Fatal("all with tenant was accepted")
 	}
 }
+
+// A sign-in from a browser that holds a session replaces that session's row.
+func TestASignInReplacesTheBrowsersOldSession(t *testing.T) {
+	app, _ := noMachinesApp(t)
+	store := app.Platform.Store
+	store.OAuthPut("web", digest("old"), D{"access": "token", "expires": time.Now().Unix() + 300, "created": time.Now().Unix()}, webSessionTTL)
+	store.OAuthPut("web", digest("other"), D{"access": "token", "expires": time.Now().Unix() + 300, "created": time.Now().Unix()}, webSessionTTL)
+	o := &OAuth{Store: store}
+	r := httptest.NewRequest("GET", "/oauth/callback", nil)
+	r.Header.Set("Cookie", webCookie+"=old")
+	w := httptest.NewRecorder()
+	o.startSession(w, r, D{"access_token": "new", "expires_in": 300})
+	if store.OAuthGet("web", digest("old")) != nil {
+		t.Fatal("the old session lives on")
+	}
+	if store.OAuthGet("web", digest("other")) == nil {
+		t.Fatal("another browser's session went with it")
+	}
+	if c := w.Result().Cookies(); len(c) != 1 || c[0].Value == "old" || store.OAuthGet("web", digest(c[0].Value)) == nil {
+		t.Fatalf("new session: %v", c)
+	}
+}

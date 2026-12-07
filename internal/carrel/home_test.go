@@ -142,10 +142,12 @@ func TestAnIssuerErrorSignsInAgainOnce(t *testing.T) {
 	srv.Start()
 	defer srv.Close()
 	client := &http.Client{Jar: newJar(), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	refused := func(location string) *http.Response {
+	refusedWith := func(location, code string) *http.Response {
 		to, _ := url.Parse(location)
-		return must2(client.Get(origin + "/oauth/callback?" + url.Values{"state": {to.Query().Get("state")}, "error": {"access_denied"}, "iss": {keycloak.URL}}.Encode()))
+		return must2(client.Get(origin + "/oauth/callback?" + url.Values{"state": {to.Query().Get("state")}, "error": {code}, "iss": {keycloak.URL}}.Encode()))
 	}
+	// A session the issuer lost comes back as temporarily_unavailable.
+	refused := func(location string) *http.Response { return refusedWith(location, "temporarily_unavailable") }
 	r := must2(client.Get(origin + "/signin"))
 	first, _ := url.Parse(r.Header.Get("Location"))
 	if first.Query().Get("prompt") != "" {
@@ -161,6 +163,12 @@ func TestAnIssuerErrorSignsInAgainOnce(t *testing.T) {
 	body := readAll(r)
 	if !strings.Contains(body, "Sign-in failed") || !strings.Contains(body, `href="/signin">Try again</a>`) || !strings.HasPrefix(r.Header.Get("Content-Type"), "text/html") {
 		t.Fatalf("second refusal: %d %s", r.StatusCode, body)
+	}
+	// A person who chose deny is not asked again.
+	r = must2(client.Get(origin + "/signin"))
+	r = refusedWith(r.Header.Get("Location"), "access_denied")
+	if r.StatusCode != 200 || !strings.Contains(readAll(r), "Sign-in failed") {
+		t.Fatalf("deny was retried: %d %s", r.StatusCode, r.Header.Get("Location"))
 	}
 	// A callback with no sign-in behind it is a page too.
 	r = must2(client.Get(origin + "/oauth/callback?state=nope&error=access_denied"))

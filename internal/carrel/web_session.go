@@ -30,7 +30,12 @@ const (
 var errNoSession = errors.New("no session")
 
 // startSession keeps tokens from a home page sign-in and sets the cookie.
-func (o *OAuth) startSession(w http.ResponseWriter, tokens D) {
+func (o *OAuth) startSession(w http.ResponseWriter, r *http.Request, tokens D) {
+	// A sign-in from a browser that still holds a session replaces it, so
+	// the old row does not live on until its TTL (review #1554).
+	if old := sessionID(r); old != "" {
+		o.Store.OAuthPop("web", old)
+	}
 	id := random(32)
 	o.Store.OAuthPut("web", digest(id), D{
 		"access": tokens["access_token"], "refresh": tokens["refresh_token"],
