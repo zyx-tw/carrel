@@ -2090,31 +2090,39 @@
         }
       }
     },
-    "/accounts/invite/{token}": {
+    "/accounts/invite": {
       "get": {
         "x-carrel-audience": "public",
-        "summary": "An invitation: one button sets up the account's passkey. The link is used once and expires after 48 hours. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys.",
+        "summary": "An invitation: one button sets up the account's passkey. The link is /accounts/invite#<token>: the token stays in the fragment and the page posts it. Used once, expires after 48 hours. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys.",
         "responses": {
           "200": {
             "description": "The page"
-          },
-          "404": {
-            "description": "Expired or used"
           }
         }
       },
       "post": {
         "x-carrel-audience": "public",
-        "summary": "The invitation's passkey step, as JSON: options first, then the passkey, which replaces the account's old ones and activates it. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys.",
+        "summary": "The invitation's passkey step, as JSON with the token in the body: options first, then the passkey, which replaces the account's old ones and activates it. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys.",
         "responses": {
           "200": {
             "description": "Options, or a message"
           },
           "400": {
-            "description": "A message to show"
+            "description": "A message to show, also for an expired or used token"
           },
           "403": {
             "description": "Another origin, or not JSON"
+          }
+        }
+      }
+    },
+    "/accounts/invite/{token}": {
+      "get": {
+        "x-carrel-audience": "public",
+        "summary": "A link made before the token moved to the fragment: redirects to /accounts/invite#<token>.",
+        "responses": {
+          "303": {
+            "description": "To the fragment form"
           }
         }
       }
