@@ -26,6 +26,14 @@ import (
 var controlPaths = []string{"/mcp", "/mcp/*", "/oauth/*", "/.well-known/*", "/healthz", "/status", "/openapi.json", "/v1/*", "/apps/*", "/console/*",
 	"/services/v1/env/*", "/services/v1/registry/*", "/services/v1/deploy/*"}
 
+// pagePaths are the site's own web pages: the home page, the sign-in and the
+// fonts the pages load. Every other path on the origin is rewritten to
+// notFoundPath before it reaches carrel, so an internal route is never one
+// typo away from the internet.
+var pagePaths = []string{"/", "/signin", "/fonts/*"}
+
+const notFoundPath = "/not-found"
+
 const gatewayCerts = "/etc/caddy/carrel-certs"
 
 var (

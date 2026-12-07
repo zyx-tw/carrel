@@ -249,6 +249,30 @@
         }
       }
     },
+    "/fonts/{name}": {
+      "get": {
+        "x-carrel-audience": "public",
+        "summary": "A font the site's own pages load, served from the binary",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The font, font/woff2"
+          },
+          "404": {
+            "description": "No font by that name"
+          }
+        }
+      }
+    },
     "/signin": {
       "get": {
         "x-carrel-audience": "public",
