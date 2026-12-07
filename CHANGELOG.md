@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.46.0](https://github.com/zyx-tw/carrel/compare/v0.45.0...v0.46.0) (2026-12-07)
+
+
+### Features
+
+* no_machines config for a control plane without nodes ([#1526](https://github.com/zyx-tw/carrel/issues/1526)) ([6926fce](https://github.com/zyx-tw/carrel/commit/6926fce0222661d29267b8b11ea1206add43c118))
+
 ## [0.45.0](https://github.com/zyx-tw/carrel/compare/v0.44.3...v0.45.0) (2026-12-06)
 
 
