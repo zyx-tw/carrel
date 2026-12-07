@@ -755,3 +755,26 @@ func TestASingleNodeSiteErrorKeepsTheHold(t *testing.T) {
 		t.Fatal(encoded(r))
 	}
 }
+
+// node_list asks every node for its inventory at once, so the admin page
+// waits for the slowest node, not for the sum of them.
+func TestNodeListAsksTheNodesAtOnce(t *testing.T) {
+	p, b, _ := nodeFixture(t)
+	slow := b.call
+	b.call = func(r D, target string) (any, error) {
+		if r["op"] == "inventory" {
+			time.Sleep(300 * time.Millisecond)
+		}
+		return slow(r, target)
+	}
+	start := time.Now()
+	nodes := dicts(p.execution(context.Background()).Admin("node_list", D{}, person("admin", true))["nodes"])
+	if took := time.Since(start); took > 750*time.Millisecond {
+		t.Fatalf("node_list took %s for 3 nodes of 300 ms", took)
+	}
+	for i, name := range []string{"carrel01", "carrel02", "carrel03"} {
+		if obj(nodes[i]["inventory"])["node"] != name {
+			t.Fatalf("node %d: %s", i, encoded(nodes[i]))
+		}
+	}
+}

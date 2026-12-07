@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -31,12 +32,32 @@ func (e *Execution) Admin(tool string, a, w D) D {
 		return D{"tenants": out}
 	case "node_list":
 		nodes := []D{}
-		for _, n := range e.P.Nodes() {
+		// Every node's inventory is asked for at once: one at a time, the
+		// admin page waited for the sum of them (2.3 s on 4 nodes).
+		all := e.P.Nodes()
+		inventories := make([]any, len(all))
+		failures := make([]any, len(all))
+		statuses := make([]D, len(all))
+		var wg sync.WaitGroup
+		for i, n := range all {
+			if e.P.onAgent(n.Name) {
+				if statuses[i] = e.P.Hub.Status(n.Name, time.Now()); statuses[i]["connected"] != true {
+					continue
+				}
+			}
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				failures[i] = attempt(func() { inventories[i] = e.Call(D{"op": "inventory"}, n.Target) })
+			}()
+		}
+		wg.Wait()
+		for i, n := range all {
 			entry := D{"name": n.Name, "target": n.Target, "drained": e.drained(n.Name)}
 			if e.P.onAgent(n.Name) {
 				// The agent's own report: a node left on another protocol or
 				// release shows here (#561), also when it cannot run inventory.
-				status := e.P.Hub.Status(n.Name, time.Now())
+				status := statuses[i]
 				entry["agent"] = status
 				if status["connected"] != true {
 					entry["error"] = D{"code": "agent_not_connected", "message": "The node's agent is not polling; see agent.protocol and agent.last_poll"}
@@ -46,8 +67,8 @@ func (e *Execution) Admin(tool string, a, w D) D {
 			}
 			// capacity is what admission makes of the inventory: committed
 			// against limits, and how full the node's storage really is.
-			var inventory any
-			if r := attempt(func() { inventory = e.Call(D{"op": "inventory"}, n.Target) }); r != nil {
+			inventory := inventories[i]
+			if r := failures[i]; r != nil {
 				if !e.P.onAgent(n.Name) {
 					panic(r)
 				}
