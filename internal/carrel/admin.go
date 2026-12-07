@@ -132,6 +132,10 @@ func (e *Execution) Admin(tool string, a, w D) D {
 		return e.installGet(a)
 	case "install_list":
 		return e.installList(a)
+	case "org_create":
+		return e.orgCreate(a, w)
+	case "org_list":
+		return e.orgList()
 	case "site_access_update":
 		return e.SiteAccessSet(a)
 	case "machine_unfence":

@@ -33,6 +33,8 @@ type App struct {
 	schemas  map[string]*jsonschema.Schema
 	// installLimit bounds the reports of one install token (#1534).
 	installLimit installLimiter
+	// orgLimit bounds claims per address and DNS calls per token (#1547).
+	orgLimit installLimiter
 	// web holds the site's own sign-in, for the session cookie (web_session.go).
 	web *OAuth
 }
@@ -59,6 +61,7 @@ func NewApp(p *Platform, verifier IdentityVerifier) *App {
 	a.mcpRoutes(mux, origin)
 	a.toolRoutes(mux, origin)
 	a.installRoutes(mux)
+	a.orgRoutes(mux)
 	a.pluginRoutes(mux)
 	a.handler = chain(mux, a.networkGate(origin), originCheck(origin), a.oauthRateLimit, limitBody)
 	return a
