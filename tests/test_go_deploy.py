@@ -64,6 +64,8 @@ def test_deploy_stages_the_release_and_runs_the_installer_on_the_host(tmp_path, 
         "firewall-drift.py",
         "install-network.py",
         "bootstrap-platform.py",
+        # Root's carrel command for the host (#1568).
+        "carrel-cli.py",
         "hashes.json",
     } == names
     assert copied[-1].startswith("root@192.168.19.101:/var/lib/carrel/go-upgrade-")

@@ -935,10 +935,31 @@ def setup(args):
         Path(args.answers).unlink(missing_ok=True)
         for name in ("answers-fullchain.pem", "answers-privkey.pem"):
             (WORK / name).unlink(missing_ok=True)
+    automatic_upgrades()
     console(f"carrel answers at {config['origin']}, on this machine's address {address}.")
     print(health)
     print(f"Point {host} at {address} in your DNS, then connect an agent:")
     print(f"  claude mcp add --transport http carrel {config['origin']}/mcp")
+
+
+def automatic_upgrades(runner=subprocess.run):
+    """Turn automatic upgrades on for a site this command set up (#1567), unless
+    an admin already chose. A site deployed by hand stays off. A release from
+    before the upgrade tools has nothing to turn on."""
+    def call(*args):
+        try:
+            done = runner(["pct", "exec", CONTROL, "--", "/usr/local/bin/carrel", "tool", *args, "--json"],
+                          capture_output=True, text=True, check=False)
+            return json.loads(done.stdout)
+        except (OSError, ValueError):
+            return {}
+
+    current = call("upgrade_get")
+    if not current.get("ok") or "changed_at" in current:
+        return
+    if call("upgrade_update", json.dumps({"auto": True})).get("ok"):
+        say(f"automatic upgrades are on, in the window {current.get('window')} of this machine's time: "
+            "carrel status shows them, the admin page turns them off")
 
 
 def main(argv=None):
