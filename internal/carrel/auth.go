@@ -435,8 +435,27 @@ func (o *OAuth) callback(w http.ResponseWriter, r *http.Request) {
 	if cookie != nil {
 		value = cookie.Value
 	}
-	if txn == nil || !secureEqual(str(txn["cookie"]), digest(value)) || o.badIss(q) || q.Get("code") == "" || q.Get("error") != "" {
-		oauthError(w, "access_denied", 400)
+	if txn == nil || !secureEqual(str(txn["cookie"]), digest(value)) || o.badIss(q) {
+		o.signInFailed(w, 400)
+		return
+	}
+	if q.Get("error") != "" || q.Get("code") == "" {
+		provider := q.Get("error")
+		if !providerError.MatchString(provider) {
+			provider = ""
+		}
+		slog.Warn("oauth_issuer_error", "provider_error", provider, "retried", txn["retried"] != nil)
+		// A sign-in session the issuer lost, as after its restart, ends here
+		// once: asked again with prompt=login, the issuer starts afresh.
+		if txn["retried"] == nil {
+			o.retrySignIn(w, r, txn)
+			return
+		}
+		if txn["redirect"] != nil {
+			o.toClient(w, r, txn, url.Values{"error": {"access_denied"}})
+			return
+		}
+		o.signInFailed(w, 200)
 		return
 	}
 	if txn["home"] != nil {
@@ -464,21 +483,43 @@ func (o *OAuth) consent(w http.ResponseWriter, r *http.Request) {
 		value = cookie.Value
 	}
 	if r.Header.Get("Origin") != o.Origin || txn == nil || !secureEqual(str(txn["cookie"]), digest(value)) {
-		oauthError(w, "access_denied", 400)
+		o.signInFailed(w, 400)
 		return
 	}
-	out := url.Values{"state": {str(txn["state"])}, "iss": {o.Origin}}
+	out := url.Values{}
 	if r.PostForm.Get("allow") == "yes" {
 		o.Store.OAuthPut("code", digest(str(txn["code"])), txn, 120)
 		out.Set("code", str(txn["code"]))
 	} else {
 		out.Set("error", "access_denied")
 	}
+	o.toClient(w, r, txn, out)
+}
+
+// toClient sends the browser back to the MCP client with out, its state and
+// this site as the issuer.
+func (o *OAuth) toClient(w http.ResponseWriter, r *http.Request, txn D, out url.Values) {
+	out.Set("state", str(txn["state"]))
+	out.Set("iss", o.Origin)
 	separator := "?"
 	if strings.Contains(str(txn["redirect"]), "?") {
 		separator = "&"
 	}
 	http.Redirect(w, r, str(txn["redirect"])+separator+out.Encode(), 302)
+}
+
+// retrySignIn asks the issuer once more for the same sign-in, with
+// prompt=login so it does not resume a session it no longer has.
+func (o *OAuth) retrySignIn(w http.ResponseWriter, r *http.Request, txn D) {
+	state := random(32)
+	txn["retried"] = true
+	o.Store.OAuthPut("state", state, txn, 600)
+	pkce := str(txn["challenge"])
+	if pkce == "" {
+		pkce = challenge(str(txn["verifier"]))
+	}
+	params := url.Values{"client_id": {o.ClientID}, "redirect_uri": {o.Origin + "/oauth/callback"}, "response_type": {"code"}, "scope": {strings.Join(scopes, " ")}, "state": {state}, "code_challenge": {pkce}, "code_challenge_method": {"S256"}, "prompt": {"login"}}
+	http.Redirect(w, r, o.authorizeURL(params), 302)
 }
 
 // withClient parses the form, serialises on the client's lock and runs next
