@@ -126,6 +126,9 @@ type Config struct {
 	// client: the site's gateway, 10.200.0.2 by default. The main site sits
 	// behind the zyx gateway instead.
 	TrustedProxy string `json:"trusted_proxy,omitempty"`
+	// Organization names whose accounts sign in, on pages a person sees:
+	// WinLab when left out, nothing with "" (the main site shows Carrel alone).
+	Organization *string `json:"organization,omitempty"`
 
 	// BackupStorage and FreezeVerifyWait are read and ignored since #720:
 	// the freeze plugin's environment names the storage and the wait. A
@@ -334,6 +337,14 @@ func (c Config) fold(s SiteConfig) Config {
 }
 
 // WithDefaults fills every optional value the control plane reads.
+// OrganizationName is Organization, WinLab when it is left out.
+func (c Config) OrganizationName() string {
+	if c.Organization == nil {
+		return "WinLab"
+	}
+	return *c.Organization
+}
+
 func (c Config) WithDefaults() Config {
 	def := func(v *string, d string) {
 		if *v == "" {

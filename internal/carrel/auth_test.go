@@ -224,12 +224,28 @@ func TestOAuthRedirectAndConsentBoundaries(t *testing.T) {
 		}
 	}
 	w := httptest.NewRecorder()
-	consentPage(w, `<script>alert(1)</script>`, "http://[::1]:1234/cb", "nonce")
+	consentPage(w, "WinLab", `<script>alert(1)</script>`, "http://[::1]:1234/cb", "nonce")
+	if !strings.Contains(w.Body.String(), "<span>WinLab</span>") || !strings.Contains(w.Body.String(), "WinLab 帳號") {
+		t.Fatal("the organization is missing from the consent page")
+	}
 	if strings.Contains(w.Body.String(), "<script>") || !strings.Contains(w.Header().Get("Content-Security-Policy"), "http://[::1]:1234") {
 		t.Fatal("unsafe consent page")
 	}
 	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "font-src 'self'") || strings.Contains(csp, "script-src") {
 		t.Fatal("consent page CSP", csp)
+	}
+}
+
+// The main site names no organization: the page shows Carrel alone.
+func TestConsentPageWithoutOrganization(t *testing.T) {
+	w := httptest.NewRecorder()
+	consentPage(w, "", "agent", "http://localhost:1234/cb", "nonce")
+	if body := w.Body.String(); strings.Contains(body, "WinLab") || !strings.Contains(body, "<header><span>Carrel</span></header>") {
+		t.Fatal("consent page without an organization", body)
+	}
+	empty := ""
+	if (Config{}).OrganizationName() != "WinLab" || (Config{Organization: &empty}).OrganizationName() != "" {
+		t.Fatal("OrganizationName")
 	}
 }
 func TestOAuthIssuerOutageDoesNotInvalidateLogin(t *testing.T) {
