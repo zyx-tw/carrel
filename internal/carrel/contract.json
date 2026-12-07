@@ -6586,6 +6586,79 @@
       }
     },
     {
+      "name": "upgrade_get",
+      "description": "Admin: the running release and the automatic upgrade setting of this site: whether the box upgrades itself (auto), in which window of its host's local time, and the result of its last upgrade run.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "upgrade_update",
+      "description": "Admin: turn automatic upgrades on or off, or set their window (HH:MM-HH:MM, the host's local time). The box then upgrades one release at a time, each checked against its SHA256SUMS, and rolls back a release that fails its health check. report is written by the box's upgrade run.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "auto": {
+            "type": "boolean"
+          },
+          "window": {
+            "type": "string",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$"
+          },
+          "report": {
+            "type": "object",
+            "properties": {
+              "result": {
+                "enum": [
+                  "upgraded",
+                  "up_to_date",
+                  "failed",
+                  "held",
+                  "waiting"
+                ]
+              },
+              "from": {
+                "type": "string",
+                "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
+              },
+              "to": {
+                "type": "string",
+                "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
+              },
+              "latest": {
+                "type": "string",
+                "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
+              },
+              "detail": {
+                "type": "string",
+                "maxLength": 500
+              }
+            },
+            "required": [
+              "result"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "account_list",
       "description": "Admin: list Carrel accounts with their state (invited, pending, active, revoked or rejected) and whether each is an admin. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys; a site with an issuer answers unsupported with issuer_admin_url, where people are added to its groups.",
       "inputSchema": {
@@ -6755,7 +6828,9 @@
     "account_create",
     "account_approve",
     "account_reject",
-    "account_revoke"
+    "account_revoke",
+    "upgrade_get",
+    "upgrade_update"
   ],
   "mutations": [
     "app_deploy",
@@ -6848,7 +6923,8 @@
     "account_approve",
     "account_reject",
     "account_revoke",
-    "machine_labels_update"
+    "machine_labels_update",
+    "upgrade_update"
   ],
   "async_tools": [
     "deployment_apply",
@@ -7131,7 +7207,9 @@
       "account_create",
       "account_approve",
       "account_reject",
-      "account_revoke"
+      "account_revoke",
+      "upgrade_get",
+      "upgrade_update"
     ]
   }
 }

@@ -1,6 +1,7 @@
 package carrel
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -112,4 +113,45 @@ func RequestBackup(ctx context.Context, path string) (D, error) {
 		return nil, errors.New(answer.Error)
 	}
 	return answer.Result, nil
+}
+
+// rootCaller is who calls a tool through the control socket: root on the box
+// (`carrel tool`, #1568). Only the carrel user and root can open the socket.
+var rootCaller = D{"sub": "local:root", "username": "root", "admin": true, "projects": []string{}}
+
+// ControlHandler is the platform's control socket with the tools on it: the
+// same GET /v1/tools and POST /v1/tools/{name} as the public listener, as an
+// admin, so `carrel tool` is a 4th way in beside MCP, the API and the pages.
+func (a *App) ControlHandler(configDir string) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("/", a.Platform.ControlHandler(configDir))
+	a.toolCalls(mux, func(w http.ResponseWriter, r *http.Request) (D, bool) {
+		r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
+		return rootCaller, true
+	})
+	return mux
+}
+
+// CallTool asks the serving process on the control socket at path: GET
+// /v1/tools when name is "", else POST /v1/tools/<name> with args. It returns
+// the HTTP status and the body.
+func CallTool(ctx context.Context, path, name string, args []byte) (int, []byte, error) {
+	client := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", path)
+	}}}
+	method, url, body := http.MethodGet, "http://carrel/v1/tools", io.Reader(nil)
+	if name != "" {
+		method, url, body = http.MethodPost, "http://carrel/v1/tools/"+name, bytes.NewReader(args)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, url, body)
+	if err != nil {
+		return 0, nil, err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, nil, fmt.Errorf("%w: %v", ErrNoServer, err)
+	}
+	defer resp.Body.Close()
+	out, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	return resp.StatusCode, out, err
 }

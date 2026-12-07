@@ -78,8 +78,27 @@ func mcpAnnotations(v any) any {
 }
 
 func (a *App) toolRoutes(mux *http.ServeMux, origin string) {
-	mux.HandleFunc("GET /v1/tools", func(w http.ResponseWriter, r *http.Request) {
+	a.toolCalls(mux, func(w http.ResponseWriter, r *http.Request) (D, bool) { return a.bearerMember(w, r, origin, "/mcp") })
+	mux.HandleFunc("GET /v1/operations/{id}", func(w http.ResponseWriter, r *http.Request) {
 		who, ok := a.bearerMember(w, r, origin, "/mcp")
+		if !ok {
+			return
+		}
+		args := D{"operation_id": r.PathValue("id"), "wait_seconds": 0}
+		if t := r.URL.Query().Get("tenant"); t != "" {
+			args["tenant"] = t
+		}
+		writeToolResult(w, a.Call(r.Context(), "operation_get", args, who))
+	})
+	mux.HandleFunc("GET /v1/events", a.eventStream(origin))
+}
+
+// toolCalls serves GET /v1/tools and POST /v1/tools/{name} for the callers
+// auth lets in: OAuth tokens and the site's session on the public listener,
+// root on the control socket (`carrel tool`, #1568).
+func (a *App) toolCalls(mux *http.ServeMux, auth func(http.ResponseWriter, *http.Request) (D, bool)) {
+	mux.HandleFunc("GET /v1/tools", func(w http.ResponseWriter, r *http.Request) {
+		who, ok := auth(w, r)
 		if !ok {
 			return
 		}
@@ -97,7 +116,7 @@ func (a *App) toolRoutes(mux *http.ServeMux, origin string) {
 		jsonResponse(w, 200, D{"ok": true, "tools": tools})
 	})
 	mux.HandleFunc("POST /v1/tools/{name}", func(w http.ResponseWriter, r *http.Request) {
-		who, ok := a.bearerMember(w, r, origin, "/mcp")
+		who, ok := auth(w, r)
 		if !ok {
 			return
 		}
@@ -126,18 +145,6 @@ func (a *App) toolRoutes(mux *http.ServeMux, origin string) {
 		}
 		writeToolResult(w, a.Call(r.Context(), name, args, who))
 	})
-	mux.HandleFunc("GET /v1/operations/{id}", func(w http.ResponseWriter, r *http.Request) {
-		who, ok := a.bearerMember(w, r, origin, "/mcp")
-		if !ok {
-			return
-		}
-		args := D{"operation_id": r.PathValue("id"), "wait_seconds": 0}
-		if t := r.URL.Query().Get("tenant"); t != "" {
-			args["tenant"] = t
-		}
-		writeToolResult(w, a.Call(r.Context(), "operation_get", args, who))
-	})
-	mux.HandleFunc("GET /v1/events", a.eventStream(origin))
 }
 
 func writeToolResult(w http.ResponseWriter, result D) {
