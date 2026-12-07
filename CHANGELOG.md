@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.47.0](https://github.com/zyx-tw/carrel/compare/v0.46.0...v0.47.0) (2026-12-07)
+
+
+### Features
+
+* **setup:** --username-claim, and the client is the audience ([#1530](https://github.com/zyx-tw/carrel/issues/1530)) ([a534bac](https://github.com/zyx-tw/carrel/commit/a534bac9ecfc45228b020ac59b6d9f4d6fce66f0))
+
+
+### Bug fixes
+
+* the consent page names the site's organization, and code refusals are logged ([#1531](https://github.com/zyx-tw/carrel/issues/1531)) ([8c2fd3f](https://github.com/zyx-tw/carrel/commit/8c2fd3f981ff682dd66f0841d37f8fb0be93cb6f))
+
 ## [0.46.0](https://github.com/zyx-tw/carrel/compare/v0.45.0...v0.46.0) (2026-12-07)
 
 
