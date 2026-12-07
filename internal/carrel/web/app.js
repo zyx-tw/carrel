@@ -350,15 +350,16 @@ function typedForm(slot, placeholder, label, submit) {
 
 async function adminPage() {
   app.setAttribute("aria-busy", "true");
-  let requests, tenants, capacity, nodes, audit, accounts;
+  let requests, tenants, capacity, nodes, audit, accounts, upgrade;
   try {
-    [requests, tenants, capacity, nodes, audit, accounts] = await Promise.all([
+    [requests, tenants, capacity, nodes, audit, accounts, upgrade] = await Promise.all([
       call("request_list", { all: true }),
       call("tenant_list"),
       call("capacity_get").catch(() => null),
       call("node_list").catch((e) => ({ error: e.message })),
       call("audit_list", { all: true }).catch((e) => ({ error: e.message })),
       "accounts" in document.body.dataset ? call("account_list").then((r) => r.accounts) : null,
+      call("upgrade_get").catch(() => null),
     ]);
   } catch (e) {
     app.replaceChildren(failed(e.message, adminPage));
@@ -417,6 +418,18 @@ async function adminPage() {
   });
   const nodesBox = h("section", h("h2", "Nodes"), h("div.box", nodeRows.length ? nodeRows : h("div.note", "No nodes.")));
 
+  // The box's host upgrades itself when this is on (carrel upgrade, #1567).
+  // A site with no nodes, such as the main site, has no host to do it.
+  let upgradeBox = null;
+  if (upgrade && (nodes.nodes || []).length) {
+    const st = h("span.sub");
+    const b = h("button.quiet", {}, upgrade.auto ? "Turn off" : "Turn on");
+    b.addEventListener("click", act(b, st, () => call("upgrade_update", { auto: !upgrade.auto }), reload));
+    const last = upgrade.last ? `, last run ${upgrade.last.result}${upgrade.last.to ? " " + upgrade.last.to : ""}` : "";
+    upgradeBox = h("section", h("h2", "Upgrades"), h("div.box",
+      h("div.row", h("div.grow", h("div.name", `Carrel ${upgrade.running?.version || ""}`), h("div.sub", `Automatic upgrades ${upgrade.auto ? "on" : "off"}, ${upgrade.window}${last}`)), st, b)));
+  }
+
   const entries = audit.error ? [] : audit.entries || [];
   const shown = h("tbody");
   const two = (n) => String(n).padStart(2, "0");
@@ -429,7 +442,7 @@ async function adminPage() {
     entries.length > 10 && h("div.row.center", all),
   ]));
 
-  app.replaceChildren(h("div.head", h("h1", "Admin")), h("div.grid", h("div.stack", membersBox, auditBox), h("div.stack", capacityBox, nodesBox)));
+  app.replaceChildren(h("div.head", h("h1", "Admin")), h("div.grid", h("div.stack", membersBox, auditBox), h("div.stack", capacityBox, nodesBox, upgradeBox)));
   app.removeAttribute("aria-busy");
 }
 
