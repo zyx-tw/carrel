@@ -150,7 +150,7 @@ func (e *Execution) reservedDisksAt(excludeOp, site string, tenant ...int) float
 
 // PublicFrozen is a frozen machine as machine_list shows it.
 func (e *Execution) PublicFrozen(f D) D {
-	r := pick(f, "name", "kind", "image", "cpu", "memory_mb", "disk_gb", "data_disk_gb", "swap_mb", "ip", "frozen_at")
+	r := pick(f, "name", "kind", "image", "cpu", "memory_mb", "disk_gb", "data_disk_gb", "swap_mb", "ip", "frozen_at", "labels")
 	r["state"] = "frozen"
 	if f["thaw_node"] != nil {
 		r["state"] = "thawing"

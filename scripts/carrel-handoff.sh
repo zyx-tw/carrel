@@ -71,7 +71,8 @@ for disk in "$spare_disk" "$target_disk"; do
 		! grep -qE "^ *$disk(p?[0-9]+)? *$" <<<"$pvs_out" || die "$disk is in an LVM volume group of this system"
 	fi
 	fstypes=$(lsblk -no FSTYPE "$disk") || die "lsblk cannot read $disk"
-	! grep -qxE 'zfs_member|linux_raid_member' <<<"$fstypes" || die "$disk is part of a ZFS pool or a RAID array"
+	# Also when this system has no LVM or LUKS tools to say whose they are.
+	! grep -qxE 'zfs_member|linux_raid_member|LVM2_member|crypto_LUKS' <<<"$fstypes" || die "$disk is part of a ZFS pool, a RAID array, an LVM volume group or an encrypted volume"
 	if command -v zpool >/dev/null && zpool status -P 2>/dev/null | grep -qE "^\s+$disk(p?[0-9]+|-part[0-9]+)?\s"; then
 		die "$disk is in a ZFS pool of this system"
 	fi
