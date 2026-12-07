@@ -33,6 +33,8 @@ type App struct {
 	schemas  map[string]*jsonschema.Schema
 	// installLimit bounds the reports of one install token (#1534).
 	installLimit installLimiter
+	// web holds the site's own sign-in, for the session cookie (web_session.go).
+	web *OAuth
 }
 
 func NewApp(p *Platform, verifier IdentityVerifier) *App {
@@ -90,6 +92,9 @@ func (a *App) oauthRoutes(mux *http.ServeMux, origin, issuer string, ep *endpoin
 	mux.Handle("/.well-known/", oauth)
 	mux.HandleFunc("GET /signin", oauth.signIn)
 	mux.HandleFunc("GET /fonts/{name}", serveFont)
+	mux.HandleFunc("GET /web/{name}", serveWebAsset)
+	mux.HandleFunc("POST /signout", oauth.signOut)
+	a.web = oauth
 	// Pages are for GET. Another method lands here also on a path that has
 	// only a GET route (/status), so it gets a 405, as it did before.
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -98,7 +103,7 @@ func (a *App) oauthRoutes(mux *http.ServeMux, origin, issuer string, ep *endpoin
 			w.Header().Set("Allow", "GET, HEAD")
 			http.Error(w, "method not allowed", 405)
 		case r.URL.Path == "/":
-			oauth.home(w, "")
+			a.webPage(w, r, oauth)
 		default:
 			oauth.notFound(w)
 		}

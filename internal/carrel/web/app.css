@@ -1,0 +1,82 @@
+/* The site's own pages. Tokens are the consent page's (auth.go consentStyle); no other colors. */
+@font-face { font-family: Inter; src: url(/fonts/inter-latin.woff2) format("woff2"); font-weight: 100 900; }
+:root { font-family: Inter, sans-serif; font-size: 16px; line-height: 1.5rem;
+  --background: oklch(0.97 0.005 85); --foreground: oklch(0.25 0 0); --muted: oklch(0.93 0.005 85); --muted-foreground: oklch(0.52 0 0);
+  --primary: oklch(0.378 0.182 262.5); --primary-foreground: oklch(0.985 0 0); --border: oklch(0.89 0.005 85); --ring: oklch(0.708 0 0);
+  --inset: 1.5rem; }
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--background); color: var(--foreground); }
+header.top { display: flex; align-items: center; justify-content: space-between; height: 4.5rem; padding: 0 var(--inset); }
+header.top .crumb { display: flex; gap: .5rem; color: var(--muted-foreground); }
+header.top .crumb span:last-child, header.top .crumb a.here { color: var(--foreground); }
+header.top nav { display: flex; gap: 1.5rem; align-items: center; }
+a { color: inherit; text-decoration: none; }
+nav a { color: var(--muted-foreground); padding: .5rem 0; }
+nav a.here { color: var(--foreground); }
+main { padding: 0 var(--inset) 4rem; max-width: 72rem; margin: 0 auto; }
+h1 { font-size: 1.5rem; line-height: 2rem; font-weight: 500; }
+h2 { font-size: 1rem; font-weight: 500; }
+.muted { color: var(--muted-foreground); }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 0 2rem; flex-wrap: wrap; }
+.head .title { display: flex; align-items: baseline; gap: .75rem; }
+button, .button { height: 2.5rem; padding: 0 1rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--background);
+  color: var(--foreground); font: inherit; font-weight: 500; display: inline-flex; align-items: center; gap: .5rem; white-space: nowrap; }
+button.primary { border-color: transparent; background: var(--primary); color: var(--primary-foreground); }
+button.quiet { border-color: transparent; background: transparent; color: var(--muted-foreground); padding: 0 .5rem; }
+.grid { display: grid; grid-template-columns: 2fr 1fr; gap: 2rem; align-items: start; }
+.stack { display: flex; flex-direction: column; gap: 2rem; }
+section > h2 { margin-bottom: .75rem; display: flex; justify-content: space-between; align-items: center; min-height: 2.5rem; }
+.box { border: 1px solid var(--border); border-radius: 1rem; overflow: hidden; }
+.row { display: flex; align-items: center; gap: 1rem; min-height: 3.5rem; padding: .5rem 1rem; border-top: 1px solid var(--border); }
+.row:first-child { border-top: 0; }
+.row .grow { flex: 1; min-width: 0; }
+.row .name { font-weight: 500; }
+.row .sub { color: var(--muted-foreground); font-size: .875rem; line-height: 1.25rem; }
+.dot { width: .5rem; height: .5rem; border-radius: 50%; flex: none; background: var(--primary); }
+.dot.off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted-foreground); }
+.dot.busy { background: var(--muted-foreground); }
+.meter { padding: .75rem 1rem; border-top: 1px solid var(--border); }
+.meter:first-child { border-top: 0; }
+.meter .line { display: flex; justify-content: space-between; font-size: .875rem; }
+.bar { height: .375rem; border-radius: 1rem; background: var(--muted); margin-top: .5rem; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--primary); border-radius: 1rem; }
+.bar.gray i { background: var(--muted-foreground); }
+.banner { display: flex; align-items: center; gap: 1rem; padding: .75rem 1rem; border-radius: 1rem; background: var(--muted); margin-bottom: 2rem; }
+.banner .grow { flex: 1; }
+pre { font: .875rem/1.5rem ui-monospace, SFMono-Regular, Menlo, monospace; padding: .5rem 1rem; background: var(--muted); border-radius: .75rem;
+  white-space: pre-wrap; overflow-wrap: anywhere; flex: 1; min-width: 0; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .875rem; }
+.num { font-variant-numeric: tabular-nums; }
+table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+td, th { text-align: left; padding: .625rem 1rem; border-top: 1px solid var(--border); font-weight: 400; }
+th { color: var(--muted-foreground); border-top: 0; }
+td.r, th.r { text-align: right; }
+.hide-phone { }
+@media (max-width: 700px) {
+  :root { --inset: 1rem; }
+  .grid { grid-template-columns: 1fr; }
+  .hide-phone { display: none !important; }
+  header.top nav { gap: 1rem; }
+}
+header.top .crumb a { padding: .5rem 0; margin: -.5rem 0; }
+header.top { max-width: 72rem; margin: 0 auto; }
+@font-face { font-family: "Noto Sans TC"; src: url(/fonts/noto-sans-tc-consent.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+:root { font-family: Inter, "Noto Sans TC", sans-serif; }
+header.top a.crumb { display: flex; gap: .5rem; color: var(--muted-foreground); padding: .5rem 0; margin: -.5rem 0; }
+header.top a.crumb span:last-child { color: var(--foreground); }
+nav a[aria-current="page"] { color: var(--foreground); }
+nav form { display: contents; }
+button.link { height: auto; padding: .5rem 0; border: 0; background: none; color: var(--muted-foreground); font-weight: 400; cursor: pointer; }
+button { cursor: pointer; transition: background-color 150ms; }
+button:hover { background: var(--muted); }
+button.primary:hover { background: color-mix(in oklch, var(--primary) 90%, transparent); }
+button.quiet:hover, button.link:hover { background: transparent; color: var(--foreground); }
+button:disabled { opacity: .5; cursor: default; }
+button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }
+input, select { height: 2.5rem; padding: 0 .75rem; border: 1px solid var(--border); border-radius: .75rem; background: var(--background); color: var(--foreground); font: inherit; min-width: 0; }
+form.inline { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: 1rem; border: 1px solid var(--border); border-radius: 1rem; margin-bottom: 2rem; }
+form.inline input[name="name"], form.inline input[name="reason"] { flex: 1; }
+.note { color: var(--muted-foreground); padding: 1rem; }
+.error { color: var(--foreground); }
+main[aria-busy="true"] { opacity: .6; }
+input.narrow { width: 8rem; }

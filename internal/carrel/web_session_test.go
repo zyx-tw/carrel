@@ -1,0 +1,81 @@
+package carrel
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+// A session cookie works as the bearer token does, but only from the site's
+// own pages: another origin cannot use it to change anything.
+func TestASessionCallsToolsFromTheSitesOwnPages(t *testing.T) {
+	app, _ := noMachinesApp(t)
+	app.Platform.Store.OAuthPut("web", digest("sid"), D{"access": "token", "expires": time.Now().Unix() + 300, "created": time.Now().Unix()}, webSessionTTL)
+	cookie := webCookie + "=sid"
+	w := requestApp(app, "POST", "/v1/tools/whoami", "{}", map[string]string{"Cookie": cookie, "Origin": "https://carrel.test", "Host": "carrel.test"})
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"username":"carol"`) {
+		t.Fatalf("same origin: %d %s", w.Code, w.Body)
+	}
+	for name, headers := range map[string]map[string]string{
+		"other origin":   {"Cookie": cookie, "Origin": "https://evil.test"},
+		"no origin":      {"Cookie": cookie},
+		"cross-site":     {"Cookie": cookie, "Origin": "https://carrel.test", "Sec-Fetch-Site": "cross-site"},
+		"unknown cookie": {"Cookie": webCookie + "=other", "Origin": "https://carrel.test"},
+	} {
+		if w := requestApp(app, "POST", "/v1/tools/whoami", "{}", headers); w.Code != 403 && w.Code != 401 {
+			t.Errorf("%s: %d %s", name, w.Code, w.Body)
+		}
+	}
+	// The home page becomes the signed-in page, which loads only its own script.
+	w = requestApp(app, "GET", "/", "", map[string]string{"Cookie": cookie})
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `src="/web/app.js`) || !strings.Contains(w.Header().Get("Content-Security-Policy"), "script-src 'self'") {
+		t.Fatalf("signed-in page: %d %s", w.Code, w.Body)
+	}
+	if w := requestApp(app, "GET", "/web/app.js", "", nil); w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/javascript") {
+		t.Fatalf("app.js: %d", w.Code)
+	}
+	// Sign out from another origin is refused; from the site it ends the session.
+	if w := requestApp(app, "POST", "/signout", "", map[string]string{"Cookie": cookie, "Origin": "https://evil.test"}); w.Code != 403 {
+		t.Fatalf("cross-origin sign out: %d", w.Code)
+	}
+	if w := requestApp(app, "POST", "/signout", "", map[string]string{"Cookie": cookie, "Origin": "https://carrel.test"}); w.Code != 303 {
+		t.Fatalf("sign out: %d", w.Code)
+	}
+	if app.Platform.Store.OAuthGet("web", digest("sid")) != nil {
+		t.Fatal("the session outlived sign out")
+	}
+}
+
+// An access token about to expire is refreshed once with the issuer; a
+// refresh the issuer refuses ends the session.
+func TestASessionRefreshesItsToken(t *testing.T) {
+	p, _ := fixture(t)
+	refreshes, refuse := 0, false
+	issuer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		must(r.ParseForm())
+		if r.Form.Get("grant_type") != "refresh_token" || r.Form.Get("refresh_token") != "r1" || refuse {
+			jsonResponse(w, 400, D{"error": "invalid_grant"})
+			return
+		}
+		refreshes++
+		jsonResponse(w, 200, D{"access_token": "a2", "refresh_token": "r1", "expires_in": 300})
+	}))
+	defer issuer.Close()
+	o := &OAuth{Store: p.Store, Origin: "https://carrel.test", Issuer: issuer.URL, ClientID: "carrel-mcp", HTTP: issuer.Client()}
+	p.Store.OAuthPut("web", "s", D{"access": "a1", "refresh": "r1", "expires": time.Now().Unix() + 5, "created": time.Now().Unix()}, webSessionTTL)
+	for range 2 {
+		if got, err := o.sessionAccess(t.Context(), "s"); err != nil || got != "a2" {
+			t.Fatalf("refresh: %q %v", got, err)
+		}
+	}
+	if refreshes != 1 {
+		t.Fatalf("refreshed %d times", refreshes)
+	}
+	refuse = true
+	p.Store.OAuthPut("web", "s", D{"access": "a1", "refresh": "r1", "expires": time.Now().Unix(), "created": time.Now().Unix()}, webSessionTTL)
+	if _, err := o.sessionAccess(t.Context(), "s"); err != errNoSession || p.Store.OAuthGet("web", "s") != nil {
+		t.Fatalf("refused refresh: %v", err)
+	}
+}

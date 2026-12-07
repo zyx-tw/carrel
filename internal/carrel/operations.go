@@ -21,6 +21,15 @@ func publicOperation(o D) D {
 	if o["state"] == "waiting" && o["waiting_for"] != nil {
 		r["waiting_for"] = o["waiting_for"]
 	}
+	// target names what the operation works on, so a list of operations
+	// says which machine each is about without its arguments.
+	args := obj(o["args"])
+	for _, k := range []string{"machine", "name", "image", "network", "sub"} {
+		if v, ok := args[k].(string); ok && v != "" {
+			r["target"] = v
+			break
+		}
+	}
 	// done is the AIP-151 flag: generic client code needs no state list.
 	r["done"] = contains(terminal, o["state"])
 	if r["done"] == true {
