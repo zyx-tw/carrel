@@ -61,7 +61,9 @@ root_source=$(findmnt -no SOURCE / | sed 's/\[.*\]$//')
 running=/dev/$(lsblk -rnso NAME,TYPE "$root_source" | awk '$2 == "disk" {print $1; exit}')
 for disk in "$spare_disk" "$target_disk"; do
 	[[ $disk != "$running" ]] || die "$disk holds the running system"
-	! lsblk -no MOUNTPOINTS "$disk" | grep -q . || die "$disk has a mounted filesystem"
+	# Read first: under pipefail a failed lsblk piped into grep would pass the check (#1554).
+	mounts=$(lsblk -no MOUNTPOINTS "$disk") || die "lsblk cannot read $disk"
+	[[ -z ${mounts//[[:space:]]/} ]] || die "$disk has a mounted filesystem"
 	# The disk itself or one of its partitions: /dev/sda1 but not /dev/sdaa.
 	! pvs --noheadings -o pv_name 2>/dev/null | grep -qE "^ *$disk(p?[0-9]+)? *$" || die "$disk is in an LVM volume group of this system"
 	! lsblk -no FSTYPE "$disk" | grep -qxE 'zfs_member|linux_raid_member' || die "$disk is part of a ZFS pool or a RAID array"

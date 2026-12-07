@@ -34,6 +34,12 @@ const (
 	// installReportsPerMinute bounds one token: the image reports a step
 	// change at once and progress at most every 2 seconds.
 	installReportsPerMinute = 120
+	// installTokenTTL is how long a report token works: an install that
+	// failed or stopped reporting does not keep a live token (#1554).
+	installTokenTTL = 7 * 24 * 3600
+	// installLimiterKeys bounds the keys one minute counts, so made-up
+	// tokens or addresses cannot grow the map without end (#1554).
+	installLimiterKeys = 10000
 )
 
 // installStates are the states a report may carry; created is the state
@@ -165,6 +171,9 @@ func (l *installLimiter) allow(key string) bool {
 	if m := time.Now().Unix() / 60; m != l.minute || l.counts == nil {
 		l.minute, l.counts = m, map[string]int{}
 	}
+	if _, seen := l.counts[key]; !seen && len(l.counts) >= installLimiterKeys {
+		return false
+	}
 	l.counts[key]++
 	return l.counts[key] <= installReportsPerMinute
 }
@@ -195,6 +204,11 @@ func (p *Platform) recordInstallReport(ctx context.Context, token string, r inst
 			refused = true
 			return
 		}
+		if now()-num(i["created_at"]) > installTokenTTL {
+			tx.S.SiteRemove(installTokenKind, sum)
+			refused = true
+			return
+		}
 		entry := D{"time": eventTime(now()), "step": r.Step, "state": r.State, "step_progress": r.StepProgress, "detail": r.Detail}
 		history := append(arr(i["history"]), entry)
 		if len(history) > installHistory {
@@ -219,7 +233,8 @@ func (a *App) installRoutes(mux *http.ServeMux) {
 	p := a.Platform
 	mux.HandleFunc("POST /v1/installs/report", func(w http.ResponseWriter, r *http.Request) {
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !ok {
+		// Only a token of the right shape is counted: made-up ones cost nothing.
+		if !ok || !strings.HasPrefix(token, installTokenPrefix) || len(token) > 200 {
 			jsonResponse(w, 401, D{"ok": false, "error": D{"code": "refused"}})
 			return
 		}

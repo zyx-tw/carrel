@@ -370,6 +370,12 @@ Proxmox's own installer renames any other volume group called `pve` on the machi
 `pve-OLD-<id>`. A machine that already runs Proxmox VE on another disk starts that system again
 after a refusal only once the group has its name back.
 
+An agent image never erases a disk that already runs carrel: it reports `failed` and powers off.
+To install again on such a disk, wipe it first (`wipefs -a` on the disk, from another system).
+The image's boot menu also starts any disk that holds a carrel system (`pve-root` with
+`/etc/carrel/installed`) instead of installing, so on a machine with a second carrel disk the
+image boots that disk and erases nothing: take the other disk out, or wipe it, first.
+
 ### 3. Follow the reports
 
 Each step is POSTed to `report_url` as JSON, with `Authorization: Bearer <report_token>`:
