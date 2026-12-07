@@ -48,7 +48,7 @@ pre { font: .875rem/1.5rem ui-monospace, SFMono-Regular, Menlo, monospace; paddi
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .875rem; }
 .num { font-variant-numeric: tabular-nums; }
 table { width: 100%; border-collapse: collapse; font-size: .875rem; }
-td, th { text-align: left; padding: .625rem 1rem; border-top: 1px solid var(--border); font-weight: 400; }
+td, th { text-align: left; padding: .625rem 1rem; border-top: 1px solid var(--border); font-weight: 400; overflow-wrap: anywhere; }
 th { color: var(--muted-foreground); border-top: 0; }
 td.r, th.r { text-align: right; }
 .hide-phone { }
@@ -75,7 +75,9 @@ button:disabled { opacity: .5; cursor: default; }
 button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }
 input, select { height: 2.5rem; padding: 0 .75rem; border: 1px solid var(--border); border-radius: .75rem; background: var(--background); color: var(--foreground); font: inherit; min-width: 0; }
 form.inline { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: 1rem; border: 1px solid var(--border); border-radius: 1rem; margin-bottom: 2rem; }
-form.inline input[name="name"], form.inline input[name="reason"] { flex: 1; }
+form.inline input[name="name"], form.inline input[name="reason"], form.inline input[name="username"] { flex: 1; }
+label.check { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.5rem; font-weight: 500; cursor: pointer; }
+label.check input { width: 1rem; height: 1rem; }
 .note { color: var(--muted-foreground); padding: 1rem; }
 .error { color: var(--foreground); }
 main[aria-busy="true"] { opacity: .6; }
@@ -83,6 +85,7 @@ input.narrow { width: 8rem; }
 .actions { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 section > h2 > span { display: flex; align-items: center; gap: .5rem; }
 select { cursor: pointer; font-weight: 500; }
+.row > select { width: 6.5rem; flex: none; }
 a.row:hover { background: color-mix(in oklch, var(--muted) 50%, transparent); }
 .row.center { justify-content: center; }
 a.button { display: inline-flex; align-items: center; height: 2.5rem; padding: 0 .5rem; color: var(--muted-foreground); font-weight: 500; }

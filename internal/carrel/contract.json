@@ -2977,7 +2977,7 @@
           "all": {
             "type": "boolean",
             "default": false,
-            "description": "Admin only: the latest 100 entries of every tenant. Not combined with tenant."
+            "description": "Admin only: the latest 100 entries of every tenant, each with tenant_slug and, for a Carrel account, actor_username. Not combined with tenant."
           },
           "tenant": {
             "type": "string",
@@ -6490,6 +6490,141 @@
         "destructiveHint": false,
         "openWorldHint": false
       }
+    },
+    {
+      "name": "account_list",
+      "description": "Admin: list Carrel accounts with their state (invited, pending, active, revoked or rejected) and whether each is an admin. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys; a site with an issuer answers unsupported with issuer_admin_url, where people are added to its groups.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "account_create",
+      "description": "Admin: invite a person. Returns invite_url, a link that sets up their passkey, good once for 48 hours; share it with them. For an existing username it is a new link that replaces their passkeys, the way back in after a lost one. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys; a site with an issuer answers unsupported with issuer_admin_url, where people are added to its groups.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "description": "The account's username."
+          },
+          "admin": {
+            "type": "boolean",
+            "default": false,
+            "description": "Make the account an admin."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "description": "Preview only: the account as it would be, and nothing changes."
+          }
+        },
+        "required": [
+          "username"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "account_approve",
+      "description": "Admin: let in a person who signed up and waits (state pending), or a revoked account again. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys; a site with an issuer answers unsupported with issuer_admin_url, where people are added to its groups.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "description": "The account's username."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "description": "Preview only: the account as it would be, and nothing changes."
+          }
+        },
+        "required": [
+          "username"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "idempotentHint": true
+      }
+    },
+    {
+      "name": "account_reject",
+      "description": "Admin: turn down a pending sign-up. The username stays taken. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys; a site with an issuer answers unsupported with issuer_admin_url, where people are added to its groups.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "description": "The account's username."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "description": "Preview only: the account as it would be, and nothing changes."
+          }
+        },
+        "required": [
+          "username"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "idempotentHint": true
+      }
+    },
+    {
+      "name": "account_revoke",
+      "description": "Admin: stop an account from signing in; account_approve lets it in again. Its web session and its agents' tokens stop at their next call; its machines keep running (tenant_suspend stops them). Only on a site with no issuer, which signs people in with Carrel accounts and passkeys; a site with an issuer answers unsupported with issuer_admin_url, where people are added to its groups.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "description": "The account's username."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "description": "Preview only: the account as it would be, and nothing changes."
+          }
+        },
+        "required": [
+          "username"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "idempotentHint": true
+      }
     }
   ],
   "admin_tools": [
@@ -6521,7 +6656,12 @@
     "install_get",
     "install_list",
     "org_create",
-    "org_list"
+    "org_list",
+    "account_list",
+    "account_create",
+    "account_approve",
+    "account_reject",
+    "account_revoke"
   ],
   "mutations": [
     "app_deploy",
@@ -6609,7 +6749,11 @@
     "site_access_update",
     "site_request",
     "install_create",
-    "org_create"
+    "org_create",
+    "account_create",
+    "account_approve",
+    "account_reject",
+    "account_revoke"
   ],
   "async_tools": [
     "deployment_apply",
@@ -6886,7 +7030,12 @@
       "install_get",
       "install_list",
       "org_create",
-      "org_list"
+      "org_list",
+      "account_list",
+      "account_create",
+      "account_approve",
+      "account_reject",
+      "account_revoke"
     ]
   }
 }

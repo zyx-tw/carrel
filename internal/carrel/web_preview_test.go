@@ -61,6 +61,12 @@ func TestAccountsPreview(t *testing.T) {
 	invite, err := InviteAccount(app.Platform.Store, app.Platform.Config, "alice", true)
 	must(err)
 	t.Logf("invite %s", invite["invite_url"])
+	// Made-up people in each state, for the admin page.
+	app.Platform.Store.Transaction(func(tx *Store) {
+		newAccount(tx, "", "dave", accountPending, false)
+		inviteAccount(tx, origin, "erin", false)
+		newAccount(tx, "", "carol", accountRevoked, false)
+	})
 	srv := &http.Server{Addr: "127.0.0.1:" + port, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.RemoteAddr = "203.0.113.9:1234"
 		app.ServeHTTP(w, r)

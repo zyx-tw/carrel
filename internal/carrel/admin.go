@@ -136,6 +136,8 @@ func (e *Execution) Admin(tool string, a, w D) D {
 		return e.orgCreate(a, w)
 	case "org_list":
 		return e.orgList()
+	case "account_list", "account_create", "account_approve", "account_reject", "account_revoke":
+		return e.accountTool(tool, a, w)
 	case "site_access_update":
 		return e.SiteAccessSet(a)
 	case "machine_unfence":

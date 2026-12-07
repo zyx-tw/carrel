@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html"
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,8 +29,8 @@ import (
 //	site(account, <sub>)            the account: username, state, admin, passkeys
 //	site(account_name, <username>)  the name, kept for good so nobody reuses it
 //
-// Tokens are opaque and stored, so each check reads the account: disabling
-// one ends its web session and its agents' tokens at their next call.
+// Tokens are opaque and stored, so each check reads the account: revoking
+// one (account_revoke) ends its web session and its agents' tokens at their next call.
 
 const (
 	accountKind      = "account"
@@ -41,12 +43,12 @@ const (
 )
 
 // Account states. invited has no passkey yet; pending signed up and waits
-// for an admin; rejected keeps the name taken.
+// for an admin; revoked may not sign in; rejected keeps the name taken.
 const (
 	accountInvited  = "invited"
 	accountPending  = "pending"
 	accountActive   = "active"
-	accountDisabled = "disabled"
+	accountRevoked  = "revoked"
 	accountRejected = "rejected"
 )
 
@@ -128,7 +130,7 @@ func newAccount(tx *Store, sub, name, state string, admin bool) account {
 }
 
 // endAccountTokens drops every token of an account and its pending
-// invitations: after a disable, or when a new passkey replaces the old.
+// invitations: after a revoke, or when a new passkey replaces the old.
 func endAccountTokens(tx *Store, sub string) {
 	tx.Exec("DELETE FROM oauth WHERE kind IN ('local_access','local_refresh','local_code','account_invite') AND json_extract(data,'$.sub')=?", sub)
 }
@@ -381,7 +383,7 @@ func (l *localIssuer) signin(r *http.Request, body D) D {
 	case accountPending:
 		fail("pending", "An admin has to approve your account before you can sign in.")
 	default:
-		fail("disabled", "This account is disabled.")
+		fail("revoked", "This account may not sign in. Ask your admin.")
 	}
 	code := random(32)
 	l.store.OAuthPut("local_code", digest(code), D{"sub": found.D["sub"], "redirect": txn["redirect"], "challenge": txn["challenge"]}, 60)
@@ -448,7 +450,7 @@ func (l *localIssuer) invited(token string) D {
 }
 
 // invite sets up the passkey an invitation was for. It replaces any passkey
-// the account had and activates it, unless an admin disabled it.
+// the account had and activates it, unless an admin revoked it.
 func (l *localIssuer) invite(r *http.Request, body D) D {
 	token := r.PathValue("token")
 	a := l.invited(token)
@@ -471,7 +473,7 @@ func (l *localIssuer) invite(r *http.Request, body D) D {
 		a := accountGet(tx, str(c["sub"]))
 		endAccountTokens(tx, str(a["sub"]))
 		account{a}.setCredentials([]webauthn.Credential{*cred})
-		if a["state"] != accountDisabled {
+		if a["state"] != accountRevoked {
 			a["state"] = accountActive
 		}
 		tx.SitePut(accountKind, str(a["sub"]), a)
@@ -502,4 +504,82 @@ func (l *localIssuer) finishRegistration(u account, session webauthn.SessionData
 // accountPage is page with the passkey script.
 func accountPage(w http.ResponseWriter, status int, organization, title, body string) {
 	pageWith(w, status, organization, title, body, "/web/accounts.js?v="+webVersion)
+}
+
+// accountTools are the admin tools of Carrel accounts. A site with an issuer
+// refuses them and names where people are added instead.
+var accountTools = []string{"account_list", "account_create", "account_approve", "account_reject", "account_revoke"}
+
+func (e *Execution) requireAccounts() {
+	if e.P.Config.Issuer != "" {
+		where := e.P.Config.Issuer
+		if c := e.P.Config; c.KeycloakURL != "" && c.KeycloakRealm != "" {
+			where = strings.TrimRight(c.KeycloakURL, "/") + "/admin/" + url.PathEscape(c.KeycloakRealm) + "/console/"
+		}
+		fail("unsupported", "This site signs people in with its issuer; add them to its groups there", D{"issuer_admin_url": where, "recovery": "use_issuer"})
+	}
+}
+
+// accountTool runs an account tool. Each change but account_create is
+// idempotent: asking for the state an account is in already succeeds.
+func (e *Execution) accountTool(tool string, a, w D) D {
+	e.requireAccounts()
+	if tool == "account_list" {
+		out := []D{}
+		for _, acct := range e.S.SiteRows(accountKind) {
+			out = append(out, publicAccount(acct))
+		}
+		slices.SortFunc(out, func(x, y D) int { return strings.Compare(str(x["username"]), str(y["username"])) })
+		return D{"accounts": out}
+	}
+	name := str(a["username"])
+	if tool == "account_create" {
+		if boolean(a["dry_run"]) {
+			if acct := accountByName(e.S, name); acct != nil {
+				return D{"dry_run": true, "account": publicAccount(acct), "replaces_passkeys": true}
+			}
+			return D{"dry_run": true, "account": D{"username": name, "state": accountInvited, "admin": boolean(a["admin"])}}
+		}
+		var out D
+		e.S.Transaction(func(tx *Store) {
+			out = inviteAccount(tx, strings.TrimRight(e.P.Config.Origin, "/"), name, boolean(a["admin"]))
+		})
+		return out
+	}
+	acct := accountByName(e.S, name)
+	if acct == nil {
+		fail("not_found", "No account has that username", D{"recovery": "use_account_list"})
+	}
+	// approve lets in a pending sign-up or a revoked account; one that never
+	// set up a passkey goes back to waiting for its invitation.
+	from, to := map[string][]string{
+		"account_approve": {accountPending, accountRevoked},
+		"account_reject":  {accountPending},
+		"account_revoke":  {accountActive, accountInvited, accountPending},
+	}[tool], map[string]string{"account_approve": accountActive, "account_reject": accountRejected, "account_revoke": accountRevoked}[tool]
+	if tool == "account_approve" && acct["state"] == accountRevoked && len((account{acct}).WebAuthnCredentials()) == 0 {
+		to = accountInvited
+	}
+	state := str(acct["state"])
+	if state == to {
+		return D{"account": publicAccount(acct), "changed": false}
+	}
+	if !slices.Contains(from, state) {
+		fail("conflict", fmt.Sprintf("The account is %s, so %s does not apply", state, tool), D{"state": state, "recovery": "use_account_list"})
+	}
+	if tool == "account_revoke" && acct["sub"] == w["sub"] {
+		fail("conflict", "You cannot revoke your own account", D{"recovery": "revise_request"})
+	}
+	if boolean(a["dry_run"]) {
+		return D{"dry_run": true, "account": merge(publicAccount(acct), D{"state": to})}
+	}
+	e.S.Transaction(func(tx *Store) {
+		acct = accountGet(tx, str(acct["sub"]))
+		acct["state"] = to
+		tx.SitePut(accountKind, str(acct["sub"]), acct)
+		if to == accountRevoked || to == accountRejected {
+			endAccountTokens(tx, str(acct["sub"]))
+		}
+	})
+	return D{"account": publicAccount(acct), "changed": true}
 }

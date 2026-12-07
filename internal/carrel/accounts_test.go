@@ -142,7 +142,7 @@ func whoami(app *App, cookie string) (int, string) {
 
 // A site with no issuer: the first admin comes from an invitation printed on
 // the server, signs in with a passkey and gets the site's pages; a person who
-// signs up waits for an admin; a disabled account stops at its next call.
+// signs up waits for an admin; a revoked account stops at its next call.
 func TestCarrelAccountsSignInWithPasskeys(t *testing.T) {
 	app := accountsApp(t)
 	s := app.Platform.Store
@@ -194,12 +194,12 @@ func TestCarrelAccountsSignInWithPasskeys(t *testing.T) {
 	if w.Code != 403 {
 		t.Fatalf("cross-origin step: %d", w.Code)
 	}
-	// Disabling ends the session at its next call.
+	// Revoking ends the session at its next call.
 	a := accountByName(s, "alice")
-	a["state"] = accountDisabled
+	a["state"] = accountRevoked
 	s.SitePut(accountKind, str(a["sub"]), a)
 	if code, _ := whoami(app, cookie); code != 401 {
-		t.Fatalf("disabled whoami: %d", code)
+		t.Fatalf("revoked whoami: %d", code)
 	}
 }
 
@@ -265,5 +265,60 @@ func TestAnAgentSignsInWithACarrelAccount(t *testing.T) {
 	fresh := token(url.Values{"grant_type": {"refresh_token"}, "client_id": {str(client["client_id"])}, "refresh_token": {str(tokens["refresh_token"])}})
 	if fresh["access_token"] == tokens["access_token"] || call(str(fresh["access_token"])).Code != 200 {
 		t.Fatalf("refresh: %v", fresh)
+	}
+}
+
+// The admin tools create, approve, reject and revoke accounts; a
+// site with an issuer refuses them and names where people are added.
+func TestAdminsManageCarrelAccounts(t *testing.T) {
+	app := accountsApp(t)
+	s := app.Platform.Store
+	ctx := t.Context()
+	_, err := InviteAccount(s, app.Platform.Config, "alice", true)
+	must(err)
+	alice := accountByName(s, "alice")
+	admin := D{"sub": alice["sub"], "username": "alice", "admin": true, "projects": []string{}}
+	call := func(tool string, args D) D { return app.Call(ctx, tool, args, admin) }
+	r := call("account_create", D{"username": "bob"})
+	if !boolean(r["ok"]) || !strings.HasPrefix(str(r["invite_url"]), "https://carrel.test/accounts/invite/") {
+		t.Fatalf("create: %v", r)
+	}
+	if r := call("account_create", D{"username": "Bad Name"}); boolean(r["ok"]) {
+		t.Fatalf("bad name: %v", r)
+	}
+	s.Transaction(func(tx *Store) { newAccount(tx, "", "carol", accountPending, false) })
+	if r := call("account_approve", D{"username": "carol"}); obj(r["account"])["state"] != accountActive || r["changed"] != true {
+		t.Fatalf("approve: %v", r)
+	}
+	if r := call("account_approve", D{"username": "carol"}); r["changed"] != false {
+		t.Fatalf("approve again: %v", r)
+	}
+	if r := call("account_reject", D{"username": "carol"}); boolean(r["ok"]) {
+		t.Fatalf("reject an active account: %v", r)
+	}
+	if r := call("account_revoke", D{"username": "carol", "dry_run": true}); obj(r["account"])["state"] != accountRevoked || accountByName(s, "carol")["state"] != accountActive {
+		t.Fatalf("dry run: %v", r)
+	}
+	if r := call("account_revoke", D{"username": "carol"}); obj(r["account"])["state"] != accountRevoked {
+		t.Fatalf("revoke: %v", r)
+	}
+	// carol never set up a passkey, so approving leaves her waiting for one.
+	if r := call("account_approve", D{"username": "carol"}); obj(r["account"])["state"] != accountInvited {
+		t.Fatalf("approve a revoked account: %v", r)
+	}
+	if r := call("account_revoke", D{"username": "alice"}); boolean(r["ok"]) {
+		t.Fatalf("revoke yourself: %v", r)
+	}
+	list := call("account_list", D{})
+	if n := len(list["accounts"].([]D)); n != 3 || strings.Contains(string(encoded(list)), "passkeys") {
+		t.Fatalf("list: %v", list)
+	}
+	if r := app.Call(ctx, "account_list", D{}, D{"sub": "x", "username": "x", "admin": false, "projects": []string{}}); boolean(r["ok"]) {
+		t.Fatalf("a member lists accounts: %v", r)
+	}
+	other, _ := noMachinesApp(t)
+	r = other.Call(ctx, "account_list", D{}, person("carol", true))
+	if e := obj(r["error"]); e["code"] != "unsupported" || e["issuer_admin_url"] != "https://issuer.test" {
+		t.Fatalf("issuer site: %v", r)
 	}
 }

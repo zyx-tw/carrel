@@ -350,14 +350,15 @@ function typedForm(slot, placeholder, label, submit) {
 
 async function adminPage() {
   app.setAttribute("aria-busy", "true");
-  let requests, tenants, capacity, nodes, audit;
+  let requests, tenants, capacity, nodes, audit, accounts;
   try {
-    [requests, tenants, capacity, nodes, audit] = await Promise.all([
+    [requests, tenants, capacity, nodes, audit, accounts] = await Promise.all([
       call("request_list", { all: true }),
       call("tenant_list"),
       call("capacity_get").catch(() => null),
       call("node_list").catch((e) => ({ error: e.message })),
       call("audit_list", { all: true }).catch((e) => ({ error: e.message })),
+      "accounts" in document.body.dataset ? call("account_list").then((r) => r.accounts) : null,
     ]);
   } catch (e) {
     app.replaceChildren(failed(e.message, adminPage));
@@ -389,9 +390,14 @@ async function adminPage() {
     const kind = String(t.subject || "").startsWith("user:") ? "" : "Project, ";
     return h("div.row", h("div.grow", h("div.name", t.slug), h("div.sub", `${kind}${used.machines || 0} machines, ${used.vcpu || 0} of ${limit.vcpu || 0} vCPU`)), h("span.sub", capital(t.status)), st, b);
   });
-  // Accounts live with the issuer: an admin adds a person to its groups there.
-  const issuer = document.body.dataset.issuerAdmin;
-  const membersBox = h("section", h("h2", "Members", issuer && h("a.button.quiet", { href: issuer, target: "_blank", rel: "noopener" }, "Add people")), h("div.box", [...pending, ...members].length ? [...pending, ...members] : h("div.note", "No members yet.")));
+  let membersBox;
+  if (accounts) {
+    membersBox = accountsSection(accounts, tenants.tenants || [], pending, reload);
+  } else {
+    // Accounts live with the issuer: an admin adds a person to its groups there.
+    const issuer = document.body.dataset.issuerAdmin;
+    membersBox = h("section", h("h2", "Members", issuer && h("a.button.quiet", { href: issuer, target: "_blank", rel: "noopener" }, "Add people")), h("div.box", [...pending, ...members].length ? [...pending, ...members] : h("div.note", "No members yet.")));
+  }
 
   const a = capacity?.allocatable || {};
   const capacityBox = h("section", h("h2", "Capacity"), capacity ? h("div.box",
@@ -415,7 +421,7 @@ async function adminPage() {
   const shown = h("tbody");
   const two = (n) => String(n).padStart(2, "0");
   const time = (at) => { const d = new Date(at * 1000); return `${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`; };
-  const fill = (n) => shown.replaceChildren(...entries.slice(0, n).map((e) => h("tr", h("td.num", time(e.at)), h("td", e.tenant_slug || e.actor || ""), h("td", e.tool), h("td.hide-phone", e.outcome || ""))));
+  const fill = (n) => shown.replaceChildren(...entries.slice(0, n).map((e) => h("tr", h("td.num", time(e.at)), h("td", e.actor_username || e.tenant_slug || e.actor || ""), h("td", e.tool), h("td.hide-phone", e.outcome || ""))));
   fill(10);
   const all = h("button.quiet", { onclick: () => { fill(entries.length); all.remove(); } }, "Show all");
   const auditBox = h("section", h("h2", "Audit"), h("div.box", audit.error ? h("div.note", audit.error) : [
@@ -425,6 +431,88 @@ async function adminPage() {
 
   app.replaceChildren(h("div.head", h("h1", "Admin")), h("div.grid", h("div.stack", membersBox, auditBox), h("div.stack", capacityBox, nodesBox)));
   app.removeAttribute("aria-busy");
+}
+
+// accountsSection is Members on a site with no issuer: Carrel accounts, each
+// with its one next step, and the requests waiting above them.
+function accountsSection(accounts, tenants, pending, reload) {
+  const bySlug = Object.fromEntries(tenants.map((t) => [t.slug, t]));
+  const slot = h("div");
+  const rows = accounts.filter((a) => a.state !== "rejected").map((a) => {
+    const st = h("span.sub");
+    const t = bySlug[a.username];
+    const run = (tool, button) => act(button, st, () => call(tool, { username: a.username }), reload);
+    const machines = t ? `${t.quota?.used?.machines || 0} machines` : "";
+    let sub = "", actions = [];
+    if (a.state === "pending") {
+      sub = "Signed up, waiting";
+      const reject = h("button", {}, "Reject");
+      const approve = h("button.primary", {}, "Approve");
+      reject.addEventListener("click", run("account_reject", reject));
+      approve.addEventListener("click", run("account_approve", approve));
+      actions = [reject, approve];
+    } else if (a.state === "invited") {
+      sub = "Invitation sent";
+      const again = h("button.quiet", {}, "New link");
+      again.addEventListener("click", () => invite(slot, a.username, a.admin));
+      actions = [again];
+    } else if (a.state === "revoked") {
+      sub = "Revoked";
+      const approve = h("button.quiet", {}, "Approve");
+      approve.addEventListener("click", run("account_approve", approve));
+      actions = [approve];
+    } else {
+      sub = [a.admin && "Admin", machines, t && t.status !== "active" && capital(t.status)].filter(Boolean).join(", ");
+      const self = a.username === document.body.dataset.user;
+      const more = h("select", { "aria-label": `More for ${a.username}`, onchange: (e) => { const v = e.target.value; e.target.value = ""; choose(v); } },
+        h("option", { value: "" }, "More"),
+        !self && h("option", { value: "revoke" }, "Revoke"),
+        h("option", { value: "link" }, "New passkey link"),
+        t && h("option", { value: "tenant" }, t.status === "active" ? "Suspend machines" : "Resume machines"));
+      function choose(v) {
+        if (v === "revoke" && confirm(`Revoke ${a.username}? They and their agents are signed out at once. Their machines keep running.`)) run("account_revoke", more)();
+        if (v === "link") invite(slot, a.username, a.admin);
+        if (v === "tenant") {
+          const active = t.status === "active";
+          if (active && !confirm(`Suspend ${t.slug}? Its machines stop and it cannot change anything until resumed.`)) return;
+          act(more, st, () => call(active ? "tenant_suspend" : "tenant_resume", { tenant: t.slug }), reload)();
+        }
+      }
+      actions = [more];
+    }
+    return h("div.row", h("div.grow", h("div.name", a.username), h("div.sub", sub)), st, ...actions);
+  });
+  const add = h("button.quiet", { onclick: () => slot.replaceChildren(newAccountForm(slot)) }, "New account");
+  const all = [...pending, ...rows];
+  return h("section", h("h2", "Members", add), slot, h("div.box", all.length ? all : h("div.note", "No accounts yet.")));
+}
+
+// newAccountForm asks for a username and whether the person is an admin.
+function newAccountForm(slot) {
+  const name = h("input", { name: "username", placeholder: "Username", "aria-label": "Username", required: true, autocomplete: "off", autocapitalize: "none", spellcheck: "false" });
+  const admin = h("input", { type: "checkbox", name: "admin", id: "new-admin" });
+  const status = h("span.sub");
+  setTimeout(() => name.focus());
+  return h("form.inline", {
+    onsubmit: (e) => {
+      e.preventDefault();
+      invite(slot, name.value.trim(), admin.checked, status);
+    },
+  }, name, h("label.check", { for: "new-admin" }, admin, "Admin"), h("button.primary", { type: "submit" }, "Invite"), h("button.quiet", { type: "button", onclick: () => slot.replaceChildren() }, "Cancel"), status);
+}
+
+// invite makes a passkey link for username and shows it to copy.
+async function invite(slot, username, admin, status) {
+  try {
+    const r = await call("account_create", { username, admin: !!admin });
+    const link = r.invite_url;
+    const copy = h("button", { onclick: () => navigator.clipboard?.writeText(link).then(() => (copy.textContent = "Copied")) }, "Copy");
+    slot.replaceChildren(h("div.box", h("div.row", h("div.grow", h("div.name", `Link for ${username}`), h("div.sub", "Good once, for 48 hours"), h("pre", link)), copy,
+      h("button.quiet", { onclick: () => adminPage() }, "Done"))));
+  } catch (e) {
+    if (status) status.textContent = e.message;
+    else slot.replaceChildren(h("div.box", h("div.note.error", e.message)));
+  }
 }
 
 const route = location.pathname.match(/^\/m\/([^/]+)$/);
