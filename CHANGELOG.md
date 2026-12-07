@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.51.0](https://github.com/zyx-tw/carrel/compare/v0.50.1...v0.51.0) (2026-12-07)
+
+
+### ⚠ BREAKING CHANGES
+
+* **orgs:** organizations keep their own domain; the main site only binds sign-in ([#1558](https://github.com/zyx-tw/carrel/issues/1558))
+
+### Features
+
+* **carrel:** caller labels on machines, a machine_list filter and machine_labels_update ([#1566](https://github.com/zyx-tw/carrel/issues/1566)) ([ba8209f](https://github.com/zyx-tw/carrel/commit/ba8209f89179e78fb8bdb1a979eaf3fcdc45b4da))
+* **orgs:** organizations keep their own domain; the main site only binds sign-in ([#1558](https://github.com/zyx-tw/carrel/issues/1558)) ([98ddffa](https://github.com/zyx-tw/carrel/commit/98ddffa0d93130e50fe0dad05fd6ca83c8832a1f))
+* root's carrel command and automatic upgrades one release at a time ([#1570](https://github.com/zyx-tw/carrel/issues/1570)) ([ba90a36](https://github.com/zyx-tw/carrel/commit/ba90a36798ad0c11ae1082d563da49063daefa19))
+
+
+### Bug fixes
+
+* **accounts:** one waiting sign-up per address, and invitation tokens in the fragment ([#1562](https://github.com/zyx-tw/carrel/issues/1562)) ([b6dc31c](https://github.com/zyx-tw/carrel/commit/b6dc31cca23ccce240f4145cb6f1d2bf968d681b))
+* **auth:** no retry after deny, and a new sign-in replaces the browser's old session ([#1554](https://github.com/zyx-tw/carrel/issues/1554)) ([#1560](https://github.com/zyx-tw/carrel/issues/1560)) ([cacf7ca](https://github.com/zyx-tw/carrel/commit/cacf7ca1b46f8a3cad7db9fb9fda19bda4a70ea2))
+* **carrel:** a site with no machines lists only the tools that need no node ([#1564](https://github.com/zyx-tw/carrel/issues/1564)) ([d93bdc2](https://github.com/zyx-tw/carrel/commit/d93bdc2367e0bfda99dbf6533ddb31fe5e975f40))
+* **install:** an agent install on BIOS turns off for the stick to come out ([#1565](https://github.com/zyx-tw/carrel/issues/1565)) ([713471e](https://github.com/zyx-tw/carrel/commit/713471e42b6a39edcbd2a08d2bfef78419cda171))
+* **installs:** expire report tokens, bound the limiters, and fail closed on lsblk ([#1554](https://github.com/zyx-tw/carrel/issues/1554)) ([#1561](https://github.com/zyx-tw/carrel/issues/1561)) ([ac1c259](https://github.com/zyx-tw/carrel/commit/ac1c259dee2ac355be089c8cd57543edc992e572))
+* **install:** trade the claim code before the erase, https-only reports, and note public handoff URLs ([#1554](https://github.com/zyx-tw/carrel/issues/1554)) ([#1563](https://github.com/zyx-tw/carrel/issues/1563)) ([ade3b5e](https://github.com/zyx-tw/carrel/commit/ade3b5e175e8fdc16042d29bcc56b128b5d9a1c3))
+* sign out in a browser, per-address install report limit, fail-closed disk checks ([#1571](https://github.com/zyx-tw/carrel/issues/1571)) ([a52f551](https://github.com/zyx-tw/carrel/commit/a52f5517bccdc34a34d8098185611acf5c78ee3c))
+
 ## [0.50.1](https://github.com/zyx-tw/carrel/compare/v0.50.0...v0.50.1) (2026-12-07)
 
 
