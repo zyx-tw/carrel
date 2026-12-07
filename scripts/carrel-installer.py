@@ -78,6 +78,7 @@ AGENT_KEYS = {
     "member_group",
     "client_id",
     "audience",
+    "username_claim",
     "cloudflare_zone",
     "cloudflare_token",
     "certificate_pem",
