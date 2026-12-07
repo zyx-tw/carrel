@@ -357,6 +357,9 @@ carrel-handoff.sh --iso-url https://files.example.org/carrel-agent.iso --iso-sha
   --spare-serial 7VQ08G3S --target-serial ZK30MJVP --reboot
 ```
 
+`--iso-url` must be a URL anyone can fetch: the script sends no credentials. The image holds the
+config's secrets, so give it a URL that is hard to guess and remove the file after the handoff.
+
 It writes the image to the spare disk and adds a boot entry for it that the firmware uses once
 (`BootNext`); `BootOrder` does not change. It refuses before writing when a serial matches no disk
 or more than one, when the 2 disks are the same, or when either holds the running system, a

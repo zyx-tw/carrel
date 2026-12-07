@@ -1931,7 +1931,7 @@
     "/v1/orgs/claim": {
       "post": {
         "x-carrel-audience": "public",
-        "summary": "A box trades the claim code org_create gave its organization for its origin, issuer, client and groups (#1547). Works once, within 7 days. 401 for any code that does not; 429 past 120 tries a minute from one address.",
+        "summary": "A box trades the claim code org_create gave its organization for its origin, issuer, client and groups (#1547). Works for 7 days; the same code gets the same answer again. 401 for any code that does not; 429 past 120 tries a minute from one address.",
         "requestBody": {
           "required": true,
           "content": {

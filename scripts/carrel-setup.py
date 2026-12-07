@@ -21,7 +21,7 @@ the main site's (PLAN 8.4, Federation):
   client and groups there (carrel-auth, "Add a lab").
 
 Or take the sign-in from the main site: --claim with the claim code its admin
-gave your organization (org_create, #1547). The main site answers once with
+gave your organization (org_create, #1547). The main site answers with
 the origin the admin registered (on your organization's own domain) and its
 realm's issuer, client and groups; the values are kept under
 /var/lib/carrel/setup so a second run with the same code needs no second
@@ -305,7 +305,7 @@ def claim_post(url, code):
 def claimed(code, main_site=MAIN_ORIGIN, post=claim_post):
     """The values the main site gives for a claim code (#1547).
 
-    A code works once, so the answer is kept, readable by root only: a second
+    The answer is kept, readable by root only: a second
     run with the same code reads it instead of claiming again."""
     code_sha256 = hashlib.sha256(code.encode()).hexdigest()
     kept = WORK / CLAIMED
