@@ -2977,7 +2977,7 @@
           "all": {
             "type": "boolean",
             "default": false,
-            "description": "Admin only: the latest 100 entries of every tenant. Not combined with tenant."
+            "description": "Admin only: the latest 100 entries of every tenant, each with tenant_slug and, for a Carrel account, actor_username. Not combined with tenant."
           },
           "tenant": {
             "type": "string",

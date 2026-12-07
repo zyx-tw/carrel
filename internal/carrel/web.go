@@ -105,15 +105,20 @@ func (a *App) webPage(w http.ResponseWriter, r *http.Request, o *OAuth) {
 		}
 		return ""
 	}
+	// A site with no issuer manages Carrel accounts on the admin page.
+	accountsAttr := ""
+	if a.Platform.Config.Issuer == "" {
+		accountsAttr = ` data-accounts=""`
+	}
 	nav := `<a href="/"` + current("/") + `>Machines</a>`
 	if boolean(who["admin"]) {
 		nav += `<a href="/admin"` + current("/admin") + `>Admin</a>`
 	}
 	fmt.Fprintf(w, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Carrel</title>`+
 		`<link rel="stylesheet" href="/web/app.css?v=%s"><script type="module" src="/web/app.js?v=%s"></script></head>`+
-		`<body data-user="%s" data-issuer-admin="%s"><header class="top"><a class="crumb" href="/">%s</a><nav>%s`+
+		`<body data-user="%s" data-issuer-admin="%s"%s><header class="top"><a class="crumb" href="/">%s</a><nav>%s`+
 		`<form method="post" action="/signout"><button class="link">Sign out</button></form></nav></header><main id="app" aria-busy="true"></main></body></html>`,
-		v, v, html.EscapeString(str(who["username"])), html.EscapeString(a.issuerAdminURL()), crumb, nav)
+		v, v, html.EscapeString(str(who["username"])), html.EscapeString(a.issuerAdminURL()), accountsAttr, crumb, nav)
 }
 
 // issuerAdminURL is where an admin adds people to the site's groups: the

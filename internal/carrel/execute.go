@@ -162,6 +162,10 @@ func (e *Execution) Dispatch(tool string, a, w D) (D, any) {
 			if t := e.S.TenantN(integer(r["tenant"])); r["tenant"] != nil && t != nil {
 				r["tenant_slug"] = t["slug"]
 			}
+			// A Carrel account's actor is its id; the page shows its name.
+			if acct := accountGet(e.S, str(r["actor"])); acct != nil {
+				r["actor_username"] = acct["username"]
+			}
 		}
 		return D{"entries": rows}, nil
 	}
