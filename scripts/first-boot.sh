@@ -48,6 +48,9 @@ say() {
 	if [[ -t 3 ]]; then printf '%s\n' "$@" >&3; fi
 }
 failed() {
+	# The trap runs once, to the end: a failing command here would end it early.
+	trap - ERR
+	set +e
 	local why
 	why=$(grep -v '^[-=][-=] ' "$log" | tail -n 1)
 	python3 "$installer" step "$now" failed "${why:-a step failed}" || true
@@ -63,12 +66,17 @@ install -d -m 755 "$home"
 rm -f /run/carrel/progress.json
 
 # The console shows the steps, so nobody needs to sign in to see them. It
-# gives the login prompt back once a person presses Enter at the end.
-systemctl stop getty@tty1.service || true
-systemd-run --quiet --collect --unit=carrel-install-screen -p TTYPath=/dev/tty1 -p StandardInput=tty \
-	-p StandardOutput=tty -p TTYReset=yes -E TERM=linux -E LANG=C.UTF-8 \
-	/bin/sh -c "python3 $installer watch; systemctl start getty@tty1.service" ||
-	systemctl start getty@tty1.service || true
+# gives the login prompt back once a person presses Enter at the end. Run
+# again from a terminal, the terminal shows how it ends instead.
+if [[ ! -t 3 ]]; then
+	systemctl stop carrel-install-screen.service 2>/dev/null || true
+	systemctl reset-failed carrel-install-screen.service 2>/dev/null || true
+	systemctl stop getty@tty1.service || true
+	systemd-run --quiet --collect --unit=carrel-install-screen -p TTYPath=/dev/tty1 -p StandardInput=tty \
+		-p StandardOutput=tty -p TTYReset=yes -E TERM=linux -E LANG=C.UTF-8 \
+		/bin/sh -c "python3 $installer watch; systemctl start getty@tty1.service" ||
+		systemctl start getty@tty1.service || true
+fi
 
 if [[ -s /etc/carrel/boot-entry ]] && [[ -d /sys/firmware/efi ]]; then
 	entry=$(cat /etc/carrel/boot-entry)
@@ -128,7 +136,7 @@ chmod 755 /usr/local/sbin/carrel-setup
 address=$(python3 -c 'import json; print(json.load(open("/etc/carrel/site.json"))["nodes"][0]["address"])')
 if [[ ! -f $answers ]]; then
 	# An agent config may leave the control plane for later.
-	python3 "$installer" step 7 done "carrel $tag is installed at $address."$'\n'"Next: run carrel-setup. It asks for the name and the sign-in of this site."
+	python3 "$installer" step 7 "done" "carrel $tag is installed at $address."$'\n'"Next: run carrel-setup. It asks for the name and the sign-in of this site."
 	# The report token reports this install only.
 	rm -f /etc/carrel/report.json
 	say "carrel $tag is installed on this machine, at $address." \
@@ -141,6 +149,7 @@ fi
 origin=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("origin", ""))' "$answers")
 step 6 "starting the control plane at $origin"
 CARREL_INSTALL_SCREEN=1 python3 "$scripts/carrel-setup.py" --answers "$answers"
-python3 "$installer" step 7 done "carrel answers at $origin"$'\n'"This machine is $address. Sign in at $origin with your account."
+python3 "$installer" step 7 "done" "carrel answers at $origin"$'\n'"This machine is $address. Sign in at $origin with your account."
 rm -f /etc/carrel/report.json
+say "carrel answers at $origin. This machine is $address."
 echo "== $(date -Is) first-boot.sh done"

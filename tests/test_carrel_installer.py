@@ -87,6 +87,17 @@ def test_an_agent_config_with_an_unknown_key_or_half_a_pair_is_refused():
     assert installer.check_agent([]) == ["it is not a JSON object"]
 
 
+def test_an_agent_config_gets_its_certificate_one_way_and_names_real_groups():
+    named = {**GOOD, "origin": "https://carrel.example.org", "issuer": "https://sso.example.org"}
+    both = {**named, "cloudflare_token": "t" * 40, "certificate_pem": "c", "key_pem": "k"}
+    assert any("not both" in p for p in installer.check_agent(both))
+    token = {**named, "cloudflare_token": "t" * 40}
+    assert installer.check_agent({**token, "cloudflare_zone": "0123456789abcdef0123456789abcdef"}) == []
+    assert any("zone id" in p for p in installer.check_agent({**token, "cloudflare_zone": "example.org"}))
+    assert any("admin_group" in p for p in installer.check_agent({**GOOD, "admin_group": ""}))
+    assert any("member_group" in p for p in installer.check_agent({**GOOD, "member_group": 3}))
+
+
 def test_the_check_agent_command_says_why(tmp_path):
     good, bad = tmp_path / "good.json", tmp_path / "bad.json"
     good.write_text(json.dumps(GOOD))

@@ -242,6 +242,9 @@ def cloudflare_fetch(url, token):
         return json.loads(e.read() or b"{}")
 
 
+ANSWERS_PAIR = ("answers-fullchain.pem", "answers-privkey.pem")
+
+
 def load_answers(path):
     """The values in an answers file, as the flags would give them (#1529).
 
@@ -257,7 +260,7 @@ def load_answers(path):
         raise SystemExit(f"carrel-setup: {path} holds certificate_pem and key_pem together or neither")
     if data.get("certificate_pem"):
         WORK.mkdir(mode=0o700, parents=True, exist_ok=True)
-        for key, name in (("certificate", "answers-fullchain.pem"), ("key", "answers-privkey.pem")):
+        for key, name in zip(("certificate", "key"), ANSWERS_PAIR):
             file = WORK / name
             file.touch(mode=0o600)
             file.write_text(data[f"{key}_pem"])
@@ -726,6 +729,8 @@ def setup(args):
         raise SystemExit("carrel-setup: run as root")
     if values.get("cloudflare_token_file"):
         values["cloudflare_token"] = Path(values["cloudflare_token_file"]).read_text().strip()
+        if not values["cloudflare_token"]:
+            raise SystemExit(f"carrel-setup: {values['cloudflare_token_file']} is empty: it holds the Cloudflare token")
     if values.get("cloudflare_token") and not values.get("cloudflare_zone") and not certificate:
         host = urlsplit(values.get("origin", "")).hostname or ""
         zone, why = cloudflare_zone_id(values["cloudflare_token"], host, cloudflare_fetch)
@@ -894,7 +899,13 @@ def main(argv=None):
             derived["issuer_addresses"] = kept
         print(json.dumps(derived, indent=2))
         return
-    setup(args)
+    try:
+        setup(args)
+    finally:
+        # A pair from an answers file is in CT 100 by now, or the run failed and
+        # the next one writes it again from the answers file.
+        for name in ANSWERS_PAIR:
+            (WORK / name).unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

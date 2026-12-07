@@ -89,6 +89,7 @@ AGENT_KEYS = {
 # The keys carrel-setup reads from the answers file.
 SETUP_KEYS = AGENT_KEYS - {"disk_serial", "report_url", "report_token", "root_password_hash", "root_ssh_keys"}
 MIN_PASSWORD = 12
+DISKS_SHOWN = 6
 
 
 def log(*parts):
@@ -115,10 +116,20 @@ def setup_module():
 # ---------------------------------------------------------------- answers
 
 
+def url_parts(url):
+    """urlsplit, or None for what is not a URL: a bad port or bracket raises in urlsplit."""
+    try:
+        parts = urlsplit(url) if isinstance(url, str) else None
+        _ = parts and parts.port
+    except ValueError:
+        return None
+    return parts
+
+
 def origin_fault(origin):
     """Why origin cannot be a carrel's web address: "" when it can."""
-    parts = urlsplit(origin)
-    if parts.scheme != "https" or not parts.hostname:
+    parts = url_parts(origin)
+    if parts is None or parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
         return "an https URL, such as https://carrel.example.org"
     if parts.path not in ("", "/") or parts.query or parts.fragment or parts.port:
         return "only https:// and a name, with nothing after it"
@@ -128,8 +139,8 @@ def origin_fault(origin):
 
 
 def issuer_fault(issuer):
-    parts = urlsplit(issuer)
-    if parts.scheme != "https" or not parts.hostname or parts.query or parts.fragment:
+    parts = url_parts(issuer)
+    if parts is None or parts.scheme != "https" or not parts.hostname or parts.query or parts.fragment or parts.username:
         return "an https URL, such as https://sso.example.org/realms/lab"
     return ""
 
@@ -165,6 +176,14 @@ def check_agent(config):
             problems.append("origin needs cloudflare_token, or certificate_pem with key_pem")
         if bool(config.get("certificate_pem")) != bool(config.get("key_pem")):
             problems.append("certificate_pem and key_pem go together")
+        if placed and config.get("cloudflare_token"):
+            problems.append("cloudflare_token or certificate_pem with key_pem: one way to get the certificate, not both")
+    zone = config.get("cloudflare_zone")
+    if zone is not None and not re.fullmatch(r"[0-9a-f]{32}", str(zone)):
+        problems.append("cloudflare_zone is a zone id, 32 lowercase hex digits")
+    for group in ("admin_group", "member_group"):
+        if group in config and not (isinstance(config[group], str) and config[group].strip()):
+            problems.append(f"{group} is a group name; leave it out for the default")
     if config.get("issuer") and issuer_fault(config["issuer"]):
         problems.append(f"issuer is {issuer_fault(config['issuer'])}")
     return problems
@@ -220,7 +239,7 @@ def disks(listed=None):
     """The disks the install may erase: never the medium this runs from (it is mounted)."""
     if listed is None:
         listed = subprocess.run(
-            ["lsblk", "-J", "-b", "-o", "NAME,SIZE,MODEL,SERIAL,TYPE,TRAN,FSTYPE,MOUNTPOINT"],
+            ["lsblk", "-J", "-b", "-o", "NAME,SIZE,MODEL,SERIAL,TYPE,TRAN,FSTYPE,MOUNTPOINT,MOUNTPOINTS"],
             capture_output=True,
             text=True,
             check=True,
@@ -230,7 +249,7 @@ def disks(listed=None):
         if d.get("type") != "disk" or d["name"].startswith(("loop", "sr", "zram", "ram", "fd")):
             continue
         kids = d.get("children") or []
-        if d.get("mountpoint") or any(k.get("mountpoint") for k in kids):
+        if mounted_under(d):
             continue
         kinds = sorted({k.get("fstype") for k in kids if k.get("fstype")} | ({d["fstype"]} if d.get("fstype") else set()))
         found.append(
@@ -245,6 +264,13 @@ def disks(listed=None):
             }
         )
     return found
+
+
+def mounted_under(device):
+    """Whether device or anything under it (a partition, an LVM volume on it) is mounted."""
+    if device.get("mountpoint") or any(device.get("mountpoints") or []):
+        return True
+    return any(mounted_under(k) for k in device.get("children") or [])
 
 
 def by_serial(found, serial):
@@ -366,11 +392,21 @@ class Console:
         if timeout is not None and not select.select([self.fd], [], [], timeout)[0]:
             return None
         b = os.read(self.fd, 1)
+        if b == b"":
+            raise SystemExit("carrel-installer: the console closed")
         if b == b"\x1b":
-            if select.select([self.fd], [], [], 0.05)[0]:
-                rest = os.read(self.fd, 2)
-                return {b"[A": "up", b"[B": "down", b"[C": "right", b"[D": "left"}.get(rest, "esc")
-            return "esc"
+            if not select.select([self.fd], [], [], 0.05)[0]:
+                return "esc"
+            seq = os.read(self.fd, 1)
+            if seq in (b"[", b"O"):
+                # A CSI sequence ends with a byte from @ to ~: read it whole, so Delete
+                # or Home is no Esc and leaves no ~ behind.
+                while select.select([self.fd], [], [], 0.05)[0]:
+                    c = os.read(self.fd, 1)
+                    seq += c
+                    if not c or 0x40 <= c[0] <= 0x7E:
+                        break
+            return {b"[A": "up", b"[B": "down", b"[C": "right", b"[D": "left", b"OA": "up", b"OB": "down"}.get(seq, "other")
         return {b"\r": "enter", b"\n": "enter", b"\x7f": "backspace", b"\x08": "backspace", b"\t": "tab", b"\x15": "clear"}.get(
             b, b.decode(errors="replace")
         )
@@ -537,7 +573,11 @@ def disk_lines(found, sel, typed, error):
     lines = header()
     lines.append([T("? ", Console.ACCENT, True), T("Install on which disk? All of it is erased.", Console.TEXT, True)])
     lines.append([])
-    for i, d in enumerate(found):
+    # 6 disks fit on the 28 rows with the prompt; more scroll with the choice.
+    first = min(max(sel - 2, 0), max(len(found) - DISKS_SHOWN, 0))
+    if first:
+        lines.append([T(f"  ↑ {first} more", Console.DIM)])
+    for i, d in list(enumerate(found))[first : first + DISKS_SHOWN]:
         on = i == sel
         state = f"{d['parts']} partitions: {', '.join(d['kinds']) or 'unknown'}" if d["parts"] or d["kinds"] else "empty"
         lines.append(
@@ -547,6 +587,8 @@ def disk_lines(found, sel, typed, error):
             ]
         )
         lines.append([T(" " * 12), T(f"serial {d['serial'] or 'none'}, {d['bus'] + ', ' if d['bus'] else ''}", Console.DIM), T(state, Console.BAD if state != "empty" else Console.DIM)])
+    if len(found) > first + DISKS_SHOWN:
+        lines.append([T(f"  ↓ {len(found) - first - DISKS_SHOWN} more", Console.DIM)])
     lines.append([])
     d = found[sel]
     lines.append([T("! ", Console.BAD, True), T(f"Type {d['name']} to erase it: ", Console.TEXT), T(typed + "_", Console.BAD, True)])
@@ -752,7 +794,7 @@ def boot_entries(listed=None):
     """The numbers of the firmware's boot entries named carrel."""
     if listed is None:
         listed = subprocess.run(["efibootmgr"], capture_output=True, text=True, check=False).stdout
-    return {line[4:8] for line in listed.splitlines() if re.match(r"Boot[0-9A-F]{4}\*? carrel\t", line)}
+    return {line[4:8] for line in listed.splitlines() if re.match(r"Boot[0-9A-F]{4}\*? carrel(\t|$)", line)}
 
 
 def boot_once(disk, target):
@@ -786,7 +828,10 @@ def boot_once(disk, target):
         log("efibootmgr -C failed", made.returncode, made.stdout, made.stderr)
         return ""
     entry = entries[0]
-    subprocess.run(["efibootmgr", "-n", entry], check=False, capture_output=True)
+    if subprocess.run(["efibootmgr", "-n", entry], check=False, capture_output=True).returncode:
+        log("efibootmgr -n failed for", entry)
+        subprocess.run(["efibootmgr", "-b", entry, "-B"], check=False, capture_output=True)
+        return ""
     return entry
 
 
@@ -806,14 +851,18 @@ def finish(con, how, seconds, lines):
 
 def install(answers):
     agent = None
-    if AGENT.exists():
-        agent = json.loads(AGENT.read_text())
     with Console() as con:
         try:
+            if AGENT.exists():
+                try:
+                    agent = json.loads(AGENT.read_text())
+                except ValueError as e:
+                    agent = {}
+                    raise SystemExit(f"the agent config is not JSON: {e}") from e
             return agent_install(con, answers, agent) if agent is not None else person_install(con, answers)
-        except SystemExit:
-            raise
-        except Exception as e:  # noqa: BLE001 (shown on the screen and in the log, then the machine restarts)
+        except (Exception, SystemExit) as e:  # shown on the screen and in the log, then the machine restarts
+            if isinstance(e, SystemExit) and agent is None:
+                raise
             log("crashed:", repr(e))
             if agent is not None:
                 Reporter(agent.get("report_url"), agent.get("report_token"))(0, "failed", 0.0, f"the installer crashed: {e}", force=True)
@@ -830,7 +879,8 @@ def person_install(con, answers):
         disk = choose_disk(con, found)
         if disk:
             break
-        values = {k: v for k, v in values.items() if k not in ("password", "password_again")}
+        # The zone was found for these answers; a changed address or token finds it again.
+        values = {k: v for k, v in values.items() if k not in ("password", "password_again", "cloudflare_zone")}
     Path(answers).write_text(with_disk(Path(answers).read_text(), disk["name"]))
     note = "It restarts once by itself; you can leave it now."
     code, step, _ = run_official(con, answers, lambda *a, **k: None, note)
@@ -855,8 +905,8 @@ def agent_install(con, answers, config):
     if disk:
         values = {k: v for k, v in config.items() if k in SETUP_KEYS | {"report_url", "report_token"}}
         for key, default in DEFAULT_GROUPS.items():
-            if values.get("issuer"):
-                values.setdefault(key, default)
+            if values.get("issuer") and not values.get(key):
+                values[key] = default
         con.frame(progress_lines(0, 0.6, "checking the issuer and the Cloudflare token", since, note))
         key, fault = check_answers(values)
         if key:
@@ -873,7 +923,11 @@ def agent_install(con, answers, config):
         return finish(con, "reboot", 30, failed_lines(step, why, [f"The log is {LOG}."]))
     root = {"hash": config.get("root_password_hash"), "keys": config.get("root_ssh_keys") or []}
     entry = hand_over(disk["name"], values, root)
-    report(4, "restarting", 0.0, f"the new system starts next{f' (boot entry {entry}, once)' if entry else ''}", force=True)
+    if not entry and Path("/sys/firmware/efi").is_dir():
+        why = f"Proxmox VE is on {disk['name']}, but no boot entry for it could be made: the machine starts its old system"
+        report(4, "failed", 0.0, why, force=True)
+        return finish(con, "reboot", 30, failed_lines(4, why, [f"The log is {LOG}."]))
+    report(4, "restarting", 0.0, f"the new system starts next (boot entry {entry}, once)" if entry else "the new system starts next", force=True)
     return 0
 
 

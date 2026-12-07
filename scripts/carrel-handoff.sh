@@ -37,35 +37,51 @@ done
 [[ -n $url && -n $spare && -n $target ]] || die "--iso-url, --iso-sha256, --spare-serial and --target-serial are required"
 [[ $sum =~ ^[0-9a-f]{64}$ ]] || die "--iso-sha256 is the image's SHA-256, 64 lowercase hex digits"
 [[ -d /sys/firmware/efi ]] || die "this machine did not start with UEFI: BootNext needs it"
-for tool in efibootmgr lsblk sfdisk curl sha256sum dd; do
+for tool in efibootmgr lsblk sfdisk curl sha256sum dd python3 mount; do
 	command -v "$tool" >/dev/null || die "$tool is not installed"
 done
 
-# The one disk with this serial: never a guess by name or by order.
+# The one disk with this serial: never a guess by name or by order. lsblk's
+# JSON keeps a serial with spaces in it whole.
 disk_of() {
 	local hits
-	hits=$(lsblk -dn -o NAME,SERIAL,TYPE | awk -v s="$1" '$2 == s && $3 == "disk" {print "/dev/" $1}')
+	hits=$(lsblk -dJ -o NAME,SERIAL,TYPE | python3 -c 'import json, sys
+for d in json.load(sys.stdin)["blockdevices"]:
+    if d["type"] == "disk" and (d["serial"] or "").strip() == sys.argv[1]:
+        print("/dev/" + d["name"])' "$1")
 	[[ $(grep -c . <<<"$hits") == 1 ]] || die "serial $1 matches $(grep -c . <<<"$hits") disks: $(lsblk -dn -o NAME,SERIAL | paste -sd, -)"
 	echo "$hits"
 }
 spare_disk=$(disk_of "$spare")
 target_disk=$(disk_of "$target")
 [[ $spare_disk != "$target_disk" ]] || die "the spare and the target are the same disk, $spare_disk"
-root_source=$(findmnt -no SOURCE /)
+# btrfs names its subvolume after the device: /dev/sda2[/@].
+root_source=$(findmnt -no SOURCE / | sed 's/\[.*\]$//')
 [[ $root_source == /dev/* ]] || die "the running system's root is $root_source, not a disk partition this script can check"
 running=/dev/$(lsblk -rnso NAME,TYPE "$root_source" | awk '$2 == "disk" {print $1; exit}')
 for disk in "$spare_disk" "$target_disk"; do
 	[[ $disk != "$running" ]] || die "$disk holds the running system"
 	! lsblk -no MOUNTPOINTS "$disk" | grep -q . || die "$disk has a mounted filesystem"
-	! pvs --noheadings -o pv_name 2>/dev/null | grep -q "^ *$disk" || die "$disk is in an LVM volume group of this system"
+	# The disk itself or one of its partitions: /dev/sda1 but not /dev/sdaa.
+	! pvs --noheadings -o pv_name 2>/dev/null | grep -qE "^ *$disk(p?[0-9]+)? *$" || die "$disk is in an LVM volume group of this system"
 	! lsblk -no FSTYPE "$disk" | grep -qxE 'zfs_member|linux_raid_member' || die "$disk is part of a ZFS pool or a RAID array"
+	if command -v zpool >/dev/null && zpool status -P 2>/dev/null | grep -qE "^\s+$disk(p?[0-9]+|-part[0-9]+)?\s"; then
+		die "$disk is in a ZFS pool of this system"
+	fi
 done
 echo "the image goes on $spare_disk ($spare); the install erases $target_disk ($target)"
 
 work=$(mktemp -d /var/tmp/carrel-handoff.XXXXXX)
-trap 'rm -rf "$work"' EXIT
+trap 'umount "$work/iso" 2>/dev/null; rm -rf "$work"' EXIT
 curl -fsSL -o "$work/carrel.iso" "$url" || die "cannot fetch $url"
 echo "$sum  $work/carrel.iso" | sha256sum -c --strict --quiet 2>/dev/null || die "the image at $url does not match $sum"
+# The image erases the disk its own config names: that must be the target here.
+mkdir "$work/iso"
+mount -o loop,ro "$work/carrel.iso" "$work/iso" || die "cannot open the image to read its agent config"
+named_serial=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("disk_serial", ""))' "$work/iso/carrel/agent.json" 2>/dev/null || true)
+umount "$work/iso"
+[[ -n $named_serial ]] || die "the image at $url holds no agent config: make it with make-install-image.sh --agent-config"
+[[ $named_serial == "$target" ]] || die "the image erases the disk with serial $named_serial, not --target-serial $target"
 dd if="$work/carrel.iso" of="$spare_disk" bs=4M conv=fsync status=none
 partprobe "$spare_disk" 2>/dev/null || true
 udevadm settle 2>/dev/null || true
@@ -82,9 +98,14 @@ efibootmgr -q -C -d "$spare_disk" -p "$number" -L "$label" -l '\EFI\BOOT\BOOTX64
 # The new one, not one an earlier run left.
 entry=$(comm -13 <(echo "$old_entries") <(named))
 [[ $(grep -c . <<<"$entry") == 1 ]] || die "efibootmgr made no single new entry named $label"
-efibootmgr -q -n "$entry"
 after=$(efibootmgr | sed -n 's/^BootOrder: //p')
-[[ $before == "$after" ]] || die "BootOrder changed from $before to $after: the firmware did not take -C"
+if [[ $before != "$after" ]]; then
+	# Put it back before anything starts the image on every boot.
+	efibootmgr -q -b "$entry" -B || true
+	if [[ -n $before ]]; then efibootmgr -q -o "$before" || true; fi
+	die "BootOrder changed from $before to $after: the firmware did not take -C, so the entry is gone again"
+fi
+efibootmgr -q -n "$entry"
 echo "BootNext=$entry; BootOrder stays $after"
 if ((reboot)); then
 	systemctl reboot
