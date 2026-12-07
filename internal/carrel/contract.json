@@ -6447,6 +6447,49 @@
         "destructiveHint": false,
         "openWorldHint": false
       }
+    },
+    {
+      "name": "org_create",
+      "description": "Admin: give an organization a name under orgs.domain. Returns a claim code shown only now: the box trades it once, within 7 days, for its web address, sign-in values and a DNS token for its own zone (carrel-setup --claim). Add realm_labs_line to realm/labs in carrel-auth so its people can sign in.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,30}$",
+            "description": "The organization's name: its zone is <name>.<orgs.domain>."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "description": "Preview only: the values without a claim code, and nothing is stored."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "org_list",
+      "description": "Admin: list organizations with names on this site, and whether each has claimed its name.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
     }
   ],
   "admin_tools": [
@@ -6476,7 +6519,9 @@
     "site_access_update",
     "install_create",
     "install_get",
-    "install_list"
+    "install_list",
+    "org_create",
+    "org_list"
   ],
   "mutations": [
     "app_deploy",
@@ -6563,7 +6608,8 @@
     "site_revoke",
     "site_access_update",
     "site_request",
-    "install_create"
+    "install_create",
+    "org_create"
   ],
   "async_tools": [
     "deployment_apply",
@@ -6838,7 +6884,9 @@
       "site_access_update",
       "install_create",
       "install_get",
-      "install_list"
+      "install_list",
+      "org_create",
+      "org_list"
     ]
   }
 }

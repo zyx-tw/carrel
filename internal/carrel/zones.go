@@ -24,6 +24,8 @@ type zoneAccess struct {
 	Name  string
 	ID    string
 	Token string
+	// API is where the zone's records are, when not Config.CloudflareAPI.
+	API string
 }
 
 // zoneRecord is an added zone, kept in the site table.
@@ -43,7 +45,7 @@ var zonePattern = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a
 // maintenance removes them on a site with no gateway too (#991).
 func (e *Execution) siteZone() zoneAccess {
 	e.P.requireNamed("site_names")
-	z := zoneAccess{Name: specialZone, ID: e.P.Config.CloudflareZone, Token: e.P.Config.CloudflareToken}
+	z := zoneAccess{Name: specialZone, ID: e.P.Config.CloudflareZone, Token: e.P.Config.CloudflareToken, API: e.P.Config.CloudflareZoneAPI}
 	requireProviderKeys(z)
 	return z
 }
@@ -289,7 +291,9 @@ func (e *Execution) zoneLookup(token, name string) D {
 	// The token must find exactly this zone and read its records. A token
 	// Cloudflare refuses is the caller's to fix, not a retry.
 	var found []D
-	if err := attempt(func() { found = dicts(e.cloudflare(token, "GET", "/zones?name="+url.QueryEscape(name), nil)["result"]) }); err != nil {
+	if err := attempt(func() {
+		found = dicts(e.cloudflare(e.P.Config.CloudflareAPI, token, "GET", "/zones?name="+url.QueryEscape(name), nil)["result"])
+	}); err != nil {
 		if f, ok := err.(Failure); ok && integer(obj(f.Result["error"])["http_status"]) >= 400 && integer(obj(f.Result["error"])["http_status"]) < 500 && integer(obj(f.Result["error"])["http_status"]) != 429 {
 			fail("invalid", "Cloudflare refused the token", D{"recovery": "revise_request"})
 		}

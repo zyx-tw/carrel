@@ -89,6 +89,16 @@ AGENT_KEYS = {
     "cloudflare_token",
     "certificate_pem",
     "key_pem",
+    "claim_code",
+    "main_site",
+}
+# A claim code from the main site gives the name and the sign-in (#1547).
+CLAIM_CODE = r"ccc_[A-Za-z0-9_-]{20,}"
+CLAIMED_KEYS = {"origin", "domain", "issuer", "admin_group", "member_group", "client_id", "audience", "username_claim"} | {
+    "cloudflare_zone",
+    "cloudflare_token",
+    "certificate_pem",
+    "key_pem",
 }
 # The keys carrel-setup reads from the answers file.
 SETUP_KEYS = AGENT_KEYS - {"disk_serial", "report_url", "report_token", "root_password_hash", "root_ssh_keys"}
@@ -178,6 +188,16 @@ def check_agent(config):
         problems.append("root_ssh_keys is a list of public keys")
     if not hashed and not keys:
         problems.append("root_password_hash or root_ssh_keys: without one nobody signs in as root")
+    if config.get("claim_code"):
+        if not re.fullmatch(CLAIM_CODE, str(config["claim_code"])):
+            problems.append("claim_code is the code org_create gave, ccc_ and then letters and digits")
+        given = sorted(k for k in CLAIMED_KEYS if config.get(k))
+        if given:
+            problems.append(f"claim_code gives the name and the sign-in: leave out {', '.join(given)}")
+    elif config.get("main_site"):
+        problems.append("main_site only works with claim_code")
+    if config.get("main_site") and urlsplit(str(config["main_site"])).scheme != "https":
+        problems.append("main_site is an https URL")
     if bool(config.get("origin")) != bool(config.get("issuer")):
         problems.append("origin and issuer go together: carrel-setup needs both, and it runs after the erase")
     if config.get("origin"):
@@ -200,7 +220,7 @@ def check_agent(config):
         if group in config and not (isinstance(config[group], str) and config[group].strip()):
             problems.append(f"{group} is a group name; leave it out for the default")
     if not config.get("origin"):
-        orphans = sorted(k for k in SETUP_KEYS - {"origin", "issuer"} if config.get(k))
+        orphans = sorted(k for k in SETUP_KEYS - {"origin", "issuer", "claim_code", "main_site"} if config.get(k))
         if orphans:
             problems.append(f"{', '.join(orphans)} only work with origin and issuer")
     elif config.get("domain"):
@@ -556,6 +576,7 @@ def wrap(text, width):
 # ---------------------------------------------------------------- questions
 
 FIELDS = [
+    ("claim_code", "Claim code", "from the main site's admin; Enter to give your own", False),
     ("origin", "Web address", "such as https://carrel.example.org", False),
     ("cloudflare_token", "Cloudflare token", "with Zone Read and DNS Edit on that name's zone", True),
     ("issuer", "Sign-in issuer", "the OpenID Connect issuer people sign in with", False),
@@ -570,7 +591,16 @@ FIELDS = [
 assert all(len(hint) <= 52 for _, _, hint, _ in FIELDS)
 
 
+def fields(values):
+    """The questions still asked: a claim code leaves only the root password."""
+    if values.get("claim_code"):
+        return [f for f in FIELDS if f[0] in ("claim_code", "password", "password_again")]
+    return FIELDS
+
+
 def field_fault(key, value, values):
+    if key == "claim_code" and value and not re.fullmatch(CLAIM_CODE, value):
+        return "the code as the main site's admin gave it, starting ccc_"
     if key == "origin":
         return origin_fault(value)
     if key == "issuer":
@@ -588,10 +618,11 @@ def field_fault(key, value, values):
 
 def questions_lines(values, at, typed, error):
     lines = header()
-    for i, (key, label, hint, secret) in enumerate(FIELDS):
+    for i, (key, label, hint, secret) in enumerate(fields(values)):
         value = values.get(key, "")
         shown = "•" * min(len(value), 24) if secret else value
         if i < at:
+            shown = shown or "none"
             lines.append([T("√ ", Console.OK, True), T(f"{label + ':':<22}"), T(shown[:50], Console.ACCENT)])
         elif i == at:
             now = "•" * min(len(typed), 40) if secret else typed[-50:]
@@ -625,16 +656,17 @@ def ask(con, values=None):
     values = dict(values or {})
     at, typed, error = 0, "", ""
     while True:
-        if at == len(FIELDS):
+        asked = fields(values)
+        if at == len(asked):
             con.frame([*header(), [T("  Checking the issuer and the Cloudflare token...", Console.DIM)]])
             key, why = check_answers(values)
             if not key:
                 return values
-            at = [k for k, *_ in FIELDS].index(key)
+            at = [k for k, *_ in asked].index(key)
             typed, error = "", why
             values.pop(key, None)
             continue
-        key = FIELDS[at][0]
+        key = asked[at][0]
         con.frame(questions_lines(values, at, typed, error))
         k = con.key()
         if k == "enter":
@@ -643,7 +675,7 @@ def ask(con, values=None):
                 value = value.rstrip("/")
             fault = field_fault(key, value, values)
             if fault:
-                error = f"{FIELDS[at][1]}: {fault}"
+                error = f"{asked[at][1]}: {fault}"
                 if key == "password_again":
                     values.pop("password", None)
                     at, typed = at - 1, ""
@@ -651,8 +683,8 @@ def ask(con, values=None):
             values[key], at, typed, error = value, at + 1, "", ""
         elif k == "up" and at > 0:
             at -= 1
-            typed = "" if FIELDS[at][3] else values.get(FIELDS[at][0], "")
-            values.pop(FIELDS[at][0], None)
+            typed = "" if asked[at][3] else values.get(asked[at][0], "")
+            values.pop(asked[at][0], None)
         elif k == "esc":
             values, at, typed, error = {}, 0, "", ""
         elif k == "backspace":

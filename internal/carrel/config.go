@@ -52,9 +52,13 @@ type Config struct {
 	CloudflareZone  string `json:"cloudflare_zone,omitempty"`
 	CloudflareToken string `json:"cloudflare_token,omitempty"`
 	CloudflareAPI   string `json:"cloudflare_api,omitempty"`
-	CertificateDir  string `json:"certificate_dir,omitempty"`
-	ZoneDir         string `json:"zone_dir,omitempty"`
-	SourceDir       string `json:"source_dir,omitempty"`
+	// CloudflareZoneAPI, when set, is where CloudflareZone's records are
+	// written instead of CloudflareAPI: the main site, for a name an
+	// organization claimed (#1547). Added zones keep CloudflareAPI.
+	CloudflareZoneAPI string `json:"cloudflare_zone_api,omitempty"`
+	CertificateDir    string `json:"certificate_dir,omitempty"`
+	ZoneDir           string `json:"zone_dir,omitempty"`
+	SourceDir         string `json:"source_dir,omitempty"`
 	// Import* tell a source's Proxmox where machine_import moves a guest to
 	// (PLAN 10.6): the target node's API address (host or host:port), the
 	// configured node behind that address (remote migration lands the guest
@@ -122,6 +126,10 @@ type Config struct {
 	// people sign in and call whoami, and nothing runs machines (#1479).
 	// It needs no_gateway and an empty nodes list.
 	NoMachines bool `json:"no_machines,omitempty"`
+	// Orgs, on the main site, lets organizations claim a name under
+	// Orgs.Domain with a claim code (orgs.go, #1547). The main site's own
+	// Cloudflare zone and token must hold that domain.
+	Orgs *OrgsConfig `json:"orgs,omitempty"`
 	// TrustedProxy is the one address whose X-Forwarded-For names the
 	// client: the site's gateway, 10.200.0.2 by default. The main site sits
 	// behind the zyx gateway instead.
@@ -718,4 +726,13 @@ func (c Config) registeredDomain(name string) string {
 	}
 	labels := strings.Split(strings.TrimSuffix(name, "."+c.Domain), ".")
 	return labels[len(labels)-1] + "." + c.Domain
+}
+
+// OrgsConfig is where organizations get their names and sign-in (#1547).
+type OrgsConfig struct {
+	// Domain is the base every organization's zone sits under:
+	// <org>.<domain>, with carrel at carrel.<org>.<domain>.
+	Domain string `json:"domain"`
+	// Issuer people of every organization sign in with; empty is the site's own.
+	Issuer string `json:"issuer,omitempty"`
 }

@@ -25,12 +25,15 @@ func (e *Execution) CF(method, path string, body any) D {
 // cfIn reads or writes a DNS record of zone z.
 func (e *Execution) cfIn(z zoneAccess, method, path string, body any) D {
 	requireProviderKeys(z)
-	return e.cloudflare(z.Token, method, "/zones/"+z.ID+"/dns_records"+path, body)
+	base := z.API
+	if base == "" {
+		base = e.P.Config.CloudflareAPI
+	}
+	return e.cloudflare(base, z.Token, method, "/zones/"+z.ID+"/dns_records"+path, body)
 }
 
-// cloudflare calls the Cloudflare API with token.
-func (e *Execution) cloudflare(token, method, path string, body any) D {
-	base := e.P.Config.CloudflareAPI
+// cloudflare calls the Cloudflare API at base with token.
+func (e *Execution) cloudflare(base, token, method, path string, body any) D {
 	var data io.Reader
 	if body != nil {
 		data = bytes.NewReader(encoded(body))

@@ -514,6 +514,9 @@ func goldenScenario(g *goldenRun) {
 	call("admin", "install_create", D{"name": "server5", "disk_serial": "ZK30MJVP", "dry_run": true}, admin)
 	call("admin", "install_list", D{}, admin)
 	call("admin", "install_get", D{"install_id": "ins_0000000000000000"}, admin)
+	// Without orgs.domain the site gives no names.
+	call("admin", "org_create", D{"name": "nycu", "dry_run": true}, admin)
+	call("admin", "org_list", D{}, admin)
 
 	call("apps", "app_create", D{"machine": "web", "name": "site", "repo": "alice/site", "start": "./run", "port": 8080, "dry_run": true}, alice)
 	call("apps", "app_create", D{"machine": "web", "name": "site", "repo": "alice/site", "start": "./run", "port": 8080}, alice)
