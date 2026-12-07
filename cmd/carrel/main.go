@@ -31,6 +31,8 @@ func main() {
 	moveFrozenBack := flag.Bool("move-frozen-back", false, "Move the frozen machine records back to core rows, for a rollback to a release before #720; run with carrel stopped")
 	trustHost := flag.String("trust-service-host-key", "", "Accept the new key a service host registered, as host=SHA256:fingerprint (#639)")
 	dryRun := flag.Bool("dry-run", false, "With -reseal-service-values: only count, change nothing")
+	invite := flag.String("invite-account", "", "On a site with no issuer: print a one-time link that sets up a passkey for this Carrel account, creating it if new; the way to the first admin")
+	inviteAdmin := flag.Bool("admin", false, "With -invite-account: make the account an admin")
 	checkConfig := flag.Bool("check-config", false, "Read and check the configuration, then exit; the installer runs it before it stops the running release (#1251)")
 	flag.Parse()
 	carrel.CheckingConfig = *checkConfig
@@ -80,7 +82,7 @@ func main() {
 	// The service holds this lock for its whole life, and the move back
 	// takes it too: neither runs while the other writes the snapshot rows.
 	// The backup and reseal modes run beside the service and skip it.
-	if !*backup && !*reseal && *trustHost == "" {
+	if !*backup && !*reseal && *trustHost == "" && *invite == "" {
 		lock, err := os.OpenFile(cfg.Database+".lock", os.O_CREATE|os.O_RDWR, 0o600)
 		if err == nil {
 			err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
@@ -128,6 +130,16 @@ func main() {
 		result, err := carrel.MoveSnapshotsBack(store)
 		if err != nil {
 			slog.Error("snapshot_move_back_failed", "error", err)
+			fatal()
+		}
+		_ = json.NewEncoder(os.Stdout).Encode(result)
+		telemetry.Close()
+		return
+	}
+	if *invite != "" {
+		result, err := carrel.InviteAccount(store, cfg, *invite, *inviteAdmin)
+		if err != nil {
+			slog.Error("invite_account_failed", "error", err)
 			fatal()
 		}
 		_ = json.NewEncoder(os.Stdout).Encode(result)

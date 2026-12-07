@@ -1,0 +1,505 @@
+package carrel
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"html"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/go-webauthn/webauthn/protocol"
+	"github.com/go-webauthn/webauthn/webauthn"
+)
+
+// A site with no issuer signs people in itself: Carrel accounts with
+// passkeys. Carrel is then its own issuer at <origin>/accounts. The OAuth
+// flows (the home page, an agent's authorization, the console) run as they
+// do with an external issuer; only three steps go here instead of over HTTP:
+// the sign-in page (authorizeURL), the token endpoint (upstream) and the
+// token check (localVerifier). A site with an issuer never reaches this file.
+//
+// Accounts live in the site table, so the schema does not change:
+//
+//	site(account, <sub>)            the account: username, state, admin, passkeys
+//	site(account_name, <username>)  the name, kept for good so nobody reuses it
+//
+// Tokens are opaque and stored, so each check reads the account: disabling
+// one ends its web session and its agents' tokens at their next call.
+
+const (
+	accountKind      = "account"
+	accountNameKind  = "account_name"
+	localAccessTTL   = 900
+	localRefreshTTL  = 30 * 24 * 3600
+	accountInviteTTL = 48 * 3600
+	// maxPendingAccounts bounds sign-ups waiting for an admin.
+	maxPendingAccounts = 20
+)
+
+// Account states. invited has no passkey yet; pending signed up and waits
+// for an admin; rejected keeps the name taken.
+const (
+	accountInvited  = "invited"
+	accountPending  = "pending"
+	accountActive   = "active"
+	accountDisabled = "disabled"
+	accountRejected = "rejected"
+)
+
+// account is a stored account as webauthn sees it.
+type account struct{ D }
+
+func (a account) WebAuthnID() []byte          { return []byte(str(a.D["sub"])) }
+func (a account) WebAuthnName() string        { return str(a.D["username"]) }
+func (a account) WebAuthnDisplayName() string { return str(a.D["username"]) }
+func (a account) WebAuthnCredentials() []webauthn.Credential {
+	var creds []webauthn.Credential
+	_ = json.Unmarshal([]byte(str(a.D["passkeys"])), &creds)
+	return creds
+}
+
+func (a account) setCredentials(creds []webauthn.Credential) {
+	b, err := json.Marshal(creds)
+	must(err)
+	a.D["passkeys"] = string(b)
+}
+
+// publicAccount is an account without its passkeys.
+func publicAccount(a D) D {
+	return D{"username": a["username"], "state": a["state"], "admin": boolean(a["admin"]), "created_at": a["created_at"]}
+}
+
+func accountGet(s *Store, sub string) D {
+	if sub == "" {
+		return nil
+	}
+	return s.SiteGet(accountKind, sub)
+}
+
+func accountByName(s *Store, name string) D {
+	n := s.SiteGet(accountNameKind, name)
+	if n == nil {
+		return nil
+	}
+	return accountGet(s, str(n["sub"]))
+}
+
+// accountsOpen says whether the site takes sign-ins: an active admin exists.
+// Until the first invitation is redeemed the site has no sign-in and no
+// sign-up, as before accounts existed.
+func accountsOpen(s *Store) bool {
+	for _, a := range s.SiteRows(accountKind) {
+		if a["state"] == accountActive && boolean(a["admin"]) {
+			return true
+		}
+	}
+	return false
+}
+
+func countAccounts(s *Store, state string) int {
+	n := 0
+	for _, a := range s.SiteRows(accountKind) {
+		if a["state"] == state {
+			n++
+		}
+	}
+	return n
+}
+
+// newAccount stores a fresh account. The caller holds a transaction.
+func newAccount(tx *Store, sub, name, state string, admin bool) account {
+	if !portalUsername.MatchString(name) {
+		fail("invalid", "A username is 1 to 64 lower-case letters, digits, dots, dashes or underscores, starting with a letter or digit", D{"recovery": "revise_request"})
+	}
+	if tx.SiteGet(accountNameKind, name) != nil {
+		fail("conflict", "That username is taken", D{"recovery": "revise_request"})
+	}
+	if sub == "" {
+		sub = "acct-" + random(16)
+	}
+	a := account{D{"sub": sub, "username": name, "state": state, "admin": admin, "created_at": time.Now().Unix(), "passkeys": "[]"}}
+	tx.SitePut(accountNameKind, name, D{"sub": a.D["sub"]})
+	tx.SitePut(accountKind, str(a.D["sub"]), a.D)
+	return a
+}
+
+// endAccountTokens drops every token of an account and its pending
+// invitations: after a disable, or when a new passkey replaces the old.
+func endAccountTokens(tx *Store, sub string) {
+	tx.Exec("DELETE FROM oauth WHERE kind IN ('local_access','local_refresh','local_code','account_invite') AND json_extract(data,'$.sub')=?", sub)
+}
+
+// inviteAccount gives an account a one-time link to set up a passkey,
+// creating the account when the name is new. A new link replaces the old one
+// and, once used, the passkeys the account had.
+func inviteAccount(tx *Store, origin, name string, admin bool) D {
+	a := accountByName(tx, name)
+	if a == nil {
+		a = newAccount(tx, "", name, accountInvited, admin).D
+	} else if admin && !boolean(a["admin"]) {
+		a["admin"] = true
+		tx.SitePut(accountKind, str(a["sub"]), a)
+	}
+	tx.Exec("DELETE FROM oauth WHERE kind='account_invite' AND json_extract(data,'$.sub')=?", a["sub"])
+	token := random(32)
+	tx.OAuthPut("account_invite", digest(token), D{"sub": a["sub"]}, accountInviteTTL)
+	return D{"account": publicAccount(a), "invite_url": origin + "/accounts/invite/" + token, "expires_in": accountInviteTTL}
+}
+
+// InviteAccount is carrel -invite-account: the way to the first admin, and
+// back in when the last admin lost their passkey.
+func InviteAccount(store *Store, cfg Config, name string, admin bool) (result D, err error) {
+	if cfg.Issuer != "" {
+		return nil, errors.New("this site signs people in with its issuer; add them there")
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			if f, ok := r.(Failure); ok {
+				err = errors.New(str(obj(f.Result["error"])["message"]))
+				return
+			}
+			panic(r)
+		}
+	}()
+	store.Transaction(func(tx *Store) { result = inviteAccount(tx, strings.TrimRight(cfg.Origin, "/"), name, admin) })
+	return result, nil
+}
+
+// localIssuer is Carrel as its own issuer.
+type localIssuer struct {
+	store        *Store
+	origin       string
+	issuer       string
+	clientID     string
+	organization string
+	wa           *webauthn.WebAuthn
+}
+
+func newLocalIssuer(store *Store, origin, clientID, organization string) *localIssuer {
+	u, err := url.Parse(origin)
+	must(err)
+	wa, err := webauthn.New(&webauthn.Config{RPID: u.Hostname(), RPDisplayName: "Carrel", RPOrigins: []string{origin}})
+	must(err)
+	return &localIssuer{store: store, origin: origin, issuer: origin + "/accounts", clientID: clientID, organization: organization, wa: wa}
+}
+
+// endpoint answers what upstream would send to an external issuer.
+func (l *localIssuer) endpoint(name string, v url.Values) (D, int) {
+	switch name {
+	case "token_endpoint":
+		return l.token(v)
+	case "revocation_endpoint":
+		l.store.Exec("DELETE FROM oauth WHERE kind IN ('local_access','local_refresh') AND id=?", digest(v.Get("token")))
+		return D{}, 200
+	}
+	return D{"error": "invalid_request"}, 400
+}
+
+func (l *localIssuer) token(v url.Values) (D, int) {
+	refused := D{"error": "invalid_grant"}
+	if v.Get("client_id") != l.clientID {
+		return D{"error": "invalid_client"}, 401
+	}
+	var sub string
+	switch v.Get("grant_type") {
+	case "authorization_code":
+		c := l.store.OAuthPop("local_code", digest(v.Get("code")))
+		if c == nil || v.Get("redirect_uri") != str(c["redirect"]) || !secureEqual(challenge(v.Get("code_verifier")), str(c["challenge"])) {
+			return refused, 400
+		}
+		sub = str(c["sub"])
+	case "refresh_token":
+		r := l.store.OAuthPop("local_refresh", digest(v.Get("refresh_token")))
+		if r == nil {
+			return refused, 400
+		}
+		sub = str(r["sub"])
+	default:
+		return D{"error": "unsupported_grant_type"}, 400
+	}
+	if a := accountGet(l.store, sub); a == nil || a["state"] != accountActive {
+		return refused, 400
+	}
+	access, refresh := random(32), random(32)
+	exp := time.Now().Unix() + localAccessTTL
+	l.store.Transaction(func(tx *Store) {
+		tx.OAuthPut("local_access", digest(access), D{"sub": sub, "exp": exp}, localAccessTTL)
+		tx.OAuthPut("local_refresh", digest(refresh), D{"sub": sub}, localRefreshTTL)
+	})
+	return D{"access_token": access, "token_type": "Bearer", "expires_in": localAccessTTL, "refresh_token": refresh, "refresh_expires_in": localRefreshTTL, "scope": "openid profile"}, 200
+}
+
+// localVerifier checks a token Carrel issued, and the account behind it.
+type localVerifier struct{ store *Store }
+
+func (v localVerifier) Verify(_ context.Context, token string) (D, error) {
+	t := v.store.OAuthGet("local_access", digest(token))
+	if t == nil {
+		return nil, errors.New("unknown token")
+	}
+	a := accountGet(v.store, str(t["sub"]))
+	if a == nil || a["state"] != accountActive {
+		return nil, errNoMembership
+	}
+	return D{"sub": a["sub"], "username": a["username"], "admin": boolean(a["admin"]), "projects": []string{}, "exp": int64(integer(t["exp"]))}, nil
+}
+
+// routes serves the sign-in, sign-up and invitation pages and their
+// passkey steps.
+func (l *localIssuer) routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /accounts/signin", l.signinPage)
+	mux.HandleFunc("POST /accounts/signin", l.json(l.signin))
+	mux.HandleFunc("GET /accounts/signup", l.signupPage)
+	mux.HandleFunc("POST /accounts/signup", l.json(l.signup))
+	mux.HandleFunc("GET /accounts/invite/{token}", l.invitePage)
+	mux.HandleFunc("POST /accounts/invite/{token}", l.json(l.invite))
+}
+
+// json runs a passkey step: a same-origin JSON request, answered in JSON.
+// A step fails with a message the page shows.
+func (l *localIssuer) json(step func(r *http.Request, body D) D) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !sameOrigin(r, l.origin) || r.Header.Get("Content-Type") != "application/json" {
+			jsonResponse(w, 403, D{"error": "forbidden"})
+			return
+		}
+		var body D
+		data, err := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+		if err != nil || json.Unmarshal(data, &body) != nil {
+			jsonResponse(w, 400, D{"message": "The request was not understood. Reload the page."})
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		var out D
+		if p := attemptLogged("account_step", func() { out = step(r, body) }); p != nil {
+			msg := "Something went wrong. Reload the page and try again."
+			if f, ok := p.(Failure); ok {
+				msg = str(obj(f.Result["error"])["message"])
+			}
+			jsonResponse(w, 400, D{"message": msg})
+			return
+		}
+		jsonResponse(w, 200, out)
+	}
+}
+
+// ceremony keeps a passkey step's state between its two requests.
+func (l *localIssuer) ceremony(session *webauthn.SessionData, extra D) string {
+	b, err := json.Marshal(session)
+	must(err)
+	id := random(32)
+	l.store.OAuthPut("passkey", digest(id), merge(extra, D{"session": string(b)}), 300)
+	return id
+}
+
+func (l *localIssuer) takeCeremony(id string) (D, webauthn.SessionData) {
+	c := l.store.OAuthPop("passkey", digest(id))
+	var session webauthn.SessionData
+	if c == nil || json.Unmarshal([]byte(str(c["session"])), &session) != nil {
+		fail("expired", "This step took too long. Try again.")
+	}
+	return c, session
+}
+
+func credentialBytes(body D) []byte {
+	b, err := json.Marshal(body["credential"])
+	must(err)
+	return b
+}
+
+// authorization is the request a client sent to /accounts/signin. Only
+// Carrel's own callback may receive a code.
+func (l *localIssuer) authorization(q url.Values) (D, bool) {
+	if q.Get("client_id") != l.clientID || q.Get("redirect_uri") != l.origin+"/oauth/callback" || q.Get("response_type") != "code" ||
+		q.Get("code_challenge_method") != "S256" || !matches(`^[A-Za-z0-9_-]{43}$`, q.Get("code_challenge")) || q.Get("state") == "" || len(q.Get("state")) > 4096 {
+		return nil, false
+	}
+	return D{"redirect": q.Get("redirect_uri"), "state": q.Get("state"), "challenge": q.Get("code_challenge")}, true
+}
+
+func (l *localIssuer) signinPage(w http.ResponseWriter, r *http.Request) {
+	if _, ok := l.authorization(r.URL.Query()); !ok {
+		accountPage(w, 400, l.organization, "Sign in", `<div><h1>Sign in</h1><p>This sign-in link is not valid. Start again from the home page.</p></div><a class="button" href="/">Home</a>`)
+		return
+	}
+	if !accountsOpen(l.store) {
+		accountPage(w, 200, l.organization, "Sign in", `<div><h1>Sign in</h1><p>This site has no accounts yet. Its admin creates the first one on the server.</p></div>`)
+		return
+	}
+	accountPage(w, 200, l.organization, "Sign in", `<div><h1>Sign in</h1></div><button class="primary" data-step="signin">Sign in with a passkey</button>`+
+		`<p role="status"></p><a href="/accounts/signup">Sign up</a>`)
+}
+
+// signin is the passkey sign-in: options first, then the browser's answer,
+// which earns a code for the client's callback.
+func (l *localIssuer) signin(r *http.Request, body D) D {
+	if body["credential"] == nil {
+		q, err := url.ParseQuery(str(body["query"]))
+		txn, ok := l.authorization(q)
+		if err != nil || !ok {
+			fail("invalid", "This sign-in link is not valid. Start again from the home page.")
+		}
+		options, session, err := l.wa.BeginDiscoverableLogin(webauthn.WithUserVerification(protocol.VerificationRequired))
+		must(err)
+		return D{"ceremony": l.ceremony(session, txn), "options": options}
+	}
+	txn, session := l.takeCeremony(str(body["ceremony"]))
+	parsed, err := protocol.ParseCredentialRequestResponseBytes(credentialBytes(body))
+	if err != nil {
+		fail("invalid", "The passkey answer was not understood. Try again.")
+	}
+	var found account
+	_, cred, err := l.wa.ValidatePasskeyLogin(func(_, handle []byte) (webauthn.User, error) {
+		a := accountGet(l.store, string(handle))
+		if a == nil {
+			return nil, errors.New("no such account")
+		}
+		found = account{a}
+		return found, nil
+	}, session, parsed)
+	if err != nil {
+		fail("refused", "That passkey is not for an account here.")
+	}
+	l.store.Transaction(func(tx *Store) {
+		a := accountGet(tx, str(found.D["sub"]))
+		creds := account{a}.WebAuthnCredentials()
+		for i := range creds {
+			if string(creds[i].ID) == string(cred.ID) {
+				creds[i].Authenticator.SignCount = cred.Authenticator.SignCount
+			}
+		}
+		account{a}.setCredentials(creds)
+		tx.SitePut(accountKind, str(a["sub"]), a)
+		found = account{a}
+	})
+	switch found.D["state"] {
+	case accountActive:
+	case accountPending:
+		fail("pending", "An admin has to approve your account before you can sign in.")
+	default:
+		fail("disabled", "This account is disabled.")
+	}
+	code := random(32)
+	l.store.OAuthPut("local_code", digest(code), D{"sub": found.D["sub"], "redirect": txn["redirect"], "challenge": txn["challenge"]}, 60)
+	return D{"redirect": str(txn["redirect"]) + "?" + url.Values{"code": {code}, "state": {str(txn["state"])}, "iss": {l.issuer}}.Encode()}
+}
+
+func (l *localIssuer) signupPage(w http.ResponseWriter, r *http.Request) {
+	if !accountsOpen(l.store) {
+		accountPage(w, 200, l.organization, "Sign up", `<div><h1>Sign up</h1><p>This site has no accounts yet. Its admin creates the first one on the server.</p></div>`)
+		return
+	}
+	accountPage(w, 200, l.organization, "Sign up", `<div><h1>Sign up</h1></div><form data-step="signup"><label for="username">Username</label>`+
+		`<input id="username" name="username" required maxlength="64" autocomplete="username" autocapitalize="none" spellcheck="false">`+
+		`<button class="primary">Create passkey</button></form><p role="status"></p>`)
+}
+
+// signup makes a pending account with a passkey. An admin approves it.
+func (l *localIssuer) signup(r *http.Request, body D) D {
+	if body["credential"] == nil {
+		name := str(body["username"])
+		if !accountsOpen(l.store) {
+			fail("closed", "This site does not take sign-ups yet.")
+		}
+		if !portalUsername.MatchString(name) {
+			fail("invalid", "Use lower-case letters, digits, dots, dashes or underscores.")
+		}
+		if l.store.SiteGet(accountNameKind, name) != nil {
+			fail("conflict", "That username is taken.")
+		}
+		u := account{D{"sub": "acct-" + random(16), "username": name, "passkeys": "[]"}}
+		return l.beginRegistration(u, D{"sub": u.D["sub"], "username": name})
+	}
+	c, session := l.takeCeremony(str(body["ceremony"]))
+	u := account{D{"sub": c["sub"], "username": c["username"], "passkeys": "[]"}}
+	cred := l.finishRegistration(u, session, body)
+	l.store.Transaction(func(tx *Store) {
+		if countAccounts(tx, accountPending) >= maxPendingAccounts {
+			fail("busy", "Too many sign-ups are waiting for an admin. Try again later.")
+		}
+		// The passkey names the sub it was made for.
+		a := newAccount(tx, str(c["sub"]), str(c["username"]), accountPending, false)
+		a.setCredentials([]webauthn.Credential{*cred})
+		tx.SitePut(accountKind, str(a.D["sub"]), a.D)
+	})
+	return D{"message": "Your account is waiting for an admin. Sign in once they approve it."}
+}
+
+func (l *localIssuer) invitePage(w http.ResponseWriter, r *http.Request) {
+	a := l.invited(r.PathValue("token"))
+	if a == nil {
+		accountPage(w, 404, l.organization, "Invitation", `<div><h1>Invitation</h1><p>This link has expired or was used. Ask your admin for a new one.</p></div><a class="button" href="/">Home</a>`)
+		return
+	}
+	accountPage(w, 200, l.organization, "Invitation", `<div><h1>Welcome, `+html.EscapeString(str(a["username"]))+`</h1></div>`+
+		`<button class="primary" data-step="invite">Create passkey</button><p role="status"></p>`)
+}
+
+func (l *localIssuer) invited(token string) D {
+	i := l.store.OAuthGet("account_invite", digest(token))
+	if i == nil {
+		return nil
+	}
+	return accountGet(l.store, str(i["sub"]))
+}
+
+// invite sets up the passkey an invitation was for. It replaces any passkey
+// the account had and activates it, unless an admin disabled it.
+func (l *localIssuer) invite(r *http.Request, body D) D {
+	token := r.PathValue("token")
+	a := l.invited(token)
+	if a == nil {
+		fail("expired", "This link has expired or was used. Ask your admin for a new one.")
+	}
+	if body["credential"] == nil {
+		u := account{D{"sub": a["sub"], "username": a["username"], "passkeys": "[]"}}
+		return l.beginRegistration(u, D{"sub": a["sub"]})
+	}
+	c, session := l.takeCeremony(str(body["ceremony"]))
+	if c["sub"] != a["sub"] {
+		fail("expired", "This step took too long. Try again.")
+	}
+	cred := l.finishRegistration(account{D{"sub": a["sub"], "username": a["username"], "passkeys": "[]"}}, session, body)
+	l.store.Transaction(func(tx *Store) {
+		if tx.OAuthPop("account_invite", digest(token)) == nil {
+			fail("expired", "This link has expired or was used. Ask your admin for a new one.")
+		}
+		a := accountGet(tx, str(c["sub"]))
+		endAccountTokens(tx, str(a["sub"]))
+		account{a}.setCredentials([]webauthn.Credential{*cred})
+		if a["state"] != accountDisabled {
+			a["state"] = accountActive
+		}
+		tx.SitePut(accountKind, str(a["sub"]), a)
+	})
+	return D{"message": "Your passkey is ready.", "next": "/signin"}
+}
+
+func (l *localIssuer) beginRegistration(u account, extra D) D {
+	options, session, err := l.wa.BeginRegistration(u,
+		webauthn.WithAuthenticatorSelection(protocol.AuthenticatorSelection{ResidentKey: protocol.ResidentKeyRequirementRequired, UserVerification: protocol.VerificationRequired}),
+		webauthn.WithConveyancePreference(protocol.PreferNoAttestation))
+	must(err)
+	return D{"ceremony": l.ceremony(session, extra), "options": options}
+}
+
+func (l *localIssuer) finishRegistration(u account, session webauthn.SessionData, body D) *webauthn.Credential {
+	parsed, err := protocol.ParseCredentialCreationResponseBytes(credentialBytes(body))
+	if err != nil {
+		fail("invalid", "The passkey answer was not understood. Try again.")
+	}
+	cred, err := l.wa.CreateCredential(u, session, parsed)
+	if err != nil {
+		fail("refused", "The passkey could not be checked. Try again.")
+	}
+	return cred
+}
+
+// accountPage is page with the passkey script.
+func accountPage(w http.ResponseWriter, status int, organization, title, body string) {
+	pageWith(w, status, organization, title, body, "/web/accounts.js?v="+webVersion)
+}

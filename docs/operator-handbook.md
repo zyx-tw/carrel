@@ -16,7 +16,8 @@ You need:
   installer makes on a disk without ZFS).
 - A public IPv4 address for the host, with its gateway and VLAN.
 - A DNS name for carrel, such as `carrel.example.org`, in a zone you control.
-- An OpenID Connect issuer (such as Keycloak) whose tokens carry a `groups` claim.
+- An OpenID Connect issuer (such as Keycloak) whose tokens carry a `groups` claim, or none: see
+  [Carrel accounts](#carrel-accounts).
 - Your SSH public key, in a file such as `admin.pub`.
 
 ### 1. Get the release
@@ -127,6 +128,19 @@ same way.
 
 Check: ask the agent to run `whoami`. It answers with your username; a member of
 `oidc.admin_groups` is an admin.
+
+### Carrel accounts
+
+A site with no `issuer` signs people in itself, with Carrel accounts and passkeys. It has no
+sign-in until the first admin exists. Print an invitation for them on the control plane host:
+
+```sh
+carrel -config /etc/carrel/config.json -invite-account alice -admin
+```
+
+It prints a link that is good once, for 48 hours. Opening it sets up a passkey; then the home page's
+Sign in works, and others can sign up and wait for an admin. Run it again for an account whose
+owner lost their passkey: the new passkey replaces the old ones. A site with an issuer refuses it.
 
 ### Next
 
