@@ -116,7 +116,7 @@ func (o *OAuth) signedIn(w http.ResponseWriter, r *http.Request, txn D, code str
 		o.home(w, "Sign-in failed. Try again.")
 	default:
 		// A member gets a session and lands on the site's own pages.
-		o.startSession(w, tokens)
+		o.startSession(w, r, tokens)
 		http.Redirect(w, r, "/", 303)
 	}
 }

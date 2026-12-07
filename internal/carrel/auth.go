@@ -455,8 +455,10 @@ func (o *OAuth) callback(w http.ResponseWriter, r *http.Request) {
 		}
 		slog.Warn("oauth_issuer_error", "provider_error", provider, "retried", txn["retried"] != nil)
 		// A sign-in session the issuer lost, as after its restart, ends here
-		// once: asked again with prompt=login, the issuer starts afresh.
-		if txn["retried"] == nil {
+		// once: asked again with prompt=login, the issuer starts afresh. A
+		// person who chose deny (access_denied) is not asked again (#1554);
+		// the lost session comes back as temporarily_unavailable instead.
+		if txn["retried"] == nil && provider != "access_denied" {
 			o.retrySignIn(w, r, txn)
 			return
 		}
