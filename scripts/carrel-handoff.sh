@@ -1,0 +1,90 @@
+#!/bin/bash
+# Start a carrel install image once on a running UEFI machine, with no stick
+# and no console (#1529). Run it as root on that machine:
+#
+#   carrel-handoff.sh --iso-url URL --iso-sha256 HEX \
+#       --spare-serial SERIAL --target-serial SERIAL [--reboot]
+#
+# The image is one make-install-image.sh made with --agent-config: its config
+# names the disk to erase by the same --target-serial. This script writes the
+# image to the spare disk, and adds a boot entry for it that the firmware uses
+# once (BootNext). BootOrder does not change, so a restart that fails, or an
+# install that refuses, starts the system this machine has now.
+#
+# It refuses before writing anything when the machine did not start with UEFI,
+# when a serial matches no disk or more than one, when spare and target are
+# the same disk, or when either holds the running system or a mounted
+# filesystem. Everything on the spare disk is lost; the target is erased by
+# the install, not here. Without --reboot it stops before the restart.
+set -euo pipefail
+
+url="" sum="" spare="" target="" reboot=0
+die() {
+	echo "carrel-handoff: $*" >&2
+	exit 1
+}
+while (($#)); do
+	case $1 in
+	--iso-url) url=$2; shift 2 ;;
+	--iso-sha256) sum=$2; shift 2 ;;
+	--spare-serial) spare=$2; shift 2 ;;
+	--target-serial) target=$2; shift 2 ;;
+	--reboot) reboot=1; shift ;;
+	-h | --help) awk 'NR > 1 && /^#/ {sub(/^# ?/, ""); print; next} NR > 1 {exit}' "$0"; exit 0 ;;
+	*) die "unknown argument $1" ;;
+	esac
+done
+[[ -n $url && -n $spare && -n $target ]] || die "--iso-url, --iso-sha256, --spare-serial and --target-serial are required"
+[[ $sum =~ ^[0-9a-f]{64}$ ]] || die "--iso-sha256 is the image's SHA-256, 64 lowercase hex digits"
+[[ -d /sys/firmware/efi ]] || die "this machine did not start with UEFI: BootNext needs it"
+for tool in efibootmgr lsblk sfdisk curl sha256sum dd; do
+	command -v "$tool" >/dev/null || die "$tool is not installed"
+done
+
+# The one disk with this serial: never a guess by name or by order.
+disk_of() {
+	local hits
+	hits=$(lsblk -dn -o NAME,SERIAL,TYPE | awk -v s="$1" '$2 == s && $3 == "disk" {print "/dev/" $1}')
+	[[ $(grep -c . <<<"$hits") == 1 ]] || die "serial $1 matches $(grep -c . <<<"$hits") disks: $(lsblk -dn -o NAME,SERIAL | paste -sd, -)"
+	echo "$hits"
+}
+spare_disk=$(disk_of "$spare")
+target_disk=$(disk_of "$target")
+[[ $spare_disk != "$target_disk" ]] || die "the spare and the target are the same disk, $spare_disk"
+running=/dev/$(lsblk -no PKNAME "$(findmnt -no SOURCE /)" | head -n 1)
+for disk in "$spare_disk" "$target_disk"; do
+	[[ $disk != "$running" ]] || die "$disk holds the running system"
+	! lsblk -no MOUNTPOINTS "$disk" | grep -q . || die "$disk has a mounted filesystem"
+	! pvs --noheadings -o pv_name 2>/dev/null | grep -q "^ *$disk" || die "$disk is in an LVM volume group of this system"
+done
+echo "the image goes on $spare_disk ($spare); the install erases $target_disk ($target)"
+
+work=$(mktemp -d /var/tmp/carrel-handoff.XXXXXX)
+trap 'rm -rf "$work"' EXIT
+curl -fsSL -o "$work/carrel.iso" "$url" || die "cannot fetch $url"
+echo "$sum  $work/carrel.iso" | sha256sum -c --strict --quiet 2>/dev/null || die "the image at $url does not match $sum"
+dd if="$work/carrel.iso" of="$spare_disk" bs=4M conv=fsync status=none
+partprobe "$spare_disk" 2>/dev/null || true
+udevadm settle 2>/dev/null || true
+
+# The image's EFI system partition, by its type.
+number=$(sfdisk -d "$spare_disk" | awk -F'[ :,=]+' 'tolower($0) ~ /type=(c12a7328-f81f-11d2-ba4b-00a0c93ec93b|ef)([ ,]|$)/ {n = $1; sub(/.*[^0-9]/, "", n); print n; exit}')
+[[ -n $number ]] || die "the image on $spare_disk has no EFI system partition"
+label="carrel installer (once)"
+named() { efibootmgr | awk -F'\t' -v l="$label" '{name = $1; sub(/^Boot[0-9A-F]{4}\*? /, "", name)} name == l {print substr($1, 5, 4)}' | sort; }
+before=$(efibootmgr | sed -n 's/^BootOrder: //p')
+old_entries=$(named)
+# -C makes the entry without putting it in BootOrder: it starts only through BootNext.
+efibootmgr -q -C -d "$spare_disk" -p "$number" -L "$label" -l '\EFI\BOOT\BOOTX64.EFI'
+# The new one, not one an earlier run left.
+entry=$(comm -13 <(echo "$old_entries") <(named))
+[[ $(grep -c . <<<"$entry") == 1 ]] || die "efibootmgr made no single new entry named $label"
+efibootmgr -q -n "$entry"
+after=$(efibootmgr | sed -n 's/^BootOrder: //p')
+[[ $before == "$after" ]] || die "BootOrder changed from $before to $after: the firmware did not take -C"
+echo "BootNext=$entry; BootOrder stays $after"
+if ((reboot)); then
+	systemctl reboot
+else
+	echo "restart this machine to start the install"
+fi

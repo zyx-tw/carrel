@@ -1,26 +1,38 @@
 #!/usr/bin/env bash
-# Make the carrel install image (issue #1481): the official Proxmox VE ISO,
-# wrapped so that it installs Proxmox VE without a question and then runs
-# first-boot.sh, which installs the node side of one pinned carrel release.
+# Make the carrel install image (issues #1481, #1529): the official Proxmox
+# VE ISO, wrapped so that its own screens ask every question first, then
+# install Proxmox VE and run first-boot.sh, which installs one pinned carrel
+# release and starts its control plane.
 #
 #   make-install-image.sh --iso proxmox-ve_9.3-1.iso --release v0.41.0
 #       [--output carrel-v0.41.0.iso] [--ssh-key root.pub]
 #       [--country tw] [--timezone Asia/Taipei] [--keyboard en-us]
 #       [--fqdn carrel.home.arpa]
 #       [--archive-url URL --archive-sha256 HEX]
+#       [--agent-config agent.json]
 #
-# Run it on Debian or Proxmox VE with proxmox-auto-install-assistant and
-# xorriso installed. The source ISO is not changed.
+# Run it on Debian or Proxmox VE with proxmox-auto-install-assistant,
+# xorriso, zstd and cpio installed. The source ISO is not changed.
 #
-# What the image does on the machine it boots:
-#   - The boot menu waits for a key: its first entry says that it erases the
-#     disk, and nothing is erased before a person chooses it.
-#   - It installs on the machine's first disk (ext4, with an LVM thin pool
-#     for guests), takes its address from DHCP and keeps it as a static one.
-#   - When the install is done the machine turns itself off: pull the stick
-#     and turn it on again.
-#   - first-boot.sh gives the host a root password of its own and shows it on
-#     the console. --ssh-key adds a public key that signs in as root.
+# What the image does on the machine it boots (carrel-installer.py):
+#   - It starts by itself and asks first: the web address, a Cloudflare token
+#     for that name, the sign-in issuer and its groups, and a root password,
+#     typed twice. It checks the issuer and the token before going on.
+#   - Then it lists the disks, and erases only the one a person names by
+#     typing it. It installs there (ext4, with an LVM thin pool for guests),
+#     takes its address from DHCP and keeps it as a static one.
+#   - It restarts into the new system by itself, which installs carrel and
+#     starts the control plane with those answers: nobody waits at the
+#     keyboard. The stick can stay in: it starts the system on the disk.
+#   - A certificate of your own goes through --agent-config, not a question.
+#   - --ssh-key adds a public key that signs in as root.
+#
+# With --agent-config the image asks nothing: the file (JSON, checked here
+# with carrel-installer.py check-agent) names the disk to erase by its serial
+# and holds the answers, and the install reports each step to its
+# report_url. It holds secrets, so the image is written readable by its
+# owner only. carrel-handoff.sh starts such an image once on a running
+# machine, from a spare disk.
 #
 # The release is pinned twice: by tag, and by the SHA-256 of its archive,
 # read once here from the release's SHA256SUMS. first-boot.sh installs the
@@ -35,7 +47,7 @@ set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 iso="" release="" output="" ssh_key="" country=tw timezone=Asia/Taipei keyboard=en-us fqdn=carrel.home.arpa
-archive_url="" archive_sha256=""
+archive_url="" archive_sha256="" agent_config=""
 die() {
 	echo "make-install-image.sh: $*" >&2
 	exit 1
@@ -53,6 +65,7 @@ while (($#)); do
 	--fqdn) fqdn=$2; shift 2 ;;
 	--archive-url) archive_url=$2; shift 2 ;;
 	--archive-sha256) archive_sha256=$2; shift 2 ;;
+	--agent-config) agent_config=$2; shift 2 ;;
 	-h | --help) awk 'NR > 1 && /^#/ {sub(/^# ?/, ""); print; next} NR > 1 {exit}' "$0"; exit 0 ;;
 	*) die "unknown argument $1" ;;
 	esac
@@ -61,13 +74,14 @@ done
 [[ -n $iso && -f $iso ]] || die "--iso <the Proxmox VE ISO> is required"
 [[ $release =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "--release is a release tag, such as v0.41.0"
 [[ -z $ssh_key || -f $ssh_key ]] || die "--ssh-key $ssh_key is not a file"
+[[ -z $agent_config || -f $agent_config ]] || die "--agent-config $agent_config is not a file"
 if [[ -n $archive_url && -z $archive_sha256 || -z $archive_url && -n $archive_sha256 ]]; then
 	die "--archive-url and --archive-sha256 go together"
 fi
 for value in "$country" "$timezone" "$keyboard" "$fqdn"; do
 	[[ $value =~ ^[A-Za-z0-9._/+-]+$ ]] || die "'$value' holds a character an answer file value cannot"
 done
-for tool in proxmox-auto-install-assistant xorriso openssl curl; do
+for tool in proxmox-auto-install-assistant xorriso openssl curl zstd cpio python3; do
 	command -v "$tool" >/dev/null || die "$tool is not installed"
 done
 
@@ -103,6 +117,14 @@ grep -qxF "$name/scripts/carrel-setup.py" "$work/archive.list" ||
 tar -xzOf "$work/$name.tar.gz" "$name/scripts/carrel-setup.py" >"$work/carrel-setup.py"
 grep -qF image_sums_sha256 "$work/carrel-setup.py" ||
 	die "$release is older than this script: its carrel-setup does not check the guest image against the digest this image would hold (#1491). Use the make-install-image.sh of $release, or a newer release"
+# The install screens run in the installer, before the archive is fetched:
+# the image carries the archive's own copy, so screens and setup agree.
+grep -qxF "$name/scripts/carrel-installer.py" "$work/archive.list" && grep -qF -- '--answers' "$work/carrel-setup.py" ||
+	die "$release is older than this script: it has no install screens (#1529). Use the make-install-image.sh of $release, or a newer release"
+tar -xzOf "$work/$name.tar.gz" "$name/scripts/carrel-installer.py" | sed "s|^VERSION = \"@TAG@\"$|VERSION = \"$release\"|" >"$work/carrel-installer.py"
+if [[ -n $agent_config ]]; then
+	python3 "$work/carrel-installer.py" check-agent "$agent_config" || die "--agent-config $agent_config is not an agent config this release takes"
+fi
 rm -f "$work/$name.tar.gz"
 
 # The guest template image, pinned by its checksum file as the release holds
@@ -121,7 +143,8 @@ if [[ -n $ssh_key ]]; then
 	grep -qvE '^\s*(#|$)' "$ssh_key" || die "--ssh-key $ssh_key holds no key"
 	keys="root-ssh-keys = [$(grep -vE '^\s*(#|$)' "$ssh_key" | sed 's/["\\]/\\&/g; s/.*/"&"/' | paste -sd, -)]"
 fi
-# Nobody learns this password: first-boot.sh replaces it with the host's own.
+# Nobody learns this password: the install screens set the one a person
+# types, and an agent config sets its own hash or keys.
 hash=$(openssl passwd -6 "$(openssl rand -base64 24)")
 
 cat >"$work/answer.toml" <<EOF
@@ -132,7 +155,7 @@ fqdn = "$fqdn"
 mailto = "root@localhost"
 timezone = "$timezone"
 root-password-hashed = "$hash"
-reboot-mode = "power-off"
+reboot-mode = "reboot"
 $keys
 
 [network]
@@ -140,7 +163,9 @@ source = "from-dhcp"
 
 [disk-setup]
 filesystem = "ext4"
-filter.DEVTYPE = "disk"
+# No disk has this name: carrel-installer.py puts the chosen disk here. An
+# image whose screens did not start stops at "no such disk", erasing nothing.
+disk-list = ["carrel-installer-chooses-the-disk"]
 
 [first-boot]
 source = "from-iso"
@@ -158,26 +183,66 @@ chmod 755 "$work/first-boot.sh"
 proxmox-auto-install-assistant prepare-iso "$iso" --fetch-from iso --answer-file "$work/answer.toml" \
 	--on-first-boot "$work/first-boot.sh" --output "$work/prepared.iso" --tmp "$work" >/dev/null
 
-# The prepared image starts the install by itself after 10 seconds. Make the
-# menu wait instead, and say on its first entry what choosing it does.
+# The screens go in as a second initrd, read after the official one: an init
+# that calls install-image-hook.sh before it switches to the installer.
+xorriso -osirrox on -indev "$work/prepared.iso" -extract /boot/initrd.img "$work/initrd.img" >/dev/null 2>&1 ||
+	die "$iso has no /boot/initrd.img"
+mkdir -p "$work/rd/carrel" "$work/official"
+zstd -dcq "$work/initrd.img" | (cd "$work/official" && cpio -id --quiet init) ||
+	die "the initrd of $iso is not the zstd cpio this script knows"
+hook='    if [ -x "/mnt/.installer-mp/sbin/unconfigured.sh" ]; then'
+[[ $(grep -cxF "$hook" "$work/official/init") == 1 ]] ||
+	die "the initrd of $iso does not start its installer the way this script knows"
+awk -v hook="$hook" '$0 == hook {print "    [ -x /carrel/hook ] && /carrel/hook /mnt/.installer-mp"} {print}' \
+	"$work/official/init" >"$work/rd/init"
+install -m 755 "$here/install-image-hook.sh" "$work/rd/carrel/hook"
+install -m 755 "$work/carrel-installer.py" "$work/rd/carrel/carrel-installer.py"
+install -m 644 "$work/carrel-setup.py" "$work/rd/carrel/carrel-setup.py"
+chmod 755 "$work/rd/init"
+(cd "$work/rd" && find . | LC_ALL=C sort | cpio -o -H newc -R 0:0 --quiet) >"$work/carrel.cpio"
+
+# The menu does not wait: the screens ask before they erase. The automated
+# entry reads both initrds.
 xorriso -osirrox on -indev "$work/prepared.iso" -extract /boot/grub/grub.cfg "$work/grub.cfg" >/dev/null 2>&1
 chmod u+w "$work/grub.cfg"
-entry="Install carrel (ERASES the first disk)"
-sed -i -e 's/^\( *set timeout\)=10$/\1=-1/' \
-	-e "0,/menuentry 'Install Proxmox VE (Automated)'/s//menuentry '$entry'/" "$work/grub.cfg"
-# Every timeout in the menu must be the one that waits: BIOS and UEFI both
-# read this file (the copies under /efi only source it).
-if ! grep -q '^ *set timeout=-1$' "$work/grub.cfg" || ! grep -qF "menuentry '$entry'" "$work/grub.cfg" ||
-	grep -E '^ *set timeout=' "$work/grub.cfg" | grep -qv -- '=-1$'; then
-	die "the boot menu of $iso is not the one this script knows: the image would install without asking"
+sed -i -e 's/^\( *set timeout-style\)=menu$/\1=hidden/' -e 's/^\( *set timeout\)=10$/\1=0/' \
+	-e "0,/menuentry 'Install Proxmox VE (Automated)'/s//menuentry 'Install carrel'/" \
+	-e '0,/^\( *initrd *\/boot\/initrd.img\)$/s//\1 \/boot\/carrel.cpio/' "$work/grub.cfg"
+cp "$work/grub.cfg" "$work/grub.head"
+# A machine that already runs carrel starts it from its disk: the stick can
+# stay in through the restart. The menu shows for 5 seconds to install again.
+cat >>"$work/grub.cfg" <<'EOF'
+
+# carrel: a disk this image installed starts from the disk
+insmod lvm
+insmod ext2
+if [ -f (lvm/pve-root)/etc/carrel/installed ]; then
+    set timeout-style=menu
+    set timeout=5
+    menuentry 'Start carrel on this disk' {
+        set root=(lvm/pve-root)
+        configfile /boot/grub/grub.cfg
+    }
+    set default='Start carrel on this disk'
 fi
+EOF
+# Every timeout before that block must be the one that does not wait, and
+# the automated entry must read the screens: BIOS and UEFI both read this file.
+if ! grep -qF "menuentry 'Install carrel'" "$work/grub.head" || ! grep -qE '^ *initrd +/boot/initrd.img /boot/carrel.cpio$' "$work/grub.head" ||
+	grep -E '^ *set timeout=' "$work/grub.head" | grep -qv -- '=0$' || ! grep -qE '^ *set timeout-style=hidden$' "$work/grub.head"; then
+	die "the boot menu of $iso is not the one this script knows"
+fi
+maps=(-map "$work/grub.cfg" /boot/grub/grub.cfg -map "$work/carrel.cpio" /boot/carrel.cpio)
+[[ -z $agent_config ]] || maps+=(-map "$agent_config" /carrel/agent.json)
 # In place, as the assistant itself changes an image: writing a new image
 # with the boot records replayed fails on this ISO's partition table.
-xorriso -boot_image any keep -dev "$work/prepared.iso" -map "$work/grub.cfg" /boot/grub/grub.cfg >/dev/null 2>&1 ||
-	die "xorriso could not write the boot menu into the image"
+xorriso -boot_image any keep -dev "$work/prepared.iso" "${maps[@]}" >/dev/null 2>&1 ||
+	die "xorriso could not write the screens into the image"
+[[ -z $agent_config ]] || chmod 600 "$work/prepared.iso"
 mv -f "$work/prepared.iso" "$output"
 
 echo "$output"
 echo "  carrel $release, archive sha256 $archive_sha256"
+[[ -z $agent_config ]] || echo "  agent mode: $agent_config is in the image, with its secrets (mode 600)"
 echo "  guest image checksum file sha256 $image_sums_sha256"
 echo "  image sha256 $(sha256sum "$output" | cut -d' ' -f1)"

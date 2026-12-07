@@ -22,7 +22,12 @@ the main site's (PLAN 8.4, Federation):
 
 Leave a set out and the main site provides it. The main site does not exist
 yet (#1479, step 2), so today both sets are required. On a terminal, a missing
-value is asked for.
+value is asked for: the name then comes through Cloudflare, and the zone is
+looked up from the token. A certificate of your own is given with flags (#1529).
+
+The install image's first boot runs it with --answers, the file of the values
+asked before the disk was erased (#1529). That file holds the Cloudflare token
+and maybe a private key: it is removed once the control plane answers.
 
 Run it again to correct a value: the values of this command replace the ones
 in CT 100's config.json, and every other key there stays.
@@ -70,10 +75,7 @@ MAIN_SITE = "the main site provides it from step 2 of #1479 on; until then give 
 SIGN_IN = ("issuer", "admin_group", "member_group")
 ASK = {
     "origin": "The URL people reach this carrel at, such as https://carrel.example.org",
-    "certificate": "The certificate chain of that name, as a PEM file (empty: carrel gets one from a Cloudflare zone)",
-    "key": "The private key of that certificate, as a PEM file",
-    "cloudflare_zone": "The ID of the Cloudflare zone that holds the name (32 hex digits, on the zone's Overview page)",
-    "cloudflare_token_file": "A file with a token that edits that zone's DNS",
+    "cloudflare_token_file": "A file with a Cloudflare token that edits the DNS of the zone that holds the name",
     "issuer": "The OpenID Connect issuer people sign in with, as an https URL",
     "admin_group": "The issuer's group whose members are admins",
     "member_group": "The issuer's group whose members may sign in",
@@ -85,7 +87,23 @@ DROPPED = [
 ]
 # What carrel itself asks the issuer for. The browser goes to the rest.
 SERVER_SIDE = ("jwks_uri", "token_endpoint", "revocation_endpoint")
-FLAGS = {"certificate": "--certificate with --key (or --cloudflare-zone with --cloudflare-token-file)"}
+FLAGS = {"certificate": "--cloudflare-token-file (or --certificate with --key)"}
+DEFAULT_GROUPS = {"admin_group": "carrel-admin", "member_group": "carrel-member"}
+CLOUDFLARE = "https://api.cloudflare.com/client/v4"
+# The values an answers file may hold (#1529), with the ones only an answers file holds.
+ANSWERS = (
+    *SIGN_IN,
+    "origin",
+    "domain",
+    "client_id",
+    "audience",
+    "cloudflare_zone",
+    "cloudflare_token",
+    "certificate_pem",
+    "key_pem",
+    "report_url",
+    "report_token",
+)
 
 
 def site_file(node, address, bridge="vmbr0", storage="local-lvm", site="lab"):
@@ -125,7 +143,8 @@ def missing(values):
     gateway serves no origin, so a name alone would never answer."""
     name = [] if values.get("origin") else ["origin"]
     placed = values.get("certificate") and values.get("key")
-    issued = values.get("cloudflare_zone") and values.get("cloudflare_token_file")
+    # The zone is looked up from the token when it is not given.
+    issued = values.get("cloudflare_token_file") or values.get("cloudflare_token")
     if not placed and not issued:
         name.append("certificate")
     return name, [k for k in SIGN_IN if not values.get(k)]
@@ -168,19 +187,88 @@ def control_config(site, values):
 
 
 def ask(values, read=input):
-    """On a terminal, ask for each missing value. A set left empty stays empty."""
+    """On a terminal, ask for each missing value. A set left empty stays empty.
+
+    The name's certificate comes through Cloudflare here: a pair of your own is
+    given with --certificate and --key (#1529)."""
     for key, question in ASK.items():
         if values.get(key):
             continue
-        # One certificate source: a pair asks for no zone, and no pair asks for no key.
-        if key == "key" and not values.get("certificate"):
+        if key == "cloudflare_token_file" and (values.get("certificate") or values.get("cloudflare_token")):
             continue
-        if key in ("cloudflare_zone", "cloudflare_token_file") and values.get("certificate"):
-            continue
-        answer = read(f"{question}\n{key.replace('_', ' ')}: ").strip()
+        default = DEFAULT_GROUPS.get(key, "")
+        shown = f" [{default}]" if default else ""
+        answer = read(f"{question}\n{key.replace('_', ' ')}{shown}: ").strip() or default
         if answer:
-            values[key] = Path(answer) if key in ("certificate", "key", "cloudflare_token_file") else answer
+            values[key] = Path(answer) if key == "cloudflare_token_file" else answer
     return values
+
+
+def zone_names(host):
+    """The zones that can hold host, the longest first: never the host's last label alone."""
+    labels = host.rstrip(".").split(".")
+    return [".".join(labels[i:]) for i in range(len(labels) - 1)]
+
+
+def cloudflare_zone_id(token, host, fetch):
+    """The ID of the zone the token sees that holds host, or None and the reason.
+
+    fetch(url, token) returns the JSON document Cloudflare answers with, or raises."""
+    for name in zone_names(host):
+        try:
+            got = fetch(f"{CLOUDFLARE}/zones?name={name}", token)
+        except Exception as e:  # noqa: BLE001 (any failure is a reason to show, not a crash)
+            return None, f"Cloudflare did not answer ({e})"
+        if not got.get("success"):
+            errors = "; ".join(str(e.get("message", e)) for e in got.get("errors") or []) or "no reason given"
+            return None, f"Cloudflare refused the token: {errors}"
+        found = [z for z in got.get("result") or [] if z.get("name") == name]
+        if len(found) == 1 and re.fullmatch(r"[0-9a-f]{32}", str(found[0].get("id", ""))):
+            return found[0]["id"], ""
+    return None, f"the token sees no zone that holds {host}: give it Zone Read and DNS Edit on that zone"
+
+
+def cloudflare_fetch(url, token):
+    """A Cloudflare API GET with a bearer token, as JSON. A refusal is JSON too."""
+    import urllib.error
+    import urllib.request
+
+    request = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+    try:
+        with urllib.request.urlopen(request, timeout=15) as answer:
+            return json.loads(answer.read())
+    except urllib.error.HTTPError as e:
+        return json.loads(e.read() or b"{}")
+
+
+def load_answers(path):
+    """The values in an answers file, as the flags would give them (#1529).
+
+    A certificate pair in it is written to files only root reads, under WORK."""
+    data = json.loads(Path(path).read_text())
+    if not isinstance(data, dict):
+        raise SystemExit(f"carrel-setup: {path} is not a JSON object")
+    unknown = sorted(set(data) - set(ANSWERS))
+    if unknown:
+        raise SystemExit(f"carrel-setup: {path} holds keys carrel-setup does not know: {', '.join(unknown)}")
+    values = {k: v for k, v in data.items() if v and k not in ("certificate_pem", "key_pem", "report_url", "report_token")}
+    if bool(data.get("certificate_pem")) != bool(data.get("key_pem")):
+        raise SystemExit(f"carrel-setup: {path} holds certificate_pem and key_pem together or neither")
+    if data.get("certificate_pem"):
+        WORK.mkdir(mode=0o700, parents=True, exist_ok=True)
+        for key, name in (("certificate", "answers-fullchain.pem"), ("key", "answers-privkey.pem")):
+            file = WORK / name
+            file.touch(mode=0o600)
+            file.write_text(data[f"{key}_pem"])
+            values[key] = file
+    return values
+
+
+def mark(step, detail):
+    """Tell the install screen and its report URL which step runs now, on a host the image installed (#1529)."""
+    installer = Path("/usr/local/lib/carrel-install/carrel-installer.py")
+    if os.environ.get("CARREL_INSTALL_SCREEN") and installer.exists():
+        subprocess.run([sys.executable, str(installer), "step", str(step), "installing", detail], check=False)
 
 
 def merged(current, new, placed):
@@ -616,8 +704,10 @@ def wait_healthy(origin, address, seconds=300):
 
 
 def setup(args):
-    values = {k: v for k, v in vars(args).items() if v}
-    if sys.stdin.isatty() and any(missing(values)):
+    values = {k: v for k, v in vars(args).items() if v and k != "answers"}
+    if args.answers:
+        values = {**load_answers(args.answers), **values}
+    elif sys.stdin.isatty() and any(missing(values)):
         values = ask(values)
     name, sign_in = missing(values)
     if name or sign_in:
@@ -626,7 +716,7 @@ def setup(args):
     certificate, key = values.get("certificate"), values.get("key")
     if bool(certificate) != bool(key):
         raise SystemExit("carrel-setup: --certificate and --key go together")
-    if certificate and (values.get("cloudflare_zone") or values.get("cloudflare_token_file")):
+    if certificate and (values.get("cloudflare_zone") or values.get("cloudflare_token_file") or values.get("cloudflare_token")):
         raise SystemExit("carrel-setup: give a certificate pair or a Cloudflare zone, not both")
     for file in (certificate, key, values.get("cloudflare_token_file")):
         if file and not Path(file).is_file():
@@ -635,6 +725,13 @@ def setup(args):
         raise SystemExit("carrel-setup: run as root")
     if values.get("cloudflare_token_file"):
         values["cloudflare_token"] = Path(values["cloudflare_token_file"]).read_text().strip()
+    if values.get("cloudflare_token") and not values.get("cloudflare_zone") and not certificate:
+        host = urlsplit(values.get("origin", "")).hostname or ""
+        zone, why = cloudflare_zone_id(values["cloudflare_token"], host, cloudflare_fetch)
+        if not zone:
+            raise SystemExit(f"carrel-setup: {why}. Nothing was changed")
+        values["cloudflare_zone"] = zone
+        say(f"the Cloudflare zone that holds {host} is {zone}")
     if not INSTALL.exists() or not SITE.exists():
         raise SystemExit("carrel-setup: this host was not installed by first-boot.sh: see /var/log/carrel-first-boot.log")
     install = json.loads(INSTALL.read_text())
@@ -739,6 +836,7 @@ def setup(args):
                 f"after 5 minutes: see {log}. The certificate placed before is at {aside} in CT {CONTROL}"
             )
         say(f"{host} serves the certificate carrel got through Cloudflare")
+    mark(7, f"waiting until {config['origin']} answers with its certificate")
     state, health = wait_healthy(config["origin"], address)
     if state != "healthy":
         pair = f"{ORIGIN_PAIR} in CT {CONTROL}"
@@ -755,7 +853,11 @@ def setup(args):
         raise SystemExit(
             f"carrel-setup: {why}. See journalctl -u carrel in CT 100 (pct exec 100 -- journalctl -u carrel -n 50)"
         )
-    # The console showed the root password until here: the person who ran this is signed in.
+    if args.answers:
+        # It holds the Cloudflare token and maybe a private key: CT 100 has its own copies.
+        Path(args.answers).unlink(missing_ok=True)
+        for name in ("answers-fullchain.pem", "answers-privkey.pem"):
+            (WORK / name).unlink(missing_ok=True)
     console(f"carrel answers at {config['origin']}, on this machine's address {address}.")
     print(health)
     print(f"Point {host} at {address} in your DNS, then connect an agent:")
@@ -769,11 +871,14 @@ def main(argv=None):
     parser.add_argument("--domain", help="The DNS zone carrel names hosts under (default: the origin's host without its first label)")
     parser.add_argument("--certificate", type=Path, help="The origin's certificate chain, as a PEM file")
     parser.add_argument("--key", type=Path, help="The private key of --certificate, as a PEM file")
-    parser.add_argument("--cloudflare-zone", help=ASK["cloudflare_zone"])
+    parser.add_argument(
+        "--cloudflare-zone", help="The ID of the Cloudflare zone that holds the name (default: looked up from the token)"
+    )
     parser.add_argument("--cloudflare-token-file", type=Path, help="A file with a token that edits that zone's DNS")
     parser.add_argument("--issuer", help=ASK["issuer"])
     parser.add_argument("--admin-group", help=ASK["admin_group"])
     parser.add_argument("--member-group", help=ASK["member_group"])
+    parser.add_argument("--answers", type=Path, help="A JSON file of these values, as the install image writes it (#1529)")
     parser.add_argument("--client-id", help="The issuer's client for carrel (default carrel-mcp)")
     parser.add_argument("--audience", help="The audience of the issuer's tokens (default: the client)")
     parser.add_argument(

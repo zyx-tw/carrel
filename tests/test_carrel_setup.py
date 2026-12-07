@@ -129,17 +129,14 @@ def test_a_missing_set_names_the_main_site():
         stdin=subprocess.DEVNULL,
     )
     assert result.returncode != 0
-    assert (
-        "--certificate with --key (or --cloudflare-zone with --cloudflare-token-file), --issuer"
-        in result.stderr
-    )
+    assert "--cloudflare-token-file (or --certificate with --key), --issuer" in result.stderr
     assert "--issuer, --admin-group, --member-group missing" in result.stderr
     assert "main site" in result.stderr
 
 
-def test_the_console_asks_for_one_certificate_source():
+def test_the_console_asks_for_a_cloudflare_token_only():
     module = load()
-    answers = {"certificate": "", "cloudflare zone": ZONE, "cloudflare token file": "/root/token"}
+    answers = {"cloudflare token file": "/root/token"}
     asked = []
 
     def read(prompt):
@@ -148,12 +145,85 @@ def test_the_console_asks_for_one_certificate_source():
         return answers[key]
 
     values = module.ask(dict(OWN), read)
-    assert asked == ["certificate", "cloudflare zone", "cloudflare token file"]
+    # A certificate of your own is a flag, not a question (#1529).
+    assert asked == ["cloudflare token file"]
     assert values["cloudflare_token_file"] == Path("/root/token") and "certificate" not in values
     asked.clear()
-    answers.update({"certificate": "/root/fullchain.pem", "key": "/root/privkey.pem"})
-    assert module.ask(dict(OWN), read)["key"] == Path("/root/privkey.pem")
-    assert asked == ["certificate", "key"]
+    assert (
+        module.ask(dict(OWN, certificate=Path("/root/fullchain.pem"), key=Path("/root/k.pem")), read)
+        and asked == []
+    )
+
+
+def test_the_console_offers_the_group_defaults():
+    module = load()
+    values = {k: v for k, v in OWN.items() if k not in ("admin_group", "member_group")}
+    values["cloudflare_token_file"] = Path("/root/token")
+    asked = []
+
+    def read(prompt):
+        asked.append(prompt.rsplit("\n", 1)[1])
+        return ""
+
+    out = module.ask(values, read)
+    assert asked == ["admin group [carrel-admin]: ", "member group [carrel-member]: "]
+    assert out["admin_group"] == "carrel-admin" and out["member_group"] == "carrel-member"
+
+
+def test_the_zone_comes_from_the_token():
+    module = load()
+    seen = []
+
+    def fetch(url, token):
+        seen.append((url, token))
+        if url.endswith("name=example.org"):
+            return {"success": True, "result": [{"id": ZONE, "name": "example.org"}]}
+        return {"success": True, "result": []}
+
+    assert module.zone_names("carrel.lab.example.org") == [
+        "carrel.lab.example.org",
+        "lab.example.org",
+        "example.org",
+    ]
+    assert module.cloudflare_zone_id("tok", "carrel.lab.example.org", fetch) == (ZONE, "")
+    assert [u.rsplit("=", 1)[1] for u, _ in seen] == [
+        "carrel.lab.example.org",
+        "lab.example.org",
+        "example.org",
+    ]
+    assert {t for _, t in seen} == {"tok"}
+
+
+def test_a_token_that_sees_no_zone_says_so():
+    module = load()
+    zone, why = module.cloudflare_zone_id(
+        "tok", "carrel.example.org", lambda url, token: {"success": True, "result": []}
+    )
+    assert zone is None and "example.org" in why
+    refused = {"success": False, "errors": [{"code": 9109, "message": "Invalid access token"}]}
+    zone, why = module.cloudflare_zone_id("tok", "carrel.example.org", lambda url, token: refused)
+    assert zone is None and "Invalid access token" in why
+
+
+def test_an_answers_file_is_read_as_the_flags(tmp_path, monkeypatch):
+    module = load()
+    monkeypatch.setattr(module, "WORK", tmp_path / "work")
+    held = tmp_path / "answers.json"
+    held.write_text(
+        json.dumps({**OWN, "cloudflare_token": "t", "report_url": "https://x", "report_token": "r"})
+    )
+    values = module.load_answers(held)
+    assert values["cloudflare_token"] == "t" and "report_url" not in values and "report_token" not in values
+    held.write_text(json.dumps({**OWN, "certificate_pem": "CERT", "key_pem": "KEY"}))
+    values = module.load_answers(held)
+    assert values["certificate"].read_text() == "CERT" and values["key"].read_text() == "KEY"
+    assert values["key"].stat().st_mode & 0o777 == 0o600
+    held.write_text(json.dumps({**OWN, "certificate_pem": "CERT"}))
+    with pytest.raises(SystemExit):
+        module.load_answers(held)
+    held.write_text(json.dumps({**OWN, "disk_serial": "X"}))
+    with pytest.raises(SystemExit, match="disk_serial"):
+        module.load_answers(held)
 
 
 def test_a_second_run_keeps_what_it_does_not_set():
