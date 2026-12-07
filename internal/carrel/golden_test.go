@@ -517,6 +517,11 @@ func goldenScenario(g *goldenRun) {
 	// Without orgs.domain the site gives no names.
 	call("admin", "org_create", D{"name": "nycu", "dry_run": true}, admin)
 	call("admin", "org_list", D{}, admin)
+	// A site with an issuer has no Carrel accounts: each names the issuer.
+	call("admin", "account_list", D{}, admin)
+	for _, tool := range accountTools[1:] {
+		call("admin", tool, D{"username": "bob"}, admin)
+	}
 
 	call("apps", "app_create", D{"machine": "web", "name": "site", "repo": "alice/site", "start": "./run", "port": 8080, "dry_run": true}, alice)
 	call("apps", "app_create", D{"machine": "web", "name": "site", "repo": "alice/site", "start": "./run", "port": 8080}, alice)
