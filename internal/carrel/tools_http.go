@@ -85,7 +85,7 @@ func (a *App) toolRoutes(mux *http.ServeMux, origin string) {
 		}
 		tools := []D{}
 		for _, d := range dicts(Contract["tools"]) {
-			if a.callable(str(d["name"]), who) {
+			if a.callable(str(d["name"]), who) && a.Platform.Config.listsTool(str(d["name"])) {
 				entry := pick(d, "name", "description", "inputSchema")
 				entry["annotations"] = mcpAnnotations(d["annotations"])
 				tools = append(tools, entry)

@@ -90,3 +90,29 @@ func TestNoMachinesCapacityAndStatus(t *testing.T) {
 		t.Fatalf("status: %d %s", w.Code, w.Body)
 	}
 }
+
+// The main site lists only the tools that need no node, on /mcp and on
+// GET /v1/tools; a machine tool stays callable by name (#1527).
+func TestNoMachinesListsSiteTools(t *testing.T) {
+	app, _ := noMachinesApp(t)
+	tools, _ := listedTools(t, app, "/mcp", map[string]string{"Host": "carrel.test"})
+	names := map[string]bool{}
+	for _, d := range tools {
+		names[str(d["name"])] = true
+		if !siteTools[str(d["name"])] {
+			t.Errorf("tools/list shows %s", d["name"])
+		}
+	}
+	for _, want := range []string{"whoami", "org_create", "account_list"} {
+		if !names[want] {
+			t.Errorf("tools/list misses %s", want)
+		}
+	}
+	w := requestApp(app, "GET", "/v1/tools", "", map[string]string{"Authorization": "Bearer test", "Host": "carrel.test"})
+	var list struct{ Tools []D }
+	must(json.Unmarshal(w.Body.Bytes(), &list))
+	if len(list.Tools) != len(tools) {
+		t.Errorf("GET /v1/tools has %d tools, tools/list has %d", len(list.Tools), len(tools))
+	}
+	callTool(t, app, "capacity_get")
+}
