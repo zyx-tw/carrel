@@ -233,7 +233,28 @@ if ! grep -qF "menuentry 'Install carrel'" "$work/grub.head" || ! grep -qE '^ *i
 	grep -E '^ *set timeout=' "$work/grub.head" | grep -qv -- '=0$' || ! grep -qE '^ *set timeout-style=hidden$' "$work/grub.head"; then
 	die "the boot menu of $iso is not the one this script knows"
 fi
-maps=(-map "$work/grub.cfg" /boot/grub/grub.cfg -map "$work/carrel.cpio" /boot/carrel.cpio)
+# The licence notice approved for the image (2026-12-07), at its root. The
+# screens name the tag on their first line.
+cat >"$work/NOTICE" <<'EOF'
+Carrel installer image
+
+This image is built by the Carrel project from the official Proxmox VE
+installer image. It is not made, endorsed or supported by Proxmox Server
+Solutions GmbH. Proxmox is a registered trademark of Proxmox Server
+Solutions GmbH.
+
+Proxmox VE is licensed under the GNU Affero General Public License v3.
+The image also contains Debian packages under their own licenses; each
+one is listed in /usr/share/doc/<package>/copyright on the installed
+system.
+
+What Carrel adds: the installer screens, the first-boot setup and carrel
+itself, under the MIT License. Their source, and the script that builds
+this image from the official one, are at
+https://github.com/zyx-tw/carrel (the tag named on the boot screen).
+The official Proxmox VE source is at https://git.proxmox.com.
+EOF
+maps=(-map "$work/grub.cfg" /boot/grub/grub.cfg -map "$work/carrel.cpio" /boot/carrel.cpio -map "$work/NOTICE" /NOTICE)
 [[ -z $agent_config ]] || maps+=(-map "$agent_config" /carrel/agent.json)
 # In place, as the assistant itself changes an image: writing a new image
 # with the boot records replayed fails on this ISO's partition table.

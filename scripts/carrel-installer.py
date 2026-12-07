@@ -46,6 +46,10 @@ from typing import ClassVar
 from urllib.parse import urlsplit
 
 VERSION = "@TAG@"
+# The last row of every screen: the licence notice approved for the image
+# (NOTICE at the root of the stick says the rest). Split after "product."
+# on a screen narrower than the line.
+NOTICE = "Carrel installer, built on Proxmox VE (AGPLv3). Not an official Proxmox product. Source: github.com/zyx-tw/carrel"
 HERE = Path(__file__).resolve().parent
 AGENT = Path("/cdrom/carrel/agent.json")
 LOG = Path("/tmp/carrel-installer.log")
@@ -140,7 +144,14 @@ def origin_fault(origin):
 
 def issuer_fault(issuer):
     parts = url_parts(issuer)
-    if parts is None or parts.scheme != "https" or not parts.hostname or parts.query or parts.fragment or parts.username:
+    if (
+        parts is None
+        or parts.scheme != "https"
+        or not parts.hostname
+        or parts.query
+        or parts.fragment
+        or parts.username
+    ):
         return "an https URL, such as https://sso.example.org/realms/lab"
     return ""
 
@@ -161,7 +172,9 @@ def check_agent(config):
     keys = config.get("root_ssh_keys")
     if hashed is not None and not re.fullmatch(r"\$(6|y|5)\$\S+", str(hashed)):
         problems.append("root_password_hash is a crypt hash, such as openssl passwd -6 makes")
-    if keys is not None and (not isinstance(keys, list) or not all(isinstance(k, str) and k.strip() for k in keys)):
+    if keys is not None and (
+        not isinstance(keys, list) or not all(isinstance(k, str) and k.strip() for k in keys)
+    ):
         problems.append("root_ssh_keys is a list of public keys")
     if not hashed and not keys:
         problems.append("root_password_hash or root_ssh_keys: without one nobody signs in as root")
@@ -177,7 +190,9 @@ def check_agent(config):
         if bool(config.get("certificate_pem")) != bool(config.get("key_pem")):
             problems.append("certificate_pem and key_pem go together")
         if placed and config.get("cloudflare_token"):
-            problems.append("cloudflare_token or certificate_pem with key_pem: one way to get the certificate, not both")
+            problems.append(
+                "cloudflare_token or certificate_pem with key_pem: one way to get the certificate, not both"
+            )
     zone = config.get("cloudflare_zone")
     if zone is not None and not re.fullmatch(r"[0-9a-f]{32}", str(zone)):
         problems.append("cloudflare_zone is a zone id, 32 lowercase hex digits")
@@ -192,7 +207,9 @@ def check_agent(config):
         parts = url_parts(config["origin"])
         host = (parts.hostname or "") if parts else ""
         if not host.endswith("." + str(config["domain"])):
-            problems.append("origin's host is a name under domain, such as carrel.example.org under example.org")
+            problems.append(
+                "origin's host is a name under domain, such as carrel.example.org under example.org"
+            )
     if config.get("certificate_pem") and "-----BEGIN CERTIFICATE-----" not in str(config["certificate_pem"]):
         problems.append("certificate_pem is a PEM certificate chain, the leaf first")
     if config.get("key_pem") and not re.search(r"-----BEGIN [A-Z ]*PRIVATE KEY-----", str(config["key_pem"])):
@@ -228,7 +245,11 @@ def check_answers(values, setup=None):
         document, why = setup.discovery(values["issuer"].rstrip("/"), curl_like)
         if document is None:
             return "issuer", f"no discovery document at {values['issuer']}: {why or 'no reason given'}"
-    if values.get("cloudflare_token") and not values.get("cloudflare_zone") and not values.get("certificate_pem"):
+    if (
+        values.get("cloudflare_token")
+        and not values.get("cloudflare_zone")
+        and not values.get("certificate_pem")
+    ):
         host = urlsplit(values.get("origin", "")).hostname or ""
         zone, why = setup.cloudflare_zone_id(values["cloudflare_token"], host, fetch_json)
         if not zone:
@@ -264,7 +285,9 @@ def disks(listed=None):
         kids = d.get("children") or []
         if mounted_under(d):
             continue
-        kinds = sorted({k.get("fstype") for k in kids if k.get("fstype")} | ({d["fstype"]} if d.get("fstype") else set()))
+        kinds = sorted(
+            {k.get("fstype") for k in kids if k.get("fstype")} | ({d["fstype"]} if d.get("fstype") else set())
+        )
         found.append(
             {
                 "name": d["name"],
@@ -305,12 +328,16 @@ def with_disk(text, disk):
         setup = data.get("disk-setup") or data.get("disk_setup")
         key = "disk-list" if "disk-list" in setup else "disk_list"
         if setup.get(key) != [NO_DISK]:
-            raise SystemExit("carrel-installer: the answer file names a disk already: it was not made by make-install-image.sh")
+            raise SystemExit(
+                "carrel-installer: the answer file names a disk already: it was not made by make-install-image.sh"
+            )
         setup[key] = [disk]
         return json.dumps(data)
     line = f'disk-list = ["{NO_DISK}"]'
     if text.count(line) != 1:
-        raise SystemExit("carrel-installer: the answer file names a disk already: it was not made by make-install-image.sh")
+        raise SystemExit(
+            "carrel-installer: the answer file names a disk already: it was not made by make-install-image.sh"
+        )
     return text.replace(line, f'disk-list = ["{disk}"]')
 
 
@@ -321,7 +348,15 @@ class Console:
     """Full-screen drawing with ANSI sequences on the Linux console (or any terminal)."""
 
     # Colour numbers after the palette below: 5 is the dim grey, 6 the accent.
-    PALETTE: ClassVar[dict] = {0: "0d0f12", 1: "e06c75", 2: "7ec699", 3: "e5c07b", 5: "6b7280", 6: "56b6c2", 7: "c9ccd3"}
+    PALETTE: ClassVar[dict] = {
+        0: "0d0f12",
+        1: "e06c75",
+        2: "7ec699",
+        3: "e5c07b",
+        5: "6b7280",
+        6: "56b6c2",
+        7: "c9ccd3",
+    }
     DIM, ACCENT, OK, BAD, WARN, TEXT = 5, 6, 2, 1, 3, 7
 
     def __init__(self, out=None, inp=None):
@@ -396,6 +431,14 @@ class Console:
                 text = text[: max(cols - x - used, 0)]
                 used += len(text)
                 buf.append(f"\x1b[0;{30 + colour};40{';1' if bold else ''}m{text}")
+        # Below the block, when it leaves room; never in the last column, which would scroll.
+        first, mark, rest = NOTICE.partition("product.")
+        foot = [NOTICE] if len(NOTICE) < cols else [first + mark, rest.strip()]
+        if y0 + len(lines) - 1 < rows - len(foot):
+            for j, text in enumerate(foot):
+                buf.append(
+                    f"\x1b[{rows - len(foot) + 1 + j};{max((cols - len(text)) // 2, 0) + 1}H\x1b[0;{30 + Console.DIM};40m{text[: cols - 1]}"
+                )
         buf.append("\x1b[0m")
         self.out.write("".join(buf))
         self.out.flush()
@@ -419,10 +462,22 @@ class Console:
                     seq += c
                     if not c or 0x40 <= c[0] <= 0x7E:
                         break
-            return {b"[A": "up", b"[B": "down", b"[C": "right", b"[D": "left", b"OA": "up", b"OB": "down"}.get(seq, "other")
-        return {b"\r": "enter", b"\n": "enter", b"\x7f": "backspace", b"\x08": "backspace", b"\t": "tab", b"\x15": "clear"}.get(
-            b, b.decode(errors="replace")
-        )
+            return {
+                b"[A": "up",
+                b"[B": "down",
+                b"[C": "right",
+                b"[D": "left",
+                b"OA": "up",
+                b"OB": "down",
+            }.get(seq, "other")
+        return {
+            b"\r": "enter",
+            b"\n": "enter",
+            b"\x7f": "backspace",
+            b"\x08": "backspace",
+            b"\t": "tab",
+            b"\x15": "clear",
+        }.get(b, b.decode(errors="replace"))
 
 
 def T(text, colour=Console.TEXT, bold=False):
@@ -430,7 +485,13 @@ def T(text, colour=Console.TEXT, bold=False):
 
 
 def header():
-    return [[T("carrel", Console.ACCENT, True), T(f"  installer {VERSION}" if "@" not in VERSION else "  installer", Console.DIM)], []]
+    return [
+        [
+            T("carrel", Console.ACCENT, True),
+            T(f"  installer {VERSION}" if "@" not in VERSION else "  installer", Console.DIM),
+        ],
+        [],
+    ]
 
 
 def bar(frac, width=20):
@@ -454,14 +515,24 @@ def progress_lines(step, frac, detail, since, note):
             lines.append([T("→ ", Console.ACCENT, True), T(f"{name:<36}", Console.TEXT, True), *shown])
         else:
             lines.append([T("  "), T(name, Console.DIM)])
-    lines += [[], [T("  " + detail[:72], Console.DIM)], [], [T(f"{elapsed(time.time() - since)}  {note}", Console.DIM)]]
+    lines += [
+        [],
+        [T("  " + detail[:72], Console.DIM)],
+        [],
+        [T(f"{elapsed(time.time() - since)}  {note}", Console.DIM)],
+    ]
     return lines
 
 
 def failed_lines(step, reason, then):
     lines = header()
     for i, name in enumerate(STEPS[: step + 1]):
-        lines.append([T("x " if i == step else "√ ", Console.BAD if i == step else Console.OK, True), T(name, Console.TEXT, i == step)])
+        lines.append(
+            [
+                T("x " if i == step else "√ ", Console.BAD if i == step else Console.OK, True),
+                T(name, Console.TEXT, i == step),
+            ]
+        )
     lines.append([])
     for chunk in wrap(reason, 72):
         lines.append([T("  " + chunk, Console.BAD)])
@@ -525,8 +596,16 @@ def questions_lines(values, at, typed, error):
         elif i == at:
             now = "•" * min(len(typed), 40) if secret else typed[-50:]
             default = DEFAULT_GROUPS.get(key)
-            lines.append([T("? ", Console.ACCENT, True), T(f"{label + ':':<22}", Console.TEXT, True), T(now + "_", Console.TEXT, True)])
-            lines.append([T(" " * 24), T(f"Enter keeps {default}" if default and not typed else hint, Console.DIM)])
+            lines.append(
+                [
+                    T("? ", Console.ACCENT, True),
+                    T(f"{label + ':':<22}", Console.TEXT, True),
+                    T(now + "_", Console.TEXT, True),
+                ]
+            )
+            lines.append(
+                [T(" " * 24), T(f"Enter keeps {default}" if default and not typed else hint, Console.DIM)]
+            )
         else:
             lines.append([T("  "), T(label, Console.DIM)])
     lines.append([])
@@ -534,7 +613,9 @@ def questions_lines(values, at, typed, error):
         for chunk in wrap(error, 72):
             lines.append([T("  " + chunk, Console.BAD)])
     else:
-        lines.append([T("  Asked now, before any disk is erased, so nobody waits at the keyboard later.", Console.DIM)])
+        lines.append(
+            [T("  Asked now, before any disk is erased, so nobody waits at the keyboard later.", Console.DIM)]
+        )
     lines += [[], [T("  Enter next   ↑ back   Esc start over", Console.DIM)]]
     return lines
 
@@ -584,7 +665,9 @@ def ask(con, values=None):
 
 def disk_lines(found, sel, typed, error):
     lines = header()
-    lines.append([T("? ", Console.ACCENT, True), T("Install on which disk? All of it is erased.", Console.TEXT, True)])
+    lines.append(
+        [T("? ", Console.ACCENT, True), T("Install on which disk? All of it is erased.", Console.TEXT, True)]
+    )
     lines.append([])
     # 6 disks fit on the 28 rows with the prompt; more scroll with the choice.
     first = min(max(sel - 2, 0), max(len(found) - DISKS_SHOWN, 0))
@@ -592,21 +675,43 @@ def disk_lines(found, sel, typed, error):
         lines.append([T(f"  ↑ {first} more", Console.DIM)])
     for i, d in list(enumerate(found))[first : first + DISKS_SHOWN]:
         on = i == sel
-        state = f"{d['parts']} partitions: {', '.join(d['kinds']) or 'unknown'}" if d["parts"] or d["kinds"] else "empty"
+        state = (
+            f"{d['parts']} partitions: {', '.join(d['kinds']) or 'unknown'}"
+            if d["parts"] or d["kinds"]
+            else "empty"
+        )
         lines.append(
             [
                 T("> " if on else "  ", Console.ACCENT, True),
-                T(f"{d['name']:<10}{human(d['size']):>9}  {d['model'][:30]:<30}", Console.ACCENT if on else Console.TEXT, on),
+                T(
+                    f"{d['name']:<10}{human(d['size']):>9}  {d['model'][:30]:<30}",
+                    Console.ACCENT if on else Console.TEXT,
+                    on,
+                ),
             ]
         )
-        lines.append([T(" " * 12), T(f"serial {d['serial'] or 'none'}, {d['bus'] + ', ' if d['bus'] else ''}", Console.DIM), T(state, Console.BAD if state != "empty" else Console.DIM)])
+        lines.append(
+            [
+                T(" " * 12),
+                T(f"serial {d['serial'] or 'none'}, {d['bus'] + ', ' if d['bus'] else ''}", Console.DIM),
+                T(state, Console.BAD if state != "empty" else Console.DIM),
+            ]
+        )
     if len(found) > first + DISKS_SHOWN:
         lines.append([T(f"  ↓ {len(found) - first - DISKS_SHOWN} more", Console.DIM)])
     lines.append([])
     d = found[sel]
-    lines.append([T("! ", Console.BAD, True), T(f"Type {d['name']} to erase it: ", Console.TEXT), T(typed + "_", Console.BAD, True)])
+    lines.append(
+        [
+            T("! ", Console.BAD, True),
+            T(f"Type {d['name']} to erase it: ", Console.TEXT),
+            T(typed + "_", Console.BAD, True),
+        ]
+    )
     lines.append([])
-    lines.append([T("  " + error, Console.BAD) if error else T("  The other disks are not touched.", Console.DIM)])
+    lines.append(
+        [T("  " + error, Console.BAD) if error else T("  The other disks are not touched.", Console.DIM)]
+    )
     lines += [[], [T("  ↑↓ choose   Enter erase   Esc back to the questions", Console.DIM)]]
     return lines
 
@@ -722,7 +827,9 @@ def partition(disk, number):
 
 def esp_number(disk):
     """The EFI system partition the installer made on disk."""
-    out = subprocess.run(["lsblk", "-lnpo", "NAME,PARTTYPE", f"/dev/{disk}"], capture_output=True, text=True, check=False).stdout
+    out = subprocess.run(
+        ["lsblk", "-lnpo", "NAME,PARTTYPE", f"/dev/{disk}"], capture_output=True, text=True, check=False
+    ).stdout
     for line in out.splitlines():
         name, _, kind = line.partition(" ")
         if kind.strip().lower() == "c12a7328-f81f-11d2-ba4b-00a0c93ec93b":
@@ -733,7 +840,9 @@ def esp_number(disk):
 def hand_over(disk, values, root):
     """Into the new system: the answers, the root password, a marker, and on UEFI a one-time boot entry."""
     target = Path("/run/carrel-target")
-    sh = lambda *argv, **kw: subprocess.run([str(a) for a in argv], check=True, capture_output=True, text=True, **kw)
+    sh = lambda *argv, **kw: subprocess.run(
+        [str(a) for a in argv], check=True, capture_output=True, text=True, **kw
+    )
     sh("vgchange", "-ay", "pve")
     target.mkdir(exist_ok=True)
     sh("mount", "/dev/pve/root", target)
@@ -746,7 +855,9 @@ def hand_over(disk, values, root):
             (etc / "answers.json").write_text(json.dumps(setup, indent=2) + "\n")
         if values.get("report_url"):
             (etc / "report.json").touch(mode=0o600)
-            (etc / "report.json").write_text(json.dumps({"url": values["report_url"], "token": values["report_token"]}) + "\n")
+            (etc / "report.json").write_text(
+                json.dumps({"url": values["report_url"], "token": values["report_token"]}) + "\n"
+            )
         (etc / "installed").write_text(time.strftime("%Y-%m-%dT%H:%M:%S%z") + "\n")
         lib = target / "usr/local/lib/carrel-install"
         lib.mkdir(parents=True, exist_ok=True)
@@ -787,12 +898,21 @@ def handoff_medium(listed=None, mounted=None, disks_listed=None, parent_listed=N
     if listed is None:
         listed = subprocess.run(["efibootmgr"], capture_output=True, text=True, check=False).stdout
     current = re.search(r"^BootCurrent: ([0-9A-F]{4})$", listed, re.MULTILINE)
-    if not current or not re.search(rf"^Boot{current.group(1)}\*? {re.escape(HANDOFF_LABEL)}(\t|$)", listed, re.MULTILINE):
+    if not current or not re.search(
+        rf"^Boot{current.group(1)}\*? {re.escape(HANDOFF_LABEL)}(\t|$)", listed, re.MULTILINE
+    ):
         return None
     if mounted is None:
-        mounted = subprocess.run(["findmnt", "-no", "SOURCE", "/cdrom"], capture_output=True, text=True, check=False).stdout.strip()
+        mounted = subprocess.run(
+            ["findmnt", "-no", "SOURCE", "/cdrom"], capture_output=True, text=True, check=False
+        ).stdout.strip()
     if disks_listed is None:
-        disks_listed = subprocess.run(["lsblk", "-J", "-b", "-o", "NAME,SERIAL,SIZE,TYPE,PKNAME", mounted], capture_output=True, text=True, check=False).stdout
+        disks_listed = subprocess.run(
+            ["lsblk", "-J", "-b", "-o", "NAME,SERIAL,SIZE,TYPE,PKNAME", mounted],
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout
     try:
         device = json.loads(disks_listed)["blockdevices"][0]
     except (ValueError, KeyError, IndexError):
@@ -801,7 +921,12 @@ def handoff_medium(listed=None, mounted=None, disks_listed=None, parent_listed=N
     if device.get("type") == "part" and device.get("pkname"):
         if parent_listed is None:
             parent = "/dev/" + device["pkname"]
-            parent_listed = subprocess.run(["lsblk", "-dJ", "-b", "-o", "NAME,SERIAL,SIZE,TYPE,PKNAME", parent], capture_output=True, text=True, check=False).stdout
+            parent_listed = subprocess.run(
+                ["lsblk", "-dJ", "-b", "-o", "NAME,SERIAL,SIZE,TYPE,PKNAME", parent],
+                capture_output=True,
+                text=True,
+                check=False,
+            ).stdout
         try:
             device = json.loads(parent_listed)["blockdevices"][0]
         except (ValueError, KeyError, IndexError):
@@ -809,7 +934,11 @@ def handoff_medium(listed=None, mounted=None, disks_listed=None, parent_listed=N
     if device.get("type") != "disk" or not (device.get("serial") or "").strip():
         return None
     size = subprocess.run(["isosize", mounted], capture_output=True, text=True, check=False).stdout.strip()
-    return {"serial": device["serial"].strip(), "bytes": int(size) if size.isdigit() else 0, "boot_entry": current.group(1)}
+    return {
+        "serial": device["serial"].strip(),
+        "bytes": int(size) if size.isdigit() else 0,
+        "boot_entry": current.group(1),
+    }
 
 
 def boot_entries(listed=None):
@@ -862,7 +991,14 @@ def finish(con, how, seconds, lines):
     end = time.time() + seconds if seconds else None
     while True:
         left = int(end - time.time()) if end else None
-        tail = [[T(f"  {'Restarting' if how == 'reboot' else 'Turning off'}{f' in {left} s' if end else ''}. Enter does it now.", Console.DIM)]]
+        tail = [
+            [
+                T(
+                    f"  {'Restarting' if how == 'reboot' else 'Turning off'}{f' in {left} s' if end else ''}. Enter does it now.",
+                    Console.DIM,
+                )
+            ]
+        ]
         con.frame(lines + [[]] + tail)
         if con.key(timeout=1) == "enter" or (end and time.time() >= end):
             break
@@ -887,8 +1023,15 @@ def install(answers):
                 raise
             log("crashed:", repr(e))
             if agent is not None:
-                Reporter(agent.get("report_url"), agent.get("report_token"))(0, "failed", 0.0, f"the installer crashed: {e}", force=True)
-            return finish(con, "reboot", 30 if agent is not None else 0, failed_lines(0, f"The installer crashed: {e}", [f"The log is {LOG}."]))
+                Reporter(agent.get("report_url"), agent.get("report_token"))(
+                    0, "failed", 0.0, f"the installer crashed: {e}", force=True
+                )
+            return finish(
+                con,
+                "reboot",
+                30 if agent is not None else 0,
+                failed_lines(0, f"The installer crashed: {e}", [f"The log is {LOG}."]),
+            )
 
 
 def person_install(con, answers):
@@ -897,17 +1040,33 @@ def person_install(con, answers):
         values = ask(con, values)
         found = disks()
         if not found:
-            return finish(con, "poweroff", 0, failed_lines(0, "This machine has no disk to install on.", ["Nothing was erased."]))
+            return finish(
+                con,
+                "poweroff",
+                0,
+                failed_lines(0, "This machine has no disk to install on.", ["Nothing was erased."]),
+            )
         disk = choose_disk(con, found)
         if disk:
             break
         # The zone was found for these answers; a changed address or token finds it again.
-        values = {k: v for k, v in values.items() if k not in ("password", "password_again", "cloudflare_zone")}
+        values = {
+            k: v for k, v in values.items() if k not in ("password", "password_again", "cloudflare_zone")
+        }
     Path(answers).write_text(with_disk(Path(answers).read_text(), disk["name"]))
     note = "It restarts once by itself; you can leave it now."
     code, step, _ = run_official(con, answers, lambda *a, **k: None, note)
     if code:
-        return finish(con, "reboot", 0, failed_lines(step, f"The Proxmox VE installer stopped (exit {code}).", [f"The log is {LOG}.", "The disk may be half written: install again."]))
+        return finish(
+            con,
+            "reboot",
+            0,
+            failed_lines(
+                step,
+                f"The Proxmox VE installer stopped (exit {code}).",
+                [f"The log is {LOG}.", "The disk may be half written: install again."],
+            ),
+        )
     con.frame(progress_lines(4, 0.0, "handing the answers to the new system", time.time(), note))
     hand_over(disk["name"], values, {"password": values["password"]})
     return 0
@@ -921,7 +1080,12 @@ def agent_install(con, answers, config):
     if problems:
         why = "the agent config is not usable: " + "; ".join(problems) + ". Nothing was erased"
         report(0, "failed", 0.0, why, force=True)
-        return finish(con, "reboot", 30, failed_lines(0, why, ["BootNext is spent: the system this machine had starts next."]))
+        return finish(
+            con,
+            "reboot",
+            30,
+            failed_lines(0, why, ["BootNext is spent: the system this machine had starts next."]),
+        )
     con.frame(progress_lines(0, 0.2, "looking for the disk by its serial", since, note))
     disk, why = by_serial(disks(), config["disk_serial"])
     if disk:
@@ -935,8 +1099,19 @@ def agent_install(con, answers, config):
             disk, why = None, f"{key}: {fault}. Nothing was erased"
     if not disk:
         report(0, "failed", 0.0, why, force=True)
-        return finish(con, "reboot", 30, failed_lines(0, why, ["BootNext is spent: the system this machine had starts next."]))
-    report(0, "starting", 1.0, f"erasing {disk['name']}, {human(disk['size'])} {disk['model']}, serial {disk['serial']}", force=True)
+        return finish(
+            con,
+            "reboot",
+            30,
+            failed_lines(0, why, ["BootNext is spent: the system this machine had starts next."]),
+        )
+    report(
+        0,
+        "starting",
+        1.0,
+        f"erasing {disk['name']}, {human(disk['size'])} {disk['model']}, serial {disk['serial']}",
+        force=True,
+    )
     Path(answers).write_text(with_disk(Path(answers).read_text(), disk["name"]))
     code, step, frac = run_official(con, answers, report, note)
     if code:
@@ -949,7 +1124,13 @@ def agent_install(con, answers, config):
         why = f"Proxmox VE is on {disk['name']}, but no boot entry for it could be made: the machine starts its old system"
         report(4, "failed", 0.0, why, force=True)
         return finish(con, "reboot", 30, failed_lines(4, why, [f"The log is {LOG}."]))
-    report(4, "restarting", 0.0, f"the new system starts next (boot entry {entry}, once)" if entry else "the new system starts next", force=True)
+    report(
+        4,
+        "restarting",
+        0.0,
+        f"the new system starts next (boot entry {entry}, once)" if entry else "the new system starts next",
+        force=True,
+    )
     return 0
 
 
@@ -971,7 +1152,9 @@ def step(number, state, detail):
     temp.replace(PROGRESS)
     if REPORT.exists():
         sink = json.loads(REPORT.read_text())
-        Reporter(sink.get("url"), sink.get("token"))(int(number), state, 1.0 if state == "done" else 0.0, detail, force=True)
+        Reporter(sink.get("url"), sink.get("token"))(
+            int(number), state, 1.0 if state == "done" else 0.0, detail, force=True
+        )
 
 
 def watch():
@@ -984,14 +1167,39 @@ def watch():
                 now = {"step": 5, "state": "installing", "detail": "starting", "since": time.time()}
             n, state, detail = now["step"], now["state"], now.get("detail", "")
             if state == "done":
-                lines = header() + [[T("√ ", Console.OK, True), T(name, Console.DIM)] for name in STEPS] + [[]]
-                lines += [[T("  " + chunk, Console.TEXT, True)] for part in detail.split("\n") for chunk in wrap(part, 72)]
+                lines = (
+                    header() + [[T("√ ", Console.OK, True), T(name, Console.DIM)] for name in STEPS] + [[]]
+                )
+                lines += [
+                    [T("  " + chunk, Console.TEXT, True)]
+                    for part in detail.split("\n")
+                    for chunk in wrap(part, 72)
+                ]
                 lines += [[], [T("  Enter gives the login prompt.", Console.DIM)]]
                 con.frame(lines)
             elif state == "failed":
-                con.frame(failed_lines(n, detail, ["The log is /var/log/carrel-first-boot.log.", "To try again, sign in as root and run: bash /usr/local/lib/carrel-install/first-boot.sh", "", "Enter gives the login prompt."]))
+                con.frame(
+                    failed_lines(
+                        n,
+                        detail,
+                        [
+                            "The log is /var/log/carrel-first-boot.log.",
+                            "To try again, sign in as root and run: bash /usr/local/lib/carrel-install/first-boot.sh",
+                            "",
+                            "Enter gives the login prompt.",
+                        ],
+                    )
+                )
             else:
-                con.frame(progress_lines(n, None, detail, now.get("since", time.time()), "Nobody needs to sign in: this screen says when it is done."))
+                con.frame(
+                    progress_lines(
+                        n,
+                        None,
+                        detail,
+                        now.get("since", time.time()),
+                        "Nobody needs to sign in: this screen says when it is done.",
+                    )
+                )
             if con.key(timeout=1) == "enter" and state in ("done", "failed"):
                 return 0
 

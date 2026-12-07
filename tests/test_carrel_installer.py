@@ -358,3 +358,33 @@ def test_a_stick_or_virtual_media_is_not_wiped():
     )
     rom = json.dumps({"blockdevices": [{"name": "sr0", "serial": "QM3", "size": 1, "type": "rom"}]})
     assert installer.handoff_medium(EFI_HANDOFF, "/dev/sr0", rom) is None
+
+
+def test_every_screen_ends_with_the_licence_line(monkeypatch):
+    """The approved notice sits on the last rows; a narrow screen splits it after "product."."""
+    import io
+
+    def drawn(rows, cols):
+        out = io.StringIO()
+        con = installer.Console.__new__(installer.Console)
+        con.out, con.size = out, (0, 0)
+        monkeypatch.setattr(con, "dims", lambda: (rows, cols), raising=False)
+        con.frame(installer.header() + [[installer.T("Pick a disk")]])
+        return out.getvalue()
+
+    wide = drawn(40, 160)
+    assert f"\x1b[40;{(160 - len(installer.NOTICE)) // 2 + 1}H" in wide and installer.NOTICE in wide
+    narrow = drawn(28, 91)
+    assert installer.NOTICE not in narrow
+    assert (
+        "\x1b[27;" in narrow
+        and "Carrel installer, built on Proxmox VE (AGPLv3). Not an official Proxmox product." in narrow
+    )
+    assert "\x1b[28;" in narrow and "Source: github.com/zyx-tw/carrel" in narrow
+    # A block that fills the screen leaves no room: the notice gives way.
+    full = io.StringIO()
+    con = installer.Console.__new__(installer.Console)
+    con.out, con.size = full, (0, 0)
+    monkeypatch.setattr(con, "dims", lambda: (28, 91), raising=False)
+    con.frame([[installer.T(f"row {i}")] for i in range(28)])
+    assert "Proxmox" not in full.getvalue()

@@ -238,3 +238,12 @@ def test_an_agent_config_that_names_no_disk_is_refused(tmp_path):
     run, _ = make(tmp_path, agent=json.dumps({"root_ssh_keys": ["ssh-ed25519 AAAA test"]}))
     assert run.returncode != 0 and "disk_serial" in run.stderr
     assert not (tmp_path / "out.iso").exists()
+
+
+def test_the_licence_notice_is_at_the_root(tmp_path):
+    run, _ = make(tmp_path)
+    assert run.returncode == 0, run.stderr
+    notice = (tmp_path / "mapped" / "_NOTICE").read_text()
+    assert notice.startswith("Carrel installer image\n")
+    assert "GNU Affero General Public License v3" in notice and "https://git.proxmox.com." in notice
+    assert "(the tag named on the boot screen)" in notice
