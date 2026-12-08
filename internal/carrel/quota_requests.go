@@ -95,6 +95,10 @@ var quotaRequestKind = requestKind{
 	planned: func(e *Execution, out, a, t D) {
 		out["current_limit"] = e.limitAt(t, str(a["dimension"]), str(a["site"]))
 	},
+	review: func(e *Execution, r, t D) string { return e.quotaReview(r, t) },
+	approve: func(e *Execution, a, w, r, t D) D {
+		return e.approveQuota("request_approve", false, w, r, t)
+	},
 }
 
 func (e *Execution) QuotaRequest(a, w, t D) D { return e.FileRequest(quotaRequestKind, a, w, t) }

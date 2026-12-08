@@ -2609,7 +2609,7 @@
     },
     {
       "name": "quota_request",
-      "description": "Request a new total quota limit, with a reason and optional expiry date. amount is the new total, not the increase, and must exceed the current limit (the invalid error and dry_run return current_limit) within fixed address limits. Reusing an idempotency_key with the same request returns that request. With site, the new total is that site's limit for a per-site dimension.",
+      "description": "Request a new total quota limit, with a reason and optional expiry date. amount is the new total, not the increase, and must exceed the current limit (the invalid error and dry_run return current_limit) within fixed address limits. Carrel approves it at once when the dimension is vcpu, memory_mb, disk_gb, frozen_gb, machines, networks, images_gb, services or service_gb, the increase is at most half the default limit, until is at most 30 days ahead, no site is named, no other end date holds the dimension, and the lab has that much room with storage at the ok watermark; otherwise an admin decides and the request's review says why (a dry run says the same, or approval automatic). Reusing an idempotency_key with the same request returns that request. With site, the new total is that site's limit for a per-site dimension.",
       "inputSchema": {
         "type": "object",
         "properties": {

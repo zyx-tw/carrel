@@ -293,47 +293,7 @@ func (e *Execution) Admin(tool string, a, w D) D {
 			e.decideRequest(tool, dry, w, r, nil)
 			return D{"request": publicRequests([]D{r})[0], "dry_run": dry}
 		}
-		dim := str(r["dimension"])
-		site := str(r["site"])
-		if tool == "request_approve" {
-			if site != "" {
-				e.quotaSite(t, dim, r)
-			}
-			e.validateQuotaLimit(t, dim, r["amount"], true, site)
-			validateGrantExpiry(r["until"])
-			e.checkExpiring(t, dim, site)
-		}
-		// Read before the transaction: it holds the store's only connection.
-		previous := e.limitAt(t, dim, site)
-		_, overridden := e.S.Get(SiteQuotaKind, siteQuotaID(integer(t["n"]), site))[dim]
-		if !dry {
-			e.Transaction(func(tx *Execution) {
-				if tool == "request_approve" {
-					r["previous_limit"] = previous
-					if site != "" {
-						r["previous_override"] = overridden
-						tx.setSiteLimit(t, site, dim, r["amount"])
-					} else {
-						limits := obj(t["quota"])
-						limits[dim] = r["amount"]
-						tx.S.Exec("UPDATE tenants SET quota=? WHERE n=?", string(encoded(limits)), t["n"])
-					}
-					r["status"] = "approved"
-				} else {
-					r["status"] = "rejected"
-				}
-				r["decided_by"] = w["sub"]
-				tx.Put("requests", r["id"], integer(t["n"]), r)
-			})
-		} else if tool == "request_approve" {
-			if site == "" {
-				obj(t["quota"])[dim] = r["amount"]
-			}
-			r["status"] = "planned_approval"
-		} else {
-			r["status"] = "planned_rejection"
-		}
-		return D{"request": without(r, "idempotency_key", "fingerprint"), "dry_run": dry, "quota_after": e.Quota(t, "")}
+		return e.approveQuota(tool, dry, w, r, t)
 	}
 	t := find(e.S.Tenants(), func(t D) bool { return t["slug"] == a["tenant"] })
 	if t == nil {
@@ -344,7 +304,18 @@ func (e *Execution) Admin(tool string, a, w D) D {
 		dim := str(a["dimension"])
 		site := e.quotaSite(t, dim, a)
 		e.validateQuotaLimit(t, dim, a["amount"], false, site)
-		e.checkExpiring(t, dim, site)
+		// A grant carrel approved by itself gives way to an admin's limit:
+		// it ends now and does not restore anything later (PLAN 5.3).
+		auto := e.autoQuotaGrant(t, dim, site)
+		if auto == nil {
+			e.checkExpiring(t, dim, site)
+		}
+		supersede := func(tx *Execution) {
+			if auto != nil {
+				auto["status"], auto["superseded_by"] = "superseded", w["sub"]
+				tx.Put("requests", auto["id"], integer(t["n"]), auto)
+			}
+		}
 		limits := merge(obj(t["quota"]), D{dim: a["amount"]})
 		if num(limits["public_ports"]) > 10 || num(limits["networks"]) > 99 || num(limits["machines"]) > 100 {
 			fail("invalid", "Quota exceeds address plan")
@@ -355,7 +326,10 @@ func (e *Execution) Admin(tool string, a, w D) D {
 		if site != "" {
 			// The tenant's own limits stay as they are: the site's row holds the change.
 			if !dry {
-				e.setSiteLimit(t, site, dim, a["amount"])
+				e.Transaction(func(tx *Execution) {
+					tx.setSiteLimit(t, site, dim, a["amount"])
+					supersede(tx)
+				})
 			}
 			after := e.Quota(t, site)
 			if dry {
@@ -366,7 +340,10 @@ func (e *Execution) Admin(tool string, a, w D) D {
 			return D{"dry_run": dry, "site": site, "quota_after": after}
 		}
 		if !dry {
-			e.S.Exec("UPDATE tenants SET quota=? WHERE n=?", string(encoded(limits)), t["n"])
+			e.Transaction(func(tx *Execution) {
+				tx.S.Exec("UPDATE tenants SET quota=? WHERE n=?", string(encoded(limits)), t["n"])
+				supersede(tx)
+			})
 		}
 		t["quota"] = limits
 	case "tenant_suspend":
@@ -396,6 +373,14 @@ func validateDimension(dim string) {
 	if _, ok := DefaultQuota[dim]; !ok {
 		fail("invalid", "Quota dimension is not available")
 	}
+}
+
+// autoQuotaGrant is the approved request with an end date that carrel
+// approved by itself for the dimension, or nil.
+func (e *Execution) autoQuotaGrant(t D, dim, site string) D {
+	return find(e.S.Objects("requests", integer(t["n"])), func(r D) bool {
+		return r["status"] == "approved" && str(r["until"]) != "" && r["dimension"] == dim && str(r["site"]) == site && r["decided_by"] == autoApprover
+	})
 }
 func (e *Execution) checkExpiring(t D, dim, site string) {
 	if find(e.S.Objects("requests", integer(t["n"])), func(r D) bool {
@@ -534,4 +519,50 @@ func (e *Execution) siteApplyFailures(r D) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// approveQuota decides a quota request; the rules are checked again. An
+// approval sets the limit and remembers the previous one for an end date.
+func (e *Execution) approveQuota(tool string, dry bool, w, r, t D) D {
+	dim := str(r["dimension"])
+	site := str(r["site"])
+	if tool == "request_approve" {
+		if site != "" {
+			e.quotaSite(t, dim, r)
+		}
+		e.validateQuotaLimit(t, dim, r["amount"], true, site)
+		validateGrantExpiry(r["until"])
+		e.checkExpiring(t, dim, site)
+	}
+	// Read before the transaction: it holds the store's only connection.
+	previous := e.limitAt(t, dim, site)
+	_, overridden := e.S.Get(SiteQuotaKind, siteQuotaID(integer(t["n"]), site))[dim]
+	if !dry {
+		e.Transaction(func(tx *Execution) {
+			if tool == "request_approve" {
+				r["previous_limit"] = previous
+				if site != "" {
+					r["previous_override"] = overridden
+					tx.setSiteLimit(t, site, dim, r["amount"])
+				} else {
+					limits := obj(t["quota"])
+					limits[dim] = r["amount"]
+					tx.S.Exec("UPDATE tenants SET quota=? WHERE n=?", string(encoded(limits)), t["n"])
+				}
+				r["status"] = "approved"
+			} else {
+				r["status"] = "rejected"
+			}
+			r["decided_by"] = w["sub"]
+			tx.Put("requests", r["id"], integer(t["n"]), r)
+		})
+	} else if tool == "request_approve" {
+		if site == "" {
+			obj(t["quota"])[dim] = r["amount"]
+		}
+		r["status"] = "planned_approval"
+	} else {
+		r["status"] = "planned_rejection"
+	}
+	return D{"request": without(r, "idempotency_key", "fingerprint"), "dry_run": dry, "quota_after": e.Quota(t, "")}
 }

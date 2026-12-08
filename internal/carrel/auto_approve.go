@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Automatic approval (PLAN 5.3, 6.10). A request that passes every check a
@@ -159,4 +160,97 @@ func (e *Execution) autoApprove(r, t D, review func() string, approve func(r, a,
 	r["review"] = why
 	e.Put("requests", r["id"], integer(r["tenant_n"]), r)
 	return r
+}
+
+// A quota request is approved by itself (PLAN 5.2, 5.3) only when it is small
+// and short: the increase is at most half the default limit of the
+// dimension, it ends within autoQuotaDays, it names no site (a private site's
+// quota stays with an admin), no other end date controls the dimension, the
+// dimension is one whose growth the site can measure, and the lab sites have
+// that much room left with storage at the ok watermark.
+
+// autoQuotaDays is the longest end date carrel grants by itself.
+const autoQuotaDays = 30
+
+// autoQuotaShare is the share of a dimension's default limit carrel adds by
+// itself.
+const autoQuotaShare = 0.5
+
+// autoQuotaDims are the dimensions carrel raises by itself. Public ports,
+// domains and addresses are shared by the site and stay with an admin.
+var autoQuotaDims = map[string]bool{"vcpu": true, "memory_mb": true, "disk_gb": true, "frozen_gb": true, "machines": true, "networks": true, "images_gb": true, "services": true, "service_gb": true}
+
+// quotaReview says why a quota request needs an admin, or "" when carrel may
+// approve it itself.
+func (e *Execution) quotaReview(r, t D) string {
+	dim, site := str(r["dimension"]), str(r["site"])
+	current, amount := num(e.limitAt(t, dim, site)), num(r["amount"])
+	most := num(DefaultQuota[dim]) * autoQuotaShare
+	switch {
+	case !autoQuotaDims[dim]:
+		return "Quota " + dim + " is raised only by an admin"
+	case site != "":
+		return "A site's own quota is decided by an admin"
+	case str(r["until"]) == "":
+		return fmt.Sprintf("Give until, at most %d days ahead, to have it approved without an admin; a lasting limit is decided by an admin", autoQuotaDays)
+	case parseExpiry(str(r["until"])).After(time.Now().AddDate(0, 0, autoQuotaDays)):
+		return fmt.Sprintf("until is more than %d days ahead; an admin decides", autoQuotaDays)
+	case current < num(DefaultQuota[dim]):
+		// An admin set this tenant below the default on purpose.
+		return "This limit was set below the default by an admin; an admin decides"
+	case amount-current > most:
+		return fmt.Sprintf("The increase is %g; carrel grants at most %g (half the default limit of %s) by itself, an admin decides on more", amount-current, most, dim)
+	case e.expiringGrant(t, dim, site):
+		return "An end date already controls " + dim + "; an admin decides"
+	case e.recentAutoQuota(t, dim):
+		return fmt.Sprintf("Carrel raised %s by itself in the last %d days; an admin decides on another raise", dim, 2*autoQuotaDays)
+	}
+	return e.roomFor(dim, amount-current)
+}
+
+// expiringGrant reports whether an approved request with an end date holds
+// the dimension.
+func (e *Execution) expiringGrant(t D, dim, site string) bool {
+	return find(e.S.Objects("requests", integer(t["n"])), func(r D) bool {
+		return r["status"] == "approved" && str(r["until"]) != "" && r["dimension"] == dim && str(r["site"]) == site
+	}) != nil
+}
+
+// recentAutoQuota reports whether carrel raised the dimension by itself in
+// the last 2 * autoQuotaDays days, so a raise cannot be renewed for ever.
+func (e *Execution) recentAutoQuota(t D, dim string) bool {
+	since := float64(time.Now().AddDate(0, 0, -2*autoQuotaDays).Unix())
+	return find(e.S.Objects("requests", integer(t["n"])), func(r D) bool {
+		return r["kind"] == "quota" && r["dimension"] == dim && r["decided_by"] == autoApprover && num(r["created_at"]) >= since
+	}) != nil
+}
+
+// roomFor says why the lab sites cannot take an increase of a dimension, or
+// "" when they can: every node answers, storage is at the ok watermark, and
+// the allocatable room left covers the increase.
+func (e *Execution) roomFor(dim string, increase float64) string {
+	var c D
+	if problem := attempt(func() { c = e.Capacity(nil, true) }); problem != nil || c["unavailable_nodes"] != nil || len(obj(c["allocatable"])) == 0 {
+		return "The site's capacity is unknown right now; an admin decides"
+	}
+	policy := obj(c["policy"])
+	if str(policy["storage_watermark"]) != "ok" || boolean(policy["storage_admission_blocked"]) {
+		return "The site's storage is past its ok watermark; an admin decides"
+	}
+	left := func(key string) float64 { return num(obj(obj(c["allocatable"])[key])["remaining"]) }
+	switch dim {
+	case "vcpu":
+		if left("vcpu") < increase {
+			return fmt.Sprintf("The site has %g vCPU left to allocate; an admin decides", left("vcpu"))
+		}
+	case "memory_mb":
+		if left("memory_gib")*1024 < increase {
+			return fmt.Sprintf("The site has %g GiB of memory left to allocate; an admin decides", left("memory_gib"))
+		}
+	case "disk_gb", "frozen_gb", "images_gb", "service_gb":
+		if left("disk_gib") < increase {
+			return fmt.Sprintf("The site has %g GiB of disk left to allocate; an admin decides", left("disk_gib"))
+		}
+	}
+	return ""
 }
