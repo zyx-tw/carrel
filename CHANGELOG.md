@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.53.0](https://github.com/zyx-tw/carrel/compare/v0.52.0...v0.53.0) (2026-12-08)
+
+
+### Features
+
+* **web:** live agent session, per-organization usage, and a one-button Self-host ([#1592](https://github.com/zyx-tw/carrel/issues/1592)) ([56fd728](https://github.com/zyx-tw/carrel/commit/56fd728ca25bfbcc0165eda8812653c1a6d83d0d))
+* **web:** trail on phones, a centered home, and app marks in Install ([#1591](https://github.com/zyx-tw/carrel/issues/1591)) ([05b6a7c](https://github.com/zyx-tw/carrel/commit/05b6a7c6267a0ab77a99340b7d6be00498945d51))
+
 ## [0.52.0](https://github.com/zyx-tw/carrel/compare/v0.51.0...v0.52.0) (2026-12-08)
 
 
