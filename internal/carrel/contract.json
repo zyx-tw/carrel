@@ -6595,7 +6595,7 @@
     },
     {
       "name": "org_report_approve",
-      "description": "Admin: accept the report key an organization's box sent from inside a private network, after comparing the fingerprint org_list shows under health.report_pending with the one the box logs (org_report). From then on the box's reports show in org_list as health.report, and a box the main site cannot reach that reports within 15 minutes reads as internal, not down.",
+      "description": "Admin: accept the report key an organization's box sent from inside a private network, after comparing the fingerprint org_list shows under health.report_pending with the one the box logs (org_report). From then on the box's reports show in org_list as health.report, and a box the main site cannot reach that reported within 15 minutes shows as reporting.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -6624,7 +6624,7 @@
     },
     {
       "name": "org_list",
-      "description": "Admin: list the organizations registered on this site, their origins, whether each box has used its claim code, and its health: whether its public /healthz answers, its version, when it last answered and since when it has answered without a gap. state is up, internal (the main site cannot reach the box, but it reported from inside a private network within 15 minutes) or down; report is what the box last reported, and report_pending the fingerprint of a report key waiting for org_report_approve.",
+      "description": "Admin: list the organizations registered on this site, their origins, whether each box has used its claim code, and its health: whether its public /healthz answers, its version, when it last answered and since when it has answered without a gap. state is up, or unreachable when the box is not reachable from outside, which is the network's choice and no failure; reporting says the box reported within 15 minutes, report is what the box last reported, and report_pending the fingerprint of a report key waiting for org_report_approve.",
       "inputSchema": {
         "type": "object",
         "properties": {},

@@ -1946,14 +1946,16 @@ Each check says what it saw and, when it failed, how to fix it: which record, wh
 again until the site is live. The main site also runs them each minute for a box that claimed and
 does not answer, and `org_list` shows the last result.
 
-A site behind a firewall that drops every connection from outside reports instead (#1609). Every
-5 minutes it posts its version, status, certificate expiry and capacity to the main site's
-`POST /v1/orgs/report`, outbound only, with a report key it made itself and keeps in a 0600 file.
-The main site keeps the key's SHA-256. A new key is held as pending with a 12 digit fingerprint
-the box also logs; an admin compares the two and runs `org_report_approve`, and from then on the
-key alone names the organization. When the checks fail and a report is under 15 minutes old, the
-site reads as `internal`, not down; a site that stops reporting reads as down again. A box reports
-when its issuer is the main site's own, or to `report_to` in its config (`off` turns it off).
+How people reach a site is its network's choice: public DNS, an internal resolver, a VPN or a
+gateway of its own. Carrel does not set up any of them. A site the checks cannot reach reads as
+`unreachable` ("not reachable from outside"), which is no failure (decided 2026-12-08, #1609).
+Such a site still reports: every 5 minutes it posts its version, status, certificate expiry and
+capacity to the main site's `POST /v1/orgs/report`, outbound only, with a report key it made
+itself and keeps in a 0600 file. The main site keeps the key's SHA-256. A new key is held as
+pending with a 12 digit fingerprint the box also logs; an admin compares the two and runs
+`org_report_approve`, and from then on the key alone names the organization. A report under 15
+minutes old shows the site as `reporting`. A box reports when its issuer is the main site's own,
+or to `report_to` in its config (`off` turns it off).
 
 A site has a purpose: servers, GPUs or DPUs. Today every site is a server site. A GPU site and a
 DPU site are a direction, not built: carrel does not allocate GPUs yet (section 11.2).

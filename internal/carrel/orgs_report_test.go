@@ -119,36 +119,53 @@ func TestABoxReportsFromInsideAPrivateNetwork(t *testing.T) {
 		t.Fatalf("the approved key after a stranger: %d", status)
 	}
 
-	// The main site cannot reach either box: lab-a reported, so it is
-	// internal; lab-b did not, so it is down.
+	// A new key (a reinstalled box) waits while the old box still reports,
+	// and the admin can approve it then.
+	if status, _ := post("Bearer "+keyX, report("https://carrel.lab-a.example")); status != 202 {
+		t.Fatalf("a new key of lab-a: %d", status)
+	}
+	if status, _ := post("Bearer "+keyA, report("https://carrel.lab-a.example")); status != 200 {
+		t.Fatalf("the old key: %d", status)
+	}
+	e().Admin("org_report_approve", D{"org": "lab-a", "fingerprint": digest(keyX)[:12]}, admin)
+	if status, _ := post("Bearer "+keyA, report("https://carrel.lab-a.example")); status != 202 {
+		t.Fatalf("the replaced key still counts: %d", status)
+	}
+	if status, _ := post("Bearer "+keyX, report("https://carrel.lab-a.example")); status != 200 {
+		t.Fatalf("the new key: %d", status)
+	}
+	keyA = keyX
+
+	// The main site cannot reach either box: both are not reachable from
+	// outside, which is no failure; lab-a reported, so it is also reporting.
 	client := orgHealthClient()
 	client.Transport = transport(func(*http.Request) (*http.Response, error) { return nil, errors.New("filtered") })
 	p.CheckOrgs(context.Background(), client)
 	h := list()
-	if h["lab-a"]["state"] != "internal" || h["lab-a"]["internal"] != true || h["lab-a"]["problem"] != nil || h["lab-a"]["version"] != "v0.56.0" ||
+	if h["lab-a"]["state"] != "unreachable" || h["lab-a"]["reporting"] != true || h["lab-a"]["version"] != "v0.56.0" ||
 		h["lab-a"]["uptime_24h"] != 1.0 || h["lab-a"]["report"] == nil {
 		t.Fatalf("lab-a: %s", encoded(h["lab-a"]))
 	}
-	if h["lab-b"]["state"] != "down" || h["lab-b"]["problem"] == nil {
+	if h["lab-b"]["state"] != "unreachable" || h["lab-b"]["reporting"] != false || h["lab-b"]["uptime_24h"] != nil {
 		t.Fatalf("lab-b: %s", encoded(h["lab-b"]))
 	}
-	if page := p.orgsSection(); !strings.Contains(page, "Inside a private network") || !strings.Contains(page, "Reported less than a minute ago") {
-		t.Fatalf("the home does not say lab-a is inside a private network: %s", page)
+	if page := p.orgsSection(); !strings.Contains(page, "Not reachable from outside") || !strings.Contains(page, "Reported less than a minute ago") {
+		t.Fatalf("the home does not say lab-a is not reachable from outside: %s", page)
 	}
 	w := requestApp(app, "GET", "/v1/orgs/lab-a/check", "", nil)
 	var checked D
 	_ = json.Unmarshal(w.Body.Bytes(), &checked)
-	if w.Code != 200 || checked["state"] != "internal" || checked["internal"] != true || checked["live"] != false {
+	if w.Code != 200 || checked["state"] != "unreachable" || checked["reporting"] != true || checked["live"] != false {
 		t.Fatalf("the check route: %d %s", w.Code, w.Body.String())
 	}
 
-	// A box that stops reporting reads as down again.
+	// A box that stops reporting is only not reachable from outside.
 	rec := e().S.SiteGet(orgHealthKind, "lab-a")
 	r := obj(rec["report"])
 	r["at"] = now() - orgReportFresh.Seconds() - 1
 	e().S.SitePut(orgHealthKind, "lab-a", rec)
 	p.CheckOrgs(context.Background(), client)
-	if h := list()["lab-a"]; h["state"] != "down" || h["problem"] == nil {
+	if h := list()["lab-a"]; h["state"] != "unreachable" || h["reporting"] != false || h["up_since"] != nil {
 		t.Fatalf("a box that stopped reporting: %s", encoded(h))
 	}
 }
@@ -189,6 +206,11 @@ func TestABoxReportsToTheMainSite(t *testing.T) {
 	}
 	if again, _ := orgReportKey(path); again != key {
 		t.Fatal("the key changed between reports")
+	}
+	// A damaged key file is an error, not a quiet new key.
+	_ = os.WriteFile(path, []byte("not a key\n"), 0o600)
+	if _, err := orgReportKey(path); err == nil {
+		t.Fatal("a damaged key file made a new key")
 	}
 
 	// sendOrgReport against a main site: bearer key, JSON body, no redirect.

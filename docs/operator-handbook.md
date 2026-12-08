@@ -240,7 +240,8 @@ CT 102 the jump host), then runs `carrel-setup` with the answers ([step 5](#5-ru
 control plane and gets its certificate.
 
 Check: the console ends with `carrel answers at https://carrel.example.org` and the machine's
-address. Press Enter for the login prompt. Point the name at that address in your DNS.
+address. Press Enter for the login prompt. How people reach the name (public DNS, an internal
+resolver, a VPN or a gateway of your own) is your network's choice.
 
 If a step fails, the console says which and why. The reason is also at the end of
 `/var/log/carrel-first-boot.log`; to run the steps again, sign in as root and run
@@ -327,7 +328,8 @@ certificate in the file is looked at.
 
 ```
 {"modified":false,"release":true,"revision":"...","service":"carrel","status":"ok","version":"0.41.0"}
-Point carrel.example.org at 192.168.1.20 in your DNS, then connect an agent:
+carrel.example.org reaches carrel at 192.168.1.20 through whatever your network uses: public DNS, an internal resolver, a VPN or a gateway of your own.
+To connect an agent:
   claude mcp add --transport http carrel https://carrel.example.org/mcp
 ```
 

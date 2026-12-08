@@ -36,9 +36,10 @@ import (
 // key changes nothing but the pending slot, so a stranger who posts first
 // only makes the fingerprints differ.
 //
-// The main site derives "inside a private network" itself: its own checks
-// fail while a report is fresh. A box that stops reporting reads as down
-// again, so no report can hide an outage.
+// A box the main site cannot reach is "not reachable from outside": how
+// people reach a site is its network's choice, so that is no failure. A
+// fresh report says the box runs all the same; a box that stops reporting
+// is only not reachable, with when it was last heard from.
 
 // mainSiteOrigin is the main site an organization's box reports to when its
 // people sign in through the main site's issuer (carrel-setup's MAIN_ORIGIN).
@@ -48,7 +49,7 @@ var (
 	// orgReportEvery is how often a box reports.
 	orgReportEvery = 5 * time.Minute
 	// orgReportFresh is how long the main site counts a report as current:
-	// three missed reports read as down.
+	// after three missed reports the box no longer counts as running.
 	orgReportFresh = 3 * orgReportEvery
 )
 
@@ -90,13 +91,20 @@ func reportFingerprint(sum string) string {
 	return sum[:12]
 }
 
-// orgReportKey reads the box's report key, making it on first use.
+// orgReportKey reads the box's report key, making it on first use. A key
+// file that is there but unreadable or not a key is an error, not a reason
+// to make a new key: a new key goes back to pending.
 func orgReportKey(path string) (string, error) {
-	if b, err := os.ReadFile(path); err == nil {
+	b, err := os.ReadFile(path)
+	if err == nil {
 		key := strings.TrimSpace(string(b))
-		if len(key) == 64 {
-			return key, nil
+		if _, herr := hex.DecodeString(key); len(key) != 64 || herr != nil {
+			return "", errors.New(path + " holds no report key: remove it to make a new one")
 		}
+		return key, nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return "", err
 	}
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
@@ -107,7 +115,16 @@ func orgReportKey(path string) (string, error) {
 		return "", err
 	}
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(key+"\n"), 0o600); err != nil {
+	_ = os.Remove(tmp)
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return "", err
+	}
+	_, err = f.WriteString(key + "\n")
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
 		return "", err
 	}
 	return key, os.Rename(tmp, path)
@@ -303,8 +320,9 @@ func (p *Platform) recordOrgReport(ctx context.Context, key string, body D) (sta
 		name := str(org["name"])
 		h := merge(tx.S.SiteGet(orgHealthKind, name))
 		if approved {
+			// The pending slot stays: a new key waits there while the old
+			// box still reports, until an admin approves it.
 			h["report"] = cleanReport(body, at)
-			delete(h, "report_pending")
 			state = "accepted"
 		} else {
 			// An organization with an approved key still takes a pending

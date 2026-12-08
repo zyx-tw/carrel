@@ -205,9 +205,10 @@ func (p *Platform) CheckOrgs(ctx context.Context, client *http.Client) {
 			name := str(o["name"])
 			before := tx.S.SiteGet(orgHealthKind, name)
 			up := answers[i].problem == ""
-			// A box the main site cannot reach that reported within
-			// orgReportFresh is inside a private network, not down (#1609).
-			internal := !up && reportFresh(before, at)
+			// A box the main site cannot reach is not reachable from outside,
+			// which is the network's choice and no failure (#1609). One that
+			// reported within orgReportFresh is known to run.
+			reporting := !up && reportFresh(before, at)
 			rec := D{"checked_at": at, "up": up}
 			if before != nil {
 				rec["last_ok_at"], rec["up_since"] = before["last_ok_at"], before["up_since"]
@@ -217,8 +218,13 @@ func (p *Platform) CheckOrgs(ctx context.Context, client *http.Client) {
 				// What the box reported itself is the box's, not this check's.
 				rec["report"], rec["report_pending"] = before["report"], before["report_pending"]
 			}
-			rec["history"] = recordUptime(before["history"], at, up || internal)
-			wasAlive := before != nil && (boolean(before["up"]) || boolean(before["internal"])) && before["up_since"] != nil
+			// The day counts what is known: a check that reached the box, or
+			// a fresh report. A box neither reaches nor reports adds nothing.
+			rec["history"] = before["history"]
+			if up || reporting {
+				rec["history"] = recordUptime(before["history"], at, true)
+			}
+			wasAlive := before != nil && (boolean(before["up"]) || boolean(before["reporting"])) && before["up_since"] != nil
 			switch {
 			case up:
 				rec["version"], rec["last_ok_at"], rec["latency_ms"] = answers[i].version, at, answers[i].ms
@@ -228,9 +234,18 @@ func (p *Platform) CheckOrgs(ctx context.Context, client *http.Client) {
 				if !wasAlive {
 					rec["up_since"] = at
 				}
-			case internal:
+			default:
+				// What the checks saw, for whoever wants the site reachable.
+				rec["problem"] = answers[i].problem
+				if answers[i].checks != nil {
+					rec["checks"] = answers[i].checks
+				}
+				if !reporting {
+					rec["up_since"] = nil
+					break
+				}
 				report := obj(before["report"])
-				rec["internal"], rec["last_ok_at"] = true, num(report["at"])
+				rec["reporting"], rec["last_ok_at"] = true, math.Max(num(rec["last_ok_at"]), num(report["at"]))
 				if v := str(report["version"]); v != "" {
 					rec["version"] = v
 				}
@@ -239,11 +254,6 @@ func (p *Platform) CheckOrgs(ctx context.Context, client *http.Client) {
 				}
 				if !wasAlive {
 					rec["up_since"] = at
-				}
-			default:
-				rec["problem"], rec["up_since"] = answers[i].problem, nil
-				if answers[i].checks != nil {
-					rec["checks"] = answers[i].checks
 				}
 			}
 			tx.S.SitePut(orgHealthKind, name, rec)
@@ -294,12 +304,9 @@ func orgHealthView(h D) D {
 	if c := obj(h["capacity"]); len(c) > 0 {
 		out["capacity"] = c
 	}
-	out["state"] = "down"
-	switch {
-	case boolean(h["up"]):
+	out["state"], out["reporting"] = "unreachable", boolean(h["reporting"])
+	if boolean(h["up"]) {
 		out["state"] = "up"
-	case boolean(h["internal"]):
-		out["state"], out["internal"] = "internal", true
 	}
 	if r := obj(h["report"]); len(r) > 0 {
 		rep := D{"at": eventTime(r["at"]), "status": str(r["status"])}
@@ -369,12 +376,14 @@ func (p *Platform) orgsSection() string {
 				state = "Up for " + since(num(h["up_since"]), at)
 			}
 			detail = str(h["version"])
-		case boolean(h["internal"]):
-			dot, state, detail = "", "Inside a private network", str(h["version"])
+		case boolean(h["reporting"]):
+			// Not reachable from outside is the network's choice, not a
+			// failure (#1609): the box's report says it runs.
+			dot, state, detail = "", "Not reachable from outside", str(h["version"])
 		default:
-			dot, state = "bad", "Not answering"
+			dot, state = "off", "Not reachable from outside"
 			if h["last_ok_at"] != nil {
-				detail = "Last answered " + since(num(h["last_ok_at"]), at) + " ago"
+				detail = "Last heard from " + since(num(h["last_ok_at"]), at) + " ago"
 			}
 		}
 		rows.WriteString(`<li class="org"><div class="row"><span class="dot ` + dot + `" aria-hidden="true"></span><a class="grow" href="` + html.EscapeString(str(org["origin"])) + `"><span class="name">` + html.EscapeString(str(org["name"])) +
@@ -436,8 +445,8 @@ func orgDetail(h D, at float64) string {
 	if u := uptimeOf(h["history"]); u >= 0 {
 		share = strconv.FormatFloat(math.Floor(u*1000)/10, 'f', -1, 64) + "% up in 24 hours"
 	}
-	network := "Not answering"
-	if boolean(h["internal"]) {
+	network := "Not reachable from outside"
+	if boolean(h["reporting"]) {
 		network = "Reported " + since(num(obj(h["report"])["at"]), at) + " ago"
 	} else if boolean(h["up"]) && h["latency_ms"] != nil {
 		network = "Answers in " + plainNumber(math.Round(num(h["latency_ms"]))) + " ms"
