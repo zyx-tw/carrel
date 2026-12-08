@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.52.0](https://github.com/zyx-tw/carrel/compare/v0.51.0...v0.52.0) (2026-12-08)
+
+
+### Features
+
+* **orgs:** the main site checks each organization's public /healthz ([#1585](https://github.com/zyx-tw/carrel/issues/1585)) ([19a239c](https://github.com/zyx-tw/carrel/commit/19a239cb39bf8b6bf2f4225b4f6b0b3dd7fe613d))
+* **release:** every release carries the install image ([#1586](https://github.com/zyx-tw/carrel/issues/1586)) ([c4ef47c](https://github.com/zyx-tw/carrel/commit/c4ef47cddeebdbbae4aa42dac685676d2833e47d))
+* **web:** an organization's site sends a visitor without a session to sign-in ([#1587](https://github.com/zyx-tw/carrel/issues/1587)) ([cd014ad](https://github.com/zyx-tw/carrel/commit/cd014adbf7675f62e0b9e244b0381127f70d82b0)), closes [#1579](https://github.com/zyx-tw/carrel/issues/1579)
+* **web:** sign out of the issuer too ([#1578](https://github.com/zyx-tw/carrel/issues/1578)) ([95a9dda](https://github.com/zyx-tw/carrel/commit/95a9ddaae961f39aeb99b50a108a2f7f34a2ede7))
+* **web:** the handbooks and self-host steps as main-site pages ([#1582](https://github.com/zyx-tw/carrel/issues/1582)) ([d48d4f6](https://github.com/zyx-tw/carrel/commit/d48d4f6151fbec77a34b4652c4968697e206afcc))
+* **web:** ui.zyx.tw console, Install menu and product home ([#1581](https://github.com/zyx-tw/carrel/issues/1581)) ([a519d36](https://github.com/zyx-tw/carrel/commit/a519d36bf836bbeed485d69f6ccecdd1b39780e0))
+
+
+### Bug fixes
+
+* **web:** sign out through a page, and keep the release token out of the ISO build ([#1588](https://github.com/zyx-tw/carrel/issues/1588)) ([b2a7b84](https://github.com/zyx-tw/carrel/commit/b2a7b84411e55e4f7533c0392112ceb48867992c))
+
 ## [0.51.0](https://github.com/zyx-tw/carrel/compare/v0.50.1...v0.51.0) (2026-12-07)
 
 
