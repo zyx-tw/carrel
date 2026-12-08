@@ -370,18 +370,12 @@ func (p *Platform) orgsSection() string {
 		case org["claimed_at"] == nil && (h == nil || !boolean(h["up"])):
 			state = "Not installed"
 		case h == nil:
-		case boolean(h["up"]):
-			dot, state = "", "Up"
-			if h["up_since"] != nil {
-				state = "Up for " + since(num(h["up_since"]), at)
-			}
-			detail = str(h["version"])
-		case boolean(h["reporting"]):
-			// Not reachable from outside is the network's choice, not a
-			// failure (#1609): the box's report says it runs.
-			dot, state, detail = "", "Not reachable from outside", str(h["version"])
+		case boolean(h["up"]) || boolean(h["reporting"]):
+			// Running, whether the main site reaches it or it reports in
+			// (#1609): the version says enough.
+			dot, state = "", or(str(h["version"]), "Running")
 		default:
-			dot, state = "off", "Not reachable from outside"
+			dot, state = "off", or(str(h["version"]), "Not heard from")
 			if h["last_ok_at"] != nil {
 				detail = "Last heard from " + since(num(h["last_ok_at"]), at) + " ago"
 			}
@@ -445,7 +439,7 @@ func orgDetail(h D, at float64) string {
 	if u := uptimeOf(h["history"]); u >= 0 {
 		share = strconv.FormatFloat(math.Floor(u*1000)/10, 'f', -1, 64) + "% up in 24 hours"
 	}
-	network := "Not reachable from outside"
+	network := ""
 	if boolean(h["reporting"]) {
 		network = "Reported " + since(num(obj(h["report"])["at"]), at) + " ago"
 	} else if boolean(h["up"]) && h["latency_ms"] != nil {
