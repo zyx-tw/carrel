@@ -3,6 +3,7 @@ package carrel
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -128,5 +129,35 @@ func TestASignInReplacesTheBrowsersOldSession(t *testing.T) {
 	}
 	if c := w.Result().Cookies(); len(c) != 1 || c[0].Value == "old" || store.OAuthGet("web", digest(c[0].Value)) == nil {
 		t.Fatalf("new session: %v", c)
+	}
+}
+
+// Sign out also ends the issuer's session (RP-initiated logout) when the
+// session holds an ID token and the issuer has an end_session_endpoint.
+func TestSignOutEndsTheIssuersSession(t *testing.T) {
+	p, _ := fixture(t)
+	o := &OAuth{Store: p.Store, Origin: "https://carrel.test", Issuer: "https://auth.test/realms/lab", ClientID: "carrel-mcp"}
+	signOut := func(session D) *httptest.ResponseRecorder {
+		p.Store.OAuthPut("web", digest("sid"), session, webSessionTTL)
+		r := httptest.NewRequest("POST", "/signout", nil)
+		r.Header.Set("Cookie", webCookie+"=sid")
+		r.Header.Set("Origin", "https://carrel.test")
+		w := httptest.NewRecorder()
+		o.signOut(w, r)
+		return w
+	}
+	w := signOut(D{"access": "a", "id": "id-token", "created": time.Now().Unix()})
+	to, _ := url.Parse(w.Header().Get("Location"))
+	q := to.Query()
+	if w.Code != 303 || to.Host != "auth.test" || to.Path != "/realms/lab/protocol/openid-connect/logout" ||
+		q.Get("id_token_hint") != "id-token" || q.Get("client_id") != "carrel-mcp" || q.Get("post_logout_redirect_uri") != "https://carrel.test/" {
+		t.Fatalf("sign out with an ID token: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	if p.Store.OAuthGet("web", digest("sid")) != nil {
+		t.Fatal("the session outlived sign out")
+	}
+	// A session from before ID tokens were kept signs out of carrel only.
+	if w := signOut(D{"access": "a", "created": time.Now().Unix()}); w.Code != 303 || w.Header().Get("Location") != "/" {
+		t.Fatalf("sign out without an ID token: %d %s", w.Code, w.Header().Get("Location"))
 	}
 }

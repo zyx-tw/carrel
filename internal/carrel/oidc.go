@@ -130,7 +130,7 @@ type endpoints struct {
 	loading chan struct{}
 }
 
-var keycloakPaths = map[string]string{"jwks_uri": "certs", "authorization_endpoint": "auth", "token_endpoint": "token", "revocation_endpoint": "revoke"}
+var keycloakPaths = map[string]string{"jwks_uri": "certs", "authorization_endpoint": "auth", "token_endpoint": "token", "revocation_endpoint": "revoke", "end_session_endpoint": "logout"}
 
 // noRedirect makes a client refuse redirects: a 307 or 308 would resend a
 // code, a refresh token or a client secret to the redirect target.
@@ -176,7 +176,7 @@ func (p *endpoints) url(issuer, name string) string {
 
 // lookup is url, and false when the provider published a discovery
 // document that has no such endpoint and the name is optional
-// (revocation_endpoint): the caller skips that step. Without a document
+// (revocation_endpoint, end_session_endpoint): the caller skips that step. Without a document
 // every endpoint falls back to Keycloak's path.
 func (p *endpoints) lookup(issuer, name string) (string, bool) {
 	if p != nil && p.issuer == issuer {
@@ -184,7 +184,7 @@ func (p *endpoints) lookup(issuer, name string) (string, bool) {
 		if u := doc[name]; u != "" {
 			return u, true
 		}
-		if doc != nil && name == "revocation_endpoint" {
+		if doc != nil && (name == "revocation_endpoint" || name == "end_session_endpoint") {
 			return "", false
 		}
 	}
