@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.56.0](https://github.com/zyx-tw/carrel/compare/v0.55.0...v0.56.0) (2026-12-08)
+
+
+### Features
+
+* approve small, short quota raises automatically ([#1607](https://github.com/zyx-tw/carrel/issues/1607)) ([3d756cf](https://github.com/zyx-tw/carrel/commit/3d756cf2c9e1642c9353816a1bbf006b2ce76cfc))
+* **home:** organizations show no domain, and their meters span the full width ([#1612](https://github.com/zyx-tw/carrel/issues/1612)) ([2e18531](https://github.com/zyx-tw/carrel/commit/2e1853147bb975d00eb573e4956dab81a2214aa6))
+* **orgs:** sites inside a private network report to the main site ([#1610](https://github.com/zyx-tw/carrel/issues/1610)) ([6efadbb](https://github.com/zyx-tw/carrel/commit/6efadbb5c8beac424bb3463cf6d6247679f48e3b))
+
 ## [0.55.0](https://github.com/zyx-tw/carrel/compare/v0.54.0...v0.55.0) (2026-12-08)
 
 
