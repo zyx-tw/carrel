@@ -38,7 +38,7 @@ func (o *OAuth) startSession(w http.ResponseWriter, r *http.Request, tokens D) {
 	}
 	id := random(32)
 	o.Store.OAuthPut("web", digest(id), D{
-		"access": tokens["access_token"], "refresh": tokens["refresh_token"],
+		"access": tokens["access_token"], "refresh": tokens["refresh_token"], "id": tokens["id_token"],
 		"expires": time.Now().Unix() + int64(intAt(tokens, "expires_in", 60)), "created": time.Now().Unix(),
 	}, webSessionTTL)
 	// Lax, not Strict: the first page after the issuer's redirect is a
@@ -99,6 +99,9 @@ func (o *OAuth) sessionAccess(ctx context.Context, id string) (string, error) {
 	if refresh, ok := tokens["refresh_token"].(string); ok && refresh != "" {
 		s["refresh"] = refresh
 	}
+	if idToken, ok := tokens["id_token"].(string); ok && idToken != "" {
+		s["id"] = idToken
+	}
 	remaining := webSessionTTL - int(time.Now().Unix()-int64(integer(s["created"])))
 	o.Store.OAuthPut("web", id, s, max(1, remaining))
 	return access, nil
@@ -127,19 +130,34 @@ func sameOrigin(r *http.Request, origin string) bool {
 }
 
 // signOut ends the session: the issuer revokes its refresh token, carrel
-// forgets both tokens and the browser drops the cookie.
+// forgets the tokens and the browser drops the cookie. When the issuer has
+// an end_session_endpoint the browser goes there too (RP-initiated logout),
+// so the issuer's own session ends and the next sign-in asks for the account
+// again; the issuer sends it back to the home page, which must be a
+// post-logout redirect URI of the client.
 func (o *OAuth) signOut(w http.ResponseWriter, r *http.Request) {
 	if !sameOrigin(r, o.Origin) {
 		http.Error(w, "forbidden", 403)
 		return
 	}
+	next := "/"
 	if id := sessionID(r); id != "" {
-		if s := o.Store.OAuthPop("web", id); s != nil && str(s["refresh"]) != "" {
-			if _, ok := o.endpoints.lookup(o.Issuer, "revocation_endpoint"); ok {
+		if s := o.Store.OAuthPop("web", id); s != nil {
+			if _, ok := o.endpoints.lookup(o.Issuer, "revocation_endpoint"); ok && str(s["refresh"]) != "" {
 				_, _, _ = o.upstream(r.Context(), "revocation_endpoint", url.Values{"client_id": {o.ClientID}, "token": {str(s["refresh"])}, "token_type_hint": {"refresh_token"}})
+			}
+			if end, ok := o.endpoints.lookup(o.Issuer, "end_session_endpoint"); ok && str(s["id"]) != "" {
+				if u, err := url.Parse(end); err == nil && u.Scheme == "https" {
+					q := u.Query()
+					q.Set("id_token_hint", str(s["id"]))
+					q.Set("client_id", o.ClientID)
+					q.Set("post_logout_redirect_uri", o.Origin+"/")
+					u.RawQuery = q.Encode()
+					next = u.String()
+				}
 			}
 		}
 	}
 	http.SetCookie(w, &http.Cookie{Name: webCookie, Value: "", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, Path: "/"})
-	http.Redirect(w, r, "/", 303)
+	http.Redirect(w, r, next, 303)
 }
