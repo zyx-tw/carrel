@@ -495,10 +495,29 @@ function orgsSection(reload) {
   const slot = h("div");
   const add = h("button.btn.ghost", { onclick: () => slot.replaceChildren(orgForm(slot, reload)) }, "Register");
   return section("Organizations", add, slot, later(call("org_list"), (r) => {
-    const rows = (r.orgs || []).map((o) => h("div.row",
-      h("div.grow", h("div.name", o.name), h("div.sub", o.origin)),
-      h("span.sub.num.hide-phone", stamp(o.created_at).slice(0, 10)),
-      o.claimed ? h("span.badge.default", "Claimed") : h("span.badge", "Not claimed")));
+    const rows = (r.orgs || []).map((o) => {
+      // A box that has not claimed yet can get a new code: the old one stops.
+      let renew = null;
+      if (!o.claimed) {
+        const st = h("span.sub.status");
+        const b = h("button.btn.ghost", {}, "New claim code");
+        b.addEventListener("click", async () => {
+          b.disabled = true;
+          try {
+            claimShown(slot, await call("org_claim_create", { org: o.name }), reload);
+          } catch (err) {
+            st.textContent = err.message;
+            b.disabled = false;
+          }
+        });
+        renew = [st, b];
+      }
+      return h("div.row",
+        h("div.grow", h("div.name", o.name), h("div.sub", o.origin)),
+        h("span.sub.num.hide-phone", stamp(o.created_at).slice(0, 10)),
+        o.claimed ? h("span.badge.default", "Claimed") : h("span.badge", "Not claimed"),
+        ...(renew || []));
+    });
     return rows.length ? h("div.rows", rows) : empty("No organizations yet.");
   }));
 }
@@ -514,17 +533,21 @@ function orgForm(slot, reload) {
       e.preventDefault();
       button.disabled = true;
       try {
-        const r = await call("org_create", { name: name.value.trim(), origin: origin.value.trim() });
-        const copy = h("button.btn.outline", { onclick: () => navigator.clipboard?.writeText(r.claim_code).then(() => (copy.textContent = "Copied")) }, "Copy");
-        slot.replaceChildren(h("div.rows",
-          h("div.row", h("div.grow", h("div.name", `Claim code for ${r.org.name}`), h("div.sub", "Shown once. It works for 7 days."), h("pre.block", r.claim_code)), copy),
-          h("div.row", h("div.grow.sub", r.next_action || ""), h("button.btn.ghost", { onclick: reload }, "Done"))));
+        claimShown(slot, await call("org_create", { name: name.value.trim(), origin: origin.value.trim() }), reload);
       } catch (err) {
         status.textContent = err.message;
         button.disabled = false;
       }
     },
   }, h("span.field", name), h("span.field.grow", origin), button, h("button.btn.ghost", { type: "button", onclick: () => slot.replaceChildren() }, "Cancel"), status);
+}
+
+// claimShown shows a claim code once, from org_create or org_claim_create.
+function claimShown(slot, r, reload) {
+  const copy = h("button.btn.outline", { onclick: () => navigator.clipboard?.writeText(r.claim_code).then(() => (copy.textContent = "Copied")) }, "Copy");
+  slot.replaceChildren(h("div.rows",
+    h("div.row", h("div.grow", h("div.name", `Claim code for ${r.org.name}`), h("div.sub", "Shown once. It works for 7 days."), h("pre.block", r.claim_code)), copy),
+    h("div.row", h("div.grow.sub", r.next_action || ""), h("button.btn.ghost", { onclick: reload }, "Done"))));
 }
 
 // accountsSection is Members on a site with no issuer: Carrel accounts, each

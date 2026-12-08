@@ -89,6 +89,35 @@ func TestAnOrganizationClaimsItsSignIn(t *testing.T) {
 		t.Fatalf("an expired code: %d", status)
 	}
 
+	// A box that did not claim in time gets a new code; the old one stays
+	// refused, and a box that has claimed, a stranger or a member gets none.
+	renewed := e().Admin("org_claim_create", D{"org": "late"}, admin)
+	fresh := str(renewed["claim_code"])
+	if !strings.HasPrefix(fresh, orgClaimPrefix) || fresh == late || obj(renewed["org"])["name"] != "late" {
+		t.Fatalf("org_claim_create: %s", encoded(renewed))
+	}
+	if strings.Contains(string(encoded(renewed)), digest(fresh)) {
+		t.Fatal("org_claim_create shows the code's digest")
+	}
+	if status, values := claim(fresh); status != 200 || values["client_id"] != "carrel-late" {
+		t.Fatalf("the renewed code: %d %s", status, encoded(values))
+	}
+	if status, _ := claim(late); status != 401 {
+		t.Fatalf("the code before the renewed one: %d", status)
+	}
+	if e().S.SiteGet(orgTokenKind, digest(late)) != nil {
+		t.Fatal("the old code's token row stays")
+	}
+	for _, refused := range []func(){
+		func() { e().Admin("org_claim_create", D{"org": "nycu"}, admin) },
+		func() { e().Admin("org_claim_create", D{"org": "nobody"}, admin) },
+		func() { e().Dispatch("org_claim_create", D{"org": "late"}, person("mallory", false)) },
+	} {
+		if attempt(refused) == nil {
+			t.Fatal("org_claim_create gave a code it should not")
+		}
+	}
+
 	// The main site writes no DNS for anyone.
 	if w := requestApp(app, "GET", "/v1/dns/client/v4/zones", "", map[string]string{"Host": "carrel.test"}); w.Code != 404 {
 		t.Fatalf("the DNS proxy answers: %d", w.Code)
