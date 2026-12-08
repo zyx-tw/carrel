@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.55.0](https://github.com/zyx-tw/carrel/compare/v0.54.0...v0.55.0) (2026-12-08)
+
+
+### Features
+
+* approve special domains and ports automatically when nothing needs judgment ([#1604](https://github.com/zyx-tw/carrel/issues/1604)) ([780b1c5](https://github.com/zyx-tw/carrel/commit/780b1c50c58c0f9d3b07fb2099a162e033f1e2d0))
+* **network:** port_create and domain_create check the new address from outside ([#1601](https://github.com/zyx-tw/carrel/issues/1601)) ([7d6161a](https://github.com/zyx-tw/carrel/commit/7d6161ae1808f4419b50bba552b26d84d0b67def)), closes [#1600](https://github.com/zyx-tw/carrel/issues/1600)
+* **orgs:** check an organization's own domain from outside and name the missing step ([#1599](https://github.com/zyx-tw/carrel/issues/1599)) ([30857c9](https://github.com/zyx-tw/carrel/commit/30857c9e62bdc6d400283996e7805cb196b3660b)), closes [#1598](https://github.com/zyx-tw/carrel/issues/1598)
+
 ## [0.54.0](https://github.com/zyx-tw/carrel/compare/v0.53.0...v0.54.0) (2026-12-08)
 
 
