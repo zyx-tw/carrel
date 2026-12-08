@@ -47,6 +47,14 @@ func TestTheMainSiteChecksEachOrganization(t *testing.T) {
 	asked := []string{}
 	client := orgHealthClient()
 	client.Transport = transport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/status" && r.Method == "GET" {
+			// Only a box that is up is asked; lab-a also says one thing that
+			// is not a number.
+			if r.URL.Host != "carrel.lab-a.example" {
+				t.Errorf("asked %s for its capacity", r.URL.Host)
+			}
+			return answer(200, `{"node":{"cpu":{"logical_cpus":32}},"allocated":{"vcpu":{"limit":64,"committed":12,"remaining":52},"memory_gib":{"limit":256.4,"committed":40},"disk_gib":{"limit":"lots","committed":1}},"tenants":[]}`), nil
+		}
 		if r.URL.Path != "/healthz" || r.Method != "GET" {
 			t.Errorf("asked %s %s", r.Method, r.URL)
 		}
@@ -64,8 +72,13 @@ func TestTheMainSiteChecksEachOrganization(t *testing.T) {
 	if a["up"] != true || a["version"] != "v0.51.0" || a["up_since"] != a["checked_at"] || a["last_ok_at"] != a["checked_at"] {
 		t.Fatalf("lab-a: %v", a)
 	}
+	// What it has and uses, kept only where both are numbers; how fast it
+	// answered; one check, up.
+	if c := obj(a["capacity"]); num(obj(c["vcpu"])["used"]) != 12 || num(obj(c["memory_gib"])["total"]) != 256 || c["disk_gib"] != nil || a["latency_ms"] == nil || a["uptime_24h"] != 1.0 {
+		t.Fatalf("lab-a detail: %v", a)
+	}
 	for name, problem := range map[string]string{"lab-b": "http 502", "lab-c": "unreachable", "lab-d": "http 302"} {
-		if h := orgHealthView(e().S.SiteGet(orgHealthKind, name)); h["up"] != false || h["problem"] != problem || h["up_since"] != nil {
+		if h := orgHealthView(e().S.SiteGet(orgHealthKind, name)); h["up"] != false || h["problem"] != problem || h["up_since"] != nil || h["uptime_24h"] != 0.0 || h["latency_ms"] != nil {
 			t.Fatalf("%s: %v", name, h)
 		}
 	}
@@ -81,7 +94,7 @@ func TestTheMainSiteChecksEachOrganization(t *testing.T) {
 		t.Fatalf("lab-a up again: %v", again)
 	}
 	body := requestApp(app, "GET", "/", "", map[string]string{"Host": "carrel.test"}).Body.String()
-	for _, want := range []string{"Organizations", "Up for 2 hours", "v0.51.0", "carrel.lab-a.example", "Not answering", "Not installed"} {
+	for _, want := range []string{"Organizations", "Up for 2 hours", "v0.51.0", "carrel.lab-a.example", "Not answering", "Not installed", "12 / 64", "256 GB", "100% up in 24 hours", "Answers in"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("the home has no %q: %s", want, body)
 		}
@@ -120,5 +133,28 @@ func TestAVersionThatIsNotOneIsDropped(t *testing.T) {
 	})}
 	if v, problem := askOrg(context.Background(), client, "https://carrel.x.example"); v != "" || problem != "" {
 		t.Fatalf("%q %q", v, problem)
+	}
+}
+
+// The history keeps a day in hourly buckets: each bucket counts its checks
+// and those that found the box up; older buckets fall away.
+func TestUptimeKeepsADayByTheHour(t *testing.T) {
+	var h any
+	start := 1_000_000 * 3600.0
+	for i := 0; i < 30*60; i++ {
+		h = recordUptime(h, start+float64(i)*60, i%60 != 0)
+	}
+	if n := len(arr(h)); n != uptimeBuckets {
+		t.Fatalf("%d buckets", n)
+	}
+	first := arr(arr(h)[0])
+	if num(first[0]) != start+6*3600 || num(first[1]) != 59 || num(first[2]) != 60 {
+		t.Fatalf("oldest bucket %v", first)
+	}
+	if u := uptimeOf(h); u < 0.98 || u > 0.984 {
+		t.Fatalf("uptime %v", u)
+	}
+	if uptimeOf(nil) != -1 {
+		t.Fatal("no checks is not 0")
 	}
 }

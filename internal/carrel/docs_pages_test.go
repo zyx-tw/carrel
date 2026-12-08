@@ -1,6 +1,7 @@
 package carrel
 
 import (
+	"html"
 	"net/http"
 	"os"
 	"path"
@@ -52,11 +53,19 @@ func TestTheHandbooksAreMainSitePages(t *testing.T) {
 		}
 		pages[path] = body
 	}
-	if !strings.Contains(pages["/self-host"], `href="`+installImage+`"`) || !strings.Contains(pages["/self-host"], "Get the image") {
-		t.Fatalf("self-host: %s", pages["/self-host"])
+	// Self-host is one button: the prompt carries the download, its check,
+	// the disk the person confirms, the claim code and the last check.
+	if strings.Count(pages["/self-host"], "<button") != 1 || strings.Contains(pages["/self-host"], "page-text") {
+		t.Fatalf("self-host is more than its button: %s", pages["/self-host"])
 	}
-	if strings.Contains(pages["/self-host"], "Upgrade and rollback</h2>") {
-		t.Fatal("self-host shows more of the handbook than the install")
+	prompt := selfHostPrompt("https://carrel.test")
+	for _, want := range []string{installImage + ".sha256", "serial", "Never guess", "claim code", "org_create", "/healthz", "whoami"} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("the self-host prompt has no %q: %s", want, prompt)
+		}
+	}
+	if !strings.Contains(pages["/self-host"], html.EscapeString(prompt)) {
+		t.Fatal("the button does not copy the prompt")
 	}
 	idsOf := func(body string) map[string]bool {
 		ids := map[string]bool{}

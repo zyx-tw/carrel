@@ -54,7 +54,7 @@ func installPrompts(mcp string) []installPrompt {
 	}
 	return []installPrompt{
 		{"Claude Code", prompt("Claude Code", "claude mcp add --transport http --scope user carrel "+mcp, "`/mcp`, then carrel, then Authenticate")},
-		{"Codex", prompt("Codex", "codex mcp add carrel --url "+mcp, "`codex mcp login carrel`")},
+		{"Codex", prompt("Codex", "codex mcp add carrel --url "+mcp, "started by the add command itself; only if it does not start, run `codex mcp login carrel`")},
 		{"Gemini CLI", prompt("Gemini CLI", "gemini mcp add --transport http --scope user carrel "+mcp, "`/mcp auth carrel`")},
 	}
 }
