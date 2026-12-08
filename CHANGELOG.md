@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.57.0](https://github.com/zyx-tw/carrel/compare/v0.56.0...v0.57.0) (2026-12-08)
+
+
+### Features
+
+* **accounts:** add Carrel Auth, a built-in OpenID Provider beside the local tokens ([#1617](https://github.com/zyx-tw/carrel/issues/1617)) ([fa772f4](https://github.com/zyx-tw/carrel/commit/fa772f4bcaf1de49b299a00a26e235917957e166))
+* **accounts:** add groups and the groups claim to Carrel Auth ([#1620](https://github.com/zyx-tw/carrel/issues/1620)) ([27c9bcc](https://github.com/zyx-tw/carrel/commit/27c9bcc56d7bebd13204f202210299971e5440e1))
+* **accounts:** sign MCP clients in through Carrel Auth ([#1621](https://github.com/zyx-tw/carrel/issues/1621)) ([a961079](https://github.com/zyx-tw/carrel/commit/a96107971d1f1cc89c18a4c2c7422aab18aba18d))
+
 ## [0.56.0](https://github.com/zyx-tw/carrel/compare/v0.55.0...v0.56.0) (2026-12-08)
 
 
