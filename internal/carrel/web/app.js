@@ -48,6 +48,45 @@ function h(tag, props, ...children) {
 const gib = (mb) => Math.round((mb || 0) / 1024);
 const size = (m) => `${m.cpu ?? m.vcpu ?? "?"} vCPU, ${gib(m.memory_mb)} GiB, ${m.disk_gb ?? "?"} GiB`;
 const capital = (s) => (s ? s[0].toUpperCase() + s.slice(1).replaceAll("_", " ") : "");
+const noMachines = "noMachines" in document.body.dataset;
+
+// section is a titled group of the page: [TITLE] and an action on its right.
+const section = (title, action, ...children) => h("section", h("h2.section-title", h("span.name", title), action || null), ...children);
+
+// skeleton stands in for content on its way.
+const skeleton = (lines = 3) => h("div.rows", { "aria-hidden": "true" }, Array.from({ length: lines }, () => h("div.skeleton.line")));
+
+// later shows a skeleton, then what render makes of the promise's value, or
+// the error with a retry. Each part of a page fills in on its own, so one slow
+// call does not hold the rest.
+function later(promise, render, lines = 3, title = "") {
+  const slot = h("div", title ? section(title, null, skeleton(lines)) : skeleton(lines));
+  promise.then(
+    (v) => slot.replaceChildren(render(v)),
+    (e) => slot.replaceChildren(title ? section(title, null, h("div.rows", h("div.row", h("div.grow.error", e.message)))) : h("div.rows", h("div.row", h("div.grow.error", e.message)))),
+  );
+  return slot;
+}
+
+// field is an input in its frame.
+const field = (props, cls = "") => h(`span.field${cls}`, h("input", props));
+
+// menu is a button that opens a list of actions (ui.zyx.tw dropdown menu).
+// items: [label, onclick, danger?] or "-" for a separator.
+function menu(label, items, end = true) {
+  const d = h(end ? "details.menu.end" : "details.menu", h("summary.btn.ghost", label));
+  d.append(h("div.window", { role: "menu", "aria-label": label }, items.filter(Boolean).map((it) => it === "-" ? h("hr") :
+    h(it[2] ? "button.item.danger" : "button.item", { role: "menuitem", type: "button", onclick: () => { d.open = false; it[1](); } }, it[0]))));
+  return d;
+}
+document.addEventListener("click", (e) => {
+  for (const d of document.querySelectorAll("details.menu[open]")) if (!d.contains(e.target)) d.open = false;
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") for (const d of document.querySelectorAll("details.menu[open]")) d.open = false;
+});
+
+const empty = (text) => h("div.empty", text);
 
 // A machine's state as a word and a dot.
 function state(m) {
@@ -68,7 +107,7 @@ function doing(op) {
 }
 
 function failed(message, retry) {
-  return h("div.box", h("div.row", h("div.grow.error", message), h("button", { onclick: retry }, "Try again")));
+  return h("div.rows", h("div.row", h("div.grow.error", message), h("button.btn.outline", { onclick: retry }, "Try again")));
 }
 
 // wait follows an operation until it is done, then runs after.
@@ -85,43 +124,40 @@ async function wait(op, after) {
 // ---- Overview: my machines, quota, operations in progress, the site ----
 
 async function overview() {
-  app.setAttribute("aria-busy", "true");
-  let who, machines, ops, capacity;
+  const form = h("div");
+  const head = h("div.hero", h("div.head", h("h1.headline", "Machines"), h("button.btn.default", { onclick: () => form.replaceChildren(createForm(form)) }, "New machine")));
+  const list = h("div", skeleton(4));
+  const side = h("div.stack", section("Quota", null, skeleton(3)), section("Site", null, skeleton(3)));
+  const banners = h("div");
+  app.replaceChildren(head, form, banners, h("div.grid", h("section", list), side));
+  app.removeAttribute("aria-busy");
+  // capacity_get reads the nodes: the site part fills in when it answers.
+  const capacity = call("capacity_get").then((r) => r.capacity).catch(() => null);
+  let who, machines, ops;
   try {
-    [who, machines, ops, capacity] = await Promise.all([
-      call("whoami"),
-      call("machine_list"),
-      call("operation_list", { state: "unfinished" }),
-      call("capacity_get").then((r) => r.capacity).catch(() => null),
-    ]);
+    [who, machines, ops] = await Promise.all([call("whoami"), call("machine_list"), call("operation_list", { state: "unfinished" })]);
   } catch (e) {
-    app.replaceChildren(failed(e.message, overview));
-    app.removeAttribute("aria-busy");
+    list.replaceChildren(failed(e.message, overview));
     return;
   }
   const tenant = who.tenants?.find((t) => t.slug === who.default_tenant) || who.tenants?.[0];
-  const form = h("div");
-  const head = h("div.head", h("h1", "Machines"), h("button.primary", { onclick: () => form.replaceChildren(createForm(form)) }, "New machine"));
-  const running = (ops.operations || []).filter((o) => !o.done);
-  const banners = running.map((op) => {
+  banners.replaceChildren(...(ops.operations || []).filter((o) => !o.done).map((op) => {
     wait(op, overview);
     return h("div.banner", h("span.dot.busy"), h("div.grow", h("span.name", doing(op))));
-  });
-  const list = machines.machines || [];
-  const rows = list.length
-    ? h("div.box", list.map((m) => {
+  }));
+  const rows = machines.machines || [];
+  list.replaceChildren(rows.length
+    ? h("div.rows", rows.map((m) => {
         const s = state(m);
         return h("a.row", { href: `/m/${encodeURIComponent(m.name)}` }, h(`span.${s.dot.replace(" ", ".")}`), h("div.grow", h("div.name", m.name), h("div.sub", size(m))), h("span.sub", s.word));
       }))
-    : h("div.box", h("div.note", "No machines yet."));
-  const side = h("div.stack", quota(tenant), site(capacity));
-  app.replaceChildren(head, form, ...banners, h("div.grid", h("section", rows), side));
-  app.removeAttribute("aria-busy");
+    : empty("No machines yet."));
+  side.replaceChildren(quota(tenant), later(capacity, site, 3, "Site"));
 }
 
 function createForm(slot) {
   const name = h("input", { name: "name", placeholder: "Name", required: true, pattern: "[a-z][a-z0-9-]{0,31}", "aria-label": "Machine name", autocomplete: "off" });
-  const status = h("span.sub");
+  const status = h("span.sub.status");
   const form = h("form.inline", {
     onsubmit: async (e) => {
       e.preventDefault();
@@ -138,54 +174,59 @@ function createForm(slot) {
         form.querySelectorAll("button").forEach((b) => (b.disabled = false));
       }
     },
-  }, name, h("button.primary", { type: "submit" }, "Create"), h("button.quiet", { type: "button", onclick: () => slot.replaceChildren() }, "Cancel"), status);
+  }, h("span.field.grow", name), h("button.btn.default", { type: "submit" }, "Create"), h("button.btn.ghost", { type: "button", onclick: () => slot.replaceChildren() }, "Cancel"), status);
   setTimeout(() => name.focus());
   return form;
 }
 
 const dimensions = [["vcpu", "vCPU", 1], ["memory_mb", "Memory", 1024], ["disk_gb", "Disk", 1]];
 
-function meter(label, used, limit, unit = "", gray = false) {
+// meter is a used-of-limit line; the bar turns amber past 75% and red past 90%.
+function meter(label, used, limit, unit = "") {
   const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+  const level = pct > 90 ? "div.bar.high" : pct > 75 ? "div.bar.mid" : "div.bar";
   return h("div.meter",
-    h("div.line", h("span", label), h("span.num", `${Math.round(used)} of ${Math.round(limit)}${unit}`)),
-    h(gray ? "div.bar.gray" : "div.bar", { role: "meter", "aria-label": label, "aria-valuenow": Math.round(used), "aria-valuemax": Math.round(limit) }, h("i", { style: { width: `${pct}%` } })));
+    h("div.line", h("span", label), h("span.num.muted", `${Math.round(used)} of ${Math.round(limit)}${unit}`)),
+    h(level, { role: "meter", "aria-label": label, "aria-valuenow": Math.round(used), "aria-valuemax": Math.round(limit) }, h("i", { style: { width: `${pct}%` } })));
 }
 
 function quota(tenant) {
   const q = tenant?.quota || {};
   const slot = h("div");
-  const box = h("div.box", dimensions.map(([k, label, div]) => meter(label, (q.used?.[k] || 0) / div, (q.limit?.[k] || 0) / div, div > 1 ? " GiB" : k === "disk_gb" ? " GiB" : "")));
-  return h("section", h("h2", "Quota", h("button.quiet", { onclick: () => slot.replaceChildren(requestForm(slot, tenant)) }, "Request more")), slot, box);
+  const box = h("div", dimensions.map(([k, label, div]) => meter(label, (q.used?.[k] || 0) / div, (q.limit?.[k] || 0) / div, div > 1 ? " GiB" : k === "disk_gb" ? " GiB" : "")));
+  return section("Quota", h("button.btn.ghost", { onclick: () => slot.replaceChildren(requestForm(slot, tenant)) }, "Request more"), slot, box);
 }
 
 function requestForm(slot, tenant) {
-  const dim = h("select", { name: "dimension", "aria-label": "What" }, dimensions.map(([k, label]) => h("option", { value: k }, label)));
-  const amount = h("input", { name: "amount", type: "number", min: 1, required: true, placeholder: "New total", "aria-label": "New total", class: "narrow" });
+  let chosen = dimensions[0];
+  const dim = menu(chosen[1], [], false);
+  const pick = (d) => { chosen = d; dim.querySelector("summary").textContent = d[1]; };
+  dim.querySelector(".window").append(...dimensions.map((d) => h("button.item", { type: "button", role: "menuitem", onclick: () => { pick(d); dim.open = false; } }, d[1])));
+  dim.querySelector("summary").className = "btn outline";
+  const amount = h("input", { name: "amount", type: "number", min: 1, required: true, placeholder: "New total", "aria-label": "New total" });
   const reason = h("input", { name: "reason", required: true, placeholder: "Reason", "aria-label": "Reason" });
-  const status = h("span.sub");
+  const status = h("span.sub.status");
   return h("form.inline", {
     onsubmit: async (e) => {
       e.preventDefault();
-      const div = dimensions.find(([k]) => k === dim.value)[2];
       try {
-        await call("quota_request", { tenant: tenant?.slug, dimension: dim.value, amount: Number(amount.value) * div, reason: reason.value });
-        slot.replaceChildren(h("div.note", "Sent. An admin decides."));
+        await call("quota_request", { tenant: tenant?.slug, dimension: chosen[0], amount: Number(amount.value) * chosen[2], reason: reason.value });
+        slot.replaceChildren(h("div.row", h("div.grow.muted", "Sent. An admin decides.")));
       } catch (err) {
         status.textContent = err.message;
       }
     },
-  }, dim, amount, reason, h("button.primary", { type: "submit" }, "Send"), h("button.quiet", { type: "button", onclick: () => slot.replaceChildren() }, "Cancel"), status);
+  }, dim, h("span.field.narrow", amount), h("span.field.grow", reason), h("button.btn.default", { type: "submit" }, "Send"), h("button.btn.ghost", { type: "button", onclick: () => slot.replaceChildren() }, "Cancel"), status);
 }
 
 function site(c) {
-  if (!c) return h("section", h("h2", "Site"), h("div.box", h("div.note", "Capacity is not available right now.")));
+  if (!c) return section("Site", null, h("div.rows", h("div.row", h("div.grow.muted", "Capacity is not available right now."))));
   const a = c.allocatable || {};
   const blocked = c.policy?.storage_admission_blocked;
-  return h("section", h("h2", "Site"), h("div.box",
+  return section("Site", null, h("div",
     h("div.row", h(blocked ? "span.dot.busy" : "span.dot"), h("div.grow", "Free to create"), h("span.sub", blocked ? "Storage full" : "Normal")),
-    meter("vCPU", a.vcpu?.committed || 0, a.vcpu?.limit || 0, "", true),
-    meter("Memory", a.memory_gib?.committed || 0, a.memory_gib?.limit || 0, " GiB", true)));
+    meter("vCPU", a.vcpu?.committed || 0, a.vcpu?.limit || 0),
+    meter("Memory", a.memory_gib?.committed || 0, a.memory_gib?.limit || 0, " GiB")));
 }
 
 // ---- One machine: power, SSH, services, snapshots ----
@@ -213,58 +254,55 @@ function act(button, status, run, after) {
 }
 
 async function machinePage(name) {
-  document.querySelector("header.top a.crumb").replaceChildren(h("span", "Machines"), h("span", { "aria-hidden": "true" }, "/"), h("span", name));
-  document.querySelector('nav a[aria-current]')?.removeAttribute("aria-current");
-  app.setAttribute("aria-busy", "true");
-  let m, domains, ports, apps, snaps;
+  const reload = () => machinePage(name);
+  const head = h("div.hero", h("div.skeleton.title"));
+  const slot = h("div");
+  const left = h("div.stack", section("SSH", null, skeleton(1)), section("Services", null, skeleton(2)));
+  const right = h("div.stack", section("Snapshots", null, skeleton(2)));
+  app.replaceChildren(head, slot, h("div.grid", left, right));
+  app.removeAttribute("aria-busy");
+  const snaps = call("snapshot_list", { machine: name }).catch((e) => ({ error: e.message }));
+  let m, domains, ports, apps;
   try {
-    const [g, d, p, a, s] = await Promise.all([
+    const [g, d, p, a] = await Promise.all([
       call("machine_get", { machine: name }),
       call("domain_list").catch(() => ({ domains: [] })),
       call("port_list").catch(() => ({ ports: [] })),
       call("app_list").catch(() => ({ apps: [] })),
-      call("snapshot_list", { machine: name }).catch((e) => ({ error: e.message })),
     ]);
     m = g.machines?.[0];
     domains = (d.domains || []).filter((x) => x.machine === name);
     ports = (p.ports || []).filter((x) => x.machine === name);
     apps = (a.apps || []).filter((x) => x.machine === name);
-    snaps = s;
   } catch (e) {
-    app.replaceChildren(failed(e.message, () => machinePage(name)));
-    app.removeAttribute("aria-busy");
+    app.replaceChildren(failed(e.message, reload));
     return;
   }
-  const reload = () => machinePage(name);
-  const status = h("span.sub");
-  const slot = h("div");
+  const status = h("span.sub.status");
   const s = state(m);
   const on = running(m);
-  const power = h("button.primary", {}, on ? "Shut down" : "Start");
+  const power = h("button.btn.default", {}, on ? "Shut down" : "Start");
   power.addEventListener("click", act(power, status, () => call("machine_power", { machine: name, action: on ? "shutdown" : "start", wait_seconds: 0 }), reload));
-  const more = h("select", { "aria-label": "More actions", onchange: (e) => { const v = e.target.value; e.target.value = ""; moreAction(v); } },
-    h("option", { value: "" }, "More"),
-    on && h("option", { value: "reboot" }, "Reboot"),
-    on && h("option", { value: "stop" }, "Force stop"),
-    h("option", { value: "rename" }, "Rename"),
-    h("option", { value: "delete" }, "Delete"));
-  function moreAction(v) {
-    if (v === "reboot" || v === "stop") act(more, status, () => call("machine_power", { machine: name, action: v, wait_seconds: 0 }), reload)();
-    if (v === "rename") slot.replaceChildren(typedForm(slot, "New name", "Rename", async (value) => {
+  const run = (v) => act(power, status, () => call("machine_power", { machine: name, action: v, wait_seconds: 0 }), reload)();
+  const more = menu("More", [
+    on && ["Reboot", () => run("reboot")],
+    on && ["Force stop", () => run("stop")],
+    ["Rename", () => slot.replaceChildren(typedForm(slot, "New name", "Rename", async (value) => {
       await call("machine_rename", { machine: name, name: value, confirm: name });
       location.href = `/m/${encodeURIComponent(value)}`;
-    }));
-    if (v === "delete") slot.replaceChildren(typedForm(slot, `Type ${name} to delete it and its disks`, "Delete", async (value) => {
+    }))],
+    "-",
+    ["Delete", () => slot.replaceChildren(typedForm(slot, `Type ${name} to delete it and its disks`, "Delete", async (value) => {
       await call("machine_delete", { machine: name, confirm: value, wait_seconds: 0 });
       location.href = "/";
-    }));
-  }
-  const head = h("div.head", h("div.title", h(`span.${s.dot.replace(" ", ".")}`), h("span.name", s.word), h("span.muted", size(m))), h("div.actions", status, power, more));
+    }, true)), true],
+  ]);
+  head.replaceChildren(h("h1.headline.phone-only", name), h("div.head", h("div.actions", h(`span.${s.dot.replace(" ", ".")}`), h("span.name", s.word), h("span.muted", size(m))), h("div.actions", status, power, more)));
 
   const command = m.ssh || m.ssh_short || "";
-  const copy = h("button", { onclick: () => navigator.clipboard?.writeText(command).then(() => (copy.textContent = "Copied")) }, "Copy");
+  const copy = h("button.btn.outline", { onclick: () => navigator.clipboard?.writeText(command).then(() => (copy.textContent = "Copied")) }, "Copy");
   const consoleStatus = h("span.sub");
-  const open = h("button.quiet", {}, "Open console");
+  const open = h("button.btn.ghost", {}, "Open console");
   open.addEventListener("click", async () => {
     try {
       const r = await call("machine_console_create", { machine: name });
@@ -274,32 +312,31 @@ async function machinePage(name) {
       consoleStatus.textContent = e.message;
     }
   });
-  const ssh = h("section", h("h2", "SSH", h("span", consoleStatus, open)),
-    h("div.box", command ? h("div.row", h("pre", command), copy) : h("div.note", "No SSH for this machine.")));
+  const ssh = section("SSH", h("div.actions", consoleStatus, open),
+    command ? h("div.row", h("pre.block.grow", command), copy) : empty("No SSH for this machine."));
 
   const rows = [];
   for (const d of domains) {
-    const b = h("button.quiet", {}, "Remove");
-    const st = h("span.sub");
+    const b = h("button.btn.ghost", {}, "Remove");
+    const st = h("span.sub.status");
     b.addEventListener("click", act(b, st, () => call("domain_delete", { domain: d.name, wait_seconds: 0 }), reload));
     rows.push(h("div.row", h("div.grow", h("div.name", d.url || d.name), h("div.sub", `Domain, port ${d.target_port}`)), st, b));
   }
   for (const a of apps) {
-    const b = h("button.quiet", {}, "Roll back");
-    const st = h("span.sub");
+    const b = h("button.btn.ghost", {}, "Roll back");
+    const st = h("span.sub.status");
     b.addEventListener("click", act(b, st, () => call("app_rollback", { app: a.name }), reload));
     rows.push(h("div.row", h("div.grow", h("div.name", a.name), h("div.sub", `App, ${a.branch || ""}`)), st, a.previous && b));
   }
   for (const p of ports) {
-    const b = h("button.quiet", {}, "Remove");
-    const st = h("span.sub");
+    const b = h("button.btn.ghost", {}, "Remove");
+    const st = h("span.sub.status");
     b.addEventListener("click", act(b, st, () => call("port_delete", { port_id: p.id, wait_seconds: 0 }), reload));
     rows.push(h("div.row", h("div.grow", h("div.name", `${(p.proto || "tcp").toUpperCase()} ${p.public_port} to ${p.port}`), h("div.sub", p.endpoint || "Public port")), st, b));
   }
-  const services = h("section", h("h2", "Services"), h("div.box", rows.length ? rows : h("div.note", "Nothing published.")));
+  left.replaceChildren(ssh, section("Services", null, rows.length ? h("div.rows", rows) : empty("Nothing published.")));
 
-  const snapStatus = h("span.sub");
-  const take = h("button.quiet", {}, "Take snapshot");
+  const take = h("button.btn.ghost", {}, "Take snapshot");
   const snapSlot = h("div");
   take.addEventListener("click", () => snapSlot.replaceChildren(typedForm(snapSlot, "Snapshot name", "Take", async (value) => {
     const r = await call("snapshot_create", { machine: name, name: value });
@@ -307,27 +344,27 @@ async function machinePage(name) {
     if (op && !op.done) await wait(op, () => {});
     reload();
   })));
-  const list = snaps.error ? [h("div.note", snaps.error)] : (snaps.snapshots || []).map((n) => {
-    const label = typeof n === "string" ? n : n.name;
-    const b = h("button.quiet", {}, "Restore");
-    const st = h("span.sub");
-    b.addEventListener("click", () => {
-      if (!confirm(`Restore ${label}? Changes made after it are lost, and the machine restarts.`)) return;
-      act(b, st, () => call("snapshot_rollback", { machine: name, name: label, confirm: label }), reload)();
+  right.replaceChildren(section("Snapshots", take, snapSlot, later(snaps, (sn) => {
+    if (sn.error) return h("div.rows", h("div.row", h("div.grow.error", sn.error)));
+    const list = (sn.snapshots || []).map((n) => {
+      const label = typeof n === "string" ? n : n.name;
+      const b = h("button.btn.ghost", {}, "Restore");
+      const st = h("span.sub.status");
+      b.addEventListener("click", () => {
+        if (!confirm(`Restore ${label}? Changes made after it are lost, and the machine restarts.`)) return;
+        act(b, st, () => call("snapshot_rollback", { machine: name, name: label, confirm: label }), reload)();
+      });
+      return h("div.row", h("div.grow", h("div.name", label)), st, b);
     });
-    return h("div.row", h("div.grow", h("div.name", label)), st, b);
-  });
-  const snapshots = h("section", h("h2", "Snapshots", h("span", snapStatus, take)), snapSlot, h("div.box", list.length ? list : h("div.note", "No snapshots.")));
-
-  app.replaceChildren(head, slot, h("div.grid", h("div.stack", ssh, services), snapshots));
-  app.removeAttribute("aria-busy");
+    return list.length ? h("div.rows", list) : empty("No snapshots yet.");
+  }, 2)));
 }
 
 // typedForm asks for one value and runs submit with it.
-function typedForm(slot, placeholder, label, submit) {
+function typedForm(slot, placeholder, label, submit, danger = false) {
   const input = h("input", { name: "name", placeholder, "aria-label": placeholder, required: true, autocomplete: "off" });
-  const status = h("span.sub");
-  const button = h("button.primary", { type: "submit" }, label);
+  const status = h("span.sub.status");
+  const button = h(danger ? "button.btn.destructive" : "button.btn.default", { type: "submit" }, label);
   const form = h("form.inline", {
     onsubmit: async (e) => {
       e.preventDefault();
@@ -341,109 +378,153 @@ function typedForm(slot, placeholder, label, submit) {
         button.disabled = false;
       }
     },
-  }, input, button, h("button.quiet", { type: "button", onclick: () => slot.replaceChildren() }, "Cancel"), status);
+  }, h("span.field.grow", input), button, h("button.btn.ghost", { type: "button", onclick: () => slot.replaceChildren() }, "Cancel"), status);
   setTimeout(() => input.focus());
   return form;
 }
 
-// ---- Admin: requests and members, capacity, nodes, audit ----
+// ---- Admin: requests and members, then what this kind of site has ----
+//
+// Every part asks its own tool and fills in when that tool answers: node_list
+// reads every node and is the slowest.
 
-async function adminPage() {
-  app.setAttribute("aria-busy", "true");
-  let requests, tenants, capacity, nodes, audit, accounts, upgrade;
-  try {
-    [requests, tenants, capacity, nodes, audit, accounts, upgrade] = await Promise.all([
-      call("request_list", { all: true }),
-      call("tenant_list"),
-      call("capacity_get").then((r) => r.capacity).catch(() => null),
-      call("node_list").catch((e) => ({ error: e.message })),
-      call("audit_list", { all: true }).catch((e) => ({ error: e.message })),
-      "accounts" in document.body.dataset ? call("account_list").then((r) => r.accounts) : null,
-      call("upgrade_get").catch(() => null),
-    ]);
-  } catch (e) {
-    app.replaceChildren(failed(e.message, adminPage));
-    app.removeAttribute("aria-busy");
+function adminPage() {
+  const reload = () => adminPage();
+  const requests = call("request_list", { all: true });
+  const tenants = call("tenant_list");
+  const accounts = "accounts" in document.body.dataset ? call("account_list").then((r) => r.accounts) : Promise.resolve(null);
+  const members = later(Promise.all([requests, tenants, accounts]), ([r, t, a]) => membersSection(r, t, a, reload), 4, "Members");
+  const head = h("div.hero", h("h1.headline", "Admin"));
+  app.removeAttribute("aria-busy");
+  if (noMachines) {
+    // The main site: who may sign in, and the organizations it registers.
+    app.replaceChildren(head, h("div.groups", members, orgsSection(reload)));
     return;
   }
-  const reload = () => adminPage();
-  const slugs = Object.fromEntries((tenants.tenants || []).map((t) => [t.n, t.slug]));
+  const audit = later(call("audit_list", { all: true }), auditSection, 5, "Audit");
+  const capacity = later(call("capacity_get").then((r) => r.capacity), capacitySection, 3, "Capacity");
+  const nodes = later(call("node_list"), (n) => nodesSection(n, reload), 3, "Nodes");
+  const upgrade = later(call("upgrade_get").catch(() => null), (u) => upgradeSection(u, reload) || h("div"), 1);
+  app.replaceChildren(head, h("div.grid", h("div.stack", members, audit), h("div.stack", capacity, nodes, upgrade)));
+}
 
+function membersSection(requests, tenants, accounts, reload) {
+  const slugs = Object.fromEntries((tenants.tenants || []).map((t) => [t.n, t.slug]));
   const pending = (requests.requests || []).filter((r) => r.status === "pending").map((r) => {
-    const st = h("span.sub");
-    const approve = h("button.primary", {}, "Approve");
-    const reject = h("button", {}, "Reject");
+    const st = h("span.sub.status");
+    const approve = h("button.btn.default", {}, "Approve");
+    const reject = h("button.btn.outline", {}, "Reject");
     approve.addEventListener("click", act(approve, st, () => call("request_approve", { request_id: r.id }), reload));
     reject.addEventListener("click", act(reject, st, () => call("request_reject", { request_id: r.id }), reload));
     const what = r.kind === "quota" ? `${r.dimension} ${r.amount}` : r.name || r.port || r.kind;
     return h("div.row", h("div.grow", h("div.name", `${slugs[r.tenant_n] || "?"} asks for ${what}`), h("div.sub", r.reason || "")), st, reject, approve);
   });
-  const members = (tenants.tenants || []).map((t) => {
+  if (accounts) return accountsSection(accounts, tenants.tenants || [], pending, reload);
+  const rows = (tenants.tenants || []).map((t) => {
     const used = t.quota?.used || {};
     const limit = t.quota?.limit || {};
-    const st = h("span.sub");
+    const st = h("span.sub.status");
     const active = t.status === "active";
-    const b = h("button.quiet", {}, active ? "Suspend" : "Resume");
-    b.addEventListener("click", () => {
+    const kind = String(t.subject || "").startsWith("user:") ? "" : "Project";
+    // The main site runs no machines: no machine counts, nothing to suspend.
+    const sub = noMachines ? kind : `${kind ? kind + ", " : ""}${used.machines || 0} machines, ${used.vcpu || 0} of ${limit.vcpu || 0} vCPU`;
+    const more = noMachines ? null : menu("More", [[active ? "Suspend" : "Resume", () => {
       if (active && !confirm(`Suspend ${t.slug}? Its machines stop and it cannot change anything until resumed.`)) return;
-      act(b, st, () => call(active ? "tenant_suspend" : "tenant_resume", { tenant: t.slug }), reload)();
-    });
-    const kind = String(t.subject || "").startsWith("user:") ? "" : "Project, ";
-    return h("div.row", h("div.grow", h("div.name", t.slug), h("div.sub", `${kind}${used.machines || 0} machines, ${used.vcpu || 0} of ${limit.vcpu || 0} vCPU`)), h("span.sub", capital(t.status)), st, b);
+      act(more, st, () => call(active ? "tenant_suspend" : "tenant_resume", { tenant: t.slug }), reload)();
+    }, active]]);
+    return h("div.row", h("div.grow", h("div.name", t.slug), sub && h("div.sub", sub)), !active && h("span.badge", capital(t.status)), st, more);
   });
-  let membersBox;
-  if (accounts) {
-    membersBox = accountsSection(accounts, tenants.tenants || [], pending, reload);
-  } else {
-    // Accounts live with the issuer: an admin adds a person to its groups there.
-    const issuer = document.body.dataset.issuerAdmin;
-    membersBox = h("section", h("h2", "Members", issuer && h("a.button.quiet", { href: issuer, target: "_blank", rel: "noopener" }, "Add people")), h("div.box", [...pending, ...members].length ? [...pending, ...members] : h("div.note", "No members yet.")));
-  }
+  // Accounts live with the issuer: an admin adds a person to its groups there.
+  const issuer = document.body.dataset.issuerAdmin;
+  const all = [...pending, ...rows];
+  return section("Members", issuer && h("a.btn.ghost", { href: issuer, target: "_blank", rel: "noopener" }, "Add people"), all.length ? h("div.rows", all) : empty("No members yet."));
+}
 
-  const a = capacity?.allocatable || {};
-  const capacityBox = h("section", h("h2", "Capacity"), capacity ? h("div.box",
+function capacitySection(c) {
+  const a = c?.allocatable || {};
+  return section("Capacity", null, c ? h("div",
     meter("vCPU", a.vcpu?.committed || 0, a.vcpu?.limit || 0),
     meter("Memory", a.memory_gib?.committed || 0, a.memory_gib?.limit || 0, " GiB"),
-    meter("Storage", a.disk_gib?.committed || 0, a.disk_gib?.limit || 0, " GiB")) : h("div.box", h("div.note", "Capacity is not available right now.")));
+    meter("Storage", a.disk_gib?.committed || 0, a.disk_gib?.limit || 0, " GiB")) : empty("Capacity is not available right now."));
+}
 
-  const nodeRows = nodes.error ? [h("div.note", nodes.error)] : (nodes.nodes || []).map((n) => {
-    const st = h("span.sub");
-    const b = h("button.quiet", {}, n.drained ? "Undrain" : "Drain");
-    b.addEventListener("click", () => {
+function nodesSection(nodes, reload) {
+  // A site with one node gets that node's fields at the top level.
+  const list = nodes.nodes || (nodes.inventory || nodes.error ? [{ ...nodes, name: nodes.name || nodes.inventory?.node || "This node" }] : []);
+  const rows = list.map((n) => {
+    const st = h("span.sub.status");
+    const more = menu("More", [[n.drained ? "Undrain" : "Drain", () => {
       if (!n.drained && !confirm(`Drain ${n.name}? New machines go elsewhere and its machines move away.`)) return;
-      act(b, st, () => call(n.drained ? "node_undrain" : "node_drain", { node: n.name }), reload)();
-    });
-    const sub = n.error ? n.error.message : n.drained ? "Draining" : "Normal";
-    return h("div.row", h(n.error ? "span.dot.off" : n.drained ? "span.dot.busy" : "span.dot"), h("div.grow", h("div.name", n.name), h("div.sub", sub)), st, b);
+      act(more, st, () => call(n.drained ? "node_undrain" : "node_drain", { node: n.name }), reload)();
+    }]]);
+    const sub = n.error ? n.error.message : n.drained ? "Draining" : "";
+    return h("div.row", h(n.error ? "span.dot.bad" : n.drained ? "span.dot.busy" : "span.dot"), h("div.grow", h("div.name", n.name), sub && h("div.sub", sub)), st, more);
   });
-  const nodesBox = h("section", h("h2", "Nodes"), h("div.box", nodeRows.length ? nodeRows : h("div.note", "No nodes.")));
+  return section("Nodes", null, rows.length ? h("div.rows", rows) : empty("No nodes yet."));
+}
 
-  // The box's host upgrades itself when this is on (carrel upgrade, #1567).
-  // A site with no nodes, such as the main site, has no host to do it.
-  let upgradeBox = null;
-  if (upgrade?.host) {
-    const st = h("span.sub");
-    const b = h("button.quiet", {}, upgrade.auto ? "Turn off" : "Turn on");
-    b.addEventListener("click", act(b, st, () => call("upgrade_update", { auto: !upgrade.auto }), reload));
-    const last = upgrade.last ? `, last run ${upgrade.last.result}${upgrade.last.to ? " " + upgrade.last.to : ""}` : "";
-    upgradeBox = h("section", h("h2", "Upgrades"), h("div.box",
-      h("div.row", h("div.grow", h("div.name", `Carrel ${upgrade.running?.version || ""}`), h("div.sub", `Automatic upgrades ${upgrade.auto ? "on" : "off"}, ${upgrade.window}${last}`)), st, b)));
-  }
+// The box's host upgrades itself when this is on (carrel upgrade, #1567).
+// A site with no nodes, such as the main site, has no host to do it.
+function upgradeSection(upgrade, reload) {
+  if (!upgrade?.host) return null;
+  const st = h("span.sub.status");
+  const b = h("button.btn.ghost", {}, upgrade.auto ? "Turn off" : "Turn on");
+  b.addEventListener("click", act(b, st, () => call("upgrade_update", { auto: !upgrade.auto }), reload));
+  const last = upgrade.last ? `, last run ${upgrade.last.result}${upgrade.last.to ? " " + upgrade.last.to : ""}` : "";
+  return section("Upgrades", null, h("div.rows",
+    h("div.row", h("div.grow", h("div.name", `Carrel ${upgrade.running?.version || ""}`), h("div.sub", `Automatic upgrades ${upgrade.auto ? "on" : "off"}, ${upgrade.window}${last}`)), st, b)));
+}
 
-  const entries = audit.error ? [] : audit.entries || [];
+const two = (n) => String(n).padStart(2, "0");
+const stamp = (at) => { const d = new Date(typeof at === "number" ? at * 1000 : at); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`; };
+
+function auditSection(audit) {
+  const entries = audit.entries || [];
   const shown = h("tbody");
-  const two = (n) => String(n).padStart(2, "0");
-  const time = (at) => { const d = new Date(at * 1000); return `${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`; };
-  const fill = (n) => shown.replaceChildren(...entries.slice(0, n).map((e) => h("tr", h("td.num", time(e.at)), h("td", e.actor_username || e.tenant_slug || e.actor || ""), h("td", e.tool), h("td.hide-phone", e.outcome || ""))));
+  const fill = (n) => shown.replaceChildren(...entries.slice(0, n).map((e) => h("tr", h("td.num", stamp(e.at).slice(5)), h("td", e.actor_username || e.tenant_slug || e.actor || ""), h("td", e.tool), h("td.hide-phone", e.outcome || ""))));
   fill(10);
-  const all = h("button.quiet", { onclick: () => { fill(entries.length); all.remove(); } }, "Show all");
-  const auditBox = h("section", h("h2", "Audit"), h("div.box", audit.error ? h("div.note", audit.error) : [
+  const all = h("button.btn.ghost", { onclick: () => { fill(entries.length); all.remove(); } }, "Show all");
+  return section("Audit", null, entries.length ? h("div.table",
     h("table", h("thead", h("tr", h("th", "Time"), h("th", "Who"), h("th", "Action"), h("th.hide-phone", "Outcome"))), shown),
-    entries.length > 10 && h("div.row.center", all),
-  ]));
+    entries.length > 10 && h("div.row", h("div.grow"), all)) : empty("No audit entries yet."));
+}
 
-  app.replaceChildren(h("div.head", h("h1", "Admin")), h("div.grid", h("div.stack", membersBox, auditBox), h("div.stack", capacityBox, nodesBox, upgradeBox)));
-  app.removeAttribute("aria-busy");
+// orgsSection is the main site's register of organizations: each box that
+// runs Carrel on its own machines and domain.
+function orgsSection(reload) {
+  const slot = h("div");
+  const add = h("button.btn.ghost", { onclick: () => slot.replaceChildren(orgForm(slot, reload)) }, "Register");
+  return section("Organizations", add, slot, later(call("org_list"), (r) => {
+    const rows = (r.orgs || []).map((o) => h("div.row",
+      h("div.grow", h("div.name", o.name), h("div.sub", o.origin)),
+      h("span.sub.num.hide-phone", stamp(o.created_at).slice(0, 10)),
+      o.claimed ? h("span.badge.default", "Claimed") : h("span.badge", "Not claimed")));
+    return rows.length ? h("div.rows", rows) : empty("No organizations yet.");
+  }));
+}
+
+function orgForm(slot, reload) {
+  const name = h("input", { name: "name", placeholder: "Name", "aria-label": "Name", required: true, pattern: "[a-z][a-z0-9-]{0,30}", autocomplete: "off", autocapitalize: "none", spellcheck: "false" });
+  const origin = h("input", { name: "origin", type: "url", placeholder: "https://carrel.example.org", "aria-label": "Address", required: true });
+  const status = h("span.sub.status");
+  const button = h("button.btn.default", { type: "submit" }, "Register");
+  setTimeout(() => name.focus());
+  return h("form.inline", {
+    onsubmit: async (e) => {
+      e.preventDefault();
+      button.disabled = true;
+      try {
+        const r = await call("org_create", { name: name.value.trim(), origin: origin.value.trim() });
+        const copy = h("button.btn.outline", { onclick: () => navigator.clipboard?.writeText(r.claim_code).then(() => (copy.textContent = "Copied")) }, "Copy");
+        slot.replaceChildren(h("div.rows",
+          h("div.row", h("div.grow", h("div.name", `Claim code for ${r.org.name}`), h("div.sub", "Shown once. It works for 7 days."), h("pre.block", r.claim_code)), copy),
+          h("div.row", h("div.grow.sub", r.next_action || ""), h("button.btn.ghost", { onclick: reload }, "Done"))));
+      } catch (err) {
+        status.textContent = err.message;
+        button.disabled = false;
+      }
+    },
+  }, h("span.field", name), h("span.field.grow", origin), button, h("button.btn.ghost", { type: "button", onclick: () => slot.replaceChildren() }, "Cancel"), status);
 }
 
 // accountsSection is Members on a site with no issuer: Carrel accounts, each
@@ -453,66 +534,62 @@ function accountsSection(accounts, tenants, pending, reload) {
   const bySubject = Object.fromEntries(tenants.map((t) => [t.subject, t]));
   const slot = h("div");
   const rows = accounts.filter((a) => a.state !== "rejected").map((a) => {
-    const st = h("span.sub");
+    const st = h("span.sub.status");
     const t = bySubject[`user:${a.sub}`];
     const run = (tool, button) => act(button, st, () => call(tool, { username: a.username }), reload);
-    const machines = t ? `${t.quota?.used?.machines || 0} machines` : "";
+    const machines = t && !noMachines ? `${t.quota?.used?.machines || 0} machines` : "";
     let sub = "", actions = [];
     if (a.state === "pending") {
       sub = "Signed up, waiting";
-      const reject = h("button", {}, "Reject");
-      const approve = h("button.primary", {}, "Approve");
+      const reject = h("button.btn.outline", {}, "Reject");
+      const approve = h("button.btn.default", {}, "Approve");
       reject.addEventListener("click", run("account_reject", reject));
       approve.addEventListener("click", run("account_approve", approve));
       actions = [reject, approve];
     } else if (a.state === "invited") {
       sub = "Invitation sent";
-      const again = h("button.quiet", {}, "New link");
-      again.addEventListener("click", () => invite(slot, a.username, a.admin));
-      actions = [again];
+      actions = [h("button.btn.ghost", { onclick: () => invite(slot, a.username, a.admin) }, "New link")];
     } else if (a.state === "revoked") {
       sub = "Revoked";
-      const approve = h("button.quiet", {}, "Approve");
+      const approve = h("button.btn.ghost", {}, "Approve");
       approve.addEventListener("click", run("account_approve", approve));
       actions = [approve];
     } else {
       sub = [a.admin && "Admin", machines, t && t.status !== "active" && capital(t.status)].filter(Boolean).join(", ");
       const self = a.username === document.body.dataset.user;
-      const more = h("select", { "aria-label": `More for ${a.username}`, onchange: (e) => { const v = e.target.value; e.target.value = ""; choose(v); } },
-        h("option", { value: "" }, "More"),
-        !self && h("option", { value: "revoke" }, "Revoke"),
-        h("option", { value: "link" }, "New passkey link"),
-        t && h("option", { value: "tenant" }, t.status === "active" ? "Suspend machines" : "Resume machines"));
-      function choose(v) {
-        if (v === "revoke" && confirm(`Revoke ${a.username}? They and their agents are signed out at once. Their machines keep running.`)) run("account_revoke", more)();
-        if (v === "link") invite(slot, a.username, a.admin);
-        if (v === "tenant") {
+      const more = menu("More", [
+        ["New passkey link", () => invite(slot, a.username, a.admin)],
+        t && !noMachines && [t.status === "active" ? "Suspend machines" : "Resume machines", () => {
           const active = t.status === "active";
           if (active && !confirm(`Suspend ${t.slug}? Its machines stop and it cannot change anything until resumed.`)) return;
           act(more, st, () => call(active ? "tenant_suspend" : "tenant_resume", { tenant: t.slug }), reload)();
-        }
-      }
+        }],
+        !self && "-",
+        !self && ["Revoke", () => {
+          if (confirm(`Revoke ${a.username}? They and their agents are signed out at once. Their machines keep running.`)) run("account_revoke", more)();
+        }, true],
+      ]);
       actions = [more];
     }
-    return h("div.row", h("div.grow", h("div.name", a.username), h("div.sub", sub)), st, ...actions);
+    return h("div.row", h("div.grow", h("div.name", a.username), sub && h("div.sub", sub)), st, ...actions);
   });
-  const add = h("button.quiet", { onclick: () => slot.replaceChildren(newAccountForm(slot)) }, "New account");
+  const add = h("button.btn.ghost", { onclick: () => slot.replaceChildren(newAccountForm(slot)) }, "New account");
   const all = [...pending, ...rows];
-  return h("section", h("h2", "Members", add), slot, h("div.box", all.length ? all : h("div.note", "No accounts yet.")));
+  return section("Members", add, slot, all.length ? h("div.rows", all) : empty("No accounts yet."));
 }
 
 // newAccountForm asks for a username and whether the person is an admin.
 function newAccountForm(slot) {
   const name = h("input", { name: "username", placeholder: "Username", "aria-label": "Username", required: true, autocomplete: "off", autocapitalize: "none", spellcheck: "false" });
   const admin = h("input", { type: "checkbox", name: "admin", id: "new-admin" });
-  const status = h("span.sub");
+  const status = h("span.sub.status");
   setTimeout(() => name.focus());
   return h("form.inline", {
     onsubmit: (e) => {
       e.preventDefault();
       invite(slot, name.value.trim(), admin.checked, status);
     },
-  }, name, h("label.check", { for: "new-admin" }, admin, "Admin"), h("button.primary", { type: "submit" }, "Invite"), h("button.quiet", { type: "button", onclick: () => slot.replaceChildren() }, "Cancel"), status);
+  }, h("span.field.grow", name), h("label.check", { for: "new-admin" }, admin, "Admin"), h("button.btn.default", { type: "submit" }, "Invite"), h("button.btn.ghost", { type: "button", onclick: () => slot.replaceChildren() }, "Cancel"), status);
 }
 
 // invite makes a passkey link for username and shows it to copy.
@@ -520,12 +597,12 @@ async function invite(slot, username, admin, status) {
   try {
     const r = await call("account_create", { username, admin: !!admin });
     const link = r.invite_url;
-    const copy = h("button", { onclick: () => navigator.clipboard?.writeText(link).then(() => (copy.textContent = "Copied")) }, "Copy");
-    slot.replaceChildren(h("div.box", h("div.row", h("div.grow", h("div.name", `Link for ${username}`), h("div.sub", "Good once, for 48 hours"), h("pre", link)), copy,
-      h("button.quiet", { onclick: () => adminPage() }, "Done"))));
+    const copy = h("button.btn.outline", { onclick: () => navigator.clipboard?.writeText(link).then(() => (copy.textContent = "Copied")) }, "Copy");
+    slot.replaceChildren(h("div.rows", h("div.row", h("div.grow", h("div.name", `Link for ${username}`), h("div.sub", "Good once, for 48 hours"), h("pre.block", link)), copy,
+      h("button.btn.ghost", { onclick: () => adminPage() }, "Done"))));
   } catch (e) {
     if (status) status.textContent = e.message;
-    else slot.replaceChildren(h("div.box", h("div.note.error", e.message)));
+    else slot.replaceChildren(h("div.rows", h("div.row", h("div.grow.error", e.message))));
   }
 }
 

@@ -1,8 +1,6 @@
 package carrel
 
 import (
-	"crypto/sha256"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"html"
@@ -11,30 +9,8 @@ import (
 	"strings"
 )
 
-// homeStyle adds the home page's parts to the consent page's look.
-const homeStyle = consentStyle + `
-header { top: 1rem; left: 1rem; }
-main { align-items: flex-start; padding: 6rem 1.5rem; }
-section { width: 100%; max-width: 40rem; display: flex; flex-direction: column; align-items: flex-start; gap: 1.5rem; }
-section > div { display: flex; flex-direction: column; gap: .25rem; }
-p { color: var(--muted-foreground); }
-pre { width: 100%; padding: .75rem 1rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--muted);
-  font: .875rem/1.5rem ui-monospace, SFMono-Regular, Menlo, monospace; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
-a.button { display: inline-flex; align-items: center; height: 2.5rem; padding: 0 1rem; border-radius: 1rem; background: var(--primary);
-  color: var(--primary-foreground); font-weight: 500; text-decoration: none; }
-a.button:hover { background: color-mix(in oklch, var(--primary) 90%, transparent); }
-a.button:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }
-form[data-step] { max-width: 24rem; align-items: stretch; gap: .75rem; text-align: left; }
-label { font-weight: 500; }
-input { height: 2.5rem; padding: 0 .75rem; border: 1px solid var(--border); border-radius: .75rem; background: var(--background);
-  color: var(--foreground); font: inherit; }
-input:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }
-p[role=status]:empty { display: none; }
-section > a:not(.button) { display: inline-block; padding: .5rem 0; margin: -.5rem 0; color: var(--muted-foreground); }
-`
-
-// page writes one of the site's own pages: the header names the organization
-// (Config.OrganizationName) before Carrel, as on the consent page.
+// page writes one of the site's signed-out pages, centered in the column.
+// organization is the text label in the trail (Config.OrganizationName).
 func page(w http.ResponseWriter, status int, organization, title, body string) {
 	pageWith(w, status, organization, title, body, "")
 }
@@ -42,48 +18,81 @@ func page(w http.ResponseWriter, status int, organization, title, body string) {
 // pageWith is page with a script of the site's own, for the passkey pages
 // (accounts.go). The script may call the site; nothing else may load.
 func pageWith(w http.ResponseWriter, status int, organization, title, body, script string) {
-	sum := sha256.Sum256([]byte(homeStyle))
-	csp := "default-src 'none'; style-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'; font-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'"
-	head := ""
-	if script != "" {
-		csp += "; script-src 'self'; connect-src 'self'"
-		head = `<script type="module" src="` + html.EscapeString(script) + `"></script>`
-	}
-	w.Header().Set("Content-Security-Policy", csp)
-	w.Header().Set("Referrer-Policy", "no-referrer")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(status)
-	header := "<span>Carrel</span>"
-	if organization != "" {
-		header = "<span>" + html.EscapeString(organization) + `</span><span aria-hidden="true">/</span><span>Carrel</span>`
-	}
-	fmt.Fprintf(w, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>%s</title><style>%s</style>%s</head><body><header>%s</header><main><section>%s</section></main></body></html>`,
-		html.EscapeString(title), homeStyle, head, header, body)
+	writePage(w, organization, sitePage{Status: status, Title: title, Main: body, MainClass: "spotlight", Script: script})
 }
 
-// home is the page at /: what Carrel is, how an agent connects, and a
-// sign-in that tells the person whether they may use this site. status, when
-// set, replaces the sign-in button after a sign-in.
+// tagline says what Carrel is, under its name.
+const tagline = "Carrel lends lab machines to your AI agent."
+
+// home is the page at / with no session. An organization's site shows its
+// name, Install and Sign in in the middle of the page; the main site is the
+// product page (productHome). status, when set, replaces Sign in after a
+// sign-in.
 func (o *OAuth) home(w http.ResponseWriter, status string) {
-	action := `<a class="button" href="/signin">Sign in</a>`
-	if status != "" {
-		action = "<p>" + status + "</p>"
+	if o.Product {
+		o.productHome(w, status, nil)
+		return
 	}
-	page(w, 200, o.Organization, "Carrel", `<div><h1>Carrel</h1><p>Carrel lends lab machines to your AI agent.</p></div>`+
-		`<pre aria-label="Add Carrel to Claude Code">claude mcp add --transport http carrel `+html.EscapeString(strings.TrimRight(o.Origin, "/"))+`/mcp</pre>`+action)
+	action := `<a class="btn outline" href="/signin">Sign in</a>`
+	if status != "" {
+		action = `<p class="muted" role="status">` + status + `</p>`
+	}
+	writePage(w, o.Organization, sitePage{Title: "Carrel", MainClass: "spotlight", Script: "/web/home.js?v=" + webVersion,
+		Main: `<div class="hero"><h1 class="headline">Carrel</h1><p class="subtitle">` + tagline + `</p></div>` +
+			`<div class="actions">` + installMenu(o.Origin, true) + action + `</div>`})
+}
+
+// productHome is the main site's home: what Carrel is, how an agent uses it,
+// and Install. who is the signed-in person, or nil.
+func (o *OAuth) productHome(w http.ResponseWriter, status string, who D) {
+	nav := navLink("/signin", "Sign in", false)
+	if who != nil {
+		nav = ""
+		if boolean(who["admin"]) {
+			nav = navLink("/admin", "Admin", false)
+		}
+		nav += signOutLink
+	}
+	note := ""
+	if status != "" {
+		note = `<p class="muted" role="status">` + status + `</p>`
+	}
+	steps := []string{
+		"Add Carrel to your agent with Install. It signs you in once.",
+		"Ask for a machine in your own words. The agent picks the size and starts it.",
+		"Work on it over SSH, publish a port or a name, and take snapshots.",
+		"Give it back when you are done. Your lab's quota decides how much you hold.",
+	}
+	var how strings.Builder
+	for i, s := range steps {
+		fmt.Fprintf(&how, `<li class="row"><span class="n num">%d</span><span class="grow">%s</span></li>`, i+1, s)
+	}
+	writePage(w, "", sitePage{Title: "Carrel", Nav: nav, Script: "/web/home.js?v=" + webVersion,
+		Main: `<div class="hero"><h1 class="headline">Carrel</h1><p class="subtitle">` + tagline + `</p></div>` +
+			`<div class="groups">` +
+			`<section aria-labelledby="install"><h2 class="section-title" id="install"><span class="name">Install</span></h2><div class="actions">` + installMenu(o.Origin, true) + `</div>` + note + `</section>` +
+			`<section aria-labelledby="how"><h2 class="section-title" id="how"><span class="name">How it works</span></h2><ol class="rows steps">` + how.String() + `</ol></section>` +
+			`</div>`})
+}
+
+// statusPage says what happened and the way out (ui.zyx.tw status-page).
+func (o *OAuth) statusPage(w http.ResponseWriter, status int, title, command, action string) {
+	cmd := ""
+	if command != "" {
+		cmd = `<p class="cmd"><span aria-hidden="true">$ </span>` + html.EscapeString(command) + `</p>`
+	}
+	page(w, status, o.Organization, title, `<div class="status-page"><div>`+cmd+`<h1 class="headline">`+html.EscapeString(title)+`</h1></div>`+action+`</div>`)
 }
 
 // notFound is the page for any path the site does not serve.
 func (o *OAuth) notFound(w http.ResponseWriter) {
-	page(w, 404, o.Organization, "Not found", `<div><h1>Not found</h1><p>There is no page at this address.</p></div><a class="button" href="/">Home</a>`)
+	o.statusPage(w, 404, "Not found", "", `<a class="btn outline" href="/">Go home</a>`)
 }
 
-// signInFailed is the page for a sign-in that did not finish, in the
-// site's look, with a way to start again.
+// signInFailed is the page for a sign-in that did not finish, with a way to
+// start again.
 func (o *OAuth) signInFailed(w http.ResponseWriter, status int) {
-	page(w, status, o.Organization, "Sign-in failed", `<div><h1>Sign-in failed</h1><p>The sign-in did not finish. Try again.</p></div><a class="button" href="/signin">Try again</a>`)
+	o.statusPage(w, status, "Sign-in failed", "", `<a class="btn default" href="/signin">Try again</a>`)
 }
 
 // signIn sends the browser to the issuer. The callback comes back through

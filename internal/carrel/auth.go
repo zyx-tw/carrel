@@ -174,6 +174,8 @@ type OAuth struct {
 	ClientSecretFile string
 	// Organization names whose accounts sign in, on the consent page.
 	Organization string
+	// Product is the main site (no_machines): its home is the product page.
+	Product bool
 	// local is Carrel as its own issuer, on a site with no issuer.
 	local    *localIssuer
 	locks    [64]sync.Mutex
@@ -697,36 +699,37 @@ func (o *OAuth) exchange(w http.ResponseWriter, r *http.Request, client D, resou
 	jsonResponse(w, 200, tokens)
 }
 
-// consentStyle is ui.winlab.tw's consent block (@winlab/consent) in its
-// spotlight layout, written out with the same tokens because this page is
-// served without React or scripts. Fonts come from the site at the same
-// origin; without them the page falls back to system fonts.
+// consentStyle is the look of the pages served without the console's
+// script: ui.zyx.tw's tokens (zyx-tw/ui registry/zyx/styles/globals.css),
+// written out because these pages load no stylesheet. Every organization's
+// box looks the same; its name is a text label in the corner. Maple Mono
+// (SIL OFL 1.1) and a Noto Sans TC subset for the consent page's Chinese
+// come from the site itself.
 const consentStyle = `
-@font-face { font-family: Inter; src: url(/fonts/inter-latin.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Maple Mono NF CN"; src: url(/fonts/MapleMonoNFCN-Regular.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Maple Mono NF CN"; src: url(/fonts/MapleMonoNFCN-SemiBold.woff2) format("woff2"); font-weight: 500 600; font-display: swap; }
 @font-face { font-family: "Noto Sans TC"; src: url(/fonts/noto-sans-tc-consent.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
-:root { color-scheme: light dark; font-family: Inter, "Noto Sans TC", sans-serif; font-size: 16px; line-height: 1.5rem;
-  --background: oklch(0.97 0.005 85); --foreground: oklch(0.25 0 0); --muted: oklch(0.93 0.005 85); --muted-foreground: oklch(0.52 0 0);
-  --primary: oklch(0.378 0.182 262.5); --primary-foreground: oklch(0.985 0 0); --border: oklch(0.89 0.005 85); --ring: oklch(0.708 0 0); }
-@media (prefers-color-scheme: dark) {
-  :root { --background: oklch(0.17 0 0); --foreground: oklch(0.88 0 0); --muted: oklch(0.26 0 0); --muted-foreground: oklch(0.62 0 0);
-    --primary: oklch(0.68 0.168 262.5); --primary-foreground: oklch(0.145 0 0); --border: oklch(1 0 0 / 10%); --ring: oklch(0.556 0 0); }
-}
+:root { color-scheme: light; font-family: "Maple Mono NF CN", "Noto Sans TC", ui-monospace, monospace; font-size: 16px; line-height: 1.625rem;
+  --background: oklch(0.993 0.001 90); --foreground: oklch(0.24 0.012 60); --muted: oklch(0.962 0.002 90); --muted-foreground: oklch(0.5 0.01 70);
+  --primary: oklch(0.24 0.012 60); --primary-foreground: oklch(0.993 0.001 90); --border: oklch(0.24 0.012 60 / 12%); --input: oklch(0.24 0.012 60 / 18%);
+  --ring: oklch(0.24 0.012 60); --radius-control: 10px; --gutter: .75rem;
+  --shadow-window: 0 1px 2px oklch(0.24 0.012 60 / 6%), 0 8px 24px oklch(0.24 0.012 60 / 8%); --ease: cubic-bezier(0.22, 1, 0.36, 1); }
 * { box-sizing: border-box; margin: 0; }
 body { background: var(--background); color: var(--foreground); }
-header { position: fixed; top: 1.5rem; left: 1.5rem; display: flex; gap: .5rem; color: var(--muted-foreground); }
+header { position: fixed; top: var(--gutter); left: var(--gutter); display: flex; gap: .5rem; padding: .5rem; color: var(--muted-foreground); }
 header span:last-child { color: var(--foreground); }
-main { min-height: 100svh; display: flex; align-items: center; justify-content: center; padding: 6rem 1.5rem; }
+main { min-height: 100svh; display: flex; align-items: center; justify-content: center; padding: 5rem 1.5rem; }
 form { width: 100%; max-width: 42rem; display: flex; flex-direction: column; align-items: center; gap: 3rem; text-align: center; }
 h1 { font-size: 1.5rem; line-height: 2rem; font-weight: 500; }
 .text { display: flex; flex-direction: column; gap: 1rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
 strong { color: var(--foreground); font-weight: 500; }
-.actions { display: flex; gap: 1rem; }
-button { height: 2.5rem; padding: 0 1rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--background);
-  color: var(--foreground); font: inherit; font-weight: 500; cursor: pointer; transition: background-color 150ms; outline: 2px solid transparent; outline-offset: 2px; }
+.actions { display: flex; gap: .75rem; }
+button { height: 2.5rem; padding: 0 1rem; border: 1px solid var(--input); border-radius: var(--radius-control); background: var(--background);
+  color: var(--foreground); font: inherit; font-weight: 500; cursor: pointer; transition: background-color 150ms var(--ease); outline: 2px solid transparent; outline-offset: 2px; }
 button:hover { background: var(--muted); }
 button.primary { border-color: transparent; background: var(--primary); color: var(--primary-foreground); }
-button.primary:hover { background: color-mix(in oklch, var(--primary) 90%, transparent); }
-button:focus-visible { box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }
+button.primary:hover { background: color-mix(in oklch, var(--primary) 88%, transparent); }
+button:focus-visible { box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 25%, transparent); }
 `
 
 // consentPage asks the person to let an agent in. organization names whose

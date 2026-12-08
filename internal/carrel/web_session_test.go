@@ -29,21 +29,38 @@ func TestASessionCallsToolsFromTheSitesOwnPages(t *testing.T) {
 			t.Errorf("%s: %d %s", name, w.Code, w.Body)
 		}
 	}
-	// The home page becomes the signed-in page, which loads only its own script.
+	// On the main site the home stays the product page, with Admin and a
+	// Sign out form the page's own policy lets it send.
 	w = requestApp(app, "GET", "/", "", map[string]string{"Cookie": cookie})
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `src="/web/app.js`) || !strings.Contains(w.Header().Get("Content-Security-Policy"), "script-src 'self'") {
-		t.Fatalf("signed-in page: %d %s", w.Code, w.Body)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `action="/signout"`) || !strings.Contains(w.Body.String(), `href="/admin"`) || !strings.Contains(w.Header().Get("Content-Security-Policy"), "form-action 'self'") {
+		t.Fatalf("signed-in main site home: %d %s", w.Code, w.Body)
 	}
 	// A browser sends the Sign out form with Origin: null under no-referrer,
 	// and the origin check refuses that (review of 2026-12-07).
 	if p := w.Header().Get("Referrer-Policy"); p != "same-origin" {
 		t.Fatalf("the signed-in page's Referrer-Policy is %q", p)
 	}
-	if w := requestApp(app, "GET", "/m/web-1", "", map[string]string{"Cookie": cookie}); w.Code != 200 || !strings.Contains(w.Body.String(), `src="/web/app.js`) {
-		t.Fatalf("machine page: %d", w.Code)
+	if w := requestApp(app, "GET", "/admin", "", map[string]string{"Cookie": cookie}); w.Code != 200 || !strings.Contains(w.Body.String(), `src="/web/app.js`) || !strings.Contains(w.Body.String(), "data-no-machines") {
+		t.Fatalf("main site admin: %d %s", w.Code, w.Body)
+	}
+	// The main site runs no machines: a machine page goes home.
+	if w := requestApp(app, "GET", "/m/web-1", "", map[string]string{"Cookie": cookie}); w.Code != 303 || w.Header().Get("Location") != "/" {
+		t.Fatalf("main site machine page: %d", w.Code)
 	}
 	if w := requestApp(app, "GET", "/m/web-1", "", nil); w.Code != 303 || w.Header().Get("Location") != "/" {
 		t.Fatalf("machine page without a session: %d", w.Code)
+	}
+	// An organization's site: the home and a machine page are the console,
+	// which loads only its own script.
+	p, _ := fixture(t)
+	site := NewApp(p, testVerifier{who: person("carol", true)})
+	p.Store.OAuthPut("web", digest("sid"), D{"access": "token", "expires": time.Now().Unix() + 300, "created": time.Now().Unix()}, webSessionTTL)
+	for _, path := range []string{"/", "/m/web-1"} {
+		w := requestApp(site, "GET", path, "", map[string]string{"Cookie": cookie})
+		if w.Code != 200 || !strings.Contains(w.Body.String(), `src="/web/app.js`) || !strings.Contains(w.Header().Get("Content-Security-Policy"), "script-src 'self'") ||
+			!strings.Contains(w.Body.String(), `class="skeleton`) || strings.Contains(w.Body.String(), "data-no-machines") {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body)
+		}
 	}
 	if w := requestApp(app, "GET", "/web/app.js", "", nil); w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/javascript") {
 		t.Fatalf("app.js: %d", w.Code)
