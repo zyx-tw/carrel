@@ -329,7 +329,8 @@ func (p *Platform) orgsSection() string {
 		rows.WriteString(`<li class="org"><div class="row"><span class="dot ` + dot + `" aria-hidden="true"></span><a class="grow" href="` + html.EscapeString(str(org["origin"])) + `"><span class="name">` + html.EscapeString(str(org["name"])) +
 			`</span><span class="sub">` + html.EscapeString(host) + `</span></a>` +
 			`<span class="end"><span class="status">` + html.EscapeString(state) + `</span><span class="sub">` + html.EscapeString(detail) + `</span></span></div>`)
-		if h != nil {
+		// A box nobody installed yet has no usage or day to show.
+		if h != nil && state != "Not installed" {
 			rows.WriteString(orgDetail(h, at))
 		}
 		rows.WriteString(`</li>`)

@@ -99,6 +99,11 @@ func TestTheMainSiteChecksEachOrganization(t *testing.T) {
 			t.Fatalf("the home has no %q: %s", want, body)
 		}
 	}
+	// lab-c, not installed, shows no day: only the 3 claimed boxes do, each
+	// in its uptime row's label and its text.
+	if n := strings.Count(body, "up in 24 hours"); n != 6 {
+		t.Fatalf("%d organizations show a day: %s", n, body)
+	}
 	for _, leak := range []string{"carol", "carrel-lab-a", "someone", "abc"} {
 		if strings.Contains(body, leak) {
 			t.Fatalf("the home shows %q", leak)
