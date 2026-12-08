@@ -123,10 +123,20 @@ func (p *authProvider) signing() (*rsa.PrivateKey, string) {
 // routes mounts the provider under /accounts, beside the passkey pages
 // there, and its RFC 8414 metadata at the host's root.
 func (p *authProvider) routes(mux *http.ServeMux) {
-	inner := http.StripPrefix("/accounts", p.op)
+	stripped := http.StripPrefix("/accounts", p.op)
+	// Tokens and claims are never cached (RFC 6749 5.1, OIDC Core 5.3.2).
+	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/accounts/oauth/token", "/accounts/userinfo", "/accounts/oauth/introspect":
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Pragma", "no-cache")
+		}
+		stripped.ServeHTTP(w, r)
+	})
 	mux.Handle("/accounts/", inner)
 	mux.Handle("/accounts/authorize", p.bindBrowser(inner))
-	mux.HandleFunc("GET /accounts/authorize/callback", func(w http.ResponseWriter, r *http.Request) {
+	// Every method: zitadel answers a POST to the callback too.
+	mux.HandleFunc("/accounts/authorize/callback", func(w http.ResponseWriter, r *http.Request) {
 		if a := p.authRequest(r.URL.Query().Get("id")); a == nil || !p.bound(r, a) {
 			accountPage(w, 400, "", "Sign in", `<div class="hero"><h1 class="headline">Sign in</h1><p class="subtitle">This sign-in was started in another browser. Start again from the site you came from.</p></div>`)
 			return

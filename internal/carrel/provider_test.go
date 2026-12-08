@@ -149,7 +149,13 @@ func TestCarrelAuthSignsAClientInWithOpenIDConnect(t *testing.T) {
 	// A failed exchange spends the code: the client starts again.
 	_, back, session = passwordSignIn(t, app, authorizeQuery(id, nil), "correct horse battery")
 	exchange.Set("code", back.Query().Get("code"))
-	code, tokens := opForm(app, "/accounts/oauth/token", exchange, basic(id, secret))
+	w := requestApp(app, "POST", "/accounts/oauth/token", exchange.Encode(), merge2(basic(id, secret), map[string]string{"Host": "carrel.test", "Content-Type": "application/x-www-form-urlencoded"}))
+	var tokens D
+	must(json.Unmarshal(w.Body.Bytes(), &tokens))
+	code = w.Code
+	if w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("token response Cache-Control: %q", w.Header().Get("Cache-Control"))
+	}
 	if code != 200 || str(tokens["id_token"]) == "" || str(tokens["refresh_token"]) == "" {
 		t.Fatalf("token: %d %v", code, tokens)
 	}
@@ -377,10 +383,20 @@ func TestCarrelAuthTiesARequestToItsBrowser(t *testing.T) {
 	if code, back, _ := rawGet(app, cb.RequestURI(), attacker); code == 302 && back.Query().Get("code") != "" {
 		t.Fatalf("another browser at the callback: %s", back.String())
 	}
+	if w := requestApp(app, "POST", cb.RequestURI(), "", map[string]string{"Host": "carrel.test", "Cookie": attacker}); w.Code != 400 {
+		t.Fatalf("a POST to the callback from another browser: %d %s", w.Code, w.Header().Get("Location"))
+	}
 	if _, back, _ := opGet(app, cb.RequestURI(), ""); back.Query().Get("code") == "" {
 		t.Fatalf("callback: %s", back.String())
 	}
 	if _, back, _ := opGet(app, cb.RequestURI(), ""); back.Query().Get("code") != "" {
 		t.Fatalf("a second code: %s", back.String())
 	}
+}
+
+func merge2(a, b map[string]string) map[string]string {
+	for k, v := range b {
+		a[k] = v
+	}
+	return a
 }
