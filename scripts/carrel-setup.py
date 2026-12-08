@@ -948,7 +948,10 @@ def setup(args):
     automatic_upgrades()
     console(f"carrel answers at {config['origin']}, on this machine's address {address}.")
     print(health)
-    print(f"Point {host} at {address} in your DNS, then connect an agent:")
+    # How people reach the site is the network's choice, not a step of carrel's (#1609).
+    print(f"{host} reaches carrel at {address} through whatever your network uses: public DNS, "
+          "an internal resolver, a VPN or a gateway of your own.")
+    print("To connect an agent:")
     print(f"  claude mcp add --transport http carrel {config['origin']}/mcp")
 
 

@@ -130,6 +130,10 @@ type Config struct {
 	// client: the site's gateway, 10.200.0.2 by default. The main site sits
 	// behind the zyx gateway instead.
 	TrustedProxy string `json:"trusted_proxy,omitempty"`
+	// ReportTo is the main site this site reports its health to from inside
+	// a private network (orgs_report.go, #1609): an https origin, or "off".
+	// Absent means the main site when the issuer is the main site's own.
+	ReportTo string `json:"report_to,omitempty"`
 	// Organization names whose accounts sign in, on pages a person sees:
 	// WinLab when left out, nothing with "" (the main site shows Carrel alone).
 	Organization *string `json:"organization,omitempty"`
@@ -464,6 +468,9 @@ func (c Config) Validate() error {
 	// containers only: with no public port, the jump host is the way in.
 	if ip, err := netip.ParseAddr(c.TrustedProxy); c.TrustedProxy != "" && (err != nil || ip.Zone() != "") {
 		return errors.New("trusted_proxy must be an IP address")
+	}
+	if !validReportTo(c.ReportTo) {
+		return errors.New("report_to must be an https origin such as https://carrel.zyx.tw, or off")
 	}
 	// A site with no machines has no SSH to reach.
 	if c.PublicAddress == "" && !c.SSHJump && !c.NoMachines {

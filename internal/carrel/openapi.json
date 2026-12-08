@@ -2050,6 +2050,54 @@
         }
       }
     },
+    "/v1/orgs/report": {
+      "post": {
+        "x-carrel-audience": "public",
+        "summary": "A box inside a private network reports its version, health, certificate expiry and capacity to the main site every 5 minutes, with its own report key as Authorization: Bearer <64 hex digits> (#1609). 200 for a key an admin approved; 202 with the key's fingerprint for a new key of a claimed organization with this origin, held until org_report_approve; 401 otherwise; 429 past 120 tries a minute from one address.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "origin": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "certificate_expires": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "capacity": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Accepted"
+          },
+          "202": {
+            "description": "The key waits for an admin, with its fingerprint"
+          },
+          "401": {
+            "description": "Refused"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
     "/v1/installs/report": {
       "post": {
         "x-carrel-audience": "agent",

@@ -77,8 +77,10 @@ func TestTheMainSiteChecksEachOrganization(t *testing.T) {
 	if c := obj(a["capacity"]); num(obj(c["vcpu"])["used"]) != 12 || num(obj(c["memory_gib"])["total"]) != 256 || c["disk_gib"] != nil || a["latency_ms"] == nil || a["uptime_24h"] != 1.0 {
 		t.Fatalf("lab-a detail: %v", a)
 	}
+	// Not reachable from outside is no failure: the day counts nothing for
+	// it (#1609).
 	for name, problem := range map[string]string{"lab-b": "http 502", "lab-c": "unreachable", "lab-d": "http 302"} {
-		if h := orgHealthView(e().S.SiteGet(orgHealthKind, name)); h["up"] != false || h["problem"] != problem || h["up_since"] != nil || h["uptime_24h"] != 0.0 || h["latency_ms"] != nil {
+		if h := orgHealthView(e().S.SiteGet(orgHealthKind, name)); h["up"] != false || h["problem"] != problem || h["up_since"] != nil || h["uptime_24h"] != nil || h["latency_ms"] != nil || h["state"] != "unreachable" {
 			t.Fatalf("%s: %v", name, h)
 		}
 	}
@@ -94,15 +96,18 @@ func TestTheMainSiteChecksEachOrganization(t *testing.T) {
 		t.Fatalf("lab-a up again: %v", again)
 	}
 	body := requestApp(app, "GET", "/", "", map[string]string{"Host": "carrel.test"}).Body.String()
-	for _, want := range []string{"Organizations", "Up for 2 hours", "v0.51.0", "carrel.lab-a.example", "Not answering", "Not installed", "12 / 64", "256 GB", "100% up in 24 hours", "Answers in"} {
+	for _, want := range []string{"Organizations", "Up for 2 hours", "v0.51.0", "carrel.lab-a.example", "Not reachable from outside", "Not installed", "12 / 64", "256 GB", "100% up in 24 hours", "Answers in"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("the home has no %q: %s", want, body)
 		}
 	}
-	// lab-c, not installed, shows no day: only the 3 claimed boxes do, each
-	// in its uptime row's label and its text.
-	if n := strings.Count(body, "up in 24 hours"); n != 6 {
+	// lab-c, not installed, shows no day: only the 3 claimed boxes do. Only
+	// lab-a has a share; a box not reachable from outside adds nothing to it.
+	if n := strings.Count(body, `class="uptime"`); n != 3 {
 		t.Fatalf("%d organizations show a day: %s", n, body)
+	}
+	if n := strings.Count(body, "up in 24 hours"); n != 2 {
+		t.Fatalf("%d organizations show a share of the day", n)
 	}
 	for _, leak := range []string{"carol", "carrel-lab-a", "someone", "abc"} {
 		if strings.Contains(body, leak) {
@@ -117,8 +122,8 @@ func TestTheMainSiteChecksEachOrganization(t *testing.T) {
 	if boolean(down["up"]) || down["up_since"] != nil || num(down["last_ok_at"]) != num(again["last_ok_at"]) || down["problem"] != "not carrel" {
 		t.Fatalf("lab-a down: %v", down)
 	}
-	if !strings.Contains(requestApp(app, "GET", "/", "", map[string]string{"Host": "carrel.test"}).Body.String(), "Last answered less than a minute ago") {
-		t.Fatal("the home does not say when lab-a last answered")
+	if !strings.Contains(requestApp(app, "GET", "/", "", map[string]string{"Host": "carrel.test"}).Body.String(), "Last heard from less than a minute ago") {
+		t.Fatal("the home does not say when lab-a was last heard from")
 	}
 
 	var listed D
