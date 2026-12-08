@@ -241,7 +241,7 @@ def test_the_first_job_reaches_the_node_agent():
     degraded = installer.first_job(run=node_list({**good, "degraded_nodes": ["pve1"]}))
     assert not degraded["ok"] and "pve1" in degraded["saw"]
     drifted = {"inventory": {"node": "pve1", "programs": {"intact": False}}}
-    assert "first-boot.sh again" in installer.first_job(run=node_list(drifted))["fix"]
+    assert "install.sh again" in installer.first_job(run=node_list(drifted))["fix"]
 
     def slow(argv, **k):
         raise subprocess.TimeoutExpired(argv, 180)
@@ -262,3 +262,60 @@ def test_check_host_prints_each_item_and_fails_on_any(monkeypatch, capsys):
     assert json.loads(capsys.readouterr().out) == {"ok": False, "checks": checks}
     monkeypatch.setattr(installer, "host_checks", lambda **k: checks[:1])
     assert installer.check_host_command(["--json"]) == 0
+
+
+FIRST_BOOT = (ROOT / "scripts" / "first-boot.sh").read_text()
+
+
+def first_boot_part(tmp_path, body, first_job_exit=0):
+    """Run first-boot.sh's trap and `body` with a stub installer: the exit code, the calls, the screen."""
+    calls = tmp_path / "calls"
+    stub = tmp_path / "installer.py"
+    stub.write_text(
+        "import sys\n"
+        f"open({str(calls)!r}, 'a').write(' '.join(sys.argv[1:3]) + '\\n')\n"
+        f"sys.exit({first_job_exit} if sys.argv[1] == 'first-job' else 0)\n"
+    )
+    trap = FIRST_BOOT[
+        FIRST_BOOT.index("now=5") : FIRST_BOOT.index("trap failed ERR") + len("trap failed ERR")
+    ]
+    script = "\n".join(
+        [
+            "set -euo pipefail",
+            f"log={tmp_path / 'log'}; installer={stub}; issue={tmp_path / 'issue'}; home={tmp_path}",
+            "origin=https://site.test; address=10.0.0.2",
+            "touch $log; exec 3>/dev/null",
+            "install() { :; }; agetty() { :; }  # /etc/issue.d is root's",
+            trap,
+            body,
+            f"echo went-on >> {calls}",
+        ]
+    )
+    done = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False)
+    issue = tmp_path / "issue"
+    return done.returncode, calls.read_text().split("\n"), issue.read_text() if issue.exists() else ""
+
+
+def test_a_failed_step_stops_first_boot(tmp_path):
+    code, calls, issue = first_boot_part(tmp_path, "step 6 starting\nfalse")
+    assert code == 1 and "went-on" not in calls
+    assert calls[:2] == ["step 6", "step 6"] and "could not finish" in issue
+
+
+def test_a_failed_first_job_stops_first_boot_and_says_how_to_run_it_again(tmp_path):
+    block = FIRST_BOOT[FIRST_BOOT.index("now=7") : FIRST_BOOT.index("\nfi\n", FIRST_BOOT.index("now=7")) + 4]
+    code, calls, issue = first_boot_part(tmp_path, block, first_job_exit=1)
+    assert code == 1 and "went-on" not in calls
+    # first-job reported step 7 failed itself; the trap did not report over it.
+    assert calls[0].startswith("first-job carrel answers at https://site.test")
+    assert not any(c.startswith("step") for c in calls)
+    assert "first job failed" in issue and "first-job" in issue
+    ok = tmp_path / "ok"
+    ok.mkdir()
+    code, calls, _ = first_boot_part(ok, block)
+    assert code == 0 and "went-on" in calls
+
+
+def test_an_item_fits_the_sites_300_bytes():
+    long = installer.item("disk", False, "磁" * 300, "é" * 300)
+    assert len(long["saw"].encode()) <= 300 and len(long["fix"].encode()) <= 300 and long["saw"].startswith("磁")

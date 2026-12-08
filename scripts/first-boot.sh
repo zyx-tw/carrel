@@ -57,6 +57,8 @@ failed() {
 	say "carrel could not finish installing on this machine." \
 		"The reason is at the end of $log." \
 		"To try again, sign in as root and run: bash $home/first-boot.sh"
+	# Stop here: errexit does not end the script once the trap turned it off.
+	exit 1
 }
 trap failed ERR
 
@@ -158,8 +160,17 @@ fi
 origin=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("origin", ""))' "$answers")
 step 6 "starting the control plane at $origin"
 CARREL_INSTALL_SCREEN=1 python3 "$scripts/carrel-setup.py" --answers "$answers"
-# One real job through the new control plane before done (#1613).
-python3 "$installer" first-job "carrel answers at $origin"$'\n'"This machine is $address. Sign in at $origin with your account."
+# One real job through the new control plane before done (#1613). It
+# reports step 7 itself, done or failed with the reason and the fix.
+now=7
+if ! python3 "$installer" first-job "carrel answers at $origin"$'\n'"This machine is $address. Sign in at $origin with your account."; then
+	# The report token stays, so the first job run again by hand still reports.
+	say "carrel is set up at $origin, but its first job failed." \
+		"The reason is at the end of $log." \
+		"To try again, sign in as root and run: python3 $installer first-job"
+	echo "== $(date -Is) first-boot.sh stopped: the first job failed"
+	exit 1
+fi
 rm -f /etc/carrel/report.json
 say "carrel answers at $origin. This machine is $address."
 echo "== $(date -Is) first-boot.sh done"

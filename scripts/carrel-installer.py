@@ -37,6 +37,7 @@ sequences themselves: ncurses swaps glyphs it doubts for '#' here.
 
 import contextlib
 import email.utils
+import http.client
 import json
 import os
 import re
@@ -306,8 +307,13 @@ PROXMOX_MAJORS = (9,)
 RELEASES = "https://github.com/zyx-tw/carrel/releases"
 
 
+def clip(text, limit=300):
+    """At most limit UTF-8 bytes: the site counts bytes, and refuses a longer one."""
+    return str(text).encode()[:limit].decode(errors="ignore")
+
+
 def item(check, ok, saw, fix=""):
-    return {"check": check, "ok": bool(ok), "saw": str(saw)[:300], "fix": "" if ok else str(fix)[:300]}
+    return {"check": check, "ok": bool(ok), "saw": clip(saw), "fix": "" if ok else clip(fix)}
 
 
 def check_virtualization(cpuinfo="/proc/cpuinfo", kvm="/dev/kvm", run=subprocess.run):
@@ -370,7 +376,7 @@ def ask_https(url, timeout=10, opener=None):
         return e.headers.get("Date"), ""
     except urllib.error.URLError as e:
         return None, str(e.reason)
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, http.client.HTTPException) as e:
         return None, str(e)
 
 
@@ -1559,11 +1565,15 @@ def step(number, state, detail, checks=None):
         )
 
 
+# Where first-boot.sh keeps this file, to run the first job again by hand.
+FIRST_JOB_AGAIN = "/usr/local/lib/carrel-install/carrel-installer.py"
+
+
 def first_job(run=subprocess.run):
     """One real job for the installed site (#1613): node_list makes the control
     plane in CT 100 ask the node for its inventory, the same path every
     machine call takes."""
-    fix = "Read pct exec 100 -- journalctl -u carrel -n 50, then run first-boot.sh again"
+    fix = f"Read pct exec 100 -- journalctl -u carrel -n 50, fix what it says, then run: python3 {FIRST_JOB_AGAIN} first-job"
     try:
         done = run(
             ["/usr/sbin/pct", "exec", "100", "--", "/usr/local/bin/carrel", "tool", "node_list", "{}", "--json"],
@@ -1591,7 +1601,8 @@ def first_job(run=subprocess.run):
             "first_job",
             False,
             f"{inventory['node']}: its node programs differ from the release",
-            "Run first-boot.sh again: it installs the node programs of the release",
+            f"Run the release's install.sh again, as first-boot.sh did: it installs the node programs."
+            f" Then run: python3 {FIRST_JOB_AGAIN} first-job",
         )
     return item(
         "first_job",
@@ -1683,7 +1694,9 @@ def main(argv=None):
         return check_host_command(argv[1:])
     if argv[0] == "first-job":
         job = first_job()
-        detail = " ".join(argv[1:]) if job["ok"] else f"the first job failed: {job['saw']}. {job['fix']}"
+        said = " ".join(argv[1:]) or "carrel is installed, and its first job went through"
+        detail = said if job["ok"] else f"the first job failed: {job['saw']}. {job['fix']}"
+        print(f"{'ok  ' if job['ok'] else 'FAIL'} first_job: {job['saw']}" + (f"\n     {job['fix']}" if job["fix"] else ""))
         step(7, "done" if job["ok"] else "failed", detail, checks=[job])
         return 0 if job["ok"] else 1
     if argv[0] == "check-agent":

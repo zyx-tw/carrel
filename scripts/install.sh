@@ -78,7 +78,10 @@ done
 command -v pveversion >/dev/null || die "this is not a Proxmox host"
 # The host contract (#1613): virtualization, outbound HTTPS, the clock and the
 # Proxmox VE version, each with its fix. CARREL_SKIP_HOST_CHECK=1 skips it.
-if [[ ${CARREL_DRY_RUN:-} != 1 && ${CARREL_SKIP_HOST_CHECK:-} != 1 && -f $here/carrel-installer.py ]]; then
+# Only before the first install: carrel-setup runs this again on a working
+# site, which the contract must not stop (CT 100 is there by then).
+if [[ ${CARREL_DRY_RUN:-} != 1 && ${CARREL_SKIP_HOST_CHECK:-} != 1 && -f $here/carrel-installer.py ]] &&
+	! pct status 100 >/dev/null 2>&1; then
 	python3 "$here/carrel-installer.py" check-host ||
 		die "this host does not meet the host contract: fix what FAIL says above, or set CARREL_SKIP_HOST_CHECK=1"
 fi
