@@ -6956,6 +6956,143 @@
         "openWorldHint": false,
         "idempotentHint": true
       }
+    },
+    {
+      "name": "group_list",
+      "description": "Admin: the site's groups with their members, admins first. Carrel Auth hands a client the groups an account is in as the groups claim when it asks for the groups scope. Only on a site with no issuer, which signs people in with Carrel accounts; a site with an issuer answers unsupported with issuer_admin_url, where groups live.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "group_create",
+      "description": "Admin: create an empty group; group_update adds members. With project, the group is also a project tenant whose members share its machines. Only on a site with no issuer, which signs people in with Carrel accounts; a site with an issuer answers unsupported with issuer_admin_url, where groups live.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "description": "The group's name; admins is the built-in group of the site's admins."
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "What the group is for."
+          },
+          "project": {
+            "type": "boolean",
+            "default": false,
+            "description": "The group is also a project tenant."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "description": "Preview only: the group as it would be, and nothing changes."
+          }
+        },
+        "required": [
+          "group"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "group_update",
+      "description": "Admin: add accounts to a group or remove them, or change its description. On admins this makes accounts admins or ends that; you cannot remove yourself. Clients see the change at their next token refresh; Carrel itself at the next call. Only on a site with no issuer, which signs people in with Carrel accounts; a site with an issuer answers unsupported with issuer_admin_url, where groups live.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "description": "The group's name; admins is the built-in group of the site's admins."
+          },
+          "add": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+            },
+            "description": "Usernames to add."
+          },
+          "remove": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+            },
+            "description": "Usernames to remove."
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "A new description."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "description": "Preview only: the group as it would be, and nothing changes."
+          }
+        },
+        "required": [
+          "group"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "idempotentHint": true
+      }
+    },
+    {
+      "name": "group_delete",
+      "description": "Admin: delete a group; its members leave it. A project group's tenant keeps its machines. The built-in admins group cannot go. Only on a site with no issuer, which signs people in with Carrel accounts; a site with an issuer answers unsupported with issuer_admin_url, where groups live.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "description": "The group's name; admins is the built-in group of the site's admins."
+          },
+          "confirm": {
+            "type": "string",
+            "description": "The group's name again, to confirm."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "description": "Preview only: the group that would go, and nothing changes."
+          }
+        },
+        "required": [
+          "group"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": false,
+        "idempotentHint": true
+      }
     }
   ],
   "admin_tools": [
@@ -6998,6 +7135,10 @@
     "client_list",
     "client_create",
     "client_delete",
+    "group_list",
+    "group_create",
+    "group_update",
+    "group_delete",
     "upgrade_get",
     "upgrade_update"
   ],
@@ -7096,6 +7237,9 @@
     "account_revoke",
     "client_create",
     "client_delete",
+    "group_create",
+    "group_update",
+    "group_delete",
     "machine_labels_update",
     "upgrade_update"
   ],
@@ -7386,6 +7530,10 @@
       "client_list",
       "client_create",
       "client_delete",
+      "group_list",
+      "group_create",
+      "group_update",
+      "group_delete",
       "upgrade_get",
       "upgrade_update"
     ]

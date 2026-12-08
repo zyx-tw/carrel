@@ -53,6 +53,8 @@ const (
 	// opBrowserCookie ties an authorization request to the browser that
 	// started it: only that browser signs in to it and takes its code.
 	opBrowserCookie = "__Host-carrel_browser"
+	// scopeGroups asks for the groups claim: group names, admins included.
+	scopeGroups = "groups"
 )
 
 // authProvider is Carrel Auth's OpenID Provider.
@@ -81,8 +83,8 @@ func newProvider(store *Store, origin string) *authProvider {
 		CodeMethodS256:        true,
 		AuthMethodPost:        true,
 		GrantTypeRefreshToken: true,
-		SupportedClaims:       []string{"sub", "aud", "exp", "iat", "iss", "auth_time", "nonce", "amr", "azp", "preferred_username", "name", "email"},
-		SupportedScopes:       []string{oidc.ScopeOpenID, oidc.ScopeProfile, oidc.ScopeEmail, oidc.ScopeOfflineAccess},
+		SupportedClaims:       []string{"sub", "aud", "exp", "iat", "iss", "auth_time", "nonce", "amr", "azp", "preferred_username", "name", "email", "email_verified", "groups"},
+		SupportedScopes:       []string{oidc.ScopeOpenID, oidc.ScopeProfile, oidc.ScopeEmail, oidc.ScopeOfflineAccess, scopeGroups},
 		// RFC 9207: the issuer goes with every authorization response.
 		AuthorizationResponseIssParameterSupported: true,
 	}, &opStorage{p}, op.StaticIssuer(p.issuer), op.WithLogger(slog.Default()))
@@ -351,7 +353,7 @@ func (c opClient) LoginURL(id string) string {
 func (c opClient) AccessTokenType() op.AccessTokenType  { return op.AccessTokenTypeBearer }
 func (c opClient) IDTokenLifetime() time.Duration       { return opIDTokenTTL }
 func (c opClient) DevMode() bool                        { return false }
-func (c opClient) IsScopeAllowed(string) bool           { return false }
+func (c opClient) IsScopeAllowed(s string) bool         { return s == scopeGroups }
 func (c opClient) IDTokenUserinfoClaimsAssertion() bool { return false }
 func (c opClient) ClockSkew() time.Duration             { return 0 }
 func (c opClient) RestrictAdditionalIdTokenScopes() func([]string) []string {
@@ -606,6 +608,8 @@ func (s *opStorage) userinfo(info *oidc.UserInfo, sub string, scopes []string) e
 				// An admin typed it; nothing confirmed it.
 				info.EmailVerified = false
 			}
+		case scopeGroups:
+			info.AppendClaims("groups", groupsOf(a))
 		}
 	}
 	return nil
@@ -648,8 +652,17 @@ func (s *opStorage) SetIntrospectionFromToken(_ context.Context, r *oidc.Introsp
 	return nil
 }
 
-func (s *opStorage) GetPrivateClaimsFromScopes(context.Context, string, string, []string) (map[string]any, error) {
-	return nil, nil
+// GetPrivateClaimsFromScopes puts the groups in the ID token too, as
+// clients that read only the ID token expect.
+func (s *opStorage) GetPrivateClaimsFromScopes(_ context.Context, sub, _ string, scopes []string) (map[string]any, error) {
+	if !slices.Contains(scopes, scopeGroups) {
+		return nil, nil
+	}
+	a := accountGet(s.p.store, sub)
+	if a == nil || a["state"] != accountActive {
+		return nil, errors.New("the account may not sign in")
+	}
+	return map[string]any{"groups": groupsOf(a)}, nil
 }
 
 func (s *opStorage) GetKeyByIDAndClientID(context.Context, string, string) (*jose.JSONWebKey, error) {

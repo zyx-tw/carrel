@@ -76,7 +76,7 @@ func (a account) setCredentials(creds []webauthn.Credential) {
 
 // publicAccount is an account without its passkeys.
 func publicAccount(a D) D {
-	return D{"sub": a["sub"], "username": a["username"], "name": a["name"], "email": a["email"], "state": a["state"], "admin": boolean(a["admin"]), "password": str(a["password"]) != "", "created_at": a["created_at"]}
+	return D{"sub": a["sub"], "username": a["username"], "name": a["name"], "email": a["email"], "state": a["state"], "admin": boolean(a["admin"]), "password": str(a["password"]) != "", "groups": groupsOf(a), "created_at": a["created_at"]}
 }
 
 func accountGet(s *Store, sub string) D {
@@ -272,7 +272,7 @@ func (v localVerifier) Verify(_ context.Context, token string) (D, error) {
 	if a == nil || a["state"] != accountActive {
 		return nil, errNoMembership
 	}
-	return D{"sub": a["sub"], "username": a["username"], "admin": boolean(a["admin"]), "projects": []string{}, "exp": int64(integer(t["exp"]))}, nil
+	return D{"sub": a["sub"], "username": a["username"], "admin": boolean(a["admin"]), "projects": accountProjects(v.store, a), "exp": int64(integer(t["exp"]))}, nil
 }
 
 // routes serves the sign-in, sign-up and invitation pages and their
