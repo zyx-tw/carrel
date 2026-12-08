@@ -371,13 +371,13 @@ func orgDetail(h D, at float64) string {
 		v, ok := byHour[now-float64(i)*uptimeBucket]
 		switch {
 		case !ok || v[1] == 0:
-			cells.WriteString(`<span class="none">░</span>`)
+			cells.WriteString(`<i class="none"></i>`)
 		case v[0] == v[1]:
-			cells.WriteString(`<span class="low">█</span>`)
+			cells.WriteString(`<i class="low"></i>`)
 		case v[0] == 0:
-			cells.WriteString(`<span class="high">█</span>`)
+			cells.WriteString(`<i class="high"></i>`)
 		default:
-			cells.WriteString(`<span class="mid">█</span>`)
+			cells.WriteString(`<i class="mid"></i>`)
 		}
 	}
 	share := "No checks yet"
@@ -406,7 +406,7 @@ func meterCells(share float64, n int) string {
 	case share >= 0.7:
 		tone = "mid"
 	}
-	return `<span class="meter" aria-hidden="true"><span class="` + tone + `">` + strings.Repeat("█", filled) + `</span><span class="none">` + strings.Repeat("░", n-filled) + `</span></span>`
+	return `<span class="cells" aria-hidden="true"><span class="` + tone + `">` + strings.Repeat("█", filled) + `</span><span class="none">` + strings.Repeat("░", n-filled) + `</span></span>`
 }
 
 // plainNumber writes a whole number, or one decimal under ten.

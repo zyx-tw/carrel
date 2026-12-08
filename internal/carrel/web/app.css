@@ -280,8 +280,10 @@ a.row.link:hover .name { text-decoration: underline; text-underline-offset: 3px;
 .orgs .usage div { display: flex; gap: .5rem; align-items: baseline; min-width: 0; }
 .orgs .usage dt { width: 3.5rem; flex: none; color: var(--muted-foreground); }
 .orgs .usage dd { display: flex; gap: .5rem; min-width: 0; white-space: nowrap; }
-.orgs .meter, .orgs .uptime { font-variant-ligatures: none; letter-spacing: .05em; white-space: nowrap; }
-.orgs .uptime { font-size: .875rem; line-height: 1.25rem; overflow: hidden; }
+.orgs .cells { font-variant-ligatures: none; letter-spacing: .05em; white-space: nowrap; }
+.orgs .uptime { display: flex; gap: 2px; height: 1.25rem; }
+.orgs .uptime i { flex: 1; border-radius: 2px; background: currentColor; }
+.orgs .uptime i.none { background: var(--muted); }
 .orgs .foot { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
 .orgs .low { color: var(--data-low); }
 .orgs .mid { color: var(--data-mid); }
