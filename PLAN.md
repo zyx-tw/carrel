@@ -207,10 +207,12 @@ services such as the portal, and MCP clients all sign in there, with the standar
 - **Clients.** An admin registers a confidential client for a service such as the portal, with
   exact redirect URIs. An MCP client registers itself: dynamic registration (RFC 7591), or a Client
   ID Metadata Document, a `client_id` that is an `https` URL Carrel fetches (no redirects, no
-  special-use addresses, at most 5 KB, cached). zitadel/oidc declares both in discovery but
+  special-use addresses, at most 5 KB). Only the authorize step fetches a document, at most 30 a
+  minute; the cache keeps it an hour, or 90 days once it reached a token. zitadel/oidc declares both in discovery but
   implements neither, so Carrel adds them. A public client always uses PKCE S256.
-- **Consent and redirects.** A client an admin did not register gets a consent page naming the
-  client and its redirect host before any code is issued, as Carrel's MCP layer shows today. The
+- **Consent and redirects.** A client an admin did not register is named, with its redirect host,
+  before any code is issued: on the sign-in page, where signing in is the account's yes, or on a
+  consent page for a browser that is already signed in. The
   account's yes lasts 90 days; a silent request (`prompt=none`) without it gets `consent_required`. A
   dynamic client's redirect URIs are loopback `http` or a host the site lists, as `/oauth/register`
   allows today. A metadata document's redirect URIs are loopback `http`, or `https` on the host of

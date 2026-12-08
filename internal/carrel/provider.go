@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
@@ -66,6 +67,10 @@ type authProvider struct {
 	// hosted are the https redirect URIs a dynamic client may register,
 	// beside loopback http (Config.HostedRedirects).
 	hosted []string
+	// fetches counts metadata fetches in the current minute.
+	fetchMu           sync.Mutex
+	fetchMinute       int64
+	fetchesThisMinute int
 }
 
 func newProvider(store *Store, origin string) *authProvider {
@@ -184,6 +189,9 @@ func (p *authProvider) bindBrowser(next http.Handler) http.Handler {
 		_ = r.ParseForm()
 		ctx := context.WithValue(r.Context(), browserKey{}, digest(value))
 		ctx = context.WithValue(ctx, resourceKey{}, r.Form["resource"])
+		// Only the authorize step, which is rate limited, fetches a new
+		// Client ID Metadata Document; the other endpoints read the cache.
+		ctx = context.WithValue(ctx, fetchKey{}, true)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

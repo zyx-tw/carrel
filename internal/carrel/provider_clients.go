@@ -28,9 +28,12 @@ const (
 	opMetaTTL        = 3600
 	opMetaMaxBytes   = 5 << 10
 	opConsentTTL     = 90 * 86400
-	clientAdmin      = "admin"
-	clientDynamic    = "dynamic"
-	clientMetadata   = "metadata"
+	// The site fetches at most this many documents a minute, and keeps
+	// at most maxClients of them.
+	opMetaFetchesPerMinute = 30
+	clientAdmin            = "admin"
+	clientDynamic          = "dynamic"
+	clientMetadata         = "metadata"
 )
 
 // metadataClient fetches Client ID Metadata Documents. It is the webhook
@@ -78,6 +81,9 @@ func (p *authProvider) metadataClient(ctx context.Context, id string) D {
 		}
 		return merge(c, D{"source": clientMetadata})
 	}
+	if ctx.Value(fetchKey{}) != true || !p.mayFetch() {
+		return nil
+	}
 	c, err := fetchClientMetadata(ctx, id)
 	if err != nil {
 		slog.Warn("client_metadata_refused", "client_id", id, "error", err.Error())
@@ -88,6 +94,23 @@ func (p *authProvider) metadataClient(ctx context.Context, id string) D {
 	}
 	p.store.OAuthPut(opMetaKind, digest(id), c, opMetaTTL)
 	return merge(c, D{"source": clientMetadata})
+}
+
+// fetchKey marks a request that may fetch a metadata document.
+type fetchKey struct{}
+
+// mayFetch spends one of the minute's fetches, while the cache has room.
+func (p *authProvider) mayFetch() bool {
+	if integer(p.store.Rows("SELECT count(*) AS n FROM oauth WHERE kind=?", opMetaKind)[0]["n"]) >= maxClients {
+		return false
+	}
+	p.fetchMu.Lock()
+	defer p.fetchMu.Unlock()
+	if m := time.Now().Unix() / 60; m != p.fetchMinute {
+		p.fetchMinute, p.fetchesThisMinute = m, 0
+	}
+	p.fetchesThisMinute++
+	return p.fetchesThisMinute <= opMetaFetchesPerMinute
 }
 
 func fetchClientMetadata(ctx context.Context, id string) (D, error) {
@@ -201,10 +224,14 @@ func (p *authProvider) register(w http.ResponseWriter, r *http.Request) {
 		"token_endpoint_auth_method": "none", "grant_types": []string{"authorization_code", "refresh_token"}, "response_types": []string{"code"}})
 }
 
-// keepDynamic extends a dynamic registration that reached a token.
+// keepDynamic extends a dynamic registration, or a cached metadata
+// document, that reached a token: refreshing it later fetches nothing.
 func (p *authProvider) keepDynamic(tx *Store, clientID string) {
 	if c := tx.OAuthGet(opDynamicKind, clientID); c != nil {
 		tx.OAuthPut(opDynamicKind, clientID, c, opDynamicLongTTL)
+	}
+	if c := tx.OAuthGet(opMetaKind, digest(clientID)); c != nil && !boolean(c["refused"]) {
+		tx.OAuthPut(opMetaKind, digest(clientID), c, opDynamicLongTTL)
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -117,7 +118,9 @@ func TestCarrelAuthSignsAnMCPClientIn(t *testing.T) {
 func TestCarrelAuthReadsClientMetadataDocuments(t *testing.T) {
 	app, _ := providerSite(t)
 	docs := map[string]string{}
+	fetched := 0
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fetched++
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(docs[r.URL.Path]))
 	}))
@@ -155,4 +158,15 @@ func TestCarrelAuthReadsClientMetadataDocuments(t *testing.T) {
 	}
 	var out D
 	_ = json.Unmarshal([]byte(docs["/good"]), &out)
+
+	// Only the authorize step fetches: the token endpoint reads the cache.
+	before := fetched
+	for i := range 5 {
+		id := doc("/token"+strconv.Itoa(i), D{"redirect_uris": []any{"http://localhost/callback"}})
+		form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {"x"}, "client_id": {id}}
+		requestApp(app, "POST", "/accounts/oauth/token", form.Encode(), map[string]string{"Content-Type": "application/x-www-form-urlencoded"})
+	}
+	if fetched != before {
+		t.Fatalf("the token endpoint fetched %d documents", fetched-before)
+	}
 }
