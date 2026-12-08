@@ -45,14 +45,7 @@ func (o *OAuth) home(w http.ResponseWriter, status string) {
 // productHome is the main site's home: what Carrel is, how an agent uses it,
 // and Install. who is the signed-in person, or nil.
 func (o *OAuth) productHome(w http.ResponseWriter, status string, who D) {
-	nav := navLink("/signin", "Sign in", false)
-	if who != nil {
-		nav = ""
-		if boolean(who["admin"]) {
-			nav = navLink("/admin", "Admin", false)
-		}
-		nav += signOutLink
-	}
+	nav := productNav(who, "/")
 	note := ""
 	if status != "" {
 		note = `<p class="muted" role="status">` + status + `</p>`

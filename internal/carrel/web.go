@@ -94,14 +94,14 @@ func (a *App) webPage(w http.ResponseWriter, r *http.Request, o *OAuth) {
 		return
 	}
 	admin := boolean(who["admin"])
-	nav := ""
+	nav := productNav(who, r.URL.Path)
 	if !product {
-		nav += navLink("/", "Machines", r.URL.Path == "/")
+		nav = navLink("/", "Machines", r.URL.Path == "/")
+		if admin {
+			nav += navLink("/admin", "Admin", r.URL.Path == "/admin")
+		}
+		nav += signOutLink
 	}
-	if admin {
-		nav += navLink("/admin", "Admin", r.URL.Path == "/admin")
-	}
-	nav += signOutLink
 	trail := []crumb{}
 	switch {
 	case r.URL.Path == "/admin":

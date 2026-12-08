@@ -311,6 +311,62 @@
         }
       }
     },
+    "/docs": {
+      "get": {
+        "x-carrel-audience": "public",
+        "summary": "The main site's handbooks: the member guide and the operator handbook. Only the main site (no_machines) serves it",
+        "responses": {
+          "200": {
+            "description": "The page"
+          },
+          "404": {
+            "description": "Not the main site"
+          }
+        }
+      }
+    },
+    "/docs/{slug}": {
+      "get": {
+        "x-carrel-audience": "public",
+        "summary": "One handbook as a page, rendered from docs/*.md: member-guide or operator-handbook. Only the main site serves it",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "member-guide",
+                "operator-handbook"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page"
+          },
+          "404": {
+            "description": "No such handbook, or not the main site"
+          }
+        }
+      }
+    },
+    "/self-host": {
+      "get": {
+        "x-carrel-audience": "public",
+        "summary": "How to install a site of your own, from the operator handbook, with the latest release. Only the main site serves it",
+        "responses": {
+          "200": {
+            "description": "The page"
+          },
+          "404": {
+            "description": "Not the main site"
+          }
+        }
+      }
+    },
     "/signout": {
       "post": {
         "x-carrel-audience": "public",

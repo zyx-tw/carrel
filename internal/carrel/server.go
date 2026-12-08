@@ -110,6 +110,11 @@ func (a *App) oauthRoutes(mux *http.ServeMux, origin, issuer string, ep *endpoin
 	mux.HandleFunc("GET /fonts/{name}", serveFont)
 	mux.HandleFunc("GET /web/{name}", serveWebAsset)
 	mux.HandleFunc("POST /signout", oauth.signOut)
+	if p.Config.NoMachines {
+		mux.HandleFunc("GET /docs", oauth.docsIndex)
+		mux.HandleFunc("GET /docs/{slug}", oauth.docsPage)
+		mux.HandleFunc("GET /self-host", oauth.selfHost)
+	}
 	mux.HandleFunc("GET /admin", func(w http.ResponseWriter, r *http.Request) {
 		if sessionID(r) == "" {
 			http.Redirect(w, r, "/", 303)
