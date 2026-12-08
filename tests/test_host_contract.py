@@ -318,4 +318,6 @@ def test_a_failed_first_job_stops_first_boot_and_says_how_to_run_it_again(tmp_pa
 
 def test_an_item_fits_the_sites_300_bytes():
     long = installer.item("disk", False, "磁" * 300, "é" * 300)
-    assert len(long["saw"].encode()) <= 300 and len(long["fix"].encode()) <= 300 and long["saw"].startswith("磁")
+    assert (
+        len(long["saw"].encode()) <= 300 and len(long["fix"].encode()) <= 300 and long["saw"].startswith("磁")
+    )
