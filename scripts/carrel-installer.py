@@ -5,6 +5,9 @@
     carrel-installer.py watch              on the installed host's console, during first-boot.sh
     carrel-installer.py step N STATE TEXT  first-boot.sh and carrel-setup: record (and report) a step
     carrel-installer.py check-agent FILE   make-install-image.sh: check an agent config
+    carrel-installer.py check-host [--disk-serial S] [--config FILE] [--json]
+                                           the host contract on this machine (#1613)
+    carrel-installer.py first-job TEXT     first-boot.sh: one real job, then step 7 done with TEXT
 
 install asks every question before any disk is erased, checks the answers
 (the issuer's discovery document, the Cloudflare token and its zone), then
@@ -33,10 +36,12 @@ sequences themselves: ncurses swaps glyphs it doubts for '#' here.
 """
 
 import contextlib
+import email.utils
 import json
 import os
 import re
 import select
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -278,6 +283,206 @@ def check_answers(values, setup=None):
             return "cloudflare_token", why
         values["cloudflare_zone"] = zone
     return None, ""
+
+
+# ---------------------------------------------------------------- the host contract
+
+# What a machine needs before carrel installs on it or joins it (#1613). Each
+# check answers {check, ok, saw, fix}: what it saw, and when it failed, what
+# to change. The agent mode checks them all before any disk is erased; the
+# install image's screens check them before the questions; install.sh on a
+# Proxmox host of its own checks the ones that apply there.
+HOST_CONTRACT = [
+    ("virtualization", "Intel VT-x or AMD-V is on, so /dev/kvm is there"),
+    ("disk", "the disk named by disk_serial is one plain disk of at least 64 GB"),
+    ("https", "outbound HTTPS reaches GitHub releases and the URLs in the config"),
+    ("time", "the clock is within 2 minutes of the time HTTPS answers give"),
+    ("proxmox", "Proxmox VE 9, or the version this image installs"),
+]
+# carrel's 3 containers take 12 GB each, thin, besides Proxmox VE itself.
+MIN_DISK = 64 * 1000**3
+MAX_SKEW = 120
+PROXMOX_MAJORS = (9,)
+RELEASES = "https://github.com/zyx-tw/carrel/releases"
+
+
+def item(check, ok, saw, fix=""):
+    return {"check": check, "ok": bool(ok), "saw": str(saw)[:300], "fix": "" if ok else str(fix)[:300]}
+
+
+def check_virtualization(cpuinfo="/proc/cpuinfo", kvm="/dev/kvm", run=subprocess.run):
+    if Path(kvm).exists():
+        return item("virtualization", True, f"{kvm} is there")
+    try:
+        flags = set(re.findall(r"\b(vmx|svm|hypervisor)\b", Path(cpuinfo).read_text()))
+    except OSError:
+        flags = set()
+    if flags & {"vmx", "svm"}:
+        module = "kvm_intel" if "vmx" in flags else "kvm_amd"
+        with contextlib.suppress(OSError):
+            run(["modprobe", module], capture_output=True, check=False)
+        if Path(kvm).exists():
+            return item("virtualization", True, f"{kvm} is there once {module} loaded")
+        return item(
+            "virtualization",
+            False,
+            f"the CPU has {'VT-x' if 'vmx' in flags else 'AMD-V'}, but {module} made no {kvm}",
+            "Turn on Intel VT-x or AMD-V (SVM) in the firmware setup: the firmware can keep it off",
+        )
+    if "hypervisor" in flags:
+        return item(
+            "virtualization",
+            False,
+            "this is a virtual machine whose CPU has no VT-x or AMD-V",
+            "Turn on nested virtualization for this VM (on Proxmox VE: CPU type host)",
+        )
+    return item(
+        "virtualization",
+        False,
+        "the CPU shows no VT-x or AMD-V",
+        "Turn on Intel VT-x or AMD-V (SVM) in the firmware setup, then start this machine again",
+    )
+
+
+def check_disk(serial, found):
+    disk, why = by_serial(found, serial)
+    if not disk:
+        return item(
+            "disk",
+            False,
+            why.removesuffix(". Nothing was erased"),
+            "Set disk_serial to the serial of the one disk to erase, as lsblk -o NAME,SERIAL shows it",
+        )
+    saw = f"{disk['name']}, {human(disk['size'])} {disk['model']}, serial {disk['serial']}"
+    if disk["size"] < MIN_DISK:
+        return item("disk", False, saw, f"Use a disk of at least {human(MIN_DISK)}")
+    return item("disk", True, saw)
+
+
+def ask_https(url, timeout=10, opener=None):
+    """GET url and return (date header or None, why it failed or "")."""
+    opener = opener or urllib.request.build_opener()
+    try:
+        with opener.open(urllib.request.Request(url, method="GET"), timeout=timeout) as answer:
+            return answer.headers.get("Date"), ""
+    except urllib.error.HTTPError as e:
+        # Any HTTP answer means the network got there.
+        return e.headers.get("Date"), ""
+    except urllib.error.URLError as e:
+        return None, str(e.reason)
+    except (OSError, ValueError) as e:
+        return None, str(e)
+
+
+def check_https(urls, opener=None, pause=time.sleep):
+    """One item for all of urls, and the Date headers the answers gave. A URL
+    that fails is asked once more: the network can still be settling."""
+    dates, failed = [], []
+    for url in urls:
+        date, why = ask_https(url, opener=opener)
+        if why:
+            pause(5)
+            date, why = ask_https(url, opener=opener)
+        if why:
+            failed.append((url, why))
+        elif date:
+            dates.append(date)
+    if not failed:
+        return item("https", True, f"{len(urls)} of {len(urls)} answered: {', '.join(urls)}"), dates
+    url, why = failed[0]
+    host = urlsplit(url).hostname or url
+    if re.search(r"not yet valid|has expired|certificate is not valid", why, re.IGNORECASE):
+        fix = "Set the clock: its date makes valid certificates look expired or not yet valid"
+    elif re.search(
+        r"Name or service not known|Temporary failure in name resolution|nodename nor servname",
+        why,
+        re.IGNORECASE,
+    ):
+        fix = f"Give this machine a DNS server that resolves {host} (the DHCP server's, or a public one)"
+    else:
+        fix = f"Allow outbound HTTPS (TCP 443) from this machine to {host}"
+    return item("https", False, f"{url}: {why}", fix), dates
+
+
+def check_time(dates, now=None):
+    now = time.time() if now is None else now
+    seen = []
+    for d in dates:
+        with contextlib.suppress(TypeError, ValueError):
+            seen.append(email.utils.parsedate_to_datetime(d).timestamp())
+    if not seen:
+        return item(
+            "time",
+            False,
+            "no HTTPS answer gave a date to compare with",
+            "Make outbound HTTPS work first (see https)",
+        )
+    skew = now - sorted(seen)[len(seen) // 2]
+    saw = f"the clock is {abs(skew):.0f} s {'ahead' if skew > 0 else 'behind'}"
+    if abs(skew) > MAX_SKEW:
+        return item("time", False, saw, "Set the clock in the firmware setup (UTC), or turn on NTP")
+    return item("time", True, saw)
+
+
+def check_proxmox(run=subprocess.run, which=shutil.which):
+    if not which("pveversion"):
+        return item("proxmox", True, "this image installs Proxmox VE")
+    found = run(["pveversion"], capture_output=True, text=True, check=False).stdout.strip()
+    m = re.search(r"pve-manager/(\d+)\.(\d+)", found)
+    if m and int(m.group(1)) in PROXMOX_MAJORS:
+        return item("proxmox", True, found.split(" ")[0])
+    return item(
+        "proxmox",
+        False,
+        found or "pveversion printed nothing",
+        "Upgrade to Proxmox VE 9: this carrel release runs on 9.x",
+    )
+
+
+def contract_urls(config=None):
+    """The URLs an install fetches from: the release, and what the config names."""
+    config = config if isinstance(config, dict) else {}
+    urls = [RELEASES if VERSION.startswith("@") else f"{RELEASES}/download/{VERSION}/SHA256SUMS"]
+    for key in ("report_url", "issuer"):
+        value = config.get(key)
+        if (
+            isinstance(value, str)
+            and urlsplit(value).scheme in ("https", "http")
+            and urlsplit(value).hostname
+        ):
+            parts = urlsplit(value)
+            urls.append(f"{parts.scheme}://{parts.netloc}/")
+    if config.get("claim_code"):
+        urls.append(str(config.get("main_site") or setup_module().MAIN_ORIGIN).rstrip("/") + "/healthz")
+    return list(dict.fromkeys(urls))
+
+
+def host_checks(
+    serial=None,
+    urls=None,
+    found=None,
+    now=None,
+    opener=None,
+    virtualization=None,
+    proxmox=None,
+    pause=time.sleep,
+):
+    """The host contract, checked on this machine: the disk only with a serial."""
+    out = [virtualization() if virtualization else check_virtualization()]
+    if serial is not None:
+        out.append(check_disk(serial, disks(mounted=True) if found is None else found))
+    https, dates = check_https(urls or contract_urls(), opener=opener, pause=pause)
+    out += [https, check_time(dates, now), proxmox() if proxmox else check_proxmox()]
+    return out
+
+
+def failing(checks):
+    return [c for c in checks if not c["ok"]]
+
+
+def checks_said(checks):
+    """The failing checks in one line, for a report's detail and the screen."""
+    return "; ".join(f"{c['check']}: {c['saw']}. {c['fix']}" for c in failing(checks))
 
 
 # ---------------------------------------------------------------- disks
@@ -847,24 +1052,26 @@ class Reporter:
     def __init__(self, url, token):
         self.url, self.token, self.last = url, token, (None, None, 0.0)
 
-    def __call__(self, step, state, frac, detail, force=False):
+    def __call__(self, step, state, frac, detail, force=False, checks=None):
         if not self.url:
             return
         now = time.time()
         if not force and (step, state) == self.last[:2] and now - self.last[2] < 2:
             return
         self.last = (step, state, now)
-        body = json.dumps(
-            {
-                "step": step + 1,
-                "steps": len(STEPS),
-                "step_name": STEPS[min(step, len(STEPS) - 1)],
-                "state": state,
-                "step_progress": round(max(0.0, min(1.0, frac)), 3),
-                "detail": detail[:500],
-                "time": int(now),
-            }
-        ).encode()
+        sent = {
+            "step": step + 1,
+            "steps": len(STEPS),
+            "step_name": STEPS[min(step, len(STEPS) - 1)],
+            "state": state,
+            "step_progress": round(max(0.0, min(1.0, frac)), 3),
+            "detail": detail[:500],
+            "time": int(now),
+        }
+        if checks is not None:
+            # The host contract's checks (#1613); a site from before them ignores the key.
+            sent["checks"] = checks[:12]
+        body = json.dumps(sent).encode()
         request = urllib.request.Request(
             self.url, body, {"Content-Type": "application/json", "Authorization": f"Bearer {self.token}"}
         )
@@ -1161,7 +1368,26 @@ def install(answers):
             )
 
 
+def contract_lines(checks):
+    """The failing checks of the host contract, for the failed screen."""
+    lines = []
+    for c in failing(checks):
+        lines += [f"{c['check']}: {c['saw']}", f"  {c['fix']}"]
+    return lines + ["Nothing was erased."]
+
+
 def person_install(con, answers):
+    # The host contract before any question (#1613): a machine that cannot
+    # run carrel is told so while nothing is erased.
+    con.frame(progress_lines(0, 0.1, "checking this machine against the host contract", time.time(), ""))
+    checks = host_checks()
+    if failing(checks):
+        return finish(
+            con,
+            "poweroff",
+            0,
+            failed_lines(0, "This machine does not meet the host contract.", contract_lines(checks)),
+        )
     values = {}
     while True:
         values = ask(con, values)
@@ -1174,6 +1400,17 @@ def person_install(con, answers):
                 failed_lines(0, "This machine has no disk to install on.", ["Nothing was erased."]),
             )
         disk = choose_disk(con, found)
+        if disk and disk["size"] < MIN_DISK:
+            return finish(
+                con,
+                "poweroff",
+                0,
+                failed_lines(
+                    0,
+                    f"{disk['name']} holds {human(disk['size'])}: carrel needs at least {human(MIN_DISK)}.",
+                    ["Nothing was erased."],
+                ),
+            )
         if disk:
             break
         # The zone was found for these answers; a changed address or token finds it again.
@@ -1213,13 +1450,30 @@ def agent_install(con, answers, config):
     since = time.time()
     if problems:
         why = "the agent config is not usable: " + "; ".join(problems) + ". Nothing was erased"
-        report(0, "failed", 0.0, why, force=True)
+        checks = [
+            item("agent_config", False, p, "Correct the agent config, then make the image again")
+            for p in problems
+        ]
+        report(0, "failed", 0.0, why, force=True, checks=checks)
         return finish(
             con,
             after_failure(),
             30,
             failed_lines(0, why, ["BootNext is spent: the system this machine had starts next."]),
         )
+    # The host contract (#1613): every check, then the erase or nothing.
+    con.frame(progress_lines(0, 0.1, "checking this machine against the host contract", since, note))
+    checks = host_checks(serial=config["disk_serial"], urls=contract_urls(config))
+    if failing(checks):
+        why = "this machine does not meet the host contract: " + checks_said(checks) + ". Nothing was erased"
+        report(0, "failed", 0.0, why, force=True, checks=checks)
+        return finish(
+            con,
+            after_failure(),
+            30,
+            failed_lines(0, why, ["BootNext is spent: the system this machine had starts next."]),
+        )
+    report(0, "starting", 0.1, "the host contract holds", force=True, checks=checks)
     con.frame(progress_lines(0, 0.2, "looking for the disk by its serial", since, note))
     disk, why = by_serial(disks(mounted=True), config["disk_serial"])
     if disk and carrel_installed(disk["name"]):
@@ -1285,7 +1539,7 @@ def after_install(disk, entry, efi):
 # ---------------------------------------------------------------- the first boot
 
 
-def step(number, state, detail):
+def step(number, state, detail, checks=None):
     """first-boot.sh and carrel-setup: the step now, for the screen and the report URL."""
     PROGRESS.parent.mkdir(parents=True, exist_ok=True)
     held = {}
@@ -1301,8 +1555,68 @@ def step(number, state, detail):
     if REPORT.exists():
         sink = json.loads(REPORT.read_text())
         Reporter(sink.get("url"), sink.get("token"))(
-            int(number), state, 1.0 if state == "done" else 0.0, detail, force=True
+            int(number), state, 1.0 if state == "done" else 0.0, detail, force=True, checks=checks
         )
+
+
+def first_job(run=subprocess.run):
+    """One real job for the installed site (#1613): node_list makes the control
+    plane in CT 100 ask the node for its inventory, the same path every
+    machine call takes."""
+    fix = "Read pct exec 100 -- journalctl -u carrel -n 50, then run first-boot.sh again"
+    try:
+        done = run(
+            ["pct", "exec", "100", "--", "/usr/local/bin/carrel", "tool", "node_list", "{}", "--json"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=180,
+        )
+        answer = json.loads(done.stdout or "{}")
+    except (OSError, ValueError, subprocess.TimeoutExpired) as e:
+        return item("first_job", False, f"node_list did not answer: {e}", fix)
+    if not isinstance(answer, dict) or answer.get("ok") is False:
+        said = (answer.get("error") or {}).get("message", "") if isinstance(answer, dict) else ""
+        return item("first_job", False, f"node_list refused: {said or 'no reason given'}", fix)
+    inventory = answer.get("inventory") or {}
+    programs = inventory.get("programs") or {}
+    if not inventory.get("node"):
+        return item("first_job", False, "node_list returned no node inventory", fix)
+    if answer.get("degraded_nodes"):
+        return item(
+            "first_job", False, f"degraded nodes: {', '.join(map(str, answer['degraded_nodes']))}", fix
+        )
+    if programs.get("intact") is False:
+        return item(
+            "first_job",
+            False,
+            f"{inventory['node']}: its node programs differ from the release",
+            "Run first-boot.sh again: it installs the node programs of the release",
+        )
+    return item(
+        "first_job",
+        True,
+        f"node_list reached {inventory['node']}, node programs {programs.get('version', '?')}",
+    )
+
+
+def check_host_command(argv):
+    """carrel-installer.py check-host [--disk-serial S] [--config FILE] [--json]: the host contract here."""
+    serial, config = None, {}
+    if "--disk-serial" in argv:
+        serial = argv[argv.index("--disk-serial") + 1]
+    if "--config" in argv:
+        config = json.loads(Path(argv[argv.index("--config") + 1]).read_text())
+    checks = host_checks(serial=serial, urls=contract_urls(config))
+    if "--json" in argv:
+        print(json.dumps({"ok": not failing(checks), "checks": checks}))
+    else:
+        for c in checks:
+            print(
+                f"{'ok  ' if c['ok'] else 'FAIL'} {c['check']}: {c['saw']}"
+                + (f"\n     {c['fix']}" if c["fix"] else "")
+            )
+    return 1 if failing(checks) else 0
 
 
 def watch():
@@ -1365,6 +1679,13 @@ def main(argv=None):
     if argv[0] == "step":
         step(argv[1], argv[2], " ".join(argv[3:]))
         return 0
+    if argv[0] == "check-host":
+        return check_host_command(argv[1:])
+    if argv[0] == "first-job":
+        job = first_job()
+        detail = " ".join(argv[1:]) if job["ok"] else f"the first job failed: {job['saw']}. {job['fix']}"
+        step(7, "done" if job["ok"] else "failed", detail, checks=[job])
+        return 0 if job["ok"] else 1
     if argv[0] == "check-agent":
         try:
             problems = check_agent(json.loads(Path(argv[1]).read_text()))

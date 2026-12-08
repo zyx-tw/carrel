@@ -1,0 +1,264 @@
+"""The host contract (#1613): what carrel-installer.py checks before it erases
+anything, what each failed check tells the agent to fix, and the first job
+an installed site runs before it reports done."""
+
+import email.utils
+import importlib.util
+import json
+import subprocess
+import urllib.error
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location(
+    "carrel_installer_contract", ROOT / "scripts" / "carrel-installer.py"
+)
+installer = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(installer)
+
+NOW = 1_800_000_000.0
+
+
+def disk(name="sda", size=500 * 1000**3, serial="S1", mounted=False):
+    return {
+        "name": name,
+        "size": size,
+        "model": "SSD",
+        "serial": serial,
+        "bus": "sata",
+        "parts": 0,
+        "kinds": [],
+        "mounted": mounted,
+    }
+
+
+class Answer:
+    def __init__(self, date):
+        self.headers = {"Date": date}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+class Opener:
+    """Answers each URL with a Date header, or raises what fails[url] says."""
+
+    def __init__(self, date=NOW, fails=None):
+        self.date, self.fails, self.asked = date, fails or {}, []
+
+    def open(self, request, timeout=None):
+        url = request.full_url
+        self.asked.append(url)
+        if url in self.fails:
+            raise self.fails[url]
+        return Answer(email.utils.formatdate(self.date, usegmt=True))
+
+
+def test_virtualization_names_the_firmware_switch_or_nested_virt(tmp_path):
+    kvm = tmp_path / "kvm"
+    cpu = tmp_path / "cpuinfo"
+    cpu.write_text("flags : fpu vme sse2\n")
+    no_vt = installer.check_virtualization(cpu, kvm, run=lambda *a, **k: None)
+    assert not no_vt["ok"] and "firmware setup" in no_vt["fix"]
+    cpu.write_text("flags : fpu hypervisor sse2\n")
+    vm = installer.check_virtualization(cpu, kvm, run=lambda *a, **k: None)
+    assert not vm["ok"] and "nested virtualization" in vm["fix"]
+    cpu.write_text("flags : fpu vmx sse2\n")
+    loaded = []
+    off = installer.check_virtualization(cpu, kvm, run=lambda argv, **k: loaded.append(argv))
+    assert loaded == [["modprobe", "kvm_intel"]] and not off["ok"] and "VT-x" in off["saw"]
+    kvm.write_text("")
+    assert installer.check_virtualization(cpu, kvm)["ok"]
+
+
+def test_disk_needs_one_unmounted_disk_of_64_gb():
+    assert installer.check_disk("S1", [disk()])["ok"]
+    small = installer.check_disk("S1", [disk(size=32 * 1000**3)])
+    assert not small["ok"] and "64" in small["fix"]
+    missing = installer.check_disk("S9", [disk()])
+    assert not missing["ok"] and "lsblk" in missing["fix"] and "Nothing was erased" not in missing["saw"]
+    twice = installer.check_disk("S1", [disk(), disk("sdb")])
+    assert not twice["ok"] and "matches 2 disks" in twice["saw"]
+    assert not installer.check_disk("S1", [disk(mounted=True)])["ok"]
+
+
+def test_https_retries_once_and_says_which_layer_failed():
+    url = "https://example.test/"
+    waits = []
+    fine = installer.check_https([url], Opener(), pause=waits.append)
+    assert fine[0]["ok"] and len(fine[1]) == 1 and waits == []
+    cases = {
+        "[Errno -2] Name or service not known": "DNS server",
+        "[SSL: CERTIFICATE_VERIFY_FAILED] certificate is not yet valid": "Set the clock",
+        "[Errno 111] Connection refused": "TCP 443",
+    }
+    for reason, fix in cases.items():
+        opener = Opener(fails={url: urllib.error.URLError(reason)})
+        said, dates = installer.check_https([url], opener, pause=waits.append)
+        assert not said["ok"] and fix in said["fix"] and "example.test" in said["saw"], reason
+        assert len(opener.asked) == 2 and dates == []
+    # An HTTP error is still an answer: the network got there.
+    refused = urllib.error.HTTPError(
+        url, 404, "nope", {"Date": email.utils.formatdate(NOW, usegmt=True)}, None
+    )
+    assert installer.check_https([url], Opener(fails={url: refused}), pause=waits.append)[0]["ok"]
+
+
+def test_time_compares_with_the_middle_date():
+    date = email.utils.formatdate(NOW, usegmt=True)
+    assert installer.check_time([date], now=NOW + 30)["ok"]
+    late = installer.check_time([date], now=NOW + 3600)
+    assert not late["ok"] and "3600 s ahead" in late["saw"] and "NTP" in late["fix"]
+    assert not installer.check_time([], now=NOW)["ok"]
+    assert not installer.check_time(["not a date"], now=NOW)["ok"]
+
+
+def test_proxmox_is_9_or_the_one_this_image_installs():
+    assert installer.check_proxmox(which=lambda name: None)["ok"]
+
+    def pve(out):
+        return lambda *a, **k: SimpleNamespace(stdout=out)
+
+    found = "pve-manager/9.1.2/abcdef (running kernel: 6.14.8-2-pve)"
+    assert installer.check_proxmox(run=pve(found), which=lambda n: "/usr/bin/pveversion")["ok"]
+    old = installer.check_proxmox(run=pve("pve-manager/8.4.1/x"), which=lambda n: "/usr/bin/pveversion")
+    assert not old["ok"] and "Proxmox VE 9" in old["fix"]
+
+
+def test_the_contract_urls_follow_the_config():
+    urls = installer.contract_urls(
+        {"report_url": "https://site.test/v1/installs/report", "issuer": "https://auth.test/realms/x"}
+    )
+    assert urls[0].startswith(installer.RELEASES)
+    assert urls[1:] == ["https://site.test/", "https://auth.test/"]
+    claimed = installer.contract_urls({"claim_code": "x", "main_site": "https://main.test/"})
+    assert claimed[-1] == "https://main.test/healthz"
+    assert installer.contract_urls([]) == installer.contract_urls()
+
+
+def test_host_checks_list_every_item_and_say_the_failing_ones():
+    ok = lambda name: lambda: installer.item(name, True, "fine")
+    checks = installer.host_checks(
+        serial="S1",
+        urls=["https://a.test/"],
+        found=[disk(size=1)],
+        now=NOW,
+        opener=Opener(),
+        virtualization=ok("virtualization"),
+        proxmox=ok("proxmox"),
+    )
+    assert [c["check"] for c in checks] == [name for name, _ in installer.HOST_CONTRACT]
+    assert [c["check"] for c in installer.failing(checks)] == ["disk"]
+    assert installer.checks_said(checks).startswith("disk: sda, ")
+    assert all(c["fix"] == "" for c in checks if c["ok"])
+
+
+class Recorder:
+    def __init__(self):
+        self.sent = []
+
+    def __call__(self, step, state, frac, detail, force=False, checks=None):
+        self.sent.append({"step": step, "state": state, "detail": detail, "checks": checks})
+
+
+def test_an_agent_install_that_fails_the_contract_erases_nothing(monkeypatch, tmp_path):
+    report = Recorder()
+    ended = []
+    bad = [installer.item("virtualization", False, "the CPU shows no VT-x or AMD-V", "Turn on VT-x")]
+    monkeypatch.setattr(installer, "check_agent", lambda config: [])
+    monkeypatch.setattr(installer, "agent_reporter", lambda config: report)
+    monkeypatch.setattr(installer, "host_checks", lambda **k: bad)
+    monkeypatch.setattr(installer, "after_failure", lambda: "reboot")
+    monkeypatch.setattr(installer, "finish", lambda con, how, s, lines: ended.append(how) or 1)
+
+    def no(*a, **k):
+        raise AssertionError("looked for a disk to erase")
+
+    monkeypatch.setattr(installer, "disks", no)
+    monkeypatch.setattr(installer, "run_official", no)
+    answers = tmp_path / "answer.toml"
+    answers.write_text("[disk-setup]\n")
+    con = SimpleNamespace(frame=lambda lines: None)
+    assert installer.agent_install(con, answers, {"disk_serial": "S1"}) == 1
+    assert ended == ["reboot"] and answers.read_text() == "[disk-setup]\n"
+    last = report.sent[-1]
+    assert last["state"] == "failed" and last["checks"] == bad
+    assert (
+        "virtualization: the CPU shows no VT-x" in last["detail"] and "Nothing was erased" in last["detail"]
+    )
+
+
+def test_a_bad_agent_config_is_reported_as_checks(monkeypatch):
+    report = Recorder()
+    monkeypatch.setattr(installer, "check_agent", lambda config: ["disk_serial is missing"])
+    monkeypatch.setattr(installer, "agent_reporter", lambda config: report)
+    monkeypatch.setattr(installer, "after_failure", lambda: "reboot")
+    monkeypatch.setattr(installer, "finish", lambda *a: 1)
+    installer.agent_install(SimpleNamespace(frame=lambda lines: None), "unused", {})
+    (sent,) = report.sent
+    assert sent["checks"] == [
+        installer.item(
+            "agent_config",
+            False,
+            "disk_serial is missing",
+            "Correct the agent config, then make the image again",
+        )
+    ]
+
+
+def test_the_reporter_sends_the_checks(monkeypatch):
+    bodies = []
+
+    class Open:
+        def open(self, request, timeout=None):
+            bodies.append(json.loads(request.data))
+            return SimpleNamespace(read=lambda: b"")
+
+    monkeypatch.setattr(installer.urllib.request, "build_opener", lambda *a: Open())
+    send = installer.Reporter("https://site.test/v1/installs/report", "cit_t")
+    send(0, "starting", 0.1, "x", force=True, checks=[installer.item("time", True, "fine")] * 20)
+    send(1, "running", 0.5, "y", force=True)
+    assert len(bodies[0]["checks"]) == 12 and "checks" not in bodies[1]
+
+
+def node_list(answer, code=0):
+    return lambda argv, **k: SimpleNamespace(stdout=json.dumps(answer), returncode=code)
+
+
+def test_the_first_job_reaches_the_node_agent():
+    good = {"inventory": {"node": "pve1", "programs": {"intact": True, "version": "v0.57.0"}}}
+    done = installer.first_job(run=node_list(good))
+    assert done["ok"] and "pve1" in done["saw"] and "v0.57.0" in done["saw"]
+    refused = installer.first_job(
+        run=node_list({"ok": False, "error": {"message": "node agent unreachable"}})
+    )
+    assert not refused["ok"] and "node agent unreachable" in refused["saw"] and "journalctl" in refused["fix"]
+    assert not installer.first_job(run=node_list({"inventory": {}}))["ok"]
+    degraded = installer.first_job(run=node_list({**good, "degraded_nodes": ["pve1"]}))
+    assert not degraded["ok"] and "pve1" in degraded["saw"]
+    drifted = {"inventory": {"node": "pve1", "programs": {"intact": False}}}
+    assert "first-boot.sh again" in installer.first_job(run=node_list(drifted))["fix"]
+
+    def slow(argv, **k):
+        raise subprocess.TimeoutExpired(argv, 180)
+
+    assert "did not answer" in installer.first_job(run=slow)["saw"]
+
+
+def test_check_host_prints_each_item_and_fails_on_any(monkeypatch, capsys):
+    checks = [
+        installer.item("virtualization", True, "fine"),
+        installer.item("time", False, "late", "Turn on NTP"),
+    ]
+    monkeypatch.setattr(installer, "host_checks", lambda **k: checks)
+    assert installer.check_host_command([]) == 1
+    out = capsys.readouterr().out
+    assert "ok   virtualization: fine" in out and "FAIL time: late" in out and "Turn on NTP" in out
+    assert installer.check_host_command(["--json"]) == 1
+    assert json.loads(capsys.readouterr().out) == {"ok": False, "checks": checks}
+    monkeypatch.setattr(installer, "host_checks", lambda **k: checks[:1])
+    assert installer.check_host_command(["--json"]) == 0

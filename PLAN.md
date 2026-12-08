@@ -2094,6 +2094,18 @@ pending with a 12 digit fingerprint the box also logs; an admin compares the two
 minutes old shows the site as `reporting`. A box reports when its issuer is the main site's own,
 or to `report_to` in its config (`off` turns it off).
 
+A machine joins only when it meets the host contract (#1613), which `install_create` returns as
+`host_contract`: virtualization (VT-x or AMD-V, so `/dev/kvm` is there), one plain disk of at least
+64 GB named by its serial, outbound HTTPS to the release and to every URL in the config, a clock
+within 2 minutes of the time those answers give, and Proxmox VE 9 or the version the image
+installs. The install image checks every item before it erases anything, and `install.sh` checks
+the same on an existing Proxmox VE host (`carrel-installer.py check-host`). Each item reports what
+it saw and, when it fails, the fix; the report keeps them as the install's `preflight`, so the
+member's agent reads which item failed and what to change, fixes it and installs again. The last
+item runs after carrel is set up: one real job, `node_list` through the new control plane to the
+node agent, before the install reports done.
+
+
 A site's purpose (servers, GPUs or DPUs) is its capabilities. Today every site offers CPU only.
 A machine request may already name a GPU model and count; until a site offers one, placement
 refuses it and names what each site offers. Allocating GPUs is not built (section 11.2).

@@ -37,6 +37,7 @@ def install(tmp_path, node, *args, storage_type="zfspool", dry_run=True):
     key.write_text("ssh-ed25519 AAAA test\n")
     argv = [str(a).replace("KEY", str(key)) for a in args]
     env = dict(os.environ, PATH=f"{bin}:{os.environ['PATH']}")
+    env["CARREL_SKIP_HOST_CHECK"] = "1"  # the host contract has its own tests
     if dry_run:
         env["CARREL_DRY_RUN"] = "1"
     else:

@@ -158,7 +158,8 @@ fi
 origin=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("origin", ""))' "$answers")
 step 6 "starting the control plane at $origin"
 CARREL_INSTALL_SCREEN=1 python3 "$scripts/carrel-setup.py" --answers "$answers"
-python3 "$installer" step 7 "done" "carrel answers at $origin"$'\n'"This machine is $address. Sign in at $origin with your account."
+# One real job through the new control plane before done (#1613).
+python3 "$installer" first-job "carrel answers at $origin"$'\n'"This machine is $address. Sign in at $origin with your account."
 rm -f /etc/carrel/report.json
 say "carrel answers at $origin. This machine is $address."
 echo "== $(date -Is) first-boot.sh done"
