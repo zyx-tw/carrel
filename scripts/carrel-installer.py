@@ -1566,7 +1566,7 @@ def first_job(run=subprocess.run):
     fix = "Read pct exec 100 -- journalctl -u carrel -n 50, then run first-boot.sh again"
     try:
         done = run(
-            ["pct", "exec", "100", "--", "/usr/local/bin/carrel", "tool", "node_list", "{}", "--json"],
+            ["/usr/sbin/pct", "exec", "100", "--", "/usr/local/bin/carrel", "tool", "node_list", "{}", "--json"],
             capture_output=True,
             text=True,
             check=False,
