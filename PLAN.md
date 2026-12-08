@@ -1764,8 +1764,8 @@ callers behind one OpenAI compatible address. The lab's own `llm.winlab.tw` (cha
 (speech) and `transcribe.winlab.tw` (transcription) already speak this API and are the first
 candidates.
 
-**Principle.** carrel offers a contract, not a catalog. It does not install models, pick hardware
-or ship model images: the member's agent does that. carrel states two things: what it accepts as
+**Principle.** carrel defines the contract an endpoint must meet. The member's agent chooses the
+models and hardware and builds the server. carrel states two things: what it accepts as
 an internal endpoint, and what callers get back as an external one. It checks the first by
 calling it, and returns errors concrete enough for the agent to fix and register again. The member
 only tells their agent "connect this to carrel".
