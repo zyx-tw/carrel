@@ -6571,6 +6571,29 @@
       }
     },
     {
+      "name": "org_claim_create",
+      "description": "Admin: give an organization whose box has not used its claim code a new one, shown only now, for 7 days. The code before it stops working. Refused once the box has claimed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "org": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,30}$",
+            "description": "The organization's name, as org_list shows it."
+          }
+        },
+        "required": [
+          "org"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "org_list",
       "description": "Admin: list the organizations registered on this site, their origins, whether each box has used its claim code, and its health: whether its public /healthz answers, its version, when it last answered and since when it has answered without a gap.",
       "inputSchema": {
@@ -6823,6 +6846,7 @@
     "install_get",
     "install_list",
     "org_create",
+    "org_claim_create",
     "org_list",
     "account_list",
     "account_create",
@@ -6919,6 +6943,7 @@
     "site_request",
     "install_create",
     "org_create",
+    "org_claim_create",
     "account_create",
     "account_approve",
     "account_reject",
@@ -7202,6 +7227,7 @@
       "install_get",
       "install_list",
       "org_create",
+      "org_claim_create",
       "org_list",
       "account_list",
       "account_create",

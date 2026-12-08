@@ -106,6 +106,33 @@ func (e *Execution) orgCreate(a, w D) D {
 		"next_action": "Add realm_labs_line to realm/labs in carrel-auth and deploy, then approve the person who installs the box as an admin of site " + name + " (Approve a person in carrel-auth AGENTS.md, to=admins), so they can sign in. Give them the claim code: carrel-setup --claim, or the claim code on the install screen. It is shown only now and works for 7 days. The box keeps its own DNS: its Cloudflare token for the origin's zone."}
 }
 
+// orgClaimCreate gives an organization whose box has not used its claim code
+// a new one, shown only now, for another 7 days (#1577). The old code stops
+// working. A box that has claimed needs no code: it is refused.
+func (e *Execution) orgClaimCreate(a D) D {
+	e.requireOrgs()
+	name := str(a["org"])
+	code := orgClaimPrefix + random(24)
+	var org D
+	e.Transaction(func(tx *Execution) {
+		org = tx.S.SiteGet(orgKind, name)
+		if org == nil {
+			fail("not_found", "No organization has this name", D{"recovery": "revise_request", "use": "org_list"})
+		}
+		if org["claimed_at"] != nil {
+			fail("conflict", "This organization's box has already used its claim code; it needs no other", D{"recovery": "revise_request", "use": "org_list"})
+		}
+		if old := str(org["claim_sha256"]); old != "" {
+			tx.S.SiteRemove(orgTokenKind, old)
+		}
+		org["claim_sha256"], org["claim_expires"] = digest(code), now()+orgClaimTTL
+		tx.S.SitePut(orgKind, name, org)
+		tx.S.SitePut(orgTokenKind, str(org["claim_sha256"]), D{"org": name, "kind": "claim"})
+	})
+	return D{"org": orgView(org), "claim_code": code,
+		"next_action": "Give the claim code to the person who installs the box: carrel-setup --claim, or the claim code on the install screen. It is shown only now and works for 7 days; the code before it no longer works."}
+}
+
 // orgView is an organization as the tools return it: never a digest.
 func orgView(o D) D {
 	out := D{"name": o["name"], "origin": o["origin"], "client_id": "carrel-" + str(o["name"]), "by": o["by"],
