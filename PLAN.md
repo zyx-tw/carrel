@@ -94,6 +94,7 @@ Ask your agent for a machine, get an SSH line back, and never touch Proxmox.
 | 2026-11-29 | A control plane feature that not every shape needs is a module that a setting switches. The control plane gets no plugin point (section 8.5) |
 | 2026-12-06 | Tool names follow one vocabulary: `<noun>_<verb>` with a closed verb list, `create` and `delete` for every kind of thing, and arguments named after the thing they select. The old names are not accepted, with no alias period, since the API is still in development (section 4.7, issue #1490) |
 | 2026-12-07 | An organization's site runs on its own machines under its own domain, with its own DNS provider or certificate. The main site registers the organization and binds its sign-in with a claim code; it gives no names and writes no DNS records. It checks the site from outside and names the missing record or step (section 8.4, issues #1479, #1547 and #1598) |
+| 2026-12-08 | Endpoints: a tenant registers an HTTP server that speaks OpenAI API paths, carrel verifies each claimed path by calling it, and the organization's control plane serves them behind one OpenAI compatible address with tenant API keys and metered quota. carrel states the contract and verifies it; it ships no model catalog and no scheduler (section 7.12) |
 
 ### 1.6 Current core and deferred work
 
@@ -124,6 +125,7 @@ service. Live tool discovery and the acceptance reports are the authority for im
 | App | A repository branch bound to one machine, deployed on every push (section 7.9) | tenant, name |
 | Release | One built artifact of an app, with its commit SHA and state | app, id |
 | Service | A container image owned by one tenant that runs only while it has work (section 7.11, planned) | tenant, name |
+| Endpoint | An HTTP server a tenant registered that serves OpenAI API paths, verified by carrel and served behind the organization's `/v1` (section 7.12, planned) | tenant, name |
 | Version | One image digest of a service, with its root file system and snapshot | service, digest |
 | Grant | One allocation: a port, a domain (own or special), a peer rule, a snapshot | id |
 | Request | A quota, domain or port request waiting for an admin (section 5.3) | id |
@@ -1758,6 +1760,69 @@ to tenant networks, one instance per `reuse` service.
 4. Schedules, logs, quota and sensorium spans.
 5. The AIntern job runner as the first tenant, in `fresh` mode.
 
+### 7.12 Endpoints: a contract, verified at registration (planned)
+
+An endpoint is an HTTP server that a tenant runs and registers with carrel, which then serves it to
+callers behind one OpenAI compatible address. The lab's own `llm.winlab.tw` (chat), `tts.winlab.tw`
+(speech) and `transcribe.winlab.tw` (transcription) already speak this API and are the first
+candidates.
+
+**Principle.** carrel defines the contract an endpoint must meet. The member's agent chooses the
+models and hardware and builds the server. carrel states two things: what it accepts as
+an internal endpoint, and what callers get back as an external one. It checks the first by
+calling it, and returns errors concrete enough for the agent to fix and register again. The member
+only tells their agent "connect this to carrel".
+
+**Internal contract (what carrel accepts).**
+
+1. An HTTP server that serves one or more paths of the OpenAI API under `/v1`, with OpenAI's
+   request and response shapes for each path it declares. A capability OpenAI does not define
+   (OCR, rerank) uses a path under `/v1/x/<name>` with a schema the endpoint publishes.
+2. `GET /v1/models` lists the model names it serves.
+3. Streaming paths stream as OpenAI does (server-sent events) and report `usage` when the request
+   sets `stream_options.include_usage`.
+4. Optional: Prometheus metrics with queue depth and cache use (vLLM's names), which the router
+   uses to judge load. Without them the router only counts open requests.
+5. The endpoint runs on a machine of the registering tenant, or at an address the tenant owns and
+   the control plane can reach.
+
+**Registration and verification.**
+
+1. The agent calls `endpoint_create` with an address and the paths it claims. carrel reads the
+   models from `GET /v1/models`.
+2. carrel calls each claimed path with a small fixed request per path type and checks status,
+   shape, streaming and `usage`. A failure names the path, the field and what was expected.
+3. The endpoint takes traffic only when every claimed path passes. It holds a lease that carrel
+   renews with a health call every few seconds; a lapsed lease takes it out of routing until it
+   passes again.
+4. A new version is the same call again; carrel verifies it before it replaces the old one.
+
+**External contract (what callers get).**
+
+1. `https://<the organization's control plane>/v1/...` with the same paths, so any OpenAI SDK or
+   client works with its base URL changed. Each organization's control plane routes its own
+   traffic; the main site carries none.
+2. Callers use tenant API keys, a new credential that a member creates and revokes and that
+   carries a spend limit. OpenAI clients cannot use Keycloak's short tokens.
+3. `GET /v1/models` answers from the registry: every model the caller may use.
+4. The router picks a ready endpoint by path and model, and by load. Usage is metered into a
+   quota dimension per unit: tokens, seconds of audio, images, GPU hours.
+
+**Trust.** An endpoint sees every request it serves. By default an endpoint serves only its own
+tenant. An admin may mark an endpoint the lab runs as shared with the organization. An endpoint on
+a private site is never shared (section 8.4). Usage reported by a tenant's own endpoint is trusted
+only for that tenant.
+
+**First version.** Stateless paths only: `chat/completions`, `completions`, `responses` without
+`previous_response_id`, `embeddings`, `moderations`, `audio/speech`, `audio/transcriptions`,
+`audio/translations`, `images/generations` and `images/edits`. Later, each with its own decision:
+stateful paths that must return to the endpoint that holds the state (`files`, `vector_stores`,
+`conversations`), long connections (`realtime`), and asynchronous work (`batches`,
+`fine_tuning/jobs`, `videos`), where a runner pulls jobs as the site agent does (section 8.6).
+
+**Not in scope.** A model catalog, model images, GPU allocation (section 11.2 stands) and a job
+scheduler (section 1.6 stands). carrel verifies what an agent built; it does not build it.
+
 ## 8. Hosts and sites
 
 ### 8.1 The installer
@@ -2454,6 +2519,7 @@ M3 note: `machine_access_reset` exists (section 7.10) and the M3 sentence about 
 | core | what every deployment shape needs to run a tenant's machines (section 8.5) |
 | data plane | the nodes of every site: they run the machines and carry their traffic. The control plane decides, the data plane applies |
 | `carrel-deployd` | the agent a member installs in a machine to receive app releases (section 7.9) |
+| endpoint | an HTTP server a tenant registered that serves OpenAI API paths; carrel verifies it and routes to it (section 7.12). Not a machine's address |
 | exit node | the node with the public address; does SNAT and DNAT |
 | fetch network | the reserved network `N = 255`, used only by the image fetcher's namespace on each node |
 | grant | one allocation: a port, a domain (own or special), a peer rule, a snapshot |
