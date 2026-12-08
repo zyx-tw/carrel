@@ -93,7 +93,7 @@ Ask your agent for a machine, get an SSH line back, and never touch Proxmox.
 | 2026-11-29 | A standalone install by another organization is a goal. The licence and the handbook's audience change with that work (section 8.4, issue #570) |
 | 2026-11-29 | A control plane feature that not every shape needs is a module that a setting switches. The control plane gets no plugin point (section 8.5) |
 | 2026-12-06 | Tool names follow one vocabulary: `<noun>_<verb>` with a closed verb list, `create` and `delete` for every kind of thing, and arguments named after the thing they select. The old names are not accepted, with no alias period, since the API is still in development (section 4.7, issue #1490) |
-| 2026-12-07 | An organization's site runs on its own machines under its own domain, with its own DNS provider or certificate. The main site registers the organization and binds its sign-in with a claim code; it gives no names and writes no DNS records (section 8.4, issues #1479 and #1547) |
+| 2026-12-07 | An organization's site runs on its own machines under its own domain, with its own DNS provider or certificate. The main site registers the organization and binds its sign-in with a claim code; it gives no names and writes no DNS records. It checks the site from outside and names the missing record or step (section 8.4, issues #1479, #1547 and #1598) |
 
 ### 1.6 Current core and deferred work
 
@@ -1823,6 +1823,21 @@ over public HTTPS and pairs with a single-use token, so a site pairs before any 
 Quota splits by dimension (decided 2026-11-29). Compute (vCPU, memory, disk, snapshots) counts
 per site, so what a private site adds counts only there. Names and ports are shared by every site,
 so they count once per tenant.
+
+An organization's site (decided 2026-12-07) runs on the organization's own machines under its own
+domain, so its DNS record, its port 443 and its certificate are the organization's to set up. The
+main site checks them from outside, in order, and stops at the first that fails (#1598):
+
+1. **dns**: the name resolves to an address.
+2. **port**: TCP 443 at that address accepts a connection from the internet.
+3. **certificate**: valid now, chained to a public root, covering the name.
+4. **health**: `GET /healthz` answers as carrel.
+
+Each check says what it saw and, when it failed, how to fix it: which record, which forward, which
+`carrel-setup` flag. Anyone may run the checks for a registered organization at
+`GET /v1/orgs/{name}/check`, at most once in 10 seconds, so the installer's agent fixes and asks
+again until the site is live. The main site also runs them each minute for a box that claimed and
+does not answer, and `org_list` shows the last result.
 
 A site has a purpose: servers, GPUs or DPUs. Today every site is a server site. A GPU site and a
 DPU site are a direction, not built: carrel does not allocate GPUs yet (section 11.2).

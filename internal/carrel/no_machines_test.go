@@ -1,7 +1,9 @@
 package carrel
 
 import (
+	"context"
 	"encoding/json"
+	"net"
 	"path/filepath"
 	"testing"
 )
@@ -49,6 +51,10 @@ func noMachinesApp(t *testing.T) (*App, *fakeBackend) {
 	t.Cleanup(func() { specialZone = zone })
 	p := NewPlatform(s, b, Config{Origin: "https://carrel.test", Domain: "test", Issuer: "https://issuer.test", OIDC: testOIDC,
 		NoGateway: true, NoMachines: true}.WithDefaults())
+	// No test reaches the internet: every name is unknown.
+	p.orgProbe = orgProbe{lookup: func(context.Context, string) ([]string, error) {
+		return nil, &net.DNSError{Err: "no such host", IsNotFound: true}
+	}}
 	t.Cleanup(func() { p.Close(); s.DB.Close() })
 	return NewApp(p, testVerifier{who: person("carol", true)}), b
 }
