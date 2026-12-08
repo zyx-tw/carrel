@@ -280,12 +280,13 @@ a.row.link:hover .name { text-decoration: underline; text-underline-offset: 3px;
    its last day hour by hour and how fast it answers. */
 .orgs .org { display: flex; flex-direction: column; gap: .75rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border); }
 .orgs .org > .row { border-bottom: 0; padding-bottom: 0; }
-.orgs .usage { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25rem 1.25rem; font-size: .875rem; line-height: 1.25rem; }
-@media (width < 40rem) { .orgs .usage { grid-template-columns: 1fr; } }
-.orgs .usage div { display: flex; gap: .5rem; align-items: baseline; min-width: 0; }
-.orgs .usage dt { width: 3.5rem; flex: none; color: var(--muted-foreground); }
-.orgs .usage dd { display: flex; gap: .5rem; min-width: 0; white-space: nowrap; }
-.orgs .cells { font-variant-ligatures: none; letter-spacing: .05em; white-space: nowrap; }
+.orgs .usage { display: grid; grid-template-columns: 1fr; gap: .625rem; font-size: .875rem; line-height: 1.25rem; }
+.orgs .usage div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; min-width: 0; }
+.orgs .usage dt { color: var(--muted-foreground); }
+.orgs .usage dd { white-space: nowrap; }
+.orgs .cells { display: flex; flex-basis: 100%; gap: 2px; height: .75rem; }
+.orgs .cells i { flex: 1; border-radius: 2px; background: currentColor; }
+.orgs .cells i.none { background: var(--muted); }
 .orgs .uptime { display: flex; gap: 2px; height: 1.25rem; }
 .orgs .uptime i { flex: 1; border-radius: 2px; background: currentColor; }
 .orgs .uptime i.none { background: var(--muted); }
