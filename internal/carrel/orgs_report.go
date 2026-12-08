@@ -41,8 +41,8 @@ import (
 // fresh report says the box runs all the same; a box that stops reporting
 // is only not reachable, with when it was last heard from.
 
-// mainSiteOrigin is the main site an organization's box reports to when its
-// people sign in through the main site's issuer (carrel-setup's MAIN_ORIGIN).
+// mainSiteOrigin is the main site an organization's box reports to unless
+// its config says otherwise (carrel-setup's MAIN_ORIGIN).
 const mainSiteOrigin = "https://carrel.zyx.tw"
 
 var (
@@ -57,19 +57,14 @@ var (
 const orgReportKeyFile = "org-report.key"
 
 // reportTarget is the main site this box reports to, or "" for none:
-// config report_to, "off" for none, or the main site when the box's issuer
-// is the main site's own (auth.carrel.zyx.tw). A main site never reports.
+// config report_to, "off" for none, or else the main site. How the box
+// signs people in has nothing to do with it. A main site never reports.
 func (c Config) reportTarget() string {
-	if c.orgsOn() || c.NoMachines || c.ReportTo == "off" {
+	if c.orgsOn() || c.NoMachines || c.ReportTo == "off" || strings.TrimRight(c.Origin, "/") == mainSiteOrigin {
 		return ""
 	}
 	if c.ReportTo != "" {
 		return strings.TrimRight(c.ReportTo, "/")
-	}
-	issuer, err1 := url.Parse(c.Issuer)
-	main, err2 := url.Parse(mainSiteOrigin)
-	if err1 != nil || err2 != nil || issuer.Hostname() != "auth."+main.Hostname() || strings.TrimRight(c.Origin, "/") == mainSiteOrigin {
-		return ""
 	}
 	return mainSiteOrigin
 }
