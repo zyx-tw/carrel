@@ -46,6 +46,10 @@ func (o *OAuth) home(w http.ResponseWriter, status string) {
 // and Install. who is the signed-in person, or nil.
 func (o *OAuth) productHome(w http.ResponseWriter, status string, who D) {
 	nav := productNav(who, "/")
+	orgs := ""
+	if o.Orgs != nil {
+		orgs = o.Orgs()
+	}
 	note := ""
 	if status != "" {
 		note = `<p class="muted" role="status">` + status + `</p>`
@@ -65,7 +69,7 @@ func (o *OAuth) productHome(w http.ResponseWriter, status string, who D) {
 			`<div class="groups">` +
 			`<section aria-labelledby="install"><h2 class="section-title" id="install"><span class="name">Install</span></h2><div class="actions">` + installMenu(o.Origin, true) + `</div>` + note + `</section>` +
 			`<section aria-labelledby="how"><h2 class="section-title" id="how"><span class="name">How it works</span></h2><ol class="rows steps">` + how.String() + `</ol></section>` +
-			`</div>`})
+			orgs + `</div>`})
 }
 
 // statusPage says what happened and the way out (ui.zyx.tw status-page).

@@ -108,6 +108,7 @@ func TestMainSitePreview(t *testing.T) {
 	org := e.S.SiteGet(orgKind, "lab-a")
 	org["claimed_at"] = now()
 	e.S.SitePut(orgKind, "lab-a", org)
+	e.S.SitePut(orgHealthKind, "lab-a", D{"up": true, "checked_at": now(), "last_ok_at": now(), "up_since": now() - 3*86400, "version": "v0.51.0"})
 	for _, who := range []D{person("alice", false), person("bob", false)} {
 		app.Call(context.Background(), "whoami", D{}, who)
 	}
