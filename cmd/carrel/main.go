@@ -161,6 +161,7 @@ func main() {
 		backend.Config = cfg.SSHConfig
 	}
 	platform := carrel.NewPlatform(store, backend, cfg)
+	platform.CheckReachability()
 	platform.Telemetry = telemetry
 	if *trustHost != "" {
 		host, fingerprint, _ := strings.Cut(*trustHost, "=")

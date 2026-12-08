@@ -493,6 +493,20 @@ func (o *Operations) apply(id string) {
 			o.handleError(e, problem)
 		}
 		o.saveOutcome(e)
+		if op["state"] == "succeeded" && o.p.reach != nil && contains([]string{"port_create", "domain_create"}, op["tool"]) {
+			// Reach the new address from outside before the caller hears
+			// it succeeded (#1600): outside the writer, then record it.
+			o.p.writer.Unlock()
+			reach := attemptReach(o.p, op)
+			o.p.writer.Lock()
+			if o.p.ctx.Err() != nil {
+				return
+			}
+			if fresh := o.p.Store.Get("operations", id); fresh != nil && fresh["state"] == "succeeded" {
+				fresh["result"] = merge(obj(fresh["result"]), D{"reachability": reach})
+				o.Save(fresh)
+			}
+		}
 		if op["state"] == "waiting" {
 			o.later(id, num(op["ready_at"]))
 		} else {

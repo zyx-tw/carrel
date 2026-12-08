@@ -49,6 +49,9 @@ func validateKeys(keys any) {
 type Platform struct {
 	// orgProbe reaches organizations' boxes from outside (#1598).
 	orgProbe orgProbe
+	// reach checks a new port or domain from outside (#1600). Nil skips
+	// the check; the carrel binary sets it.
+	reach func(ctx context.Context, kind string, g D) D
 	// privateSitesHeld is set while a restored control plane waits for an
 	// admin to reapply revocations made after its archive (#1237).
 	privateSitesHeld atomic.Bool
