@@ -238,10 +238,13 @@
     "/": {
       "get": {
         "x-carrel-audience": "public",
-        "summary": "The home page: what Carrel is, how an agent connects, and a sign-in. Any other unknown GET path answers an HTML 404 page",
+        "summary": "The home page. On the main site: what Carrel is, how an agent connects, and a sign-in, for everyone. On an organization's site: the machines for a session, and a redirect to /signin without one. Any other unknown GET path answers an HTML 404 page",
         "responses": {
           "200": {
             "description": "HTML page"
+          },
+          "303": {
+            "description": "An organization's site without a session: to /signin"
           },
           "404": {
             "description": "HTML page"

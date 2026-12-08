@@ -185,12 +185,19 @@ func TestAnIssuerErrorSignsInAgainOnce(t *testing.T) {
 	}
 }
 
-// An organization's site centers its name, Install and Sign in; the main
-// site's home is the product page.
-func TestAnOrganizationsHomeIsCentered(t *testing.T) {
+// An organization's site sends a visitor without a session to sign-in
+// (#1579); its home, shown for a sign-in that failed, is centered with
+// Install and Sign in.
+func TestAnOrganizationSendsAVisitorToSignIn(t *testing.T) {
 	p, _ := fixture(t)
 	app := NewApp(p, testVerifier{who: person("alice", false)})
-	body := requestApp(app, "GET", "/", "", map[string]string{"Host": "carrel.test"}).Body.String()
+	if w := requestApp(app, "GET", "/", "", map[string]string{"Host": "carrel.test"}); w.Code != 303 || w.Header().Get("Location") != "/signin" {
+		t.Fatalf("an organization's home without a session: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	// The home itself still says what went wrong, centered, with Sign in.
+	rec := httptest.NewRecorder()
+	app.web.home(rec, "")
+	body := rec.Body.String()
 	for _, want := range []string{`<main id="app" class="spotlight">`, `<summary class="btn default">Install</summary>`, `href="/signin"`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("home has no %s: %s", want, body)
