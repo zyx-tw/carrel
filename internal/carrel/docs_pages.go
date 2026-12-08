@@ -24,12 +24,9 @@ import (
 // goes.
 const repoFiles = "https://github.com/zyx-tw/carrel/blob/main/"
 
-// releases is the latest release; installImage is its install image, which
+// installImage is the latest release's install image, which
 // scripts/release-install-image.sh names the same in every release.
-const (
-	releases     = "https://github.com/zyx-tw/carrel/releases/latest"
-	installImage = releases + "/download/carrel-installer-amd64.iso"
-)
+const installImage = "https://github.com/zyx-tw/carrel/releases/latest/download/carrel-installer-amd64.iso"
 
 type handbook struct {
 	Slug, File, Title, Source string
@@ -135,28 +132,6 @@ func renderDoc(src string) renderedDoc {
 	return out
 }
 
-// handbookSections is the part of a handbook from each named level-2
-// heading to the next one, in order.
-func handbookSections(src string, headings ...string) string {
-	var b strings.Builder
-	lines := strings.SplitAfter(src, "\n")
-	for _, want := range headings {
-		in, fence := false, false
-		for _, line := range lines {
-			if strings.HasPrefix(line, "```") {
-				fence = !fence
-			}
-			if !fence && strings.HasPrefix(line, "## ") {
-				in = strings.TrimSpace(line) == "## "+want
-			}
-			if in {
-				b.WriteString(line)
-			}
-		}
-	}
-	return b.String()
-}
-
 // productNav is the top right of every main-site page.
 func productNav(who D, current string) string {
 	nav := navLink("/docs", "Docs", current == "/docs") + navLink("/self-host", "Self-host", current == "/self-host")
@@ -215,12 +190,30 @@ func (o *OAuth) docsPage(w http.ResponseWriter, r *http.Request) {
 		Main: `<h1 class="headline">` + html.EscapeString(h.Title) + `</h1>` + contentsList(d.Contents) + `<article class="page-text">` + d.HTML + `</article>`})
 }
 
-// selfHost is /self-host: how to install a site of your own, from the
-// operator handbook.
+// selfHost is /self-host: one button that copies a prompt, and the
+// person's own agent does the install with them (12-08: the steps and the
+// download live in the prompt, not on the page).
 func (o *OAuth) selfHost(w http.ResponseWriter, r *http.Request) {
-	d := renderDoc(handbookSections(docs.OperatorHandbook, "Install from a stick", "Install with no one at the machine"))
-	writePage(w, "", sitePage{Title: "Self-host | Carrel", Trail: []crumb{{Label: "Self-host"}}, Nav: productNav(o.visitor(r), "/self-host"), MainClass: "doc",
-		Main: `<h1 class="headline">Self-host</h1>` +
-			`<div class="actions"><a class="btn default" href="` + installImage + `">Download ISO</a><a class="btn outline" href="` + releases + `">Release notes</a></div>` +
-			contentsList(d.Contents) + `<article class="page-text">` + d.HTML + `</article>`})
+	writePage(w, "", sitePage{Title: "Self-host | Carrel", Trail: []crumb{{Label: "Self-host"}}, Nav: productNav(o.visitor(r), "/self-host"),
+		MainClass: "home", Script: "/web/home.js?v=" + webVersion,
+		Main: `<div class="first"><h1 class="headline">Self-host</h1><div class="actions">` +
+			`<button class="btn default" type="button" data-copy="` + html.EscapeString(selfHostPrompt(o.Origin)) + `"><span class="label">Copy prompt for your AI agent</span><span class="hint" aria-live="polite"></span></button>` +
+			`</div></div>`})
+}
+
+// selfHostPrompt asks an agent to install a site from the stick with the
+// person, as the operator handbook's "Install from a stick" does it. The
+// agent stops only where a person must decide or put a hand on the machine.
+func selfHostPrompt(origin string) string {
+	main := strings.TrimRight(origin, "/")
+	return strings.Join([]string{
+		"Help me install a Carrel site of my own on a blank machine, from start to finish. Do every step you can yourself. Stop and ask me only to choose a disk, before anything erases a disk, and when a hand is needed at the machine (power, boot menu, typing on its screen).",
+		"1. Download " + installImage + " and " + installImage + ".sha256, then check the image against it (sha256sum -c, or shasum -a 256 -c on macOS). Stop if it does not print OK.",
+		"2. List this computer's disks with size, model and serial. Ask me which one is the USB stick, and have me confirm it by its serial. Never guess. Then write the image to it raw (dd, or the DD image mode of a writing tool), which erases the stick. Rufus in ISO mode and Ventoy make a stick that does not start.",
+		"3. Ask me for the claim code. The admin of " + main + " gives it for the organization's name and the https address the machine will serve, and it works for 7 days. If you are connected to Carrel at " + main + "/mcp as an admin, its org_create tool gives it.",
+		"4. Tell me how to start the machine from the stick. Its screen asks for the claim code, a Cloudflare API token with Zone Read and DNS Edit on the zone of that address, and a root password of 12 characters or more, typed twice. Then it lists the machine's disks: have me read them to you, and pick the one to erase with me by its serial. I type its name (sda, nvme0n1). Only that disk is erased.",
+		"5. The machine restarts once and installs by itself. Its screen ends with \"carrel answers at\" the address, and the machine's IP. If the address does not resolve to that IP yet, help me add the DNS record. If a step fails, its screen says which, and /var/log/carrel-first-boot.log has the reason.",
+		"6. Check the site is up: the address's /healthz answers \"status\": \"ok\". Then add the MCP server \"carrel\" at the address's /mcp to your own configuration, sign me in with OAuth, and call its whoami tool.",
+		"The full steps are in the operator handbook: " + main + "/docs/operator-handbook#install-from-a-stick",
+	}, "\n\n")
 }

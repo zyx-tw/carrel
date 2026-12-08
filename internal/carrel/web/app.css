@@ -91,6 +91,8 @@ main.home { padding-top: 0; }
 main.home .first { min-height: 100svh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 2.5rem; padding-block: 5rem; }
 main.home .first .hero + * { margin-top: 0; }
 main.home .first .actions { justify-content: center; }
+/* A copy button says "Copied" in place of its label. */
+.btn:has(.hint:not(:empty)) .label { display: none; }
 main.home .first details.menu .window { left: 50%; translate: -50% 0; }
 main.home .section-title { justify-content: center; }
 
