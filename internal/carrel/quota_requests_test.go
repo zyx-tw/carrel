@@ -10,7 +10,8 @@ func TestQuotaDecisionIsAtomicAndDedupSurvivesApproval(t *testing.T) {
 	p, _ := fixture(t)
 	ctx, who := context.Background(), person("alice", false)
 	app := NewApp(p, nil)
-	args := D{"dimension": "vcpu", "amount": 24, "reason": "capacity", "idempotency_key": "quota-atomic", "until": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}
+	// 9 more vCPU is past half the default, so an admin decides.
+	args := D{"dimension": "vcpu", "amount": 25, "reason": "capacity", "idempotency_key": "quota-atomic", "until": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}
 	submitted := app.Call(ctx, "quota_request", args, who)
 	assertOK(t, submitted)
 	id := obj(submitted["request"])["id"]

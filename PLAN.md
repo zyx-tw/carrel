@@ -496,6 +496,20 @@ snapshot space (200 GiB) retain their existing defaults. A machine created with
 
 When admission fails the tool returns `capacity_exhausted` and lists the tenant's idle machines.
 
+A small, short raise needs no admin (section 5.3). Carrel approves a `quota_request` by itself
+only when all of these hold:
+
+- the dimension is one whose growth the site can measure: vCPU, memory, disk, frozen space,
+  machines, networks, images, services and service space (addresses, public ports and domains
+  are fixed allocations and stay with an admin);
+- the new total adds at most half the dimension's default limit (8 vCPU, 16384 MiB, 100 GiB);
+- `until` is given and at most 30 days ahead, so the raise ends by itself;
+- it names no site, and no other end date already controls the dimension;
+- every node answers, storage is at the `ok` watermark, and the room left to allocate on the
+  lab sites covers the increase.
+
+The grant ends like an admin's: on `until` the previous limit comes back.
+
 ### 5.3 Requests
 
 Four kinds share one flow: `quota_request` (more of a dimension), `domain_request` and

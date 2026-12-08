@@ -66,7 +66,13 @@ func (e *Execution) FileRequest(k requestKind, a, w, t D) D {
 		}
 		e.Put("requests", r["id"], n, r)
 		if k.review != nil {
-			r = e.autoApprove(r, t, func() string { return k.review(e, r, t) }, func(r, a, w D) D { return k.approve(e, a, w, r, t) })
+			// The approval may change the tenant it is given (a quota
+			// limit): a copy keeps a failed one out of t, and the answer
+			// reads the tenant again.
+			r = e.autoApprove(r, t, func() string { return k.review(e, r, t) }, func(r, a, w D) D { return k.approve(e, a, w, r, clone(t)) })
+			if r["status"] == "approved" {
+				t = e.S.TenantN(n)
+			}
 		}
 	} else {
 		r = without(r, "id", "tenant_n", "actor", "created_at")
