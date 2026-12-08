@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.54.0](https://github.com/zyx-tw/carrel/compare/v0.53.0...v0.54.0) (2026-12-08)
+
+
+### Features
+
+* **orgs:** org_claim_create gives an unclaimed organization a new claim code ([#1595](https://github.com/zyx-tw/carrel/issues/1595)) ([1bcb6eb](https://github.com/zyx-tw/carrel/commit/1bcb6eb33108bf31f9970e2e58cf75632c463d07))
+
+
+### Bug fixes
+
+* **web:** centered pages fit the screen, and an organization not installed shows no uptime ([#1594](https://github.com/zyx-tw/carrel/issues/1594)) ([79abe19](https://github.com/zyx-tw/carrel/commit/79abe19abbab42db5863328475f4c64418c95604))
+
 ## [0.53.0](https://github.com/zyx-tw/carrel/compare/v0.52.0...v0.53.0) (2026-12-08)
 
 
