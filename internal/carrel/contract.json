@@ -6594,8 +6594,37 @@
       }
     },
     {
+      "name": "org_report_approve",
+      "description": "Admin: accept the report key an organization's box sent from inside a private network, after comparing the fingerprint org_list shows under health.report_pending with the one the box logs (org_report). From then on the box's reports show in org_list as health.report, and a box the main site cannot reach that reports within 15 minutes reads as internal, not down.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "org": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,30}$",
+            "description": "The organization's name, as org_list shows it."
+          },
+          "fingerprint": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{12}$",
+            "description": "The 12 hex digits the box logs and org_list shows under health.report_pending."
+          }
+        },
+        "required": [
+          "org",
+          "fingerprint"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "org_list",
-      "description": "Admin: list the organizations registered on this site, their origins, whether each box has used its claim code, and its health: whether its public /healthz answers, its version, when it last answered and since when it has answered without a gap.",
+      "description": "Admin: list the organizations registered on this site, their origins, whether each box has used its claim code, and its health: whether its public /healthz answers, its version, when it last answered and since when it has answered without a gap. state is up, internal (the main site cannot reach the box, but it reported from inside a private network within 15 minutes) or down; report is what the box last reported, and report_pending the fingerprint of a report key waiting for org_report_approve.",
       "inputSchema": {
         "type": "object",
         "properties": {},
@@ -6847,6 +6876,7 @@
     "install_list",
     "org_create",
     "org_claim_create",
+    "org_report_approve",
     "org_list",
     "account_list",
     "account_create",
@@ -6944,6 +6974,7 @@
     "install_create",
     "org_create",
     "org_claim_create",
+    "org_report_approve",
     "account_create",
     "account_approve",
     "account_reject",
@@ -7228,6 +7259,7 @@
       "install_list",
       "org_create",
       "org_claim_create",
+      "org_report_approve",
       "org_list",
       "account_list",
       "account_create",

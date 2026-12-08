@@ -415,6 +415,7 @@ func (p *Platform) Start() {
 	p.Operations.Recover()
 	p.startNetBox()
 	p.startOrgHealth()
+	p.startOrgReport()
 	p.startTelemetry()
 	p.startSiteMarksSync()
 	p.wg.Add(1)

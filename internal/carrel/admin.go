@@ -159,6 +159,8 @@ func (e *Execution) Admin(tool string, a, w D) D {
 		return e.orgList()
 	case "org_claim_create":
 		return e.orgClaimCreate(a)
+	case "org_report_approve":
+		return e.orgReportApprove(a)
 	case "upgrade_get":
 		return e.upgradeGet()
 	case "upgrade_update":

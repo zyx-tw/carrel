@@ -197,6 +197,7 @@ func underZone(name, zone string) bool {
 
 func (a *App) orgRoutes(mux *http.ServeMux) {
 	p := a.Platform
+	a.orgReportRoute(mux)
 	mux.HandleFunc("POST /v1/orgs/claim", func(w http.ResponseWriter, r *http.Request) {
 		if !a.orgLimit.allow("claim:" + clientIP(r, p.Config.TrustedProxy)) {
 			jsonResponse(w, 429, D{"ok": false, "error": D{"code": "rate_limited"}})

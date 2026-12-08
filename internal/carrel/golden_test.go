@@ -521,6 +521,7 @@ func goldenScenario(g *goldenRun) {
 	call("admin", "org_create", D{"name": "nycu", "origin": "https://carrel.nycu.example", "dry_run": true}, admin)
 	call("admin", "org_list", D{}, admin)
 	call("admin", "org_claim_create", D{"org": "nycu"}, admin)
+	call("admin", "org_report_approve", D{"org": "nycu", "fingerprint": "0123456789ab"}, admin)
 	call("admin", "upgrade_get", D{}, admin)
 	call("admin", "upgrade_update", D{"auto": true, "window": "02:00-04:00"}, admin)
 	// A site with an issuer has no Carrel accounts: each names the issuer.

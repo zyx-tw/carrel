@@ -204,23 +204,43 @@ func (p *Platform) CheckOrgs(ctx context.Context, client *http.Client) {
 		for i, o := range orgs {
 			name := str(o["name"])
 			before := tx.S.SiteGet(orgHealthKind, name)
-			rec := D{"checked_at": at, "up": answers[i].problem == ""}
+			up := answers[i].problem == ""
+			// A box the main site cannot reach that reported within
+			// orgReportFresh is inside a private network, not down (#1609).
+			internal := !up && reportFresh(before, at)
+			rec := D{"checked_at": at, "up": up}
 			if before != nil {
 				rec["last_ok_at"], rec["up_since"] = before["last_ok_at"], before["up_since"]
 				// The last capacity a box reported stays until it reports
 				// again.
 				rec["capacity"] = before["capacity"]
+				// What the box reported itself is the box's, not this check's.
+				rec["report"], rec["report_pending"] = before["report"], before["report_pending"]
 			}
-			rec["history"] = recordUptime(before["history"], at, answers[i].problem == "")
-			if answers[i].problem == "" {
+			rec["history"] = recordUptime(before["history"], at, up || internal)
+			wasAlive := before != nil && (boolean(before["up"]) || boolean(before["internal"])) && before["up_since"] != nil
+			switch {
+			case up:
 				rec["version"], rec["last_ok_at"], rec["latency_ms"] = answers[i].version, at, answers[i].ms
 				if answers[i].capacity != nil {
 					rec["capacity"] = answers[i].capacity
 				}
-				if before == nil || !boolean(before["up"]) || before["up_since"] == nil {
+				if !wasAlive {
 					rec["up_since"] = at
 				}
-			} else {
+			case internal:
+				report := obj(before["report"])
+				rec["internal"], rec["last_ok_at"] = true, num(report["at"])
+				if v := str(report["version"]); v != "" {
+					rec["version"] = v
+				}
+				if c := obj(report["capacity"]); len(c) > 0 {
+					rec["capacity"] = c
+				}
+				if !wasAlive {
+					rec["up_since"] = at
+				}
+			default:
 				rec["problem"], rec["up_since"] = answers[i].problem, nil
 				if answers[i].checks != nil {
 					rec["checks"] = answers[i].checks
@@ -274,6 +294,29 @@ func orgHealthView(h D) D {
 	if c := obj(h["capacity"]); len(c) > 0 {
 		out["capacity"] = c
 	}
+	out["state"] = "down"
+	switch {
+	case boolean(h["up"]):
+		out["state"] = "up"
+	case boolean(h["internal"]):
+		out["state"], out["internal"] = "internal", true
+	}
+	if r := obj(h["report"]); len(r) > 0 {
+		rep := D{"at": eventTime(r["at"]), "status": str(r["status"])}
+		for _, k := range []string{"version", "capacity"} {
+			if r[k] != nil {
+				rep[k] = r[k]
+			}
+		}
+		if r["certificate_expires"] != nil {
+			rep["certificate_expires"] = eventTime(r["certificate_expires"])
+		}
+		out["report"] = rep
+	}
+	if pending := obj(h["report_pending"]); len(pending) > 0 {
+		// Only the fingerprint: the digest of a key is still the key's.
+		out["report_pending"] = D{"fingerprint": reportFingerprint(str(pending["key_sha256"])), "at": eventTime(pending["at"])}
+	}
 	if u := uptimeOf(h["history"]); u >= 0 {
 		out["uptime_24h"] = math.Round(u*1000) / 1000
 	}
@@ -326,6 +369,8 @@ func (p *Platform) orgsSection() string {
 				state = "Up for " + since(num(h["up_since"]), at)
 			}
 			detail = str(h["version"])
+		case boolean(h["internal"]):
+			dot, state, detail = "", "Inside a private network", str(h["version"])
 		default:
 			dot, state = "bad", "Not answering"
 			if h["last_ok_at"] != nil {
@@ -392,7 +437,9 @@ func orgDetail(h D, at float64) string {
 		share = strconv.FormatFloat(math.Floor(u*1000)/10, 'f', -1, 64) + "% up in 24 hours"
 	}
 	network := "Not answering"
-	if boolean(h["up"]) && h["latency_ms"] != nil {
+	if boolean(h["internal"]) {
+		network = "Reported " + since(num(obj(h["report"])["at"]), at) + " ago"
+	} else if boolean(h["up"]) && h["latency_ms"] != nil {
 		network = "Answers in " + plainNumber(math.Round(num(h["latency_ms"]))) + " ms"
 	}
 	fmt.Fprintf(&b, `<div class="uptime" role="img" aria-label="%s">%s</div><div class="sub foot"><span>%s</span><span>%s</span></div>`, share, cells.String(), share, network)

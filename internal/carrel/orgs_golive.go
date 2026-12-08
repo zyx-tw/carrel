@@ -227,7 +227,18 @@ func (a *App) orgCheckRoute(mux *http.ServeMux) {
 		for _, c := range checks {
 			live = live && boolean(c["ok"])
 		}
+		// A box that reports from inside a private network fails these
+		// checks by design: it reads as internal, not as a failure (#1609).
+		state := "up"
+		if !live {
+			state = "down"
+			var h D
+			_ = attempt(func() { h = p.execution(r.Context()).S.SiteGet(orgHealthKind, name) })
+			if reportFresh(h, now()) {
+				state = "internal"
+			}
+		}
 		w.Header().Set("Cache-Control", "no-store")
-		jsonResponse(w, 200, D{"ok": true, "org": name, "origin": org["origin"], "live": live, "checks": checks})
+		jsonResponse(w, 200, D{"ok": true, "org": name, "origin": org["origin"], "live": live, "state": state, "internal": state == "internal", "checks": checks})
 	})
 }
