@@ -19,6 +19,11 @@ type requestKind struct {
 	check func(e *Execution, a, t D) D
 	// planned adds fields to the answer of a dry run.
 	planned func(e *Execution, out, a, t D)
+	// review says why a filed request needs an admin, or "" when carrel
+	// approves it itself with approve (auto_approve.go). Nil means an admin
+	// always decides.
+	review  func(e *Execution, r, t D) string
+	approve func(e *Execution, a, w, r, t D) D
 }
 
 // FileRequest files a request of one kind: it reuses the request of an
@@ -60,12 +65,22 @@ func (e *Execution) FileRequest(k requestKind, a, w, t D) D {
 			r["idempotency_key"], r["fingerprint"] = key, fingerprint
 		}
 		e.Put("requests", r["id"], n, r)
+		if k.review != nil {
+			r = e.autoApprove(r, t, func() string { return k.review(e, r, t) }, func(a, w D) D { return k.approve(e, a, w, r, t) })
+		}
 	} else {
 		r = without(r, "id", "tenant_n", "actor", "created_at")
 		r["status"] = "planned"
 	}
 	out := answer(r)
 	out["dry_run"] = dry
+	if dry && k.review != nil {
+		if why := k.review(e, r, t); why != "" {
+			out["request"].(D)["review"] = why
+		} else {
+			out["approval"] = "automatic"
+		}
+	}
 	if dry && k.planned != nil {
 		k.planned(e, out, a, t)
 	}

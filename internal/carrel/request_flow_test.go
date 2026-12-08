@@ -25,7 +25,7 @@ func TestRequestFlowEdges(t *testing.T) {
 	}{
 		{"domain_request", "domain", D{"name": "video.winlab.tw", "reason": "reason one", "idempotency_key": "key-domain-1"}, D{"name": "video2.winlab.tw", "reason": "reason one"}, "150be24d57608a187b196d914dcadf84b8ef5e513d61a8970e13fa5e2f08bc0f"},
 		{"quota_request", "quota", D{"dimension": "vcpu", "amount": 24, "reason": "reason one", "idempotency_key": "key-quota-1"}, D{"dimension": "vcpu", "amount": 25, "reason": "reason one"}, "4bf7d2f20bcb27029eced276c4e5457fa9fe177b3c23cc3d1669f1e4bcf4530d"},
-		{"port_request", "port", D{"public_port": 8443, "proto": "tcp", "reason": "reason one", "idempotency_key": "key-port-1"}, D{"public_port": 8444, "reason": "reason one"}, "edbc56393390a72892c3fcaf2781db4583f7bf4c8ceaad60aa354afe0545d0a9"},
+		{"port_request", "port", D{"public_port": 3306, "proto": "tcp", "reason": "reason one", "idempotency_key": "key-port-1"}, D{"public_port": 3307, "reason": "reason one"}, "b916fdbafcf5a3f81b43ab9d6f741e01119ef2e9edcaf2df87093791883cd19d"},
 		{"public_ip_request", "public_ip", D{"reason": "reason one", "idempotency_key": "key-ip-1"}, D{"reason": "reason two"}, "10561ae59a825762d5a6fb55ce380928c7fc8a64c695350d923b0644f388bb37"},
 	}
 	// The tool schema refuses upper case and a trailing dot, so the name
@@ -86,7 +86,8 @@ func TestRequestFlowPendingCap(t *testing.T) {
 		case "domain_request":
 			args["name"] = fmt.Sprintf("cap%d.winlab.tw", i)
 		case "port_request":
-			args["public_port"], args["proto"] = 8000+i, "tcp"
+			// Ports below 1024 wait for an admin, so the requests stay pending.
+			args["public_port"], args["proto"] = 1000+i, "tcp"
 		case "quota_request":
 			args["dimension"], args["amount"] = "vcpu", 20+i
 		}
