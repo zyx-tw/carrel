@@ -496,7 +496,8 @@ function orgsSection(reload) {
   const add = h("button.btn.ghost", { onclick: () => slot.replaceChildren(orgForm(slot, reload)) }, "Register");
   return section("Organizations", add, slot, later(call("org_list"), (r) => {
     const rows = (r.orgs || []).map((o) => {
-      // A box that has not claimed yet can get a new code: the old one stops.
+      // A box that has not claimed yet shows the button for a new code in
+      // place of a badge: the old code stops.
       let renew = null;
       if (!o.claimed) {
         const st = h("span.sub.status");
@@ -515,8 +516,7 @@ function orgsSection(reload) {
       return h("div.row",
         h("div.grow", h("div.name", o.name), h("div.sub", o.origin)),
         h("span.sub.num.hide-phone", stamp(o.created_at).slice(0, 10)),
-        o.claimed ? h("span.badge.default", "Claimed") : h("span.badge", "Not claimed"),
-        ...(renew || []));
+        ...(renew || [h("span.badge.default", "Claimed")]));
     });
     return rows.length ? h("div.rows", rows) : empty("No organizations yet.");
   }));
