@@ -65,11 +65,16 @@ func serveWebAsset(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(body)
 }
 
-// webPage answers a page path: the signed-in pages for a session, the home
-// page without one. On the main site (no_machines) the home is the product
-// page for everyone, and Admin is the only signed-in page.
+// webPage answers a page path: the signed-in pages for a session. Without
+// one, an organization's site sends the visitor straight to sign-in
+// (#1579), and the main site (no_machines) shows its product page, which is
+// for everyone; Admin is its only signed-in page.
 func (a *App) webPage(w http.ResponseWriter, r *http.Request, o *OAuth) {
 	if sessionID(r) == "" {
+		if !a.Platform.Config.NoMachines {
+			http.Redirect(w, r, "/signin", http.StatusSeeOther)
+			return
+		}
 		o.home(w, "")
 		return
 	}
