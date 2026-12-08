@@ -270,3 +270,20 @@ a.row.link:hover .name { text-decoration: underline; text-underline-offset: 3px;
 .session [hidden] { display: none; }
 @media (prefers-reduced-motion: no-preference) { .session .blink { animation: blink 1s step-end infinite; } }
 @keyframes blink { 50% { opacity: 0; } }
+
+/* An organization on the main site: the row, then what it has and uses,
+   its last day hour by hour and how fast it answers. */
+.orgs .org { display: flex; flex-direction: column; gap: .75rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border); }
+.orgs .org > .row { border-bottom: 0; padding-bottom: 0; }
+.orgs .usage { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25rem 1.25rem; font-size: .875rem; line-height: 1.25rem; }
+@media (width < 40rem) { .orgs .usage { grid-template-columns: 1fr; } }
+.orgs .usage div { display: flex; gap: .5rem; align-items: baseline; min-width: 0; }
+.orgs .usage dt { width: 3.5rem; flex: none; color: var(--muted-foreground); }
+.orgs .usage dd { display: flex; gap: .5rem; min-width: 0; white-space: nowrap; }
+.orgs .meter, .orgs .uptime { font-variant-ligatures: none; letter-spacing: .05em; white-space: nowrap; }
+.orgs .uptime { font-size: .875rem; line-height: 1.25rem; overflow: hidden; }
+.orgs .foot { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.orgs .low { color: var(--data-low); }
+.orgs .mid { color: var(--data-mid); }
+.orgs .high { color: var(--data-high); }
+.orgs .none { color: var(--border); }

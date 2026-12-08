@@ -108,7 +108,13 @@ func TestMainSitePreview(t *testing.T) {
 	org := e.S.SiteGet(orgKind, "lab-a")
 	org["claimed_at"] = now()
 	e.S.SitePut(orgKind, "lab-a", org)
-	e.S.SitePut(orgHealthKind, "lab-a", D{"up": true, "checked_at": now(), "last_ok_at": now(), "up_since": now() - 3*86400, "version": "v0.51.0"})
+	var history any
+	for i := 0; i < 24*60; i++ {
+		// Down for 20 minutes, 9 hours ago.
+		history = recordUptime(history, now()-float64(24*60-i)*60, i < 15*60 || i > 15*60+20)
+	}
+	e.S.SitePut(orgHealthKind, "lab-a", D{"up": true, "checked_at": now(), "last_ok_at": now(), "up_since": now() - 3*86400, "version": "v0.52.0", "latency_ms": 38.4, "history": history,
+		"capacity": D{"vcpu": D{"total": 256, "used": 84}, "memory_gib": D{"total": 460, "used": 371}, "disk_gib": D{"total": 7200, "used": 6900}}})
 	for _, who := range []D{person("alice", false), person("bob", false)} {
 		app.Call(context.Background(), "whoami", D{}, who)
 	}

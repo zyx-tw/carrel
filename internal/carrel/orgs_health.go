@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -39,34 +41,129 @@ func orgHealthClient() *http.Client {
 // askOrg reads one box's /healthz. It keeps only whether the box answers as
 // carrel and a version that looks like one; nothing else of the reply.
 func askOrg(ctx context.Context, client *http.Client, origin string) (version, problem string) {
+	version, problem, _ = askOrgTimed(ctx, client, origin)
+	return version, problem
+}
+
+// askOrgTimed is askOrg and how long the box took to answer, in
+// milliseconds: the main site's view of the box's network.
+func askOrgTimed(ctx context.Context, client *http.Client, origin string) (version, problem string, ms float64) {
+	start := time.Now()
+	defer func() {
+		if problem == "" {
+			ms = math.Round(float64(time.Since(start).Microseconds())/100) / 10
+		}
+	}()
 	ctx, cancel := context.WithTimeout(ctx, orgHealthTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(origin, "/")+"/healthz", nil)
 	if err != nil {
-		return "", "unreachable"
+		return "", "unreachable", 0
 	}
 	req.Header.Set("User-Agent", "carrel-main-site")
 	res, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return "", "timeout"
+			return "", "timeout", 0
 		}
-		return "", "unreachable"
+		return "", "unreachable", 0
 	}
 	defer res.Body.Close()
 	if res.StatusCode != 200 {
-		return "", fmt.Sprintf("http %d", res.StatusCode)
+		return "", fmt.Sprintf("http %d", res.StatusCode), 0
 	}
 	var body struct {
 		Status, Service, Version string
 	}
 	if json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&body) != nil || body.Status != "ok" || body.Service != "carrel" {
-		return "", "not carrel"
+		return "", "not carrel", 0
 	}
 	if orgVersionPattern.MatchString(body.Version) {
 		version = body.Version
 	}
-	return version, ""
+	return version, "", 0
+}
+
+// askCapacity reads a box's public /status: vCPU, memory and disk, each
+// what admission can allot (limit) and what is allotted (committed). A box
+// that does not answer it, or an answer that is not numbers, gives nil.
+func askCapacity(ctx context.Context, client *http.Client, origin string) D {
+	ctx, cancel := context.WithTimeout(ctx, orgHealthTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(origin, "/")+"/status", nil)
+	if err != nil {
+		return nil
+	}
+	req.Header.Set("User-Agent", "carrel-main-site")
+	res, err := client.Do(req)
+	if err != nil {
+		return nil
+	}
+	defer res.Body.Close()
+	var body struct {
+		Allocated map[string]map[string]any
+	}
+	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&body) != nil {
+		return nil
+	}
+	out := D{}
+	for _, k := range []string{"vcpu", "memory_gib", "disk_gib"} {
+		limit, ok1 := body.Allocated[k]["limit"].(float64)
+		committed, ok2 := body.Allocated[k]["committed"].(float64)
+		if !ok1 || !ok2 || limit <= 0 || committed < 0 || limit > 1e7 || committed > 1e7 {
+			continue
+		}
+		out[k] = D{"total": math.Round(limit), "used": math.Round(committed)}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// The main site keeps a day of checks per box in hourly buckets: how
+// many checks there were and how many found the box up.
+const (
+	uptimeBucket  = 3600
+	uptimeBuckets = 24
+)
+
+// recordUptime adds one check to the history, whose entries are
+// [start, up, checks], and drops buckets older than a day.
+func recordUptime(history any, at float64, up bool) []any {
+	start := math.Floor(at/uptimeBucket) * uptimeBucket
+	kept := []any{}
+	for _, h := range arr(history) {
+		if e := arr(h); len(e) == 3 && num(e[0]) > start-uptimeBucket*uptimeBuckets {
+			kept = append(kept, []any{num(e[0]), num(e[1]), num(e[2])})
+		}
+	}
+	ok := 0.0
+	if up {
+		ok = 1
+	}
+	if n := len(kept); n > 0 && num(arr(kept[n-1])[0]) == start {
+		last := arr(kept[n-1])
+		kept[n-1] = []any{start, num(last[1]) + ok, num(last[2]) + 1}
+	} else {
+		kept = append(kept, []any{start, ok, 1.0})
+	}
+	return kept
+}
+
+// uptimeOf is the share of checks in the history that found the box up, or
+// -1 with none.
+func uptimeOf(history any) float64 {
+	up, checks := 0.0, 0.0
+	for _, h := range arr(history) {
+		if e := arr(h); len(e) == 3 {
+			up, checks = up+num(e[1]), checks+num(e[2])
+		}
+	}
+	if checks == 0 {
+		return -1
+	}
+	return up / checks
 }
 
 // CheckOrgs asks every organization's box once, all at once, and records
@@ -76,14 +173,22 @@ func (p *Platform) CheckOrgs(ctx context.Context, client *http.Client) {
 		return
 	}
 	orgs := p.execution(ctx).S.SiteRows(orgKind)
-	type answer struct{ version, problem string }
+	type answer struct {
+		version, problem string
+		ms               float64
+		capacity         D
+	}
 	answers := make([]answer, len(orgs))
 	var wg sync.WaitGroup
 	for i, o := range orgs {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			answers[i].version, answers[i].problem = askOrg(ctx, client, str(o["origin"]))
+			a := &answers[i]
+			a.version, a.problem, a.ms = askOrgTimed(ctx, client, str(o["origin"]))
+			if a.problem == "" {
+				a.capacity = askCapacity(ctx, client, str(o["origin"]))
+			}
 		}()
 	}
 	wg.Wait()
@@ -98,9 +203,16 @@ func (p *Platform) CheckOrgs(ctx context.Context, client *http.Client) {
 			rec := D{"checked_at": at, "up": answers[i].problem == ""}
 			if before != nil {
 				rec["last_ok_at"], rec["up_since"] = before["last_ok_at"], before["up_since"]
+				// The last capacity a box reported stays until it reports
+				// again.
+				rec["capacity"] = before["capacity"]
 			}
+			rec["history"] = recordUptime(before["history"], at, answers[i].problem == "")
 			if answers[i].problem == "" {
-				rec["version"], rec["last_ok_at"] = answers[i].version, at
+				rec["version"], rec["last_ok_at"], rec["latency_ms"] = answers[i].version, at, answers[i].ms
+				if answers[i].capacity != nil {
+					rec["capacity"] = answers[i].capacity
+				}
 				if before == nil || !boolean(before["up"]) || before["up_since"] == nil {
 					rec["up_since"] = at
 				}
@@ -145,6 +257,15 @@ func orgHealthView(h D) D {
 	}
 	if s := str(h["problem"]); s != "" {
 		out["problem"] = s
+	}
+	if h["latency_ms"] != nil {
+		out["latency_ms"] = num(h["latency_ms"])
+	}
+	if c := obj(h["capacity"]); len(c) > 0 {
+		out["capacity"] = c
+	}
+	if u := uptimeOf(h["history"]); u >= 0 {
+		out["uptime_24h"] = math.Round(u*1000) / 1000
 	}
 	return out
 }
@@ -205,13 +326,93 @@ func (p *Platform) orgsSection() string {
 				detail = "Last answered " + since(num(h["last_ok_at"]), at) + " ago"
 			}
 		}
-		rows.WriteString(`<li class="row"><span class="dot ` + dot + `" aria-hidden="true"></span><a class="grow" href="` + html.EscapeString(str(org["origin"])) + `"><span class="name">` + html.EscapeString(str(org["name"])) +
+		rows.WriteString(`<li class="org"><div class="row"><span class="dot ` + dot + `" aria-hidden="true"></span><a class="grow" href="` + html.EscapeString(str(org["origin"])) + `"><span class="name">` + html.EscapeString(str(org["name"])) +
 			`</span><span class="sub">` + html.EscapeString(host) + `</span></a>` +
-			`<span class="end"><span class="status">` + html.EscapeString(state) + `</span><span class="sub">` + html.EscapeString(detail) + `</span></span></li>`)
+			`<span class="end"><span class="status">` + html.EscapeString(state) + `</span><span class="sub">` + html.EscapeString(detail) + `</span></span></div>`)
+		if h != nil {
+			rows.WriteString(orgDetail(h, at))
+		}
+		rows.WriteString(`</li>`)
 	}
 	list := `<ul class="rows orgs">` + rows.String() + `</ul>`
 	if len(orgs) == 0 {
 		list = `<div class="empty"><p>No organizations yet</p></div>`
 	}
 	return `<section aria-labelledby="orgs"><h2 class="section-title" id="orgs"><span class="name">Organizations</span></h2>` + list + `</section>`
+}
+
+// orgDetail is what a box has and uses, its last day hour by hour and how
+// fast it answers. Bars are character cells, as ui.zyx.tw's glyph-chart
+// draws them; each number is written beside its bar.
+func orgDetail(h D, at float64) string {
+	var b strings.Builder
+	if c := obj(h["capacity"]); len(c) > 0 {
+		b.WriteString(`<dl class="usage">`)
+		for _, k := range []struct{ key, label, unit string }{{"vcpu", "vCPU", ""}, {"memory_gib", "Memory", " GB"}, {"disk_gib", "Disk", " GB"}} {
+			d := obj(c[k.key])
+			if d == nil || num(d["total"]) <= 0 {
+				continue
+			}
+			used, total := num(d["used"]), num(d["total"])
+			fmt.Fprintf(&b, `<div><dt>%s</dt><dd>%s<span class="num">%s / %s%s</span></dd></div>`, k.label, meterCells(used/total, 10), plainNumber(used), plainNumber(total), k.unit)
+		}
+		b.WriteString(`</dl>`)
+	}
+	// One cell an hour, oldest first; an hour with no check is empty.
+	byHour := map[float64][2]float64{}
+	for _, e := range arr(h["history"]) {
+		if v := arr(e); len(v) == 3 {
+			byHour[num(v[0])] = [2]float64{num(v[1]), num(v[2])}
+		}
+	}
+	now := math.Floor(at/uptimeBucket) * uptimeBucket
+	var cells strings.Builder
+	for i := uptimeBuckets - 1; i >= 0; i-- {
+		v, ok := byHour[now-float64(i)*uptimeBucket]
+		switch {
+		case !ok || v[1] == 0:
+			cells.WriteString(`<span class="none">░</span>`)
+		case v[0] == v[1]:
+			cells.WriteString(`<span class="low">█</span>`)
+		case v[0] == 0:
+			cells.WriteString(`<span class="high">█</span>`)
+		default:
+			cells.WriteString(`<span class="mid">█</span>`)
+		}
+	}
+	share := "No checks yet"
+	if u := uptimeOf(h["history"]); u >= 0 {
+		share = strconv.FormatFloat(math.Floor(u*1000)/10, 'f', -1, 64) + "% up in 24 hours"
+	}
+	network := "Not answering"
+	if boolean(h["up"]) && h["latency_ms"] != nil {
+		network = "Answers in " + plainNumber(math.Round(num(h["latency_ms"]))) + " ms"
+	}
+	fmt.Fprintf(&b, `<div class="uptime" role="img" aria-label="%s">%s</div><div class="sub foot"><span>%s</span><span>%s</span></div>`, share, cells.String(), share, network)
+	return b.String()
+}
+
+// meterCells is a share as n character cells, filled ones in the data hue
+// of how full it is.
+func meterCells(share float64, n int) string {
+	filled := int(math.Round(math.Max(0, math.Min(1, share)) * float64(n)))
+	if share > 0 && filled == 0 {
+		filled = 1
+	}
+	tone := "low"
+	switch {
+	case share >= 0.9:
+		tone = "high"
+	case share >= 0.7:
+		tone = "mid"
+	}
+	return `<span class="meter" aria-hidden="true"><span class="` + tone + `">` + strings.Repeat("█", filled) + `</span><span class="none">` + strings.Repeat("░", n-filled) + `</span></span>`
+}
+
+// plainNumber writes a whole number, or one decimal under ten.
+func plainNumber(v float64) string {
+	if v < 10 && v != math.Trunc(v) {
+		return strconv.FormatFloat(v, 'f', 1, 64)
+	}
+	return strconv.FormatFloat(math.Round(v), 'f', -1, 64)
 }
