@@ -147,7 +147,7 @@ func newAccount(tx *Store, sub, name, state string, admin bool) account {
 // endAccountTokens drops every token of an account and its pending
 // invitations: after a revoke, or when a new passkey replaces the old.
 func endAccountTokens(tx *Store, sub string) {
-	tx.Exec("DELETE FROM oauth WHERE kind IN ('local_access','local_refresh','local_code','account_invite','op_access','op_refresh','op_session') AND json_extract(data,'$.sub')=?", sub)
+	tx.Exec("DELETE FROM oauth WHERE kind IN ('local_access','local_refresh','local_code','account_invite','op_access','op_refresh','op_session','op_consent') AND json_extract(data,'$.sub')=?", sub)
 }
 
 // inviteAccount gives an account a one-time link to set up a passkey,
@@ -261,10 +261,17 @@ func (l *localIssuer) token(v url.Values) (D, int) {
 }
 
 // localVerifier checks a token Carrel issued, and the account behind it.
-type localVerifier struct{ store *Store }
+type localVerifier struct {
+	store *Store
+	// provider issues the tokens MCP clients get from Carrel Auth (#1615).
+	provider *authProvider
+}
 
 func (v localVerifier) Verify(_ context.Context, token string) (D, error) {
 	t := v.store.OAuthGet("local_access", digest(token))
+	if t == nil && v.provider != nil {
+		t = v.provider.carrelToken(token)
+	}
 	if t == nil {
 		return nil, errors.New("unknown token")
 	}
@@ -389,13 +396,40 @@ func (l *localIssuer) signinPage(w http.ResponseWriter, r *http.Request) {
 		accountPage(w, 200, l.organization, "Sign in", `<div class="hero"><h1 class="headline">Sign in</h1><p class="subtitle">This site has no accounts yet. Its admin creates the first one on the server.</p></div>`)
 		return
 	}
-	l.signinForm(w, 200, "")
+	if a := l.provider.authRequest(str(txn["request"])); a != nil {
+		// Signed in, but this client needs the person's yes first.
+		if s := l.provider.reusable(r, a); s != nil {
+			l.consentPage(w, r, a, s)
+			return
+		}
+	}
+	l.signinForm(w, r, 200, "")
+}
+
+// consentPage asks a signed-in person to let a client an admin did not
+// register sign them in. The page names the client and where it returns.
+func (l *localIssuer) consentPage(w http.ResponseWriter, r *http.Request, a *opAuthRequest, s D) {
+	name, where := l.provider.clientLine(r.Context(), a)
+	who := str(accountGet(l.store, str(s["sub"]))["username"])
+	accountPage(w, 200, l.organization, "Sign in", `<div class="hero"><h1 class="headline">Sign in to `+html.EscapeString(name)+`</h1>`+
+		`<p class="subtitle">It returns to `+html.EscapeString(where)+` and acts as `+html.EscapeString(who)+`.</p></div>`+
+		`<form method="post"><input type="hidden" name="consent" value="1"><button class="btn default">Continue</button></form>`)
 }
 
 // signinForm is the sign-in page with message in its status line.
-func (l *localIssuer) signinForm(w http.ResponseWriter, status int, message string) {
+func (l *localIssuer) signinForm(w http.ResponseWriter, r *http.Request, status int, message string) {
+	// A client an admin did not register is named, with where it returns:
+	// signing in is the person's yes to it.
+	head := `<div class="hero"><h1 class="headline">Sign in</h1></div>`
+	if txn, ok := l.authorization(r.URL.Query()); ok {
+		if a := l.provider.authRequest(str(txn["request"])); a != nil {
+			if name, where := l.provider.clientLine(r.Context(), a); name != "" {
+				head = `<div class="hero"><h1 class="headline">Sign in to ` + html.EscapeString(name) + `</h1><p class="subtitle">It returns to ` + html.EscapeString(where) + `.</p></div>`
+			}
+		}
+	}
 	// The form posts to this address, with its query, also without script.
-	accountPage(w, status, l.organization, "Sign in", `<div class="hero"><h1 class="headline">Sign in</h1></div>`+
+	accountPage(w, status, l.organization, "Sign in", head+
 		`<form data-step="password" method="post"><label for="username">Username</label>`+
 		`<span class="field"><input id="username" name="username" required maxlength="64" autocomplete="username" autocapitalize="none" spellcheck="false"></span>`+
 		`<label for="password">Password</label><span class="field"><input id="password" name="password" type="password" required maxlength="256" autocomplete="current-password"></span>`+
@@ -417,18 +451,21 @@ func (l *localIssuer) signinPost(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	if r.ParseForm() != nil {
-		l.signinForm(w, 400, "The request was not understood. Reload the page.")
+		l.signinForm(w, r, 400, "The request was not understood. Reload the page.")
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	var out D
 	body := D{"query": r.URL.RawQuery, "username": r.PostForm.Get("username"), "password": r.PostForm.Get("password")}
+	if r.PostForm.Get("consent") == "1" {
+		body = D{"query": r.URL.RawQuery, "consent": true}
+	}
 	if p := attemptLogged("account_step", func() { out = l.signin(r, body) }); p != nil {
 		msg := "Something went wrong. Reload the page and try again."
 		if f, ok := p.(Failure); ok {
 			msg = str(obj(f.Result["error"])["message"])
 		}
-		l.signinForm(w, 400, msg)
+		l.signinForm(w, r, 400, msg)
 		return
 	}
 	if id := str(out["_session"]); id != "" {
@@ -440,6 +477,9 @@ func (l *localIssuer) signinPost(w http.ResponseWriter, r *http.Request) {
 // signin is the passkey sign-in: options first, then the browser's answer,
 // which earns a code for the client's callback.
 func (l *localIssuer) signin(r *http.Request, body D) D {
+	if boolean(body["consent"]) {
+		return l.consented(r, body)
+	}
 	if body["password"] != nil {
 		q, err := url.ParseQuery(str(body["query"]))
 		txn, ok := l.authorization(q)
@@ -504,6 +544,27 @@ func (l *localIssuer) signin(r *http.Request, body D) D {
 
 // signedIn finishes a sign-in: a provider request goes back to its client
 // with a session here, and Carrel's own sign-in gets a code.
+// consented is the yes from the consent page, by a browser whose session
+// may answer the request.
+func (l *localIssuer) consented(r *http.Request, body D) D {
+	q, err := url.ParseQuery(str(body["query"]))
+	txn, ok := l.authorization(q)
+	a := l.provider.authRequest(str(txn["request"]))
+	if err != nil || !ok || a == nil || !l.provider.bound(r, a) {
+		fail("invalid", "This sign-in link is not valid. Start again from the site you came from.")
+	}
+	s := l.provider.reusable(r, a)
+	if s == nil {
+		fail("expired", "Your sign-in ended. Start again from the site you came from.")
+	}
+	sub := str(s["sub"])
+	l.store.Transaction(func(tx *Store) { l.provider.consent(tx, a, sub) })
+	if !l.provider.complete(a.id, sub, int64(integer(s["auth_time"])), stringList(s["amr"])) {
+		fail("expired", "This sign-in took too long. Start again from the site you came from.")
+	}
+	return D{"redirect": l.provider.callbackURL(r.Context(), a.id)}
+}
+
 func (l *localIssuer) signedIn(r *http.Request, found account, txn D, method string) D {
 	switch found.D["state"] {
 	case accountActive:
@@ -522,6 +583,10 @@ func (l *localIssuer) signedIn(r *http.Request, found account, txn D, method str
 		amr := []string{method}
 		if !l.provider.complete(id, str(found.D["sub"]), now, amr) {
 			fail("expired", "This sign-in took too long. Start again from the site you came from.")
+		}
+		// The page named a client an admin did not register: signing in there is the yes.
+		if a := l.provider.authRequest(id); a != nil && l.provider.needsConsent(r.Context(), a, str(found.D["sub"])) {
+			l.store.Transaction(func(tx *Store) { l.provider.consent(tx, a, str(found.D["sub"])) })
 		}
 		return D{"redirect": l.provider.callbackURL(r.Context(), id), "_session": l.provider.startSession(str(found.D["sub"]), now, amr)}
 	}

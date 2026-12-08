@@ -188,10 +188,10 @@ services such as the portal, and MCP clients all sign in there, with the standar
 
 - **Protocol.** `github.com/zitadel/oidc` (`pkg/op`) runs authorization code with PKCE, refresh
   tokens, the token and userinfo endpoints, the JWKS and discovery. Carrel writes its `Storage`:
-  accounts, groups, clients, codes and tokens in Carrel's database. ID and access tokens are JWTs
-  signed with an RS256 key kept there.
+  accounts, groups, clients, codes and tokens in Carrel's database. ID tokens are JWTs signed
+  with an RS256 key kept there; access tokens are opaque and stored.
 - **Carrel's own checks.** For its MCP endpoint, its API and its web session, Carrel checks a
-  token's signature and audience in process, then reads the account on every call: its state,
+  stored token and its audience in process, then reads the account on every call: its state,
   admin flag and groups come from the account record. Revoking an account ends its
   sessions and its agents' tokens at their next call, as #1549 promised. The `groups` claim is
   for services outside Carrel.
@@ -207,10 +207,13 @@ services such as the portal, and MCP clients all sign in there, with the standar
 - **Clients.** An admin registers a confidential client for a service such as the portal, with
   exact redirect URIs. An MCP client registers itself: dynamic registration (RFC 7591), or a Client
   ID Metadata Document, a `client_id` that is an `https` URL Carrel fetches (no redirects, no
-  special-use addresses, at most 5 KB, cached). zitadel/oidc declares both in discovery but
+  special-use addresses, at most 5 KB). Only the authorize step fetches a document, at most 30 a
+  minute; the cache keeps it an hour, or 90 days once it reached a token. zitadel/oidc declares both in discovery but
   implements neither, so Carrel adds them. A public client always uses PKCE S256.
-- **Consent and redirects.** A client an admin did not register gets a consent page naming the
-  client and its redirect host before any code is issued, as Carrel's MCP layer shows today. A
+- **Consent and redirects.** A client an admin did not register is named, with its redirect host,
+  before any code is issued: on the sign-in page, where signing in is the account's yes, or on a
+  consent page for a browser that is already signed in. The
+  account's yes lasts 90 days; a silent request (`prompt=none`) without it gets `consent_required`. A
   dynamic client's redirect URIs are loopback `http` or a host the site lists, as `/oauth/register`
   allows today. A metadata document's redirect URIs are loopback `http`, or `https` on the host of
   its `client_id`.

@@ -351,7 +351,12 @@ func (o *OAuth) protectedResource(w http.ResponseWriter, path string) {
 	if path == "/.well-known/oauth-protected-resource/mcp/read-only" {
 		resource += "/read-only"
 	}
-	jsonResponse(w, 200, D{"resource": resource, "authorization_servers": []string{o.Origin}, "scopes_supported": scopes, "bearer_methods_supported": []string{"header"}})
+	server := o.Origin
+	// A site that is its own OpenID Provider sends MCP clients there (#1615).
+	if o.local != nil && o.local.provider != nil {
+		server = o.local.provider.issuer
+	}
+	jsonResponse(w, 200, D{"resource": resource, "authorization_servers": []string{server}, "scopes_supported": scopes, "bearer_methods_supported": []string{"header"}})
 }
 func (o *OAuth) serverMetadata(w http.ResponseWriter) {
 	jsonResponse(w, 200, D{"issuer": o.Origin, "authorization_endpoint": o.Origin + "/oauth/authorize", "token_endpoint": o.Origin + "/oauth/token", "registration_endpoint": o.Origin + "/oauth/register", "revocation_endpoint": o.Origin + "/oauth/revoke", "revocation_endpoint_auth_methods_supported": []string{"none"}, "response_types_supported": []string{"code"}, "grant_types_supported": []string{"authorization_code", "refresh_token"}, "code_challenge_methods_supported": []string{"S256"}, "token_endpoint_auth_methods_supported": []string{"none"}, "authorization_response_iss_parameter_supported": true, "scopes_supported": scopes})

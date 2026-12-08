@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
@@ -63,6 +64,13 @@ type authProvider struct {
 	origin string
 	issuer string
 	op     *op.Provider
+	// hosted are the https redirect URIs a dynamic client may register,
+	// beside loopback http (Config.HostedRedirects).
+	hosted []string
+	// fetches counts metadata fetches in the current minute.
+	fetchMu           sync.Mutex
+	fetchMinute       int64
+	fetchesThisMinute int
 }
 
 func newProvider(store *Store, origin string) *authProvider {
@@ -145,12 +153,25 @@ func (p *authProvider) routes(mux *http.ServeMux) {
 		}
 		inner.ServeHTTP(w, r)
 	})
-	mux.HandleFunc("GET /.well-known/oauth-authorization-server/accounts", func(w http.ResponseWriter, r *http.Request) {
-		jsonResponse(w, 200, op.CreateDiscoveryConfig(op.ContextWithIssuer(r.Context(), p.issuer), p.op, p.op.Storage()))
-	})
+	mux.HandleFunc("POST /accounts/register", p.register)
+	mux.HandleFunc("GET /accounts/.well-known/openid-configuration", p.discovery)
+	mux.HandleFunc("GET /.well-known/oauth-authorization-server/accounts", p.discovery)
+}
+
+// discovery is zitadel's document with what Carrel adds to it: dynamic
+// registration and Client ID Metadata Documents, for public clients.
+func (p *authProvider) discovery(w http.ResponseWriter, r *http.Request) {
+	c := op.CreateDiscoveryConfig(op.ContextWithIssuer(r.Context(), p.issuer), p.op, p.op.Storage())
+	c.RegistrationEndpoint = p.issuer + "/register"
+	c.ClientIDMetadataDocumentSupported = true
+	if !slices.Contains(c.TokenEndpointAuthMethodsSupported, oidc.AuthMethodNone) {
+		c.TokenEndpointAuthMethodsSupported = append(c.TokenEndpointAuthMethodsSupported, oidc.AuthMethodNone)
+	}
+	jsonResponse(w, 200, c)
 }
 
 type browserKey struct{}
+type resourceKey struct{}
 
 // bindBrowser gives the browser a random cookie, once, and hands its digest
 // to CreateAuthRequest through the context.
@@ -163,7 +184,15 @@ func (p *authProvider) bindBrowser(next http.Handler) http.Handler {
 			value = random(24)
 			http.SetCookie(w, &http.Cookie{Name: opBrowserCookie, Value: value, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), browserKey{}, digest(value))))
+		// zitadel drops resource (RFC 8707): it rides the context to
+		// CreateAuthRequest, which makes it the token's audience.
+		_ = r.ParseForm()
+		ctx := context.WithValue(r.Context(), browserKey{}, digest(value))
+		ctx = context.WithValue(ctx, resourceKey{}, r.Form["resource"])
+		// Only the authorize step, which is rate limited, fetches a new
+		// Client ID Metadata Document; the other endpoints read the cache.
+		ctx = context.WithValue(ctx, fetchKey{}, true)
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
@@ -246,24 +275,38 @@ func setProviderSession(w http.ResponseWriter, id string) {
 // id_token_hint names the same account. It returns the redirect, or "" when
 // the person has to sign in. With prompt=none that is an error for the client.
 func (p *authProvider) resume(w http.ResponseWriter, r *http.Request, a *opAuthRequest) (string, bool) {
-	s := p.session(r)
-	ok := s != nil && !slices.Contains(a.prompt(), oidc.PromptLogin) && !slices.Contains(a.prompt(), oidc.PromptSelectAccount)
-	// max_age 0 asks for a new sign-in, like prompt=login.
-	if age := a.D["max_age"]; ok && age != nil && (integer(age) == 0 || time.Now().Unix()-int64(integer(s["auth_time"])) > int64(integer(age))) {
-		ok = false
-	}
-	if ok && str(a.D["hint_sub"]) != "" && str(a.D["hint_sub"]) != str(s["sub"]) {
-		ok = false
-	}
-	if ok {
+	s := p.reusable(r, a)
+	if s != nil && !p.needsConsent(r.Context(), a, str(s["sub"])) {
 		p.complete(a.id, str(s["sub"]), int64(integer(s["auth_time"])), stringList(s["amr"]))
 		return p.callbackURL(r.Context(), a.id), true
 	}
 	if slices.Contains(a.prompt(), oidc.PromptNone) {
-		p.fail(w, r, a, oidc.ErrLoginRequired())
+		if s != nil {
+			p.fail(w, r, a, (&oidc.Error{ErrorType: "consent_required", Description: "The person has not approved this client"}))
+		} else {
+			p.fail(w, r, a, oidc.ErrLoginRequired())
+		}
 		return "", true
 	}
 	return "", false
+}
+
+// reusable is the browser's session when it may answer a without a new
+// sign-in: no prompt asks for one, the sign-in is fresh enough for max_age,
+// and an id_token_hint names the same account. Otherwise nil.
+func (p *authProvider) reusable(r *http.Request, a *opAuthRequest) D {
+	s := p.session(r)
+	if s == nil || slices.Contains(a.prompt(), oidc.PromptLogin) || slices.Contains(a.prompt(), oidc.PromptSelectAccount) {
+		return nil
+	}
+	// max_age 0 asks for a new sign-in, like prompt=login.
+	if age := a.D["max_age"]; age != nil && (integer(age) == 0 || time.Now().Unix()-int64(integer(s["auth_time"])) > int64(integer(age))) {
+		return nil
+	}
+	if str(a.D["hint_sub"]) != "" && str(a.D["hint_sub"]) != str(s["sub"]) {
+		return nil
+	}
+	return s
 }
 
 func stringList(v any) []string {
@@ -285,10 +328,18 @@ type opAuthRequest struct {
 	D
 }
 
-func (a *opAuthRequest) GetID() string          { return a.id }
-func (a *opAuthRequest) GetACR() string         { return "" }
-func (a *opAuthRequest) GetAMR() []string       { return stringList(a.D["amr"]) }
-func (a *opAuthRequest) GetAudience() []string  { return []string{str(a.D["client_id"])} }
+func (a *opAuthRequest) GetID() string    { return a.id }
+func (a *opAuthRequest) GetACR() string   { return "" }
+func (a *opAuthRequest) GetAMR() []string { return stringList(a.D["amr"]) }
+
+// GetAudience is the client, and the resource it asked for: a token for
+// Carrel's MCP endpoint names it, and one for the portal does not.
+func (a *opAuthRequest) GetAudience() []string {
+	if r := str(a.D["resource"]); r != "" {
+		return []string{str(a.D["client_id"]), r}
+	}
+	return []string{str(a.D["client_id"])}
+}
 func (a *opAuthRequest) GetClientID() string    { return str(a.D["client_id"]) }
 func (a *opAuthRequest) GetNonce() string       { return str(a.D["nonce"]) }
 func (a *opAuthRequest) GetRedirectURI() string { return str(a.D["redirect_uri"]) }
@@ -370,8 +421,8 @@ var errUnknownClient = errors.New("no client has this id")
 
 func (s *opStorage) Health(context.Context) error { return nil }
 
-func (s *opStorage) GetClientByClientID(_ context.Context, id string) (op.Client, error) {
-	c := s.p.store.SiteGet(opClientKind, id)
+func (s *opStorage) GetClientByClientID(ctx context.Context, id string) (op.Client, error) {
+	c := s.p.client(ctx, id)
 	if c == nil {
 		return nil, oidc.ErrInvalidClient().WithParent(errUnknownClient)
 	}
@@ -391,9 +442,21 @@ func (s *opStorage) CreateAuthRequest(ctx context.Context, r *oidc.AuthRequest, 
 	if browser == "" {
 		return nil, oidc.ErrServerError().WithDescription("authorization request without a browser")
 	}
-	c := s.p.store.SiteGet(opClientKind, r.ClientID)
+	c := s.p.client(ctx, r.ClientID)
 	if c == nil {
 		return nil, oidc.ErrInvalidClient()
+	}
+	// The only resources here are Carrel's own MCP endpoints.
+	resources, _ := ctx.Value(resourceKey{}).([]string)
+	resource := ""
+	switch {
+	case len(resources) > 1:
+		return nil, oidc.ErrInvalidRequest().WithDescription("Send at most one resource")
+	case len(resources) == 1:
+		resource = resources[0]
+		if resource != s.p.origin+"/mcp" && resource != s.p.origin+"/mcp/read-only" {
+			return nil, oidc.ErrInvalidRequest().WithDescription("resource is %s/mcp or none", s.p.origin)
+		}
 	}
 	// zitadel/oidc does not require PKCE: a public client must use S256.
 	if (opClient{c}).AuthMethod() == oidc.AuthMethodNone && (r.CodeChallenge == "" || r.CodeChallengeMethod != oidc.CodeChallengeMethodS256) {
@@ -403,7 +466,7 @@ func (s *opStorage) CreateAuthRequest(ctx context.Context, r *oidc.AuthRequest, 
 		"client_id": r.ClientID, "redirect_uri": r.RedirectURI, "scopes": []string(r.Scopes), "state": r.State,
 		"nonce": r.Nonce, "response_type": string(r.ResponseType), "response_mode": string(r.ResponseMode),
 		"challenge": r.CodeChallenge, "challenge_method": string(r.CodeChallengeMethod),
-		"prompt": []string(r.Prompt), "hint_sub": hintSub, "browser": browser,
+		"prompt": []string(r.Prompt), "hint_sub": hintSub, "browser": browser, "resource": resource,
 	}
 	if r.MaxAge != nil {
 		d["max_age"] = int64(*r.MaxAge)
@@ -470,6 +533,9 @@ func tokenRequest(r op.TokenRequest) D {
 }
 
 func (s *opStorage) access(tx *Store, req D, refresh string) (string, time.Time) {
+	if cid := str(req["client_id"]); cid != "" {
+		s.p.keepDynamic(tx, cid)
+	}
 	id := random(32)
 	exp := time.Now().Add(opAccessTTL * time.Second)
 	tx.OAuthPut(opAccessKind, digest(id), merge(req, D{"exp": exp.Unix(), "refresh": refresh}), opAccessTTL)
