@@ -95,6 +95,7 @@ Ask your agent for a machine, get an SSH line back, and never touch Proxmox.
 | 2026-12-06 | Tool names follow one vocabulary: `<noun>_<verb>` with a closed verb list, `create` and `delete` for every kind of thing, and arguments named after the thing they select. The old names are not accepted, with no alias period, since the API is still in development (section 4.7, issue #1490) |
 | 2026-12-07 | An organization's site runs on its own machines under its own domain, with its own DNS provider or certificate. The main site registers the organization and binds its sign-in with a claim code; it gives no names and writes no DNS records. It checks the site from outside and names the missing record or step (section 8.4, issues #1479, #1547 and #1598) |
 | 2026-12-08 | Endpoints: a tenant registers an HTTP server that speaks OpenAI API paths, carrel verifies each claimed path by calling it, and the organization's control plane serves them behind one OpenAI compatible address with tenant API keys and metered quota. carrel states the contract and verifies it; it ships no model catalog and no scheduler (section 7.12) |
+| 2026-12-08 | Carrel Auth: a site with no external issuer is its own OpenID Provider, with accounts, groups, passwords and passkeys in its own database. The protocol is zitadel/oidc; Carrel adds dynamic client registration and Client ID Metadata Documents for MCP clients (section 3.4, issue #1615) |
 
 ### 1.6 Current core and deferred work
 
@@ -176,6 +177,39 @@ A tenant slug names its DNS zone and appears in machine names. It is derived onc
 
 On 2026-09-24, 49 of the 265 usernames contained `.` or `_` (3 of them active members), and one
 username (`claude`) collided with an existing record. No `*.winlab.tw` wildcard exists.
+
+### 3.4 Carrel Auth (issue #1615)
+
+A lab without Keycloak signs in through Carrel itself. Carrel Auth is a module of Carrel, not a
+service of its own: a site with an external issuer (Keycloak, Google) uses that issuer, and a site
+without one is its own OpenID Provider at `<origin>/accounts` (decided by Loki 2026-12-08). Carrel,
+services such as the portal, and MCP clients all sign in there, with the standard protocols.
+
+- **Protocol.** `github.com/zitadel/oidc` (`pkg/op`) runs authorization code with PKCE, refresh
+  tokens, the token and userinfo endpoints, the JWKS and discovery. Carrel writes its `Storage`:
+  accounts, groups, clients, codes and tokens in Carrel's database. ID and access tokens are JWTs
+  signed with an RS256 key kept there, so Carrel checks its own tokens with the verifier it uses
+  for Keycloak (section 3.1).
+- **Discovery.** `<origin>/accounts/.well-known/openid-configuration`, and RFC 8414 at
+  `<origin>/.well-known/oauth-authorization-server/accounts`.
+- **Accounts.** The accounts of #1549 keep their states and passkeys. An account signs in with a
+  password (argon2id, parameters stored with each hash), a passkey (go-webauthn), or either.
+- **Groups.** Groups are Carrel records with members. The `groups` claim lists an account's groups,
+  so `admin_groups`, `member_groups` and project groups mean what they mean with Keycloak.
+- **Clients.** An admin registers a confidential client for a service such as the portal, with
+  exact redirect URIs. An MCP client registers itself: dynamic registration (RFC 7591), or a Client
+  ID Metadata Document, a `client_id` that is an `https` URL Carrel fetches (no redirects, no
+  special-use addresses, at most 5 KB, cached). zitadel/oidc declares both in discovery but
+  implements neither, so Carrel adds them. A public client always uses PKCE S256.
+- **MCP.** On a site without an external issuer, the MCP endpoint's protected resource metadata
+  names `<origin>/accounts` as its authorization server, and the `resource` parameter sets the
+  access token's audience. With an external issuer, the OAuth layer of section 4.1 stays.
+- **Agent parity.** Every account, group and client action is an admin tool and a row on the admin
+  page.
+- **Version 1.** Passwords, passkeys, groups, the `groups` claim, OIDC for services and OAuth for
+  MCP clients. Sign-in with Google or GitHub comes later.
+- **Verified by** the OpenID Foundation conformance suite (Basic OP plan), a standard OIDC client
+  signing in, and Claude Code signing in to the MCP endpoint.
 
 ## 4. MCP surface
 
