@@ -1,9 +1,11 @@
 package carrel
 
 import (
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -69,7 +71,7 @@ func TestASessionCallsToolsFromTheSitesOwnPages(t *testing.T) {
 	if w := requestApp(app, "POST", "/signout", "", map[string]string{"Cookie": cookie, "Origin": "https://evil.test"}); w.Code != 403 {
 		t.Fatalf("cross-origin sign out: %d", w.Code)
 	}
-	if w := requestApp(app, "POST", "/signout", "", map[string]string{"Cookie": cookie, "Origin": "https://carrel.test"}); w.Code != 303 {
+	if w := requestApp(app, "POST", "/signout", "", map[string]string{"Cookie": cookie, "Origin": "https://carrel.test"}); w.Code != 200 {
 		t.Fatalf("sign out: %d", w.Code)
 	}
 	if app.Platform.Store.OAuthGet("web", digest("sid")) != nil {
@@ -163,18 +165,50 @@ func TestSignOutEndsTheIssuersSession(t *testing.T) {
 		o.signOut(w, r)
 		return w
 	}
+	continueTo := regexp.MustCompile(`<a class="btn default" href="([^"]+)">Continue</a>`)
 	w := signOut(D{"access": "a", "id": "id-token", "created": time.Now().Unix()})
-	to, _ := url.Parse(w.Header().Get("Location"))
+	m := continueTo.FindStringSubmatch(w.Body.String())
+	if w.Code != 200 || m == nil || w.Header().Get("Location") != "" {
+		t.Fatalf("sign out with an ID token: %d %s", w.Code, w.Body.String())
+	}
+	// A page, not a redirect: the browser holds a form POST's redirects to
+	// form-action 'self'. It sends no Referer and is not stored.
+	if w.Header().Get("Referrer-Policy") != "no-referrer" || w.Header().Get("Cache-Control") != "no-store" ||
+		!strings.Contains(w.Body.String(), `<meta http-equiv="refresh" content="0;url=`+m[1]+`">`) {
+		t.Fatalf("the signing-out page: %v %s", w.Header(), w.Body.String())
+	}
+	to, _ := url.Parse(html.UnescapeString(m[1]))
 	q := to.Query()
-	if w.Code != 303 || to.Host != "auth.test" || to.Path != "/realms/lab/protocol/openid-connect/logout" ||
+	if to.Host != "auth.test" || to.Path != "/realms/lab/protocol/openid-connect/logout" ||
 		q.Get("id_token_hint") != "id-token" || q.Get("client_id") != "carrel-mcp" || q.Get("post_logout_redirect_uri") != "https://carrel.test/" {
-		t.Fatalf("sign out with an ID token: %d %s", w.Code, w.Header().Get("Location"))
+		t.Fatalf("sign out with an ID token goes to %s", to)
 	}
 	if p.Store.OAuthGet("web", digest("sid")) != nil {
 		t.Fatal("the session outlived sign out")
 	}
-	// A session from before ID tokens were kept signs out of carrel only.
-	if w := signOut(D{"access": "a", "created": time.Now().Unix()}); w.Code != 303 || w.Header().Get("Location") != "/" {
-		t.Fatalf("sign out without an ID token: %d %s", w.Code, w.Header().Get("Location"))
+	// A session from before ID tokens were kept signs out of carrel only,
+	// onto a page that says so: / would sign it straight back in.
+	signedOut := func(w *httptest.ResponseRecorder) bool {
+		return w.Code == 200 && w.Header().Get("Location") == "" && strings.Contains(w.Body.String(), `<h1 class="headline">Signed out</h1>`) &&
+			strings.Contains(w.Body.String(), `href="/signin"`) && !continueTo.MatchString(w.Body.String())
+	}
+	if w := signOut(D{"access": "a", "created": time.Now().Unix()}); !signedOut(w) {
+		t.Fatalf("sign out without an ID token: %d %s", w.Code, w.Body.String())
+	}
+	// An end_session_endpoint off the issuer's host, or none published, is
+	// not followed.
+	for _, doc := range []map[string]string{
+		{"end_session_endpoint": "https://elsewhere.test/logout"},
+		{"token_endpoint": "https://auth.test/realms/lab/protocol/openid-connect/token"},
+	} {
+		o.endpoints = &endpoints{issuer: o.Issuer, doc: doc, tried: time.Now()}
+		if w := signOut(D{"access": "a", "id": "id-token", "created": time.Now().Unix()}); !signedOut(w) {
+			t.Fatalf("sign out with %v: %d %s", doc, w.Code, w.Body.String())
+		}
+	}
+	// Discovery that failed does not make up a Keycloak address either.
+	o.endpoints = &endpoints{issuer: o.Issuer, tried: time.Now()}
+	if w := signOut(D{"access": "a", "id": "id-token", "created": time.Now().Unix()}); !signedOut(w) {
+		t.Fatalf("sign out without discovery: %d %s", w.Code, w.Body.String())
 	}
 }

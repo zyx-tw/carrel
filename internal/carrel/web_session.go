@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"hash/fnv"
+	"html"
 	"net/http"
 	"net/url"
+	"sync"
 	"time"
 )
 
@@ -34,7 +36,10 @@ func (o *OAuth) startSession(w http.ResponseWriter, r *http.Request, tokens D) {
 	// A sign-in from a browser that still holds a session replaces it, so
 	// the old row does not live on until its TTL (review #1554).
 	if old := sessionID(r); old != "" {
+		lock := o.sessionLock(old)
+		lock.Lock()
 		o.Store.OAuthPop("web", old)
+		lock.Unlock()
 	}
 	id := random(32)
 	o.Store.OAuthPut("web", digest(id), D{
@@ -69,9 +74,7 @@ func (o *OAuth) sessionAccess(ctx context.Context, id string) (string, error) {
 	if time.Now().Unix() < int64(integer(s["expires"]))-webRefreshEarly {
 		return str(s["access"]), nil
 	}
-	h := fnv.New32a()
-	_, _ = h.Write([]byte(id))
-	lock := &o.locks[h.Sum32()%uint32(len(o.locks))]
+	lock := o.sessionLock(id)
 	lock.Lock()
 	defer lock.Unlock()
 	// Another request may have refreshed it while this one waited.
@@ -129,25 +132,46 @@ func sameOrigin(r *http.Request, origin string) bool {
 	return r.Method == "GET" || r.Method == "HEAD"
 }
 
+// sessionLock serialises the writes to one web session: a refresh and a
+// sign-out of the same session must not interleave, or the refresh would
+// put back the session the sign-out removed.
+func (o *OAuth) sessionLock(id string) *sync.Mutex {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(id))
+	return &o.locks[h.Sum32()%uint32(len(o.locks))]
+}
+
 // signOut ends the session: the issuer revokes its refresh token, carrel
 // forgets the tokens and the browser drops the cookie. When the issuer has
-// an end_session_endpoint the browser goes there too (RP-initiated logout),
-// so the issuer's own session ends and the next sign-in asks for the account
-// again; the issuer sends it back to the home page, which must be a
-// post-logout redirect URI of the client.
+// an end_session_endpoint on its own host the browser goes there too
+// (RP-initiated logout), so the issuer's own session ends and the next
+// sign-in asks for the account again; the issuer sends it back to the home
+// page, which must be a post-logout redirect URI of the client.
+//
+// The answer is a page, not a redirect: a browser holds a form POST's
+// redirects to the page's form-action ('self'), and would stop one to the
+// issuer (#1578 review). The page goes on by itself with a meta refresh,
+// sends no Referer and is not stored, since its link carries the ID token.
+// Without an issuer step the page says the person is signed out: on an
+// organization's site / would sign them straight back in.
 func (o *OAuth) signOut(w http.ResponseWriter, r *http.Request) {
 	if !sameOrigin(r, o.Origin) {
 		http.Error(w, "forbidden", 403)
 		return
 	}
-	next := "/"
+	next := ""
 	if id := sessionID(r); id != "" {
-		if s := o.Store.OAuthPop("web", id); s != nil {
+		lock := o.sessionLock(id)
+		lock.Lock()
+		s := o.Store.OAuthPop("web", id)
+		lock.Unlock()
+		if s != nil {
 			if _, ok := o.endpoints.lookup(o.Issuer, "revocation_endpoint"); ok && str(s["refresh"]) != "" {
 				_, _, _ = o.upstream(r.Context(), "revocation_endpoint", url.Values{"client_id": {o.ClientID}, "token": {str(s["refresh"])}, "token_type_hint": {"refresh_token"}})
 			}
-			if end, ok := o.endpoints.lookup(o.Issuer, "end_session_endpoint"); ok && str(s["id"]) != "" {
-				if u, err := url.Parse(end); err == nil && u.Scheme == "https" {
+			issuer, _ := url.Parse(o.Issuer)
+			if end, ok := o.endpoints.lookup(o.Issuer, "end_session_endpoint"); ok && str(s["id"]) != "" && issuer != nil {
+				if u, err := url.Parse(end); err == nil && u.Scheme == "https" && u.Host == issuer.Host {
 					q := u.Query()
 					q.Set("id_token_hint", str(s["id"]))
 					q.Set("client_id", o.ClientID)
@@ -159,5 +183,16 @@ func (o *OAuth) signOut(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.SetCookie(w, &http.Cookie{Name: webCookie, Value: "", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, Path: "/"})
-	http.Redirect(w, r, next, 303)
+	if next != "" {
+		link := html.EscapeString(next)
+		writePage(w, o.Organization, sitePage{Title: "Signing out", MainClass: "spotlight", NoReferrer: true,
+			Head: `<meta http-equiv="refresh" content="0;url=` + link + `">`,
+			Main: `<div class="status-page"><div><h1 class="headline">Signing out</h1></div><a class="btn default" href="` + link + `">Continue</a></div>`})
+		return
+	}
+	action := `<a class="btn default" href="/signin">Sign in</a>`
+	if o.Product {
+		action = `<a class="btn default" href="/">Go home</a>`
+	}
+	o.statusPage(w, 200, "Signed out", "", action)
 }
