@@ -149,8 +149,8 @@ func TestABoxReportsFromInsideAPrivateNetwork(t *testing.T) {
 	if h["lab-b"]["state"] != "unreachable" || h["lab-b"]["reporting"] != false || h["lab-b"]["uptime_24h"] != nil {
 		t.Fatalf("lab-b: %s", encoded(h["lab-b"]))
 	}
-	if page := p.orgsSection(); !strings.Contains(page, "Not reachable from outside") || !strings.Contains(page, "Reported less than a minute ago") {
-		t.Fatalf("the home does not say lab-a is not reachable from outside: %s", page)
+	if page := p.orgsSection(); strings.Contains(page, "Not reachable from outside") || !strings.Contains(page, "v0.56.0") || !strings.Contains(page, "Reported less than a minute ago") {
+		t.Fatalf("the home does not show lab-a by its version and last report: %s", page)
 	}
 	w := requestApp(app, "GET", "/v1/orgs/lab-a/check", "", nil)
 	var checked D
