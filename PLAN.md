@@ -184,12 +184,18 @@ A lab without Keycloak signs in through Carrel itself. Carrel Auth is a module o
 service of its own: a site with an external issuer (Keycloak, Google) uses that issuer, and a site
 without one is its own OpenID Provider at `<origin>/accounts` (decided by Loki 2026-12-08). Carrel,
 services such as the portal, and MCP clients all sign in there, with the standard protocols.
+(Carrel Auth is this module, not the `zyx-tw/carrel-auth` repository, which runs the main site's
+Keycloak today.)
 
 - **Protocol.** `github.com/zitadel/oidc` (`pkg/op`) runs authorization code with PKCE, refresh
   tokens, the token and userinfo endpoints, the JWKS and discovery. Carrel writes its `Storage`:
   accounts, groups, clients, codes and tokens in Carrel's database. ID and access tokens are JWTs
-  signed with an RS256 key kept there, so Carrel checks its own tokens with the verifier it uses
-  for Keycloak (section 3.1).
+  signed with an RS256 key kept there.
+- **Carrel's own checks.** For its MCP endpoint, its API and its web session, Carrel checks a
+  token's signature and audience in process, then reads the account on every call: its state,
+  admin flag and groups come from the account, not from the token. Revoking an account ends its
+  sessions and its agents' tokens at their next call, as #1549 promised. The `groups` claim is
+  for services outside Carrel.
 - **Discovery.** `<origin>/accounts/.well-known/openid-configuration`, and RFC 8414 at
   `<origin>/.well-known/oauth-authorization-server/accounts`.
 - **Accounts.** The accounts of #1549 keep their states and passkeys. An account signs in with a
@@ -201,9 +207,20 @@ services such as the portal, and MCP clients all sign in there, with the standar
   ID Metadata Document, a `client_id` that is an `https` URL Carrel fetches (no redirects, no
   special-use addresses, at most 5 KB, cached). zitadel/oidc declares both in discovery but
   implements neither, so Carrel adds them. A public client always uses PKCE S256.
+- **Consent and redirects.** A client an admin did not register gets a consent page naming the
+  client and its redirect host before any code is issued, as Carrel's MCP layer shows today. A
+  dynamic client's redirect URIs are loopback `http` or a host the site lists, as `/oauth/register`
+  allows today. A metadata document's redirect URIs are loopback `http`, or `https` on the host of
+  its `client_id`.
+- **Audience.** An access token's audience is the `resource` its client asked for, or the client
+  itself when it asked for none. Carrel's MCP endpoint and API accept only tokens whose audience
+  is Carrel's own resource, so a token issued to the portal or to another MCP server is refused
+  there.
 - **MCP.** On a site without an external issuer, the MCP endpoint's protected resource metadata
-  names `<origin>/accounts` as its authorization server, and the `resource` parameter sets the
-  access token's audience. With an external issuer, the OAuth layer of section 4.1 stays.
+  names `<origin>/accounts` as its authorization server. With an external issuer, the OAuth layer
+  of section 4.1 stays.
+- **Rollout.** The provider first runs beside today's passkey sign-in and its opaque tokens; a
+  later release moves Carrel's own sign-in onto it, since sites upgrade themselves.
 - **Agent parity.** Every account, group and client action is an admin tool and a row on the admin
   page.
 - **Version 1.** Passwords, passkeys, groups, the `groups` claim, OIDC for services and OAuth for
@@ -929,7 +946,8 @@ section 6.4.
 carrel names its network objects after their AWS counterparts where one exists, and each tool
 description says what differs. Members and agents already know the AWS model, so a request such
 as "connect my machines to the lab network and route between my projects" needs no carrel
-vocabulary. carrel stays a lab platform: no accounts or IAM, and no regions. Several clusters
+vocabulary. carrel stays a lab platform: no AWS accounts or IAM policies (its sign-in accounts are section
+3.4), and no regions. Several clusters
 become sites (section 8.4), carrel's counterpart of availability zones.
 
 | AWS | carrel | Differs from AWS |
