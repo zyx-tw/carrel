@@ -176,10 +176,15 @@ func TestABoxReportsToTheMainSite(t *testing.T) {
 	if got := c.reportTarget(); got != mainSiteOrigin {
 		t.Fatalf("a box signed in through the main site reports to %q", got)
 	}
+	if got := (Config{Origin: "https://carrel.lab.example"}).reportTarget(); got != mainSiteOrigin {
+		t.Fatalf("a box on its built-in Carrel Auth reports to %q", got)
+	}
 	for _, other := range []Config{
 		{Origin: "https://carrel.lab.example", Issuer: "https://auth.winlab.tw/realms/winlab"},
 		{Origin: "https://carrel.lab.example", Issuer: c.Issuer, ReportTo: "off"},
 		{Origin: mainSiteOrigin, Issuer: c.Issuer},
+		{Origin: mainSiteOrigin},
+		{Origin: "https://carrel.lab.example", ReportTo: "off"},
 		{Origin: "https://carrel.lab.example", Issuer: c.Issuer, Orgs: &OrgsConfig{}},
 	} {
 		if got := other.reportTarget(); got != "" {

@@ -57,8 +57,9 @@ var (
 const orgReportKeyFile = "org-report.key"
 
 // reportTarget is the main site this box reports to, or "" for none:
-// config report_to, "off" for none, or the main site when the box's issuer
-// is the main site's own (auth.carrel.zyx.tw). A main site never reports.
+// config report_to, "off" for none, or the main site when the box signs
+// people in through the main site's issuer (auth.carrel.zyx.tw) or through
+// its own built-in Carrel Auth (no issuer). A main site never reports.
 func (c Config) reportTarget() string {
 	if c.orgsOn() || c.NoMachines || c.ReportTo == "off" {
 		return ""
@@ -66,9 +67,16 @@ func (c Config) reportTarget() string {
 	if c.ReportTo != "" {
 		return strings.TrimRight(c.ReportTo, "/")
 	}
+	if strings.TrimRight(c.Origin, "/") == mainSiteOrigin {
+		return ""
+	}
+	if c.Issuer == "" {
+		// Built-in Carrel Auth: switching to it must not stop the reports.
+		return mainSiteOrigin
+	}
 	issuer, err1 := url.Parse(c.Issuer)
 	main, err2 := url.Parse(mainSiteOrigin)
-	if err1 != nil || err2 != nil || issuer.Hostname() != "auth."+main.Hostname() || strings.TrimRight(c.Origin, "/") == mainSiteOrigin {
+	if err1 != nil || err2 != nil || issuer.Hostname() != "auth."+main.Hostname() {
 		return ""
 	}
 	return mainSiteOrigin
