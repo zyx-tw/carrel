@@ -76,7 +76,7 @@ func (a account) setCredentials(creds []webauthn.Credential) {
 
 // publicAccount is an account without its passkeys.
 func publicAccount(a D) D {
-	return D{"sub": a["sub"], "username": a["username"], "name": a["name"], "email": a["email"], "state": a["state"], "admin": boolean(a["admin"]), "password": str(a["password"]) != "", "groups": groupsOf(a), "created_at": a["created_at"]}
+	return D{"sub": a["sub"], "username": a["username"], "name": a["name"], "email": a["email"], "state": a["state"], "admin": boolean(a["admin"]), "password": str(a["password"]) != "", "groups": groupsOf(a), "root": a["username"] == rootAccount, "created_at": a["created_at"]}
 }
 
 func accountGet(s *Store, sub string) D {
@@ -132,7 +132,7 @@ func newAccount(tx *Store, sub, name, state string, admin bool) account {
 	if !portalUsername.MatchString(name) {
 		fail("invalid", "A username is 1 to 64 lower-case letters, digits, dots, dashes or underscores, starting with a letter or digit", D{"recovery": "revise_request"})
 	}
-	if tx.SiteGet(accountNameKind, name) != nil {
+	if tx.SiteGet(accountNameKind, name) != nil || name == rootAccount {
 		fail("conflict", "That username is taken", D{"recovery": "revise_request"})
 	}
 	if sub == "" {
@@ -189,6 +189,49 @@ func InviteAccount(store *Store, cfg Config, name string, admin bool) (result D,
 		}
 	}()
 	store.Transaction(func(tx *Store) { result = inviteAccount(tx, strings.TrimRight(cfg.Origin, "/"), name, admin) })
+	return result, nil
+}
+
+// rootAccount is the site's own account (#1622): the install makes it with
+// the root password, an admin for good. No tool or page revokes it, invites
+// it anew or takes it out of admins; only the control plane host sets its
+// password (carrel -root-password). Nobody else may take the name.
+const rootAccount = "root"
+
+// SetRootPassword is carrel -root-password: it makes the root account, or
+// gives it a new password, active and an admin. secret is a password, or with
+// hashed the root password's SHA-crypt hash ($6$ or $5$) from the install.
+// A new password ends the account's sessions and tokens.
+func SetRootPassword(store *Store, cfg Config, secret string, hashed bool) (result D, err error) {
+	if cfg.Issuer != "" {
+		return nil, errors.New("this site signs people in with its issuer, which has no root account")
+	}
+	hash := secret
+	if hashed {
+		if !isShaCrypt(secret) {
+			return nil, errors.New("the hash is a SHA-crypt string, $6$ or $5$, as openssl passwd -6 makes")
+		}
+	} else {
+		if f := passwordFault(secret); f != "" {
+			return nil, errors.New(f)
+		}
+		hash = hashPassword(secret)
+	}
+	store.Transaction(func(tx *Store) {
+		a := accountByName(tx, rootAccount)
+		if a == nil {
+			a = D{"sub": "acct-" + random(16), "username": rootAccount, "created_at": time.Now().Unix(), "passkeys": "[]"}
+			tx.SitePut(accountNameKind, rootAccount, D{"sub": a["sub"]})
+		} else if st := a["state"]; st == accountPending || st == accountRejected {
+			// A sign-up from before the name was kept is anyone's: its passkey goes.
+			a["passkeys"] = "[]"
+			delete(a, "signup_from")
+		}
+		endAccountTokens(tx, str(a["sub"]))
+		a["password"], a["state"], a["admin"] = hash, accountActive, true
+		tx.SitePut(accountKind, str(a["sub"]), a)
+		result = D{"account": publicAccount(a)}
+	})
 	return result, nil
 }
 
@@ -616,7 +659,7 @@ func (l *localIssuer) signup(r *http.Request, body D) D {
 			fail("invalid", "Use lower-case letters, digits, dots, dashes or underscores.")
 		}
 		l.store.Transaction(expirePending)
-		if l.store.SiteGet(accountNameKind, name) != nil {
+		if l.store.SiteGet(accountNameKind, name) != nil || name == rootAccount {
 			fail("conflict", "That username is taken.")
 		}
 		u := account{D{"sub": "acct-" + random(16), "username": name, "passkeys": "[]"}}
@@ -776,6 +819,9 @@ func (e *Execution) accountTool(tool string, a, w D) D {
 		return D{"accounts": out}
 	}
 	name := str(a["username"])
+	if name == rootAccount && tool != "account_approve" {
+		fail("conflict", "root is the site's own account: no tool changes it. Its password is set on the control plane host with carrel -root-password", D{"recovery": "revise_request"})
+	}
 	if tool == "account_create" {
 		if boolean(a["dry_run"]) {
 			if acct := accountByName(e.S, name); acct != nil {

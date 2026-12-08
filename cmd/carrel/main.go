@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"flag"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -33,6 +35,8 @@ func main() {
 	dryRun := flag.Bool("dry-run", false, "With -reseal-service-values: only count, change nothing")
 	invite := flag.String("invite-account", "", "On a site with no issuer: print a one-time link that sets up a passkey for this Carrel account, creating it if new; the way to the first admin")
 	inviteAdmin := flag.Bool("admin", false, "With -invite-account: make the account an admin")
+	rootPassword := flag.Bool("root-password", false, "On a site with no issuer: read a password on stdin and give it to the root account, making the account if it is new (#1622)")
+	rootHash := flag.Bool("root-password-hash", false, "As -root-password, but stdin holds the root password's SHA-crypt hash ($6$ or $5$), as the install image hands it over")
 	checkConfig := flag.Bool("check-config", false, "Read and check the configuration, then exit; the installer runs it before it stops the running release (#1251)")
 	flag.Parse()
 	carrel.CheckingConfig = *checkConfig
@@ -85,7 +89,7 @@ func main() {
 	// The service holds this lock for its whole life, and the move back
 	// takes it too: neither runs while the other writes the snapshot rows.
 	// The backup and reseal modes run beside the service and skip it.
-	if !*backup && !*reseal && *trustHost == "" && *invite == "" {
+	if !*backup && !*reseal && *trustHost == "" && *invite == "" && !*rootPassword && !*rootHash {
 		lock, err := os.OpenFile(cfg.Database+".lock", os.O_CREATE|os.O_RDWR, 0o600)
 		if err == nil {
 			err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
@@ -143,6 +147,22 @@ func main() {
 		result, err := carrel.InviteAccount(store, cfg, *invite, *inviteAdmin)
 		if err != nil {
 			slog.Error("invite_account_failed", "error", err)
+			fatal()
+		}
+		_ = json.NewEncoder(os.Stdout).Encode(result)
+		telemetry.Close()
+		return
+	}
+	if *rootPassword || *rootHash {
+		// One line on stdin, never a flag: a command line shows in ps and in logs.
+		line, err := bufio.NewReader(io.LimitReader(os.Stdin, 4096)).ReadString('\n')
+		if err != nil && err != io.EOF {
+			slog.Error("root_password_failed", "error", err)
+			fatal()
+		}
+		result, err := carrel.SetRootPassword(store, cfg, strings.TrimRight(line, "\r\n"), *rootHash)
+		if err != nil {
+			slog.Error("root_password_failed", "error", err)
 			fatal()
 		}
 		_ = json.NewEncoder(os.Stdout).Encode(result)
