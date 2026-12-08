@@ -2406,6 +2406,23 @@
         },
         "x-carrel-audience": "public"
       }
+    },
+    "/accounts/register": {
+      "post": {
+        "summary": "Dynamic client registration (RFC 7591) for public clients such as MCP clients: redirect URIs are loopback http or an address the site lists. A registration lasts a day unless it reaches a token, then 90 days from its last token. Carrel Auth, the built-in OpenID provider, at the issuer <origin>/accounts.",
+        "responses": {
+          "201": {
+            "description": "The client"
+          },
+          "400": {
+            "description": "Invalid metadata or redirect URI"
+          },
+          "429": {
+            "description": "Too many registrations from this address"
+          }
+        },
+        "x-carrel-audience": "public"
+      }
     }
   }
 }

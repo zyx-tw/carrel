@@ -51,10 +51,11 @@ func NewApp(p *Platform, verifier IdentityVerifier) *App {
 		// which needs an https issuer.
 		if strings.HasPrefix(origin, "https://") {
 			local.provider = newProvider(p.Store, origin)
+			local.provider.hosted = p.Config.HostedRedirects
 		}
 		issuer, ep = local.issuer, nil
 		if verifier == nil {
-			verifier = localVerifier{p.Store}
+			verifier = localVerifier{store: p.Store, provider: local.provider}
 		}
 	}
 	if verifier == nil {
@@ -289,7 +290,7 @@ func (a *App) oauthRateLimit(next http.Handler) http.Handler {
 			ip := clientIP(r, a.Platform.Config.TrustedProxy)
 			a.requests[ip]++
 			limited := a.requests[ip] > oauthRequestsPerMinute
-			if r.URL.Path == "/oauth/register" {
+			if r.URL.Path == "/oauth/register" || r.URL.Path == "/accounts/register" {
 				if hour := minute / 60; hour != a.hour || a.signUps == nil {
 					a.hour, a.signUps = hour, map[string]int{}
 				}
@@ -333,7 +334,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) { a.handler.Serv
 const oauthRequestsPerMinute = 60
 
 // accountSteps are the POST routes of the sign-in pages (accounts.go).
-var accountSteps = map[string]bool{"/accounts/signin": true, "/accounts/signup": true, "/accounts/invite": true}
+var accountSteps = map[string]bool{"/accounts/signin": true, "/accounts/signup": true, "/accounts/invite": true, "/accounts/register": true}
 
 const registrationsPerHour = 20
 
