@@ -200,7 +200,10 @@ services such as the portal, and MCP clients all sign in there, with the standar
 - **Accounts.** The accounts of #1549 keep their states and passkeys. An account signs in with a
   password (argon2id, parameters stored with each hash), a passkey (go-webauthn), or either.
 - **Groups.** Groups are Carrel records with members. The `groups` claim lists an account's groups,
-  so `admin_groups`, `member_groups` and project groups mean what they mean with Keycloak.
+  so `admin_groups`, `member_groups` and project groups mean what they mean with Keycloak. The group
+  `admins` is built in and follows each account's admin flag. A group marked `project` is a project
+  tenant for its members. A client gets the claim, in the ID token and from userinfo, when it asks
+  for the `groups` scope.
 - **Clients.** An admin registers a confidential client for a service such as the portal, with
   exact redirect URIs. An MCP client registers itself: dynamic registration (RFC 7591), or a Client
   ID Metadata Document, a `client_id` that is an `https` URL Carrel fetches (no redirects, no

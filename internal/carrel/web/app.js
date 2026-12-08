@@ -396,16 +396,18 @@ function adminPage() {
   const members = later(Promise.all([requests, tenants, accounts]), ([r, t, a]) => membersSection(r, t, a, reload), 4, "Members");
   const head = h("div.hero", h("h1.headline", "Admin"));
   app.removeAttribute("aria-busy");
+  // A site with no issuer is its own sign-in: its groups and its clients.
+  const own = "accounts" in document.body.dataset ? [groupsSection(reload), clientsSection(reload)] : [];
   if (noMachines) {
     // The main site: who may sign in, and the organizations it registers.
-    app.replaceChildren(head, h("div.groups", members, orgsSection(reload)));
+    app.replaceChildren(head, h("div.groups", members, ...own, orgsSection(reload)));
     return;
   }
   const audit = later(call("audit_list", { all: true }), auditSection, 5, "Audit");
   const capacity = later(call("capacity_get").then((r) => r.capacity), capacitySection, 3, "Capacity");
   const nodes = later(call("node_list"), (n) => nodesSection(n, reload), 3, "Nodes");
   const upgrade = later(call("upgrade_get").catch(() => null), (u) => upgradeSection(u, reload) || h("div"), 1);
-  app.replaceChildren(head, h("div.grid", h("div.stack", members, audit), h("div.stack", capacity, nodes, upgrade)));
+  app.replaceChildren(head, h("div.grid", h("div.stack", members, ...own, audit), h("div.stack", capacity, nodes, upgrade)));
 }
 
 function membersSection(requests, tenants, accounts, reload) {
@@ -599,6 +601,86 @@ function accountsSection(accounts, tenants, pending, reload) {
   const add = h("button.btn.ghost", { onclick: () => slot.replaceChildren(newAccountForm(slot)) }, "New account");
   const all = [...pending, ...rows];
   return section("Members", add, slot, all.length ? h("div.rows", all) : empty("No accounts yet."));
+}
+
+// inlineForm is a one-line form in slot: its fields, a submit button that
+// runs submit with the form, and Cancel.
+function inlineForm(slot, fields, label, submit) {
+  const status = h("span.sub.status");
+  const button = h("button.btn.default", { type: "submit" }, label);
+  setTimeout(() => fields.find((f) => f.tagName === "INPUT")?.focus());
+  return h("form.inline", {
+    onsubmit: async (e) => {
+      e.preventDefault();
+      button.disabled = true;
+      status.textContent = "";
+      try {
+        await submit(e.target);
+      } catch (err) {
+        status.textContent = err.message;
+        button.disabled = false;
+      }
+    },
+  }, ...fields.map((f) => f.type === "checkbox" ? f.parentNode || f : h("span.field.grow", f)), button, h("button.btn.ghost", { type: "button", onclick: () => slot.replaceChildren() }, "Cancel"), status);
+}
+
+const text = (name, placeholder, extra = {}) => h("input", { name, placeholder, "aria-label": placeholder, autocomplete: "off", autocapitalize: "none", spellcheck: "false", ...extra });
+
+function check(name, label) {
+  const box = h("input", { type: "checkbox", name, id: `check-${name}` });
+  return h("label.check", { for: box.id }, box, label).firstChild;
+}
+
+// groupsSection lists the site's groups and their members. Clients that ask
+// for the groups scope get them in the groups claim.
+function groupsSection(reload) {
+  const slot = h("div");
+  const add = h("button.btn.ghost", {
+    onclick: () => slot.replaceChildren(inlineForm(slot, [text("group", "Name", { required: true, pattern: "[a-z0-9][a-z0-9._-]{0,63}" }), text("description", "Description"), check("project", "Project")], "Create",
+      async (f) => { await call("group_create", { group: f.group.value.trim(), description: f.description.value.trim(), project: f.project.checked }); reload(); })),
+  }, "New group");
+  return section("Groups", add, slot, later(call("group_list"), (r) => h("div.rows", (r.groups || []).map((g) => {
+    const st = h("span.sub.status");
+    const who = g.members.length ? g.members.join(", ") : "No members";
+    const member = (tool, key) => () => slot.replaceChildren(inlineForm(slot, [text("username", "Username", { required: true })], tool === "add" ? "Add" : "Remove",
+      async (f) => { await call("group_update", { group: g.name, [key]: [f.username.value.trim()] }); reload(); }));
+    const more = menu("More", [
+      ["Add member", member("add", "add")],
+      g.members.length && ["Remove member", member("remove", "remove")],
+      !g.builtin && "-",
+      !g.builtin && ["Delete", () => {
+        if (confirm(`Delete ${g.name}? Its members leave it.`)) act(more, st, () => call("group_delete", { group: g.name, confirm: g.name }), reload)();
+      }, true],
+    ]);
+    const kind = [g.project && "Project", g.description].filter(Boolean).join(", ");
+    return h("div.row", h("div.grow", h("div.name", g.name), h("div.sub", kind ? `${kind}. ${who}` : who)), st, more);
+  }))));
+}
+
+// clientsSection lists the applications that sign people in here, and
+// registers one: its secret shows once.
+function clientsSection(reload) {
+  const slot = h("div");
+  const add = h("button.btn.ghost", {
+    onclick: () => slot.replaceChildren(inlineForm(slot, [text("name", "Name", { required: true }), text("redirect", "Redirect URI", { type: "url", required: true }), check("public", "Public")], "Register",
+      async (f) => {
+        const r = await call("client_create", { name: f.name.value.trim(), redirect_uris: [f.redirect.value.trim()], auth_method: f.public.checked ? "none" : "client_secret_basic" });
+        const lines = [`Issuer: ${r.issuer}`, `Client ID: ${r.client.client_id}`, r.client_secret && `Client secret: ${r.client_secret}`].filter(Boolean).join("\n");
+        const copy = h("button.btn.outline", { onclick: () => navigator.clipboard?.writeText(lines).then(() => (copy.textContent = "Copied")) }, "Copy");
+        slot.replaceChildren(h("div.rows", h("div.row", h("div.grow", h("div.name", r.client.name), h("div.sub", r.client_secret ? "The secret shows only now" : "Public client: no secret"), h("pre.block", lines)), copy,
+          h("button.btn.ghost", { onclick: reload }, "Done"))));
+      })),
+  }, "New client");
+  return section("Sign-in clients", add, slot, later(call("client_list"), (r) => {
+    const rows = (r.clients || []).map((c) => {
+      const st = h("span.sub.status");
+      const more = menu("More", [["Delete", () => {
+        if (confirm(`Delete ${c.name}? It can no longer sign anyone in, and its tokens stop at once.`)) act(more, st, () => call("client_delete", { client_id: c.client_id }), reload)();
+      }, true]]);
+      return h("div.row", h("div.grow", h("div.name", c.name), h("div.sub", c.client_id)), st, more);
+    });
+    return rows.length ? h("div.rows", rows) : empty("No clients yet.");
+  }));
 }
 
 // newAccountForm asks for a username and whether the person is an admin.
