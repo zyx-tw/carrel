@@ -8,7 +8,6 @@ import (
 	"io"
 	"math"
 	"net/http"
-	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -304,7 +303,7 @@ func plural(n int64, unit string) string {
 }
 
 // orgsSection is the organizations part of the main site's home: each
-// box's address and whether it answers. It shows no person and no client.
+// box's name and whether it answers. It shows no person and no client.
 func (p *Platform) orgsSection() string {
 	if !p.Config.orgsOn() {
 		return ""
@@ -316,10 +315,6 @@ func (p *Platform) orgsSection() string {
 	var rows strings.Builder
 	for _, org := range orgs {
 		h := e.S.SiteGet(orgHealthKind, str(org["name"]))
-		host := str(org["origin"])
-		if u, err := url.Parse(host); err == nil {
-			host = u.Host
-		}
 		dot, state, detail := "off", "Not checked yet", ""
 		switch {
 		case org["claimed_at"] == nil && (h == nil || !boolean(h["up"])):
@@ -338,7 +333,7 @@ func (p *Platform) orgsSection() string {
 			}
 		}
 		rows.WriteString(`<li class="org"><div class="row"><span class="dot ` + dot + `" aria-hidden="true"></span><a class="grow" href="` + html.EscapeString(str(org["origin"])) + `"><span class="name">` + html.EscapeString(str(org["name"])) +
-			`</span><span class="sub">` + html.EscapeString(host) + `</span></a>` +
+			`</span></a>` +
 			`<span class="end"><span class="status">` + html.EscapeString(state) + `</span><span class="sub">` + html.EscapeString(detail) + `</span></span></div>`)
 		// A box nobody installed yet has no usage or day to show.
 		if h != nil && state != "Not installed" {
@@ -366,7 +361,7 @@ func orgDetail(h D, at float64) string {
 				continue
 			}
 			used, total := num(d["used"]), num(d["total"])
-			fmt.Fprintf(&b, `<div><dt>%s</dt><dd>%s<span class="num">%s / %s%s</span></dd></div>`, k.label, meterCells(used/total, 10), plainNumber(used), plainNumber(total), k.unit)
+			fmt.Fprintf(&b, `<div><dt>%s</dt><dd class="num">%s / %s%s</dd>%s</div>`, k.label, plainNumber(used), plainNumber(total), k.unit, meterCells(used/total, uptimeBuckets))
 		}
 		b.WriteString(`</dl>`)
 	}
@@ -404,8 +399,8 @@ func orgDetail(h D, at float64) string {
 	return b.String()
 }
 
-// meterCells is a share as n character cells, filled ones in the data hue
-// of how full it is.
+// meterCells is a share as n cells across the full width, like the uptime
+// row below it: filled ones in the data hue of how full it is.
 func meterCells(share float64, n int) string {
 	filled := int(math.Round(math.Max(0, math.Min(1, share)) * float64(n)))
 	if share > 0 && filled == 0 {
@@ -418,7 +413,7 @@ func meterCells(share float64, n int) string {
 	case share >= 0.7:
 		tone = "mid"
 	}
-	return `<span class="cells" aria-hidden="true"><span class="` + tone + `">` + strings.Repeat("█", filled) + `</span><span class="none">` + strings.Repeat("░", n-filled) + `</span></span>`
+	return `<span class="cells" aria-hidden="true">` + strings.Repeat(`<i class="`+tone+`"></i>`, filled) + strings.Repeat(`<i class="none"></i>`, n-filled) + `</span>`
 }
 
 // plainNumber writes a whole number, or one decimal under ten.
