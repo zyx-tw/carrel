@@ -35,7 +35,16 @@ func providerSite(t *testing.T) (app *App, client D) {
 	return app, client
 }
 
+// testBrowser is the browser cookie of the person in these tests.
+const testBrowser = opBrowserCookie + "=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+// opGet is a GET from the test browser, with cookie beside its own.
 func opGet(app *App, path, cookie string) (int, url.URL, string) {
+	return rawGet(app, path, strings.Trim(cookie+"; "+testBrowser, "; "))
+}
+
+// rawGet is a GET with exactly the cookies in cookie.
+func rawGet(app *App, path, cookie string) (int, url.URL, string) {
 	w := requestApp(app, "GET", path, "", map[string]string{"Host": "carrel.test", "Cookie": cookie})
 	to, _ := url.Parse(w.Header().Get("Location"))
 	return w.Code, *to, w.Body.String()
@@ -84,7 +93,7 @@ func passwordSignIn(t *testing.T, app *App, path, password string) (code int, ba
 	if status != 302 || to.Path != "/accounts/signin" || to.Query().Get("request") == "" {
 		t.Fatalf("authorize: %d %s %s", status, to.String(), body)
 	}
-	w := requestApp(app, "POST", "/accounts/signin", string(encoded(D{"query": to.RawQuery, "username": "alice", "password": password})), map[string]string{"Content-Type": "application/json", "Origin": "https://carrel.test", "Host": "carrel.test"})
+	w := requestApp(app, "POST", "/accounts/signin", string(encoded(D{"query": to.RawQuery, "username": "alice", "password": password})), map[string]string{"Content-Type": "application/json", "Origin": "https://carrel.test", "Host": "carrel.test", "Cookie": testBrowser})
 	if w.Code != 200 {
 		return w.Code, url.URL{}, ""
 	}
@@ -137,6 +146,9 @@ func TestCarrelAuthSignsAClientInWithOpenIDConnect(t *testing.T) {
 	if code, out := opForm(app, "/accounts/oauth/token", exchange, basic(id, "not the secret")); code != 401 {
 		t.Fatalf("wrong secret: %d %v", code, out)
 	}
+	// A failed exchange spends the code: the client starts again.
+	_, back, session = passwordSignIn(t, app, authorizeQuery(id, nil), "correct horse battery")
+	exchange.Set("code", back.Query().Get("code"))
 	code, tokens := opForm(app, "/accounts/oauth/token", exchange, basic(id, secret))
 	if code != 200 || str(tokens["id_token"]) == "" || str(tokens["refresh_token"]) == "" {
 		t.Fatalf("token: %d %v", code, tokens)
@@ -229,6 +241,8 @@ func TestCarrelAuthPublicClientsUsePKCE(t *testing.T) {
 	if code, out := opForm(app, "/accounts/oauth/token", bad, nil); code == 200 {
 		t.Fatalf("wrong verifier: %v", out)
 	}
+	_, back, _ = passwordSignIn(t, app, authorizeQuery(id, url.Values{"code_challenge": {b64url.EncodeToString(sum[:])}, "code_challenge_method": {"S256"}}), "correct horse battery")
+	exchange.Set("code", back.Query().Get("code"))
 	exchange.Set("code_verifier", verifier)
 	if code, out := opForm(app, "/accounts/oauth/token", exchange, nil); code != 200 || str(out["access_token"]) == "" {
 		t.Fatalf("token: %d %v", code, out)
@@ -278,4 +292,95 @@ func jwtClaims(t *testing.T, token string) D {
 	var out D
 	must(json.Unmarshal(raw, &out))
 	return out
+}
+
+// The password step is limited per address; a client's server, one address
+// for all its people, is not limited at the token endpoint.
+func TestCarrelAuthLimitsPasswordGuessesNotClients(t *testing.T) {
+	app, client := providerSite(t)
+	id := str(obj(client["client"])["client_id"])
+	for i := range oauthRequestsPerMinute + 10 {
+		code, out := opForm(app, "/accounts/oauth/token", url.Values{"grant_type": {"refresh_token"}, "refresh_token": {"x"}}, map[string]string{"Authorization": "Basic " + b64std(id+":"+str(client["client_secret"]))})
+		if code == 429 {
+			t.Fatalf("token call %d was limited: %v", i, out)
+		}
+	}
+	limited := false
+	for range oauthRequestsPerMinute + 1 {
+		code, _ := postJSON(app, "/accounts/signin", D{"query": "request=x", "username": "alice", "password": "wrong password here"}, "")
+		limited = limited || code == 429
+	}
+	if !limited {
+		t.Fatal("password guesses were not limited")
+	}
+}
+
+// Without script the password form posts as a plain form to the page's own
+// address, so the password never lands in a URL.
+func TestCarrelAuthPasswordFormWorksWithoutScript(t *testing.T) {
+	app, client := providerSite(t)
+	id := str(obj(client["client"])["client_id"])
+	_, to, _ := opGet(app, authorizeQuery(id, nil), "")
+	_, _, page := opGet(app, to.RequestURI(), "")
+	if !strings.Contains(page, `<form data-step="password" method="post">`) {
+		t.Fatalf("form: %s", page)
+	}
+	post := func(password, origin string) (int, string, string) {
+		w := requestApp(app, "POST", to.RequestURI(), url.Values{"username": {"alice"}, "password": {password}}.Encode(), map[string]string{"Host": "carrel.test", "Origin": origin, "Content-Type": "application/x-www-form-urlencoded", "Cookie": testBrowser})
+		return w.Code, w.Header().Get("Location"), w.Body.String()
+	}
+	if code, _, _ := post("correct horse battery", "https://evil.test"); code != 403 {
+		t.Fatalf("another origin: %d", code)
+	}
+	if code, _, body := post("wrong password here", "https://carrel.test"); code != 400 || !strings.Contains(body, "The username or password is wrong.") {
+		t.Fatalf("wrong password: %d %s", code, body)
+	}
+	code, loc, _ := post("correct horse battery", "https://carrel.test")
+	if code != 303 || !strings.Contains(loc, "/accounts/authorize/callback") {
+		t.Fatalf("sign in: %d %s", code, loc)
+	}
+	cb, _ := url.Parse(loc)
+	if _, back, _ := opGet(app, cb.RequestURI(), ""); back.Host != "rp.test" || back.Query().Get("code") == "" {
+		t.Fatalf("callback: %s", back.String())
+	}
+}
+
+// Only the browser that started an authorization request signs in to it
+// and takes its code, once (review of PR #1617).
+func TestCarrelAuthTiesARequestToItsBrowser(t *testing.T) {
+	app, client := providerSite(t)
+	id := str(obj(client["client"])["client_id"])
+	attacker := opBrowserCookie + "=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	// A first visit without the cookie gets one.
+	w := requestApp(app, "GET", authorizeQuery(id, nil), "", map[string]string{"Host": "carrel.test"})
+	if c := w.Header().Get("Set-Cookie"); !strings.HasPrefix(c, opBrowserCookie+"=") || !strings.Contains(c, "HttpOnly") || !strings.Contains(c, "Secure") {
+		t.Fatalf("browser cookie: %q", c)
+	}
+	// The attacker starts a request; the victim, signed in, opens its page.
+	_, to, _ := rawGet(app, authorizeQuery(id, nil), attacker)
+	request := to.Query().Get("request")
+	_, _, session := passwordSignIn(t, app, authorizeQuery(id, nil), "correct horse battery")
+	if code, _, body := opGet(app, to.RequestURI(), session); code != 400 || !strings.Contains(body, "not valid") {
+		t.Fatalf("victim opens the attacker's request: %d %s", code, body)
+	}
+	// The victim signs in on the attacker's request: refused.
+	r := requestApp(app, "POST", "/accounts/signin", string(encoded(D{"query": to.RawQuery, "username": "alice", "password": "correct horse battery"})), map[string]string{"Content-Type": "application/json", "Origin": "https://carrel.test", "Host": "carrel.test", "Cookie": testBrowser})
+	if r.Code != 400 {
+		t.Fatalf("sign in to another browser's request: %d %s", r.Code, r.Body)
+	}
+	if code, back, _ := rawGet(app, "/accounts/authorize/callback?id="+request, attacker); code == 302 && back.Query().Get("code") != "" {
+		t.Fatalf("the attacker took a code: %s", back.String())
+	}
+	// The right browser takes one code, once.
+	_, to, _ = opGet(app, authorizeQuery(id, nil), session)
+	_, cb, _ := opGet(app, to.RequestURI(), session)
+	if code, back, _ := rawGet(app, cb.RequestURI(), attacker); code == 302 && back.Query().Get("code") != "" {
+		t.Fatalf("another browser at the callback: %s", back.String())
+	}
+	if _, back, _ := opGet(app, cb.RequestURI(), ""); back.Query().Get("code") == "" {
+		t.Fatalf("callback: %s", back.String())
+	}
+	if _, back, _ := opGet(app, cb.RequestURI(), ""); back.Query().Get("code") != "" {
+		t.Fatalf("a second code: %s", back.String())
+	}
 }

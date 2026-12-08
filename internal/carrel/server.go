@@ -47,8 +47,11 @@ func NewApp(p *Platform, verifier IdentityVerifier) *App {
 	var local *localIssuer
 	if issuer == "" {
 		local = newLocalIssuer(p.Store, origin, p.Config.OIDC.WithDefaults().ClientID, p.Config.OrganizationName(), p.Config.TrustedProxy)
-		// Carrel Auth (#1615): the same accounts, as an OpenID Provider.
-		local.provider = newProvider(p.Store, origin)
+		// Carrel Auth (#1615): the same accounts, as an OpenID Provider,
+		// which needs an https issuer.
+		if strings.HasPrefix(origin, "https://") {
+			local.provider = newProvider(p.Store, origin)
+		}
 		issuer, ep = local.issuer, nil
 		if verifier == nil {
 			verifier = localVerifier{p.Store}
@@ -103,7 +106,9 @@ func (a *App) oauthRoutes(mux *http.ServeMux, origin, issuer string, ep *endpoin
 	if local != nil {
 		oauth.local = local
 		local.routes(mux)
-		local.provider.routes(mux)
+		if local.provider != nil {
+			local.provider.routes(mux)
+		}
 	}
 	console := consoleHandler{p: p, o: oauth}
 	oauth.Console = console.finish
@@ -269,8 +274,11 @@ func originCheck(origin string) func(http.Handler) http.Handler {
 func (a *App) oauthRateLimit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// /signin writes a state, as /oauth/authorize does.
-		// A passkey step (accounts.go) writes a ceremony, and a sign-up an account.
-		if strings.HasPrefix(r.URL.Path, "/oauth/") || r.URL.Path == "/signin" || r.URL.Path == "/accounts/authorize" || (strings.HasPrefix(r.URL.Path, "/accounts/") && r.Method == "POST") {
+		// A passkey step (accounts.go) writes a ceremony, a password step
+		// checks a password, and a sign-up writes an account. The provider's
+		// token, userinfo and revocation calls come from a client's server,
+		// one address for all its people, and need its secret or a token.
+		if strings.HasPrefix(r.URL.Path, "/oauth/") || r.URL.Path == "/signin" || r.URL.Path == "/accounts/authorize" || (r.Method == "POST" && accountSteps[r.URL.Path]) {
 			// Per client address: one noisy client cannot lock everyone out of login.
 			a.mu.Lock()
 			minute := time.Now().Unix() / 60
@@ -323,6 +331,10 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) { a.handler.Serv
 // about 4 requests and a refresh 1. registrationsPerHour bounds new clients
 // from one address, so filling maxClients takes many addresses.
 const oauthRequestsPerMinute = 60
+
+// accountSteps are the POST routes of the sign-in pages (accounts.go).
+var accountSteps = map[string]bool{"/accounts/signin": true, "/accounts/signup": true, "/accounts/invite": true}
+
 const registrationsPerHour = 20
 
 // clientIP is the address of the client. Requests arrive through the infra

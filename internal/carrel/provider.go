@@ -50,6 +50,9 @@ const (
 	opSessionTTL    = 12 * 3600
 	opIDTokenTTL    = time.Hour
 	opSessionCookie = "__Host-carrel_accounts"
+	// opBrowserCookie ties an authorization request to the browser that
+	// started it: only that browser signs in to it and takes its code.
+	opBrowserCookie = "__Host-carrel_browser"
 )
 
 // authProvider is Carrel Auth's OpenID Provider.
@@ -120,10 +123,42 @@ func (p *authProvider) signing() (*rsa.PrivateKey, string) {
 // routes mounts the provider under /accounts, beside the passkey pages
 // there, and its RFC 8414 metadata at the host's root.
 func (p *authProvider) routes(mux *http.ServeMux) {
-	mux.Handle("/accounts/", http.StripPrefix("/accounts", p.op))
+	inner := http.StripPrefix("/accounts", p.op)
+	mux.Handle("/accounts/", inner)
+	mux.Handle("/accounts/authorize", p.bindBrowser(inner))
+	mux.HandleFunc("GET /accounts/authorize/callback", func(w http.ResponseWriter, r *http.Request) {
+		if a := p.authRequest(r.URL.Query().Get("id")); a == nil || !p.bound(r, a) {
+			accountPage(w, 400, "", "Sign in", `<div class="hero"><h1 class="headline">Sign in</h1><p class="subtitle">This sign-in was started in another browser. Start again from the site you came from.</p></div>`)
+			return
+		}
+		inner.ServeHTTP(w, r)
+	})
 	mux.HandleFunc("GET /.well-known/oauth-authorization-server/accounts", func(w http.ResponseWriter, r *http.Request) {
 		jsonResponse(w, 200, op.CreateDiscoveryConfig(op.ContextWithIssuer(r.Context(), p.issuer), p.op, p.op.Storage()))
 	})
+}
+
+type browserKey struct{}
+
+// bindBrowser gives the browser a random cookie, once, and hands its digest
+// to CreateAuthRequest through the context.
+func (p *authProvider) bindBrowser(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		value := ""
+		if c, err := r.Cookie(opBrowserCookie); err == nil && len(c.Value) == 32 {
+			value = c.Value
+		} else {
+			value = random(24)
+			http.SetCookie(w, &http.Cookie{Name: opBrowserCookie, Value: value, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), browserKey{}, digest(value))))
+	})
+}
+
+// bound reports whether r comes from the browser that started a.
+func (p *authProvider) bound(r *http.Request, a *opAuthRequest) bool {
+	c, err := r.Cookie(opBrowserCookie)
+	return err == nil && str(a.D["browser"]) != "" && secureEqual(digest(c.Value), str(a.D["browser"]))
 }
 
 // callbackURL is where a finished sign-in sends the browser back to.
@@ -133,6 +168,9 @@ func (p *authProvider) callbackURL(ctx context.Context, id string) string {
 
 // authRequest is a stored request, or nil.
 func (p *authProvider) authRequest(id string) *opAuthRequest {
+	if p == nil || id == "" {
+		return nil
+	}
 	d := p.store.OAuthGet(opAuthKind, id)
 	if d == nil {
 		return nil
@@ -336,7 +374,11 @@ func (s *opStorage) AuthorizeClientIDSecret(_ context.Context, id, secret string
 	return nil
 }
 
-func (s *opStorage) CreateAuthRequest(_ context.Context, r *oidc.AuthRequest, hintSub string) (op.AuthRequest, error) {
+func (s *opStorage) CreateAuthRequest(ctx context.Context, r *oidc.AuthRequest, hintSub string) (op.AuthRequest, error) {
+	browser, _ := ctx.Value(browserKey{}).(string)
+	if browser == "" {
+		return nil, oidc.ErrServerError().WithDescription("authorization request without a browser")
+	}
 	c := s.p.store.SiteGet(opClientKind, r.ClientID)
 	if c == nil {
 		return nil, oidc.ErrInvalidClient()
@@ -349,7 +391,7 @@ func (s *opStorage) CreateAuthRequest(_ context.Context, r *oidc.AuthRequest, hi
 		"client_id": r.ClientID, "redirect_uri": r.RedirectURI, "scopes": []string(r.Scopes), "state": r.State,
 		"nonce": r.Nonce, "response_type": string(r.ResponseType), "response_mode": string(r.ResponseMode),
 		"challenge": r.CodeChallenge, "challenge_method": string(r.CodeChallengeMethod),
-		"prompt": []string(r.Prompt), "hint_sub": hintSub,
+		"prompt": []string(r.Prompt), "hint_sub": hintSub, "browser": browser,
 	}
 	if r.MaxAge != nil {
 		d["max_age"] = int64(*r.MaxAge)
@@ -366,8 +408,10 @@ func (s *opStorage) AuthRequestByID(_ context.Context, id string) (op.AuthReques
 	return nil, errors.New("no such authorization request")
 }
 
+// AuthRequestByCode takes the code out as it reads it, so two exchanges
+// of one code cannot both pass.
 func (s *opStorage) AuthRequestByCode(_ context.Context, code string) (op.AuthRequest, error) {
-	c := s.p.store.OAuthGet(opCodeKind, digest(code))
+	c := s.p.store.OAuthPop(opCodeKind, digest(code))
 	if c == nil {
 		return nil, errors.New("no such code")
 	}
@@ -378,9 +422,20 @@ func (s *opStorage) AuthRequestByCode(_ context.Context, code string) (op.AuthRe
 	return a, nil
 }
 
+// SaveAuthCode keeps one code per request: a second callback gets none.
 func (s *opStorage) SaveAuthCode(_ context.Context, id, code string) error {
-	s.p.store.OAuthPut(opCodeKind, digest(code), D{"id": id}, opCodeTTL)
-	return nil
+	var err error
+	s.p.store.Transaction(func(tx *Store) {
+		a := tx.OAuthGet(opAuthKind, id)
+		if a == nil || boolean(a["coded"]) {
+			err = errors.New("this sign-in already returned its code")
+			return
+		}
+		a["coded"] = true
+		tx.OAuthPut(opAuthKind, id, a, opAuthTTL)
+		tx.OAuthPut(opCodeKind, digest(code), D{"id": id}, opCodeTTL)
+	})
+	return err
 }
 
 // DeleteAuthRequest runs once a code is exchanged: the request and its
@@ -453,7 +508,8 @@ func (s *opStorage) TokenRequestByRefreshToken(_ context.Context, refresh string
 }
 
 // TerminateSession ends what an account has at a client, and its browser
-// sessions here: the end_session endpoint carries no cookie to clear.
+// sessions here: zitadel's end_session handler does not clear the cookie,
+// so the session row goes and the cookie points at nothing.
 func (s *opStorage) TerminateSession(_ context.Context, sub, clientID string) error {
 	s.p.store.Transaction(func(tx *Store) {
 		tx.Exec("DELETE FROM oauth WHERE kind IN (?,?) AND json_extract(data,'$.sub')=? AND json_extract(data,'$.client_id')=?", opAccessKind, opRefreshKind, sub, clientID)

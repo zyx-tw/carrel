@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
@@ -278,7 +279,7 @@ func (v localVerifier) Verify(_ context.Context, token string) (D, error) {
 // passkey steps.
 func (l *localIssuer) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /accounts/signin", l.signinPage)
-	mux.HandleFunc("POST /accounts/signin", l.json(l.signin))
+	mux.HandleFunc("POST /accounts/signin", l.signinPost)
 	mux.HandleFunc("GET /accounts/signup", l.signupPage)
 	mux.HandleFunc("POST /accounts/signup", l.json(l.signup))
 	// The token is in the fragment, which no request carries: the page
@@ -367,6 +368,11 @@ func (l *localIssuer) authorization(q url.Values) (D, bool) {
 func (l *localIssuer) signinPage(w http.ResponseWriter, r *http.Request) {
 	txn, ok := l.authorization(r.URL.Query())
 	if a := l.provider.authRequest(str(txn["request"])); ok && a != nil {
+		if !l.provider.bound(r, a) {
+			ok = false
+		}
+	}
+	if a := l.provider.authRequest(str(txn["request"])); ok && a != nil {
 		// A browser that signed in here already goes straight back.
 		if next, done := l.provider.resume(w, r, a); done {
 			if next != "" {
@@ -383,13 +389,52 @@ func (l *localIssuer) signinPage(w http.ResponseWriter, r *http.Request) {
 		accountPage(w, 200, l.organization, "Sign in", `<div class="hero"><h1 class="headline">Sign in</h1><p class="subtitle">This site has no accounts yet. Its admin creates the first one on the server.</p></div>`)
 		return
 	}
-	accountPage(w, 200, l.organization, "Sign in", `<div class="hero"><h1 class="headline">Sign in</h1></div>`+
-		`<form data-step="password"><label for="username">Username</label>`+
+	l.signinForm(w, 200, "")
+}
+
+// signinForm is the sign-in page with message in its status line.
+func (l *localIssuer) signinForm(w http.ResponseWriter, status int, message string) {
+	// The form posts to this address, with its query, also without script.
+	accountPage(w, status, l.organization, "Sign in", `<div class="hero"><h1 class="headline">Sign in</h1></div>`+
+		`<form data-step="password" method="post"><label for="username">Username</label>`+
 		`<span class="field"><input id="username" name="username" required maxlength="64" autocomplete="username" autocapitalize="none" spellcheck="false"></span>`+
 		`<label for="password">Password</label><span class="field"><input id="password" name="password" type="password" required maxlength="256" autocomplete="current-password"></span>`+
 		`<button class="btn default">Sign in</button></form>`+
 		`<div class="actions"><button class="btn outline" data-step="signin">Sign in with a passkey</button>`+
-		`<a class="btn ghost" href="/accounts/signup">Sign up</a></div><p class="muted" role="status"></p>`)
+		`<a class="btn ghost" href="/accounts/signup">Sign up</a></div><p class="muted" role="status">`+html.EscapeString(message)+`</p>`)
+}
+
+// signinPost takes a sign-in step as JSON from the page's script, or the
+// password form as a plain form post from a browser without it.
+func (l *localIssuer) signinPost(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Content-Type") != "application/x-www-form-urlencoded" {
+		l.json(l.signin)(w, r)
+		return
+	}
+	if !sameOrigin(r, l.origin) {
+		jsonResponse(w, 403, D{"error": "forbidden"})
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	if r.ParseForm() != nil {
+		l.signinForm(w, 400, "The request was not understood. Reload the page.")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	var out D
+	body := D{"query": r.URL.RawQuery, "username": r.PostForm.Get("username"), "password": r.PostForm.Get("password")}
+	if p := attemptLogged("account_step", func() { out = l.signin(r, body) }); p != nil {
+		msg := "Something went wrong. Reload the page and try again."
+		if f, ok := p.(Failure); ok {
+			msg = str(obj(f.Result["error"])["message"])
+		}
+		l.signinForm(w, 400, msg)
+		return
+	}
+	if id := str(out["_session"]); id != "" {
+		setProviderSession(w, id)
+	}
+	http.Redirect(w, r, str(out["redirect"]), 303)
 }
 
 // signin is the passkey sign-in: options first, then the browser's answer,
@@ -468,6 +513,10 @@ func (l *localIssuer) signedIn(r *http.Request, found account, txn D, method str
 		fail("revoked", "This account may not sign in. Ask your admin.")
 	}
 	if id := str(txn["request"]); id != "" {
+		// Only the browser that started the request signs in to it.
+		if a := l.provider.authRequest(id); a == nil || !l.provider.bound(r, a) {
+			fail("invalid", "This sign-in was started in another browser. Start again from the site you came from.")
+		}
 		now := time.Now().Unix()
 		// amr values from RFC 8176: hwk for a passkey, pwd for a password.
 		amr := []string{method}
@@ -536,7 +585,7 @@ func (l *localIssuer) signup(r *http.Request, body D) D {
 func (l *localIssuer) invitePage(w http.ResponseWriter, r *http.Request) {
 	accountPage(w, 200, l.organization, "Invitation", `<div class="hero"><h1 class="headline">Invitation</h1></div>`+
 		`<div class="actions"><button class="btn default" data-step="invite">Create passkey</button></div>`+
-		`<form data-step="invite-password"><label for="password">Or choose a password</label>`+
+		`<form data-step="invite-password" method="post"><label for="password">Or choose a password</label>`+
 		`<span class="field"><input id="password" name="password" type="password" required minlength="12" maxlength="256" autocomplete="new-password"></span>`+
 		`<button class="btn outline">Set password</button></form><p class="muted" role="status"></p>`)
 }
