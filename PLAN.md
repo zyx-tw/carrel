@@ -180,12 +180,11 @@ username (`claude`) collided with an existing record. No `*.winlab.tw` wildcard 
 
 ### 3.4 Carrel Auth (issue #1615)
 
-A lab without Keycloak signs in through Carrel itself. Carrel Auth is a module of Carrel, not a
-service of its own: a site with an external issuer (Keycloak, Google) uses that issuer, and a site
+A lab without Keycloak signs in through Carrel itself. Carrel Auth is a module that runs inside
+Carrel, with no service of its own: a site with an external issuer (Keycloak, Google) uses that issuer, and a site
 without one is its own OpenID Provider at `<origin>/accounts` (decided by Loki 2026-12-08). Carrel,
 services such as the portal, and MCP clients all sign in there, with the standard protocols.
-(Carrel Auth is this module, not the `zyx-tw/carrel-auth` repository, which runs the main site's
-Keycloak today.)
+(The `zyx-tw/carrel-auth` repository is unrelated: it runs the main site's Keycloak today.)
 
 - **Protocol.** `github.com/zitadel/oidc` (`pkg/op`) runs authorization code with PKCE, refresh
   tokens, the token and userinfo endpoints, the JWKS and discovery. Carrel writes its `Storage`:
@@ -193,7 +192,7 @@ Keycloak today.)
   signed with an RS256 key kept there.
 - **Carrel's own checks.** For its MCP endpoint, its API and its web session, Carrel checks a
   token's signature and audience in process, then reads the account on every call: its state,
-  admin flag and groups come from the account, not from the token. Revoking an account ends its
+  admin flag and groups come from the account record. Revoking an account ends its
   sessions and its agents' tokens at their next call, as #1549 promised. The `groups` claim is
   for services outside Carrel.
 - **Discovery.** `<origin>/accounts/.well-known/openid-configuration`, and RFC 8414 at
