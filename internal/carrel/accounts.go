@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
@@ -75,7 +76,7 @@ func (a account) setCredentials(creds []webauthn.Credential) {
 
 // publicAccount is an account without its passkeys.
 func publicAccount(a D) D {
-	return D{"sub": a["sub"], "username": a["username"], "state": a["state"], "admin": boolean(a["admin"]), "created_at": a["created_at"]}
+	return D{"sub": a["sub"], "username": a["username"], "name": a["name"], "email": a["email"], "state": a["state"], "admin": boolean(a["admin"]), "password": str(a["password"]) != "", "created_at": a["created_at"]}
 }
 
 func accountGet(s *Store, sub string) D {
@@ -146,7 +147,7 @@ func newAccount(tx *Store, sub, name, state string, admin bool) account {
 // endAccountTokens drops every token of an account and its pending
 // invitations: after a revoke, or when a new passkey replaces the old.
 func endAccountTokens(tx *Store, sub string) {
-	tx.Exec("DELETE FROM oauth WHERE kind IN ('local_access','local_refresh','local_code','account_invite') AND json_extract(data,'$.sub')=?", sub)
+	tx.Exec("DELETE FROM oauth WHERE kind IN ('local_access','local_refresh','local_code','account_invite','op_access','op_refresh','op_session') AND json_extract(data,'$.sub')=?", sub)
 }
 
 // inviteAccount gives an account a one-time link to set up a passkey,
@@ -200,6 +201,9 @@ type localIssuer struct {
 	clientID     string
 	organization string
 	wa           *webauthn.WebAuthn
+	// provider is Carrel Auth's OpenID Provider (provider.go); its requests
+	// sign in on the same page.
+	provider *authProvider
 }
 
 func newLocalIssuer(store *Store, origin, clientID, organization, trustedProxy string) *localIssuer {
@@ -275,7 +279,7 @@ func (v localVerifier) Verify(_ context.Context, token string) (D, error) {
 // passkey steps.
 func (l *localIssuer) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /accounts/signin", l.signinPage)
-	mux.HandleFunc("POST /accounts/signin", l.json(l.signin))
+	mux.HandleFunc("POST /accounts/signin", l.signinPost)
 	mux.HandleFunc("GET /accounts/signup", l.signupPage)
 	mux.HandleFunc("POST /accounts/signup", l.json(l.signup))
 	// The token is in the fragment, which no request carries: the page
@@ -313,6 +317,10 @@ func (l *localIssuer) json(step func(r *http.Request, body D) D) http.HandlerFun
 			jsonResponse(w, 400, D{"message": msg})
 			return
 		}
+		if id := str(out["_session"]); id != "" {
+			setProviderSession(w, id)
+			delete(out, "_session")
+		}
 		jsonResponse(w, 200, out)
 	}
 }
@@ -344,6 +352,12 @@ func credentialBytes(body D) []byte {
 // authorization is the request a client sent to /accounts/signin. Only
 // Carrel's own callback may receive a code.
 func (l *localIssuer) authorization(q url.Values) (D, bool) {
+	if id := q.Get("request"); id != "" && l.provider != nil {
+		if a := l.provider.authRequest(id); a != nil && !a.Done() {
+			return D{"request": id}, true
+		}
+		return nil, false
+	}
 	if q.Get("client_id") != l.clientID || q.Get("redirect_uri") != l.origin+"/oauth/callback" || q.Get("response_type") != "code" ||
 		q.Get("code_challenge_method") != "S256" || !matches(`^[A-Za-z0-9_-]{43}$`, q.Get("code_challenge")) || q.Get("state") == "" || len(q.Get("state")) > 4096 {
 		return nil, false
@@ -352,7 +366,22 @@ func (l *localIssuer) authorization(q url.Values) (D, bool) {
 }
 
 func (l *localIssuer) signinPage(w http.ResponseWriter, r *http.Request) {
-	if _, ok := l.authorization(r.URL.Query()); !ok {
+	txn, ok := l.authorization(r.URL.Query())
+	if a := l.provider.authRequest(str(txn["request"])); ok && a != nil {
+		if !l.provider.bound(r, a) {
+			ok = false
+		}
+	}
+	if a := l.provider.authRequest(str(txn["request"])); ok && a != nil {
+		// A browser that signed in here already goes straight back.
+		if next, done := l.provider.resume(w, r, a); done {
+			if next != "" {
+				http.Redirect(w, r, next, 303)
+			}
+			return
+		}
+	}
+	if !ok {
 		accountPage(w, 400, l.organization, "Sign in", `<div class="hero"><h1 class="headline">Sign in</h1><p class="subtitle">This sign-in link is not valid. Start again from the home page.</p></div><a class="btn outline" href="/">Go home</a>`)
 		return
 	}
@@ -360,13 +389,74 @@ func (l *localIssuer) signinPage(w http.ResponseWriter, r *http.Request) {
 		accountPage(w, 200, l.organization, "Sign in", `<div class="hero"><h1 class="headline">Sign in</h1><p class="subtitle">This site has no accounts yet. Its admin creates the first one on the server.</p></div>`)
 		return
 	}
-	accountPage(w, 200, l.organization, "Sign in", `<div class="hero"><h1 class="headline">Sign in</h1></div><div class="actions"><button class="btn default" data-step="signin">Sign in with a passkey</button>`+
-		`<a class="btn ghost" href="/accounts/signup">Sign up</a></div><p class="muted" role="status"></p>`)
+	l.signinForm(w, 200, "")
+}
+
+// signinForm is the sign-in page with message in its status line.
+func (l *localIssuer) signinForm(w http.ResponseWriter, status int, message string) {
+	// The form posts to this address, with its query, also without script.
+	accountPage(w, status, l.organization, "Sign in", `<div class="hero"><h1 class="headline">Sign in</h1></div>`+
+		`<form data-step="password" method="post"><label for="username">Username</label>`+
+		`<span class="field"><input id="username" name="username" required maxlength="64" autocomplete="username" autocapitalize="none" spellcheck="false"></span>`+
+		`<label for="password">Password</label><span class="field"><input id="password" name="password" type="password" required maxlength="256" autocomplete="current-password"></span>`+
+		`<button class="btn default">Sign in</button></form>`+
+		`<div class="actions"><button class="btn outline" data-step="signin">Sign in with a passkey</button>`+
+		`<a class="btn ghost" href="/accounts/signup">Sign up</a></div><p class="muted" role="status">`+html.EscapeString(message)+`</p>`)
+}
+
+// signinPost takes a sign-in step as JSON from the page's script, or the
+// password form as a plain form post from a browser without it.
+func (l *localIssuer) signinPost(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Content-Type") != "application/x-www-form-urlencoded" {
+		l.json(l.signin)(w, r)
+		return
+	}
+	if !sameOrigin(r, l.origin) {
+		jsonResponse(w, 403, D{"error": "forbidden"})
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	if r.ParseForm() != nil {
+		l.signinForm(w, 400, "The request was not understood. Reload the page.")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	var out D
+	body := D{"query": r.URL.RawQuery, "username": r.PostForm.Get("username"), "password": r.PostForm.Get("password")}
+	if p := attemptLogged("account_step", func() { out = l.signin(r, body) }); p != nil {
+		msg := "Something went wrong. Reload the page and try again."
+		if f, ok := p.(Failure); ok {
+			msg = str(obj(f.Result["error"])["message"])
+		}
+		l.signinForm(w, 400, msg)
+		return
+	}
+	if id := str(out["_session"]); id != "" {
+		setProviderSession(w, id)
+	}
+	http.Redirect(w, r, str(out["redirect"]), 303)
 }
 
 // signin is the passkey sign-in: options first, then the browser's answer,
 // which earns a code for the client's callback.
 func (l *localIssuer) signin(r *http.Request, body D) D {
+	if body["password"] != nil {
+		q, err := url.ParseQuery(str(body["query"]))
+		txn, ok := l.authorization(q)
+		if err != nil || !ok {
+			fail("invalid", "This sign-in link is not valid. Start again from the home page.")
+		}
+		a := accountByName(l.store, strings.TrimSpace(str(body["username"])))
+		hash := ""
+		if a != nil {
+			hash = str(a["password"])
+		}
+		// One answer for a wrong name and a wrong password, after the same work.
+		if !checkPassword(hash, str(body["password"])) {
+			fail("refused", "The username or password is wrong.")
+		}
+		return l.signedIn(r, account{a}, txn, "pwd")
+	}
 	if body["credential"] == nil {
 		q, err := url.ParseQuery(str(body["query"]))
 		txn, ok := l.authorization(q)
@@ -409,12 +499,31 @@ func (l *localIssuer) signin(r *http.Request, body D) D {
 		tx.SitePut(accountKind, str(a["sub"]), a)
 		found = account{a}
 	})
+	return l.signedIn(r, found, txn, "hwk")
+}
+
+// signedIn finishes a sign-in: a provider request goes back to its client
+// with a session here, and Carrel's own sign-in gets a code.
+func (l *localIssuer) signedIn(r *http.Request, found account, txn D, method string) D {
 	switch found.D["state"] {
 	case accountActive:
 	case accountPending:
 		fail("pending", "An admin has to approve your account before you can sign in.")
 	default:
 		fail("revoked", "This account may not sign in. Ask your admin.")
+	}
+	if id := str(txn["request"]); id != "" {
+		// Only the browser that started the request signs in to it.
+		if a := l.provider.authRequest(id); a == nil || !l.provider.bound(r, a) {
+			fail("invalid", "This sign-in was started in another browser. Start again from the site you came from.")
+		}
+		now := time.Now().Unix()
+		// amr values from RFC 8176: hwk for a passkey, pwd for a password.
+		amr := []string{method}
+		if !l.provider.complete(id, str(found.D["sub"]), now, amr) {
+			fail("expired", "This sign-in took too long. Start again from the site you came from.")
+		}
+		return D{"redirect": l.provider.callbackURL(r.Context(), id), "_session": l.provider.startSession(str(found.D["sub"]), now, amr)}
 	}
 	code := random(32)
 	l.store.OAuthPut("local_code", digest(code), D{"sub": found.D["sub"], "redirect": txn["redirect"], "challenge": txn["challenge"]}, 60)
@@ -475,7 +584,10 @@ func (l *localIssuer) signup(r *http.Request, body D) D {
 // fragment until the button posts it.
 func (l *localIssuer) invitePage(w http.ResponseWriter, r *http.Request) {
 	accountPage(w, 200, l.organization, "Invitation", `<div class="hero"><h1 class="headline">Invitation</h1></div>`+
-		`<div class="actions"><button class="btn default" data-step="invite">Create passkey</button></div><p class="muted" role="status"></p>`)
+		`<div class="actions"><button class="btn default" data-step="invite">Create passkey</button></div>`+
+		`<form data-step="invite-password" method="post"><label for="password">Or choose a password</label>`+
+		`<span class="field"><input id="password" name="password" type="password" required minlength="12" maxlength="256" autocomplete="new-password"></span>`+
+		`<button class="btn outline">Set password</button></form><p class="muted" role="status"></p>`)
 }
 
 func (l *localIssuer) invited(token string) D {
@@ -493,6 +605,30 @@ func (l *localIssuer) invite(r *http.Request, body D) D {
 	a := l.invited(token)
 	if a == nil {
 		fail("expired", "This link has expired or was used. Ask your admin for a new one.")
+	}
+	if body["password"] != nil {
+		pw := str(body["password"])
+		if f := passwordFault(pw); f != "" {
+			fail("invalid", f)
+		}
+		hash := hashPassword(pw)
+		l.store.Transaction(func(tx *Store) {
+			i := tx.OAuthPop("account_invite", digest(token))
+			a := accountGet(tx, str(a["sub"]))
+			if i == nil || a == nil {
+				fail("expired", "This link has expired or was used. Ask your admin for a new one.")
+			}
+			if boolean(i["admin"]) {
+				a["admin"] = true
+			}
+			endAccountTokens(tx, str(a["sub"]))
+			a["password"] = hash
+			if a["state"] != accountRevoked {
+				a["state"] = accountActive
+			}
+			tx.SitePut(accountKind, str(a["sub"]), a)
+		})
+		return D{"message": "Your password is set.", "next": "/signin"}
 	}
 	if body["credential"] == nil {
 		u := account{D{"sub": a["sub"], "username": a["username"], "passkeys": "[]"}}
@@ -582,9 +718,23 @@ func (e *Execution) accountTool(tool string, a, w D) D {
 			}
 			return D{"dry_run": true, "account": D{"username": name, "state": accountInvited, "admin": boolean(a["admin"])}}
 		}
+		display, email := strings.TrimSpace(str(a["name"])), strings.TrimSpace(str(a["email"]))
+		if len(display) > 128 || (email != "" && !matches(`^[^@\s]{1,64}@[^@\s]{1,255}$`, email)) {
+			fail("invalid", "name is at most 128 characters and email is one address", D{"recovery": "revise_request"})
+		}
 		var out D
 		e.S.Transaction(func(tx *Store) {
 			out = inviteAccount(tx, strings.TrimRight(e.P.Config.Origin, "/"), name, boolean(a["admin"]))
+			// The provider's profile and email claims (#1615).
+			acct := accountByName(tx, name)
+			if display != "" {
+				acct["name"] = display
+			}
+			if email != "" {
+				acct["email"] = email
+			}
+			tx.SitePut(accountKind, str(acct["sub"]), acct)
+			out["account"] = publicAccount(acct)
 		})
 		return out
 	}

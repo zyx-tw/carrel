@@ -1,6 +1,6 @@
-// Passkey steps of the sign-in, sign-up and invitation pages (accounts.go).
-// Each step asks the site for options, lets the browser make or use a
-// passkey, and sends the answer back.
+// Steps of the sign-in, sign-up and invitation pages (accounts.go).
+// A passkey step asks the site for options, lets the browser make or use a
+// passkey, and sends the answer back. A password step posts the form.
 
 const b64 = {
   encode(buf) {
@@ -108,13 +108,41 @@ if (invite) {
       // The token is in the fragment, so no request line or Referer holds it.
       const done = await run("/accounts/invite", {}, true, { token: decodeURIComponent(location.hash.slice(1)) });
       history.replaceState(null, "", location.pathname);
-      invite.hidden = true;
-      show(done.message);
-      const next = document.createElement("a");
-      next.className = "btn default";
-      next.href = done.next;
-      next.textContent = "Sign in";
-      status.after(next);
+      invited(done);
     }),
   );
+}
+
+// invited hides both invitation steps and links to the sign-in page.
+function invited(done) {
+  for (const el of document.querySelectorAll("[data-step^=invite]")) el.hidden = true;
+  show(done.message);
+  const next = document.createElement("a");
+  next.className = "btn default";
+  next.href = done.next;
+  next.textContent = "Sign in";
+  status.after(next);
+}
+
+const password = document.querySelector("[data-step=password]");
+if (password) {
+  password.addEventListener("submit", (e) => {
+    e.preventDefault();
+    step(password.querySelector("button"), async () => {
+      const done = await post("/accounts/signin", { query: location.search.slice(1), username: password.username.value.trim(), password: password.password.value });
+      location.assign(done.redirect);
+    });
+  });
+}
+
+const invitePassword = document.querySelector("[data-step=invite-password]");
+if (invitePassword) {
+  invitePassword.addEventListener("submit", (e) => {
+    e.preventDefault();
+    step(invitePassword.querySelector("button"), async () => {
+      const done = await post("/accounts/invite", { token: decodeURIComponent(location.hash.slice(1)), password: invitePassword.password.value });
+      history.replaceState(null, "", location.pathname);
+      invited(done);
+    });
+  });
 }

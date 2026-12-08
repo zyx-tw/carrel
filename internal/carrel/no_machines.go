@@ -13,6 +13,7 @@ var siteTools = map[string]bool{
 	"install_create": true, "install_get": true, "install_list": true,
 	"org_create": true, "org_list": true, "org_claim_create": true, "org_report_approve": true,
 	"account_list": true, "account_create": true, "account_approve": true, "account_reject": true, "account_revoke": true,
+	"client_list": true, "client_create": true, "client_delete": true,
 }
 
 // listsTool tells whether tools/list and GET /v1/tools show a contract tool.
