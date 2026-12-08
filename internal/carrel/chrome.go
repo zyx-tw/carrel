@@ -80,14 +80,20 @@ func writePage(w http.ResponseWriter, organization string, p sitePage) {
 	if p.Script != "" {
 		head += `<script type="module" src="` + html.EscapeString(p.Script) + `"></script>`
 	}
+	// On a phone the links fold behind Menu, so the trail keeps its place
+	// (ui.zyx.tw TopCorners foldNav).
+	menu := ""
+	if p.Nav != "" {
+		menu = `<details class="menu end navmenu"><summary class="cornerlink"><span class="label">Menu</span></summary><div class="window"><nav aria-label="Menu">` + p.Nav + `</nav></div></details>`
+	}
 	class := ""
 	if p.MainClass != "" {
 		class = ` class="` + p.MainClass + `"`
 	}
 	fmt.Fprintf(w, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>%s</title>%s</head>`+
 		`<body%s><div class="edge" aria-hidden="true"></div><header><div class="corner tl"><a class="mark" href="/" aria-label="Carrel">%s</a><nav aria-label="Breadcrumb"><ol class="trail">%s</ol></nav></div>`+
-		`<div class="corner tr"><nav aria-label="Main">%s</nav></div></header><main id="app"%s>%s</main></body></html>`,
-		html.EscapeString(p.Title), head, p.BodyAttrs, zyxMark, trail.String(), p.Nav, class, p.Main)
+		`<div class="corner tr"><nav class="links" aria-label="Main">%s</nav>%s</div></header><main id="app"%s>%s</main></body></html>`,
+		html.EscapeString(p.Title), head, p.BodyAttrs, zyxMark, trail.String(), p.Nav, menu, class, p.Main)
 }
 
 // navLink is one top-right link; the current page's label is in brackets.

@@ -71,11 +71,11 @@ func installMenu(origin string, primary bool) string {
 	b.WriteString(`<details class="menu" data-install><summary class="` + class + `">Install</summary><div class="window" role="menu" aria-label="Install">`)
 	b.WriteString(`<div class="label">Open in</div>`)
 	for _, l := range installLinks(mcp) {
-		b.WriteString(`<a class="item" role="menuitem" href="` + html.EscapeString(l.Href) + `" target="_blank" rel="noopener">` + html.EscapeString(l.Label) + `</a>`)
+		b.WriteString(`<a class="item" role="menuitem" href="` + html.EscapeString(l.Href) + `" target="_blank" rel="noopener">` + brandIcon(l.Label) + html.EscapeString(l.Label) + `</a>`)
 	}
 	b.WriteString(`<hr><div class="label">Copy a prompt for</div>`)
 	for _, p := range installPrompts(mcp) {
-		b.WriteString(`<button class="item" role="menuitem" type="button" data-copy="` + html.EscapeString(p.Text) + `">` + html.EscapeString(p.Label) + `<span class="hint" aria-live="polite"></span></button>`)
+		b.WriteString(`<button class="item" role="menuitem" type="button" data-copy="` + html.EscapeString(p.Text) + `">` + brandIcon(p.Label) + html.EscapeString(p.Label) + `<span class="hint" aria-live="polite"></span></button>`)
 	}
 	b.WriteString(`</div></details>`)
 	return b.String()
