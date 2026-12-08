@@ -89,6 +89,16 @@ func (e *Execution) groupTool(tool string, a, w D) D {
 		if row != nil {
 			fail("conflict", "A group has that name", D{"recovery": "use_group_list"})
 		}
+		// A project group becomes a tenant: its name must make a free slug.
+		if boolean(a["project"]) {
+			s := normalizeSlug(name)
+			if !matches(`^[a-z][a-z0-9-]{0,31}$`, s) || contains(reservedLabels, s) {
+				fail("invalid", "A project group's name starts with a letter, has at most 32 characters and is not reserved", D{"recovery": "revise_request"})
+			}
+			if t := find(e.S.Tenants(), func(t D) bool { return t["slug"] == s }); t != nil && t["subject"] != projectSubject+name {
+				fail("conflict", "A tenant already has the name "+s, D{"recovery": "revise_request"})
+			}
+		}
 		row = D{"name": name, "description": description, "project": boolean(a["project"]), "created_at": time.Now().Unix(), "by": w["username"]}
 		if boolean(a["dry_run"]) {
 			return D{"dry_run": true, "group": publicGroup(e.S, row)}
@@ -113,6 +123,10 @@ func (e *Execution) groupTool(tool string, a, w D) D {
 		if str(a["confirm"]) != name {
 			fail("confirmation_required", "Pass confirm with the group's name to delete it", D{"recovery": "confirm"})
 		}
+		// A project's machines would pass to the next group of that name.
+		if t := e.S.Tenant(projectSubject + name); t != nil && len(e.S.Objects("machines", integer(t["n"]))) > 0 {
+			fail("conflict", "The project still has machines: delete them first", D{"recovery": "revise_request"})
+		}
 		out := publicGroup(e.S, row)
 		e.S.Transaction(func(tx *Store) {
 			tx.SiteRemove(groupKind, name)
@@ -133,6 +147,12 @@ func (e *Execution) groupTool(tool string, a, w D) D {
 	for _, u := range append(slices.Clone(add), remove...) {
 		if accountByName(e.S, u) == nil {
 			fail("not_found", "No account has the username "+u, D{"recovery": "use_account_list"})
+		}
+	}
+	// A revoked account would come back with the group when approved.
+	for _, u := range add {
+		if st := accountByName(e.S, u)["state"]; st == accountRevoked || st == accountRejected {
+			fail("conflict", u+" is "+str(st)+": approve the account first", D{"recovery": "use_account_list"})
 		}
 	}
 	for _, u := range add {
@@ -164,6 +184,9 @@ func (e *Execution) groupTool(tool string, a, w D) D {
 		}
 		for _, u := range append(slices.Clone(add), remove...) {
 			acct := accountByName(tx, u)
+			if acct == nil {
+				fail("not_found", "No account has the username "+u, D{"recovery": "use_account_list"})
+			}
 			in := slices.Contains(add, u)
 			if name == adminGroup {
 				if boolean(acct["admin"]) == in {

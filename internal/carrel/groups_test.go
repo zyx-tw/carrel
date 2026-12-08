@@ -23,6 +23,16 @@ func TestAdminsManageGroups(t *testing.T) {
 	if r := call("group_create", D{"group": "robotics"}); boolean(r["ok"]) {
 		t.Fatalf("create twice: %v", r)
 	}
+	s.Register("someone-else", "taken")
+	for _, bad := range []string{"1lab", "taken", "www"} {
+		if r := call("group_create", D{"group": bad, "project": true}); boolean(r["ok"]) {
+			t.Fatalf("project %s: %v", bad, r)
+		}
+	}
+	s.Transaction(func(tx *Store) { newAccount(tx, "", "carol", accountRevoked, false) })
+	if r := call("group_update", D{"group": "admins", "add": []any{"carol"}}); boolean(r["ok"]) {
+		t.Fatalf("a revoked account joins admins: %v", r)
+	}
 	if r := call("group_create", D{"group": "admins"}); boolean(r["ok"]) {
 		t.Fatalf("create admins: %v", r)
 	}
