@@ -757,21 +757,27 @@ func TestASingleNodeSiteErrorKeepsTheHold(t *testing.T) {
 }
 
 // node_list asks every node for its inventory at once, so the admin page
-// waits for the slowest node, not for the sum of them.
+// waits for the slowest node, not for the sum of them: each inventory waits
+// until all 3 are in flight, which only happens when they run together.
 func TestNodeListAsksTheNodesAtOnce(t *testing.T) {
 	p, b, _ := nodeFixture(t)
-	slow := b.call
+	inner := b.call
+	var wg sync.WaitGroup
+	wg.Add(3)
+	together := make(chan struct{})
+	go func() { wg.Wait(); close(together) }()
 	b.call = func(r D, target string) (any, error) {
 		if r["op"] == "inventory" {
-			time.Sleep(300 * time.Millisecond)
+			wg.Done()
+			select {
+			case <-together:
+			case <-time.After(5 * time.Second):
+				return nil, errors.New("the inventories ran one at a time")
+			}
 		}
-		return slow(r, target)
+		return inner(r, target)
 	}
-	start := time.Now()
 	nodes := dicts(p.execution(context.Background()).Admin("node_list", D{}, person("admin", true))["nodes"])
-	if took := time.Since(start); took > 750*time.Millisecond {
-		t.Fatalf("node_list took %s for 3 nodes of 300 ms", took)
-	}
 	for i, name := range []string{"carrel01", "carrel02", "carrel03"} {
 		if obj(nodes[i]["inventory"])["node"] != name {
 			t.Fatalf("node %d: %s", i, encoded(nodes[i]))

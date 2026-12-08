@@ -2,6 +2,8 @@ package carrel
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -18,15 +20,15 @@ func TestTheHomePageAndNotFound(t *testing.T) {
 	host := map[string]string{"Host": "carrel.test"}
 	w := requestApp(app, "GET", "/", "", host)
 	body := w.Body.String()
-	if w.Code != 200 || !strings.Contains(body, "claude mcp add --transport http carrel https://carrel.test/mcp") ||
-		!strings.Contains(body, `href="/signin"`) || !strings.Contains(body, `<html lang="en">`) {
+	if w.Code != 200 || !strings.Contains(body, "claude mcp add --transport http --scope user carrel https://carrel.test/mcp") ||
+		!strings.Contains(body, `href="/signin"`) || !strings.Contains(body, `<html lang="en">`) || !strings.Contains(body, "How it works") {
 		t.Fatalf("home: %d %s", w.Code, body)
 	}
-	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") {
+	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "script-src 'self'") {
 		t.Fatalf("home csp: %q", csp)
 	}
 	w = requestApp(app, "GET", "/nothing/here", "", host)
-	if w.Code != 404 || !strings.Contains(w.Body.String(), "<h1>Not found</h1>") || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {
+	if w.Code != 404 || !strings.Contains(w.Body.String(), `<h1 class="headline">Not found</h1>`) || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {
 		t.Fatalf("not found: %d %s", w.Code, w.Body)
 	}
 	// /mcp and the OAuth routes keep their own handlers.
@@ -180,5 +182,56 @@ func TestAnIssuerErrorSignsInAgainOnce(t *testing.T) {
 	r = must2(client.Get(origin + "/oauth/callback?state=nope&error=access_denied"))
 	if r.StatusCode != 400 || !strings.Contains(readAll(r), "Try again") {
 		t.Fatalf("unknown state: %d", r.StatusCode)
+	}
+}
+
+// An organization's site centers its name, Install and Sign in; the main
+// site's home is the product page.
+func TestAnOrganizationsHomeIsCentered(t *testing.T) {
+	p, _ := fixture(t)
+	app := NewApp(p, testVerifier{who: person("alice", false)})
+	body := requestApp(app, "GET", "/", "", map[string]string{"Host": "carrel.test"}).Body.String()
+	for _, want := range []string{`<main id="app" class="spotlight">`, `<summary class="btn default">Install</summary>`, `href="/signin"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("home has no %s: %s", want, body)
+		}
+	}
+	if strings.Contains(body, "How it works") {
+		t.Fatal("an organization's home shows the product page")
+	}
+}
+
+// Each install link carries the site's own /mcp, as its app reads it.
+func TestTheInstallLinksCarryTheSitesAddress(t *testing.T) {
+	const mcp = "https://carrel.example.org/mcp"
+	links := map[string]string{}
+	for _, l := range installLinks(mcp) {
+		links[l.Label] = l.Href
+	}
+	claude, _ := url.Parse(links["Claude"])
+	if claude.Host != "claude.ai" || claude.Query().Get("connectorUrl") != mcp || claude.Query().Get("connectorName") != "Carrel" || claude.Query().Get("modal") != "add-custom-connector" {
+		t.Fatalf("claude: %s", links["Claude"])
+	}
+	vscode, _ := url.Parse(links["VS Code"])
+	inner, _ := url.Parse(vscode.Query().Get("url"))
+	var server struct{ Name, Type, URL string }
+	if inner.Scheme != "vscode" || inner.Opaque != "mcp/install" {
+		t.Fatalf("vscode: %s", links["VS Code"])
+	}
+	if raw, _ := url.QueryUnescape(inner.RawQuery); json.Unmarshal([]byte(raw), &server) != nil || server.Name != "carrel" || server.Type != "http" || server.URL != mcp {
+		t.Fatalf("vscode server: %+v from %s", server, inner.RawQuery)
+	}
+	cursor, _ := url.Parse(links["Cursor"])
+	config, _ := base64.StdEncoding.DecodeString(cursor.Query().Get("config"))
+	if cursor.Scheme != "cursor" || cursor.Query().Get("name") != "carrel" || string(config) != `{"url":"`+mcp+`"}` {
+		t.Fatalf("cursor: %s (%s)", links["Cursor"], config)
+	}
+	for _, p := range installPrompts(mcp) {
+		if !strings.Contains(p.Text, mcp) || !strings.Contains(p.Text, "OAuth") {
+			t.Fatalf("%s prompt: %s", p.Label, p.Text)
+		}
+	}
+	if got := encodeURIComponent(`a b+c/d?e=f&g!'()*~`); got != "a%20b%2Bc%2Fd%3Fe%3Df%26g!'()*~" {
+		t.Fatalf("encodeURIComponent: %s", got)
 	}
 }

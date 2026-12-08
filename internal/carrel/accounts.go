@@ -353,15 +353,15 @@ func (l *localIssuer) authorization(q url.Values) (D, bool) {
 
 func (l *localIssuer) signinPage(w http.ResponseWriter, r *http.Request) {
 	if _, ok := l.authorization(r.URL.Query()); !ok {
-		accountPage(w, 400, l.organization, "Sign in", `<div><h1>Sign in</h1><p>This sign-in link is not valid. Start again from the home page.</p></div><a class="button" href="/">Home</a>`)
+		accountPage(w, 400, l.organization, "Sign in", `<div class="hero"><h1 class="headline">Sign in</h1><p class="subtitle">This sign-in link is not valid. Start again from the home page.</p></div><a class="btn outline" href="/">Go home</a>`)
 		return
 	}
 	if !accountsOpen(l.store) {
-		accountPage(w, 200, l.organization, "Sign in", `<div><h1>Sign in</h1><p>This site has no accounts yet. Its admin creates the first one on the server.</p></div>`)
+		accountPage(w, 200, l.organization, "Sign in", `<div class="hero"><h1 class="headline">Sign in</h1><p class="subtitle">This site has no accounts yet. Its admin creates the first one on the server.</p></div>`)
 		return
 	}
-	accountPage(w, 200, l.organization, "Sign in", `<div><h1>Sign in</h1></div><button class="primary" data-step="signin">Sign in with a passkey</button>`+
-		`<p role="status"></p><a href="/accounts/signup">Sign up</a>`)
+	accountPage(w, 200, l.organization, "Sign in", `<div class="hero"><h1 class="headline">Sign in</h1></div><div class="actions"><button class="btn default" data-step="signin">Sign in with a passkey</button>`+
+		`<a class="btn ghost" href="/accounts/signup">Sign up</a></div><p class="muted" role="status"></p>`)
 }
 
 // signin is the passkey sign-in: options first, then the browser's answer,
@@ -423,12 +423,12 @@ func (l *localIssuer) signin(r *http.Request, body D) D {
 
 func (l *localIssuer) signupPage(w http.ResponseWriter, r *http.Request) {
 	if !accountsOpen(l.store) {
-		accountPage(w, 200, l.organization, "Sign up", `<div><h1>Sign up</h1><p>This site has no accounts yet. Its admin creates the first one on the server.</p></div>`)
+		accountPage(w, 200, l.organization, "Sign up", `<div class="hero"><h1 class="headline">Sign up</h1><p class="subtitle">This site has no accounts yet. Its admin creates the first one on the server.</p></div>`)
 		return
 	}
-	accountPage(w, 200, l.organization, "Sign up", `<div><h1>Sign up</h1></div><form data-step="signup"><label for="username">Username</label>`+
-		`<input id="username" name="username" required maxlength="64" autocomplete="username" autocapitalize="none" spellcheck="false">`+
-		`<button class="primary">Create passkey</button></form><p role="status"></p>`)
+	accountPage(w, 200, l.organization, "Sign up", `<div class="hero"><h1 class="headline">Sign up</h1></div><form data-step="signup"><label for="username">Username</label>`+
+		`<span class="field"><input id="username" name="username" required maxlength="64" autocomplete="username" autocapitalize="none" spellcheck="false"></span>`+
+		`<button class="btn default">Create passkey</button></form><p class="muted" role="status"></p>`)
 }
 
 // signup makes a pending account with a passkey. An admin approves it.
@@ -474,8 +474,8 @@ func (l *localIssuer) signup(r *http.Request, body D) D {
 // invitePage is the same page for every link: the token stays in the
 // fragment until the button posts it.
 func (l *localIssuer) invitePage(w http.ResponseWriter, r *http.Request) {
-	accountPage(w, 200, l.organization, "Invitation", `<div><h1>Invitation</h1></div>`+
-		`<button class="primary" data-step="invite">Create passkey</button><p role="status"></p>`)
+	accountPage(w, 200, l.organization, "Invitation", `<div class="hero"><h1 class="headline">Invitation</h1></div>`+
+		`<div class="actions"><button class="btn default" data-step="invite">Create passkey</button></div><p class="muted" role="status"></p>`)
 }
 
 func (l *localIssuer) invited(token string) D {

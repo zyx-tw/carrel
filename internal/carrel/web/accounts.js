@@ -111,7 +111,7 @@ if (invite) {
       invite.hidden = true;
       show(done.message);
       const next = document.createElement("a");
-      next.className = "button";
+      next.className = "btn default";
       next.href = done.next;
       next.textContent = "Sign in";
       status.after(next);

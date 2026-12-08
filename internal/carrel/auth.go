@@ -174,6 +174,8 @@ type OAuth struct {
 	ClientSecretFile string
 	// Organization names whose accounts sign in, on the consent page.
 	Organization string
+	// Product is the main site (no_machines): its home is the product page.
+	Product bool
 	// local is Carrel as its own issuer, on a site with no issuer.
 	local    *localIssuer
 	locks    [64]sync.Mutex

@@ -17,8 +17,21 @@ func TestWebPreview(t *testing.T) {
 	if addr == "" {
 		t.Skip("set CARREL_PREVIEW to serve the pages")
 	}
-	p, _ := fixture(t)
+	p, b := fixture(t)
 	p.sshProbe = func(context.Context, D) bool { return true }
+	// CARREL_PREVIEW_SLOW makes inventories slow, to look at the skeletons.
+	if os.Getenv("CARREL_PREVIEW_SLOW") != "" {
+		b.call = func(r D, target string) (any, error) {
+			switch r["op"] {
+			case "inventory":
+				time.Sleep(3 * time.Second)
+				return baseInventory(), nil
+			case "storage_usage":
+				return []D{}, nil
+			}
+			return D{"status": "running"}, nil
+		}
+	}
 	p.wg.Add(1)
 	go p.Operations.Loop()
 	alice := person("alice", true)
@@ -72,5 +85,42 @@ func TestAccountsPreview(t *testing.T) {
 		app.ServeHTTP(w, r)
 	})}
 	go func() { time.Sleep(10 * time.Minute); _ = srv.Close() }()
+	_ = srv.ListenAndServe()
+}
+
+// TestMainSitePreview serves a main site (no_machines, orgs on) with made-up
+// organizations and members. CARREL_MAIN_PREVIEW is the address; set the
+// cookie __Host-carrel_session=preview.
+func TestMainSitePreview(t *testing.T) {
+	addr := os.Getenv("CARREL_MAIN_PREVIEW")
+	if addr == "" {
+		t.Skip("set CARREL_MAIN_PREVIEW to serve the pages")
+	}
+	app, _ := noMachinesApp(t)
+	p := app.Platform
+	p.Config.Orgs = &OrgsConfig{}
+	admin := person("carol", true)
+	e := p.execution(context.Background())
+	for _, o := range [][2]string{{"lab-a", "https://carrel.lab-a.example.org"}, {"lab-b", "https://carrel.lab-b.example.net"}} {
+		e.Admin("org_create", D{"name": o[0], "origin": o[1]}, admin)
+	}
+	// lab-a has claimed its code.
+	org := e.S.SiteGet(orgKind, "lab-a")
+	org["claimed_at"] = now()
+	e.S.SitePut(orgKind, "lab-a", org)
+	for _, who := range []D{person("alice", false), person("bob", false)} {
+		app.Call(context.Background(), "whoami", D{}, who)
+	}
+	p.Store.OAuthPut("web", digest("preview"), D{"access": "preview", "expires": time.Now().Unix() + 3600, "created": time.Now().Unix()}, webSessionTTL)
+	origin := p.Config.Origin
+	srv := &http.Server{Addr: addr, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Origin") != "" {
+			r.Header.Set("Origin", origin)
+		}
+		r.RemoteAddr, r.Host = "203.0.113.9:1234", "carrel.test"
+		app.ServeHTTP(w, r)
+	})}
+	go func() { time.Sleep(10 * time.Minute); _ = srv.Close() }()
+	t.Logf("serving %s", addr)
 	_ = srv.ListenAndServe()
 }

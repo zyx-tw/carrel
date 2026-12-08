@@ -95,7 +95,7 @@ func (a *App) compileSchemas() {
 }
 func (a *App) oauthRoutes(mux *http.ServeMux, origin, issuer string, ep *endpoints, local *localIssuer) {
 	p := a.Platform
-	oauth := &OAuth{Store: p.Store, Origin: origin, Issuer: issuer, ClientID: p.Config.OIDC.WithDefaults().ClientID, Hosted: []string{}, Verifier: a.verifier, endpoints: ep, HTTP: &http.Client{Timeout: 15 * time.Second, CheckRedirect: noRedirect}, ClientSecretFile: p.Config.OIDC.ClientSecretFile, Organization: p.Config.OrganizationName()}
+	oauth := &OAuth{Store: p.Store, Origin: origin, Issuer: issuer, ClientID: p.Config.OIDC.WithDefaults().ClientID, Hosted: []string{}, Verifier: a.verifier, endpoints: ep, HTTP: &http.Client{Timeout: 15 * time.Second, CheckRedirect: noRedirect}, ClientSecretFile: p.Config.OIDC.ClientSecretFile, Organization: p.Config.OrganizationName(), Product: p.Config.NoMachines}
 	oauth.Hosted = append(oauth.Hosted, p.Config.HostedRedirects...)
 	if local != nil {
 		oauth.local = local

@@ -124,7 +124,7 @@ func (h consoleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/console/") && !strings.Contains(r.URL.Path[9:], "/"):
 		h.begin(w, r, r.URL.Path[9:])
 	default:
-		consolePage(w, 404, "找不到這個頁面。")
+		h.page(w, 404, "找不到這個頁面。")
 	}
 }
 
@@ -141,7 +141,7 @@ func (h consoleHandler) link(id string) D {
 func (h consoleHandler) begin(w http.ResponseWriter, r *http.Request, token string) {
 	rec := h.link(digest(token))
 	if rec == nil {
-		consolePage(w, 404, "這個連結已失效：連結只能用一次，15 分鐘後過期。請重新產生。")
+		h.page(w, 404, "這個連結已失效：連結只能用一次，15 分鐘後過期。請重新產生。")
 		return
 	}
 	state, cookie, verifier := random(32), random(32), random(48)
@@ -159,19 +159,19 @@ func (h consoleHandler) finish(w http.ResponseWriter, r *http.Request, txn D, co
 	access, _ := tokens["access_token"].(string)
 	if err != nil || status != 200 || access == "" {
 		refusedExchange("authorization_code", tokens, status, err)
-		consolePage(w, 503, "登入服務暫時無法使用，請稍後再試。")
+		h.page(w, 503, "登入服務暫時無法使用，請稍後再試。")
 		return
 	}
 	who, err := h.o.Verifier.Verify(r.Context(), access)
 	if err != nil {
-		consolePage(w, 403, "無法確認你的 WinLab 身分。")
+		h.page(w, 403, "無法確認你的身分。")
 		return
 	}
 	h.p.writer.Lock()
 	defer h.p.writer.Unlock()
 	rec := h.link(str(txn["console"]))
 	if rec == nil {
-		consolePage(w, 404, "這個連結已失效。請重新產生。")
+		h.page(w, 404, "這個連結已失效。請重新產生。")
 		return
 	}
 	// Spent by any login, so nobody can try it twice.
@@ -179,14 +179,14 @@ func (h consoleHandler) finish(w http.ResponseWriter, r *http.Request, txn D, co
 	h.p.Store.Put("consoles", rec["id"], integer(rec["tenant_n"]), rec)
 	if rec["sub"] != who["sub"] {
 		h.p.Store.Log(str(who["sub"]), rec["tenant_n"], "console_open", D{"vmid": rec["vmid"]}, "forbidden")
-		consolePage(w, 403, "這個連結不是給這個帳號的。")
+		h.page(w, 403, "這個連結不是給這個帳號的。")
 		return
 	}
 	// The fresh identity must still reach the tenant (#1268): a project
 	// link outlives neither the project membership nor project tenants.
 	if !holdsTenant(h.p.Store, who, integer(rec["tenant_n"])) {
 		h.p.Store.Log(str(who["sub"]), rec["tenant_n"], "console_open", D{"vmid": rec["vmid"]}, "forbidden")
-		consolePage(w, 403, "你已不能使用這台機器所屬的租戶。")
+		h.page(w, 403, "你已不能使用這台機器所屬的租戶。")
 		return
 	}
 	session := random(32)
@@ -201,7 +201,7 @@ func (h consoleHandler) finish(w http.ResponseWriter, r *http.Request, txn D, co
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	fmt.Fprintf(w, `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/console/view"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Carrel 主控台</title><style>%s</style></head><body><header><span>WinLab</span><span aria-hidden="true">/</span><span>Carrel</span></header><main><p><a href="/console/view">開啟主控台</a></p></main></body></html>`, consentStyle)
+	fmt.Fprintf(w, `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/console/view"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Carrel 主控台</title><style>%s</style></head><body><header>%s</header><main><p><a href="/console/view">開啟主控台</a></p></main></body></html>`, consentStyle, consoleHeader(h.o.Organization))
 }
 
 func (h consoleHandler) session(r *http.Request) D {
@@ -215,12 +215,12 @@ func (h consoleHandler) session(r *http.Request) D {
 func (h consoleHandler) view(w http.ResponseWriter, r *http.Request) {
 	s := h.session(r)
 	if s == nil {
-		consolePage(w, 403, "主控台工作階段已結束。請重新產生連結。")
+		h.page(w, 403, "主控台工作階段已結束。請重新產生連結。")
 		return
 	}
 	m := h.p.Store.Get("machines", str(s["vmid"]))
 	if m == nil {
-		consolePage(w, 404, "這台機器已不存在。")
+		h.page(w, 404, "這台機器已不存在。")
 		return
 	}
 	nonce := random(16)
@@ -351,11 +351,11 @@ func keepAlive(ctx context.Context, c *websocket.Conn, every time.Duration) {
 // serialInUse holds the VMs whose serial console is open in this process.
 var serialInUse sync.Map
 
-func consolePage(w http.ResponseWriter, status int, message string) {
+func (h consoleHandler) page(w http.ResponseWriter, status int, message string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	fmt.Fprintf(w, `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Carrel 主控台</title><style>%s</style></head><body><header><span>WinLab</span><span aria-hidden="true">/</span><span>Carrel</span></header><main><p>%s</p></main></body></html>`, consentStyle, html.EscapeString(message))
+	fmt.Fprintf(w, `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Carrel 主控台</title><style>%s</style></head><body><header>%s</header><main><p>%s</p></main></body></html>`, consentStyle, consoleHeader(h.o.Organization), html.EscapeString(message))
 }
 
 // vncTicket is one session's VNC password: qm vncproxy sets it on the VM
@@ -367,4 +367,13 @@ func vncTicket() string {
 		b[i] = letters[int(b[i])%len(letters)]
 	}
 	return string(b[:8])
+}
+
+// consoleHeader names the organization before Carrel, as the consent page
+// does; a site with no organization name shows Carrel alone.
+func consoleHeader(organization string) string {
+	if organization == "" {
+		return "<span>Carrel</span>"
+	}
+	return "<span>" + html.EscapeString(organization) + `</span><span aria-hidden="true">/</span><span>Carrel</span>`
 }
