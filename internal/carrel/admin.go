@@ -374,6 +374,7 @@ func validateDimension(dim string) {
 		fail("invalid", "Quota dimension is not available")
 	}
 }
+
 // autoQuotaGrant is the approved request with an end date that carrel
 // approved by itself for the dimension, or nil.
 func (e *Execution) autoQuotaGrant(t D, dim, site string) D {
