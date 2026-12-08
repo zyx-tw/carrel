@@ -32,8 +32,8 @@ func TestAutoApproveQuota(t *testing.T) {
 		{D{"dimension": "vcpu", "amount": 25, "until": days(7)}, "pending", "at most 8"},
 		{D{"dimension": "vcpu", "amount": 24}, "pending", "Give until"},
 		{D{"dimension": "vcpu", "amount": 24, "until": days(31)}, "pending", "more than 30 days"},
-		{D{"dimension": "domains", "amount": 12, "until": days(7)}, "pending", "shared by the site"},
-		{D{"dimension": "ips", "amount": 12, "until": days(7)}, "pending", "shared by the site"},
+		{D{"dimension": "domains", "amount": 12, "until": days(7)}, "pending", "only by an admin"},
+		{D{"dimension": "ips", "amount": 12, "until": days(7)}, "pending", "only by an admin"},
 		{D{"dimension": "vcpu", "amount": 24, "until": days(7)}, "approved", ""},
 		// The grant above controls vCPU until it ends.
 		{D{"dimension": "vcpu", "amount": 26, "until": days(7)}, "pending", "already controls"},
@@ -66,6 +66,12 @@ func TestAutoApproveQuota(t *testing.T) {
 	if q := obj(p.Store.TenantN(1)["quota"]); num(q["vcpu"]) != 16 || num(q["memory_mb"]) != 32768 {
 		t.Fatalf("limits after the end date: %v", q)
 	}
+	// A raise carrel gave cannot be renewed by itself at once.
+	again := obj(ask(alice, D{"dimension": "vcpu", "amount": 24, "until": days(7)})["request"])
+	if again["status"] != "pending" || !strings.Contains(str(again["review"]), "last 60 days") {
+		t.Errorf("renewal right after the end date: %v", again)
+	}
+	app.Call(ctx, "request_reject", D{"request_id": again["id"]}, admin)
 	// A limit an admin set below the default stays with an admin.
 	bobT := p.Store.Tenant("user:bob")
 	limits := obj(bobT["quota"])
@@ -76,8 +82,29 @@ func TestAutoApproveQuota(t *testing.T) {
 		t.Errorf("raise over a lowered limit: %v", low)
 	}
 	app.Call(ctx, "request_reject", D{"request_id": low["id"]}, admin)
+	// An admin's limit ends a grant carrel gave: nothing is restored later.
+	raised := obj(ask(bob, D{"dimension": "vcpu", "amount": 20, "until": days(7)})["request"])
+	if raised["status"] != "approved" {
+		t.Fatalf("bob's raise: %v", raised)
+	}
+	if r := app.Call(ctx, "quota_update", D{"tenant": "bob", "dimension": "vcpu", "amount": 2}, admin); r["ok"] != true {
+		t.Fatalf("quota_update over an automatic grant: %v", r)
+	}
+	if got := p.Store.Get("requests", str(raised["id"])); got["status"] != "superseded" {
+		t.Errorf("the automatic grant after quota_update: %v", got)
+	}
+	p.execution(ctx).ExpireGrants()
+	if q := obj(p.Store.Tenant("user:bob")["quota"]); num(q["vcpu"]) != 2 {
+		t.Errorf("bob's vCPU after quota_update: %v", q["vcpu"])
+	}
+	// An admin's own grant with an end date still blocks quota_update.
+	asked := obj(ask(bob, D{"dimension": "memory_mb", "amount": 65536, "until": days(7)})["request"])
+	app.Call(ctx, "request_approve", D{"request_id": asked["id"]}, admin)
+	if r := app.Call(ctx, "quota_update", D{"tenant": "bob", "dimension": "memory_mb", "amount": 1024}, admin); r["ok"] == true {
+		t.Errorf("quota_update over an admin's grant: %v", r)
+	}
 	// A dry run says what would happen.
-	dry := app.Call(ctx, "quota_request", D{"dimension": "vcpu", "amount": 20, "until": days(3), "reason": "a course project", "dry_run": true}, bob)
+	dry := app.Call(ctx, "quota_request", D{"dimension": "disk_gb", "amount": 250, "until": days(3), "reason": "a course project", "dry_run": true}, bob)
 	if dry["approval"] != "automatic" {
 		t.Errorf("dry run: %v", dry)
 	}

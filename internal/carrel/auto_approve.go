@@ -188,7 +188,7 @@ func (e *Execution) quotaReview(r, t D) string {
 	most := num(DefaultQuota[dim]) * autoQuotaShare
 	switch {
 	case !autoQuotaDims[dim]:
-		return "Quota " + dim + " is shared by the site; an admin decides"
+		return "Quota " + dim + " is raised only by an admin"
 	case site != "":
 		return "A site's own quota is decided by an admin"
 	case str(r["until"]) == "":
@@ -202,6 +202,8 @@ func (e *Execution) quotaReview(r, t D) string {
 		return fmt.Sprintf("The increase is %g; carrel grants at most %g (half the default limit of %s) by itself, an admin decides on more", amount-current, most, dim)
 	case e.expiringGrant(t, dim, site):
 		return "An end date already controls " + dim + "; an admin decides"
+	case e.recentAutoQuota(t, dim):
+		return fmt.Sprintf("Carrel raised %s by itself in the last %d days; an admin decides on another raise", dim, 2*autoQuotaDays)
 	}
 	return e.roomFor(dim, amount-current)
 }
@@ -211,6 +213,15 @@ func (e *Execution) quotaReview(r, t D) string {
 func (e *Execution) expiringGrant(t D, dim, site string) bool {
 	return find(e.S.Objects("requests", integer(t["n"])), func(r D) bool {
 		return r["status"] == "approved" && str(r["until"]) != "" && r["dimension"] == dim && str(r["site"]) == site
+	}) != nil
+}
+
+// recentAutoQuota reports whether carrel raised the dimension by itself in
+// the last 2 * autoQuotaDays days, so a raise cannot be renewed for ever.
+func (e *Execution) recentAutoQuota(t D, dim string) bool {
+	since := float64(time.Now().AddDate(0, 0, -2*autoQuotaDays).Unix())
+	return find(e.S.Objects("requests", integer(t["n"])), func(r D) bool {
+		return r["kind"] == "quota" && r["dimension"] == dim && r["decided_by"] == autoApprover && num(r["created_at"]) >= since
 	}) != nil
 }
 

@@ -505,11 +505,14 @@ only when all of these hold:
 - the current limit is at least the default (a tenant an admin set lower stays with an admin), and
   the new total adds at most half the dimension's default limit (8 vCPU, 16384 MiB, 100 GiB);
 - `until` is given and at most 30 days ahead, so the raise ends by itself;
-- it names no site, and no other end date already controls the dimension;
+- it names no site, no other end date already controls the dimension, and carrel raised that
+  dimension by itself no more than once in the last 60 days, so a raise is not renewed for ever;
 - every node answers, storage is at the `ok` watermark, and the room left to allocate on the
   lab sites covers the increase.
 
-The grant ends like an admin's: on `until` the previous limit comes back.
+The grant ends like an admin's: on `until` the previous limit comes back. An admin's
+`quota_update` on the dimension ends such a grant at once (its request reads `superseded`) and
+nothing is restored later; an admin's own grant with an end date still refuses `quota_update`.
 
 ### 5.3 Requests
 
