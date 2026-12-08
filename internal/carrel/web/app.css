@@ -13,7 +13,7 @@
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.24 0.012 60 / 12%); --input: oklch(0.24 0.012 60 / 18%); --ring: oklch(0.24 0.012 60);
   --data-low: oklch(0.72 0.15 150); --data-mid: oklch(0.78 0.15 80); --data-high: oklch(0.68 0.19 25);
-  --gutter: .75rem; --radius-control: 10px; --radius-inner: 6px;
+  --gutter: .75rem; --bar: calc(var(--gutter) * 2 + 1.75rem); --radius-control: 10px; --radius-inner: 6px;
   --shadow-window: 0 12px 32px -8px oklch(0.24 0.012 60 / 18%), 0 4px 8px -4px oklch(0.24 0.012 60 / 10%);
   --ease: cubic-bezier(.22, 1, .36, 1);
 }
@@ -83,12 +83,15 @@ main { flex: 1; width: 100%; margin-inline: auto; max-width: 36rem; padding: 11r
 main.wide { max-width: none; }
 @media (width >= 64rem) { main.wide { max-width: 72rem; } }
 /* A spotlight page: one thing, centered on both axes. */
-main.spotlight { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding-block: 5rem; }
+/* It fills the screen under the corner bar and scrolls only when its content
+   is taller. */
+main.spotlight { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding-block: var(--bar) 0; }
 main.spotlight .actions { justify-content: center; }
 /* The main site's home: the name and Install fill the first screen, centered
    on both axes; the sections below stay in the centered column. */
-main.home { padding-top: 0; }
-main.home .first { min-height: 100svh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 2.5rem; padding-block: 5rem; }
+main.home { padding-block: var(--bar) 0; }
+main.home .first { min-height: calc(100dvh - var(--bar)); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 2.5rem; padding-block: 1.5rem; }
+main.home .groups { padding-bottom: 9rem; }
 main.home .first .hero + * { margin-top: 0; }
 main.home .first .actions { justify-content: center; }
 /* A copy button says "Copied" in place of its label. */
