@@ -66,7 +66,7 @@ func (e *Execution) FileRequest(k requestKind, a, w, t D) D {
 		}
 		e.Put("requests", r["id"], n, r)
 		if k.review != nil {
-			r = e.autoApprove(r, t, func() string { return k.review(e, r, t) }, func(a, w D) D { return k.approve(e, a, w, r, t) })
+			r = e.autoApprove(r, t, func() string { return k.review(e, r, t) }, func(r, a, w D) D { return k.approve(e, a, w, r, t) })
 		}
 	} else {
 		r = without(r, "id", "tenant_n", "actor", "created_at")

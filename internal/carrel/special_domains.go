@@ -310,7 +310,7 @@ func (e *Execution) checkGrantOverlap(t D, kind, name, ignore, ignoreGrant, zone
 		recorded := str(r["name"])
 		// The owner record that proves this very name is the tenant's
 		// (auto_approve.go) sits under a wildcard's base; it is no name.
-		owner := r["type"] == "TXT" && recorded == ownerRecordName(kind, name)
+		owner := r["type"] == "TXT" && recorded == ownerRecordName(kind, name) && strings.Trim(str(r["content"]), `"`) == ownerRecordValue(t)
 		if covering(kind) && !owner && under(recorded, strings.TrimPrefix(name, "*.")) && recorded != strings.TrimPrefix(name, "*.") && recorded != name {
 			// A wildcard never covers a name that belongs to someone else.
 			fail("conflict", "The wildcard would cover an existing name: "+recorded, D{"recovery": "revise_request"})

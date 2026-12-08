@@ -2,6 +2,7 @@ package carrel
 
 import (
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 )
@@ -46,6 +47,7 @@ var sensitivePorts = []int{
 	1433, 1521, 2049, 2375, 2376, 2379, 2380, 3306, 3389, 4369, 5432, 5672,
 	5900, 5901, 5984, 5985, 5986, 6379, 6443, 7001, 8086, 9000, 9042, 9092,
 	9200, 9300, 10250, 10255, 11211, 15672, 27017, 27018, 50000,
+	2181, 2377, 8200, 8500, 8888, 11434,
 }
 
 // sensitivePort reports whether a public port needs an admin's look.
@@ -74,7 +76,7 @@ func (e *Execution) domainReview(r, t D) string {
 	switch {
 	case zone == "" || zone == specialZone || under(base, specialZone) || under(name, specialZone):
 		return "Names in " + specialZone + " are shared by the lab; an admin decides"
-	case under(base, e.P.Config.OriginHost()):
+	case e.platformName(base):
 		return "This name belongs to the platform; an admin decides"
 	case boolean(r["existing_record"]):
 		return "The name already has records; an admin decides whether to adopt them"
@@ -88,6 +90,17 @@ func (e *Execution) domainReview(r, t D) string {
 		return ""
 	}
 	return fmt.Sprintf("The zone %s is shared; add a TXT record %s with the value %s to approve it without an admin, or wait for an admin", zone, ownerRecordName(kind, name), ownerRecordValue(t))
+}
+
+// platformName reports whether a name is, sits under, or (as a wildcard's
+// base) sits over one of the control plane's own hosts.
+func (e *Execution) platformName(base string) bool {
+	for _, host := range []string{e.P.Config.OriginHost(), publicHost} {
+		if host != "" && (under(base, host) || under(host, base)) {
+			return true
+		}
+	}
+	return false
 }
 
 // ownerRecordHeld reports whether the zone holds the owner record for tenant
@@ -124,14 +137,24 @@ func (e *Execution) portReview(r, t D) string {
 // with the approval an admin would run. A review, or an approval that fails
 // (the platform cannot serve the name now), leaves the request pending with
 // the reason in "review".
-func (e *Execution) autoApprove(r, t D, review func() string, approve func(a, w D) D) D {
+func (e *Execution) autoApprove(r, t D, review func() string, approve func(r, a, w D) D) D {
 	why := review()
 	if why == "" {
-		problem := attempt(func() { approve(D{}, D{"sub": autoApprover}) })
+		// The approval writes into the request it is given before its
+		// transaction commits; a copy keeps a failed commit out of r.
+		problem := attempt(func() { approve(clone(r), D{}, D{"sub": autoApprover}) })
 		if problem == nil {
 			return e.S.Get("requests", str(r["id"]))
 		}
-		why = "Automatic approval failed (" + describe(problem) + "); an admin decides"
+		// Only a refusal's own message reaches the member; anything else
+		// is the platform's and goes to the log.
+		reason := "the platform could not record it"
+		if f, ok := problem.(Failure); ok {
+			reason = f.Error()
+		} else {
+			slog.Warn("auto_approve_failed", "request", r["id"], "error", describe(problem))
+		}
+		why = "Automatic approval failed (" + reason + "); an admin decides"
 	}
 	r["review"] = why
 	e.Put("requests", r["id"], integer(r["tenant_n"]), r)

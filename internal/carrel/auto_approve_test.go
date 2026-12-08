@@ -9,6 +9,7 @@ package carrel
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -50,6 +51,7 @@ func TestAutoApprove(t *testing.T) {
 	txt("_carrel-owner.forged.shared.example", "carrel-tenant=alice", "carrel:acme")
 	txt("_carrel-owner.app.sub.winlab.tw", "carrel-tenant=alice", "")
 	txt("_carrel-owner.wild.shared.example", "carrel-tenant=alice", "")
+	txt("_carrel-owner.bobs.shared.example", "carrel-tenant=bob", "")
 
 	for _, c := range []struct {
 		name, kind, want, review string
@@ -60,6 +62,8 @@ func TestAutoApprove(t *testing.T) {
 		{"mine.shared.example", "exact", "approved", ""},
 		{"*.wild.shared.example", "wildcard", "approved", ""},
 		{"theirs.shared.example", "exact", "pending", "_carrel-owner.theirs.shared.example"},
+		// bob's proof under alice's wildcard is someone else's name.
+		{"*.bobs.shared.example", "wildcard", "refused", ""},
 		{"forged.shared.example", "exact", "pending", "carrel-tenant=alice"},
 		{"open.shared.example", "exact", "pending", "carrel-tenant=alice"},
 		{"app.sub.winlab.tw", "exact", "pending", "shared by the lab"},
@@ -68,10 +72,16 @@ func TestAutoApprove(t *testing.T) {
 		{"winlab.tw", "exact", "pending", "shared by the lab"},
 	} {
 		dry := g.call("d", "domain_request", D{"name": c.name, "kind": c.kind, "reason": "a name", "dry_run": true}, alice)
-		if (dry["approval"] == "automatic") != (c.want == "approved") {
+		if c.want != "refused" && (dry["approval"] == "automatic") != (c.want == "approved") {
 			t.Errorf("%s dry run: %v", c.name, dry)
 		}
 		r := g.call("d", "domain_request", D{"name": c.name, "kind": c.kind, "reason": "a name"}, alice)
+		if c.want == "refused" {
+			if r["ok"] == true {
+				t.Errorf("%s was accepted: %v", c.name, r)
+			}
+			continue
+		}
 		req := obj(r["request"])
 		if req["status"] != c.want || !strings.Contains(str(req["review"]), c.review) {
 			t.Errorf("%s: status %v review %q, want %s %q", c.name, req["status"], req["review"], c.want, c.review)
@@ -107,6 +117,7 @@ func TestAutoApprove(t *testing.T) {
 		{3306, "pending", "well-known"},
 		{1000, "pending", "well-known"},
 		{6443, "pending", "well-known"},
+		{11434, "pending", "well-known"},
 		{25566, "approved", ""},
 		{25567, "approved", ""},
 		{25568, "approved", ""},
@@ -121,6 +132,37 @@ func TestAutoApprove(t *testing.T) {
 		}
 		if c.want == "pending" {
 			g.call("p", "request_reject", D{"request_id": req["id"]}, admin)
+		}
+	}
+}
+
+// TestAutoApproveFailureKeepsPending: an approval that writes into the
+// request and then fails, as a failed commit does, leaves the request
+// pending with only a public reason, and the platform's error out of it.
+func TestAutoApproveFailureKeepsPending(t *testing.T) {
+	p, _ := fixture(t)
+	e := p.execution(context.Background())
+	r := D{"id": "r1", "tenant_n": 1, "kind": "port", "status": "pending", "public_port": 25565}
+	e.Put("requests", "r1", 1, r)
+	for _, c := range []struct {
+		panic any
+		want  string
+	}{
+		{errors.New("constraint failed: injected"), "the platform could not record it"},
+		{Failure{D{"error": D{"code": "conflict", "message": "This public port is already granted"}}}, "This public port is already granted"},
+	} {
+		out := e.autoApprove(clone(r), D{"n": 1}, func() string { return "" }, func(given, a, w D) D {
+			given["status"], given["grant"], given["decided_by"] = "approved", "g1", autoApprover
+			panic(c.panic)
+		})
+		stored := p.Store.Get("requests", "r1")
+		for _, got := range []D{out, stored} {
+			if got["status"] != "pending" || got["grant"] != nil || got["decided_by"] != nil {
+				t.Errorf("a failed approval left %v", got)
+			}
+			if review := str(got["review"]); !strings.Contains(review, c.want) || strings.Contains(review, "injected") {
+				t.Errorf("review = %q, want %q", review, c.want)
+			}
 		}
 	}
 }
