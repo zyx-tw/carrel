@@ -28,6 +28,10 @@ type sitePage struct {
 	MainClass string // "", "spotlight" or "wide"
 	Script    string // a module of the site's own, such as /web/home.js
 	BodyAttrs string // data-* attributes for the script, already escaped
+	Head      string // more of <head>, already escaped
+	// NoReferrer sends no Referer from this page: for a page whose links
+	// carry a token.
+	NoReferrer bool
 }
 
 // pageCSP lets a page load its own style, fonts and script and talk to its
@@ -41,6 +45,9 @@ func writePage(w http.ResponseWriter, organization string, p sitePage) {
 	// same-origin, not no-referrer: under no-referrer a browser sends the
 	// Sign out form with Origin: null, which the origin check refuses.
 	w.Header().Set("Referrer-Policy", "same-origin")
+	if p.NoReferrer {
+		w.Header().Set("Referrer-Policy", "no-referrer")
+	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -69,7 +76,7 @@ func writePage(w http.ResponseWriter, organization string, p sitePage) {
 			fmt.Fprintf(&trail, `<li><span class="cornerlink">%s</span></li>`, label)
 		}
 	}
-	head := `<link rel="stylesheet" href="/web/app.css?v=` + webVersion + `">`
+	head := `<link rel="stylesheet" href="/web/app.css?v=` + webVersion + `">` + p.Head
 	if p.Script != "" {
 		head += `<script type="module" src="` + html.EscapeString(p.Script) + `"></script>`
 	}

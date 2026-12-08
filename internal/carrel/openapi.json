@@ -375,8 +375,8 @@
         "x-carrel-audience": "public",
         "summary": "End the site's own session: the issuer revokes its refresh token and the cookie is dropped. Only from the site's own pages",
         "responses": {
-          "303": {
-            "description": "To the home page"
+          "200": {
+            "description": "A page that continues to the issuer's sign-out, or says the visitor is signed out"
           },
           "403": {
             "description": "Another origin"
