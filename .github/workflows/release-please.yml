@@ -163,17 +163,22 @@ jobs:
     permissions:
       contents: write
     steps:
+      # No token in .git/config: the container runs third-party package
+      # scripts, and it gets only scripts/ besides.
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.release-please.outputs.tag_name }}
+          persist-credentials: false
       - name: Build and upload carrel-installer-amd64.iso
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.release-please.outputs.tag_name }}
+          # debian:trixie, pinned: the image that builds the public ISO.
+          IMAGE: debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$(git rev-parse "$TAG^{commit}")"
-          docker run --rm -v "$PWD:/w:ro" -v "$RUNNER_TEMP/iso:/out" -w /w debian:trixie \
+          docker run --rm -v "$PWD/scripts:/w/scripts:ro" -v "$RUNNER_TEMP/iso:/out" -w /w "$IMAGE" \
             bash scripts/release-install-image.sh "$TAG" /out
           gh release upload "$TAG" "$RUNNER_TEMP/iso/carrel-installer-amd64.iso" \
             "$RUNNER_TEMP/iso/carrel-installer-amd64.iso.sha256" --clobber

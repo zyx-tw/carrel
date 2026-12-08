@@ -187,6 +187,11 @@ func (p *endpoints) lookup(issuer, name string) (string, bool) {
 		if doc != nil && (name == "revocation_endpoint" || name == "end_session_endpoint") {
 			return "", false
 		}
+		// Sign-out sends the browser there with the ID token: only an
+		// address the provider published, never a guessed one.
+		if name == "end_session_endpoint" {
+			return "", false
+		}
 	}
 	return issuer + "/protocol/openid-connect/" + keycloakPaths[name], true
 }

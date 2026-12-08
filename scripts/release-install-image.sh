@@ -4,7 +4,7 @@
 # ISO, with make-install-image.sh and no flags, so the image asks every
 # question on its screens.
 #
-#   docker run --rm -v "$PWD:/w" -w /w debian:trixie \
+#   docker run --rm -v "$PWD/scripts:/w/scripts:ro" -w /w debian:trixie \
 #       bash scripts/release-install-image.sh v0.52.0 out
 #
 # It writes out/carrel-installer-amd64.iso and its .sha256. The name is the
