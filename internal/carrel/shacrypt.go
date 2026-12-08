@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// The root account (#1622) may hold the root password's crypt hash, as an
+// The root account (#1627) may hold the root password's crypt hash, as an
 // agent-mode install gives it (root_password_hash): SHA-crypt, $6$ for
 // SHA-512 and $5$ for SHA-256, as Ulrich Drepper specified it and as
 // glibc's crypt and openssl passwd -6 write it.

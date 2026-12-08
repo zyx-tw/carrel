@@ -192,7 +192,7 @@ func InviteAccount(store *Store, cfg Config, name string, admin bool) (result D,
 	return result, nil
 }
 
-// rootAccount is the site's own account (#1622): the install makes it with
+// rootAccount is the site's own account (#1627): the install makes it with
 // the root password, an admin for good. No tool or page revokes it, invites
 // it anew or takes it out of admins; only the control plane host sets its
 // password (carrel -root-password). Nobody else may take the name.

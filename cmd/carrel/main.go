@@ -35,7 +35,7 @@ func main() {
 	dryRun := flag.Bool("dry-run", false, "With -reseal-service-values: only count, change nothing")
 	invite := flag.String("invite-account", "", "On a site with no issuer: print a one-time link that sets up a passkey for this Carrel account, creating it if new; the way to the first admin")
 	inviteAdmin := flag.Bool("admin", false, "With -invite-account: make the account an admin")
-	rootPassword := flag.Bool("root-password", false, "On a site with no issuer: read a password on stdin and give it to the root account, making the account if it is new (#1622)")
+	rootPassword := flag.Bool("root-password", false, "On a site with no issuer: read a password on stdin and give it to the root account, making the account if it is new (#1627)")
 	rootHash := flag.Bool("root-password-hash", false, "As -root-password, but stdin holds the root password's SHA-crypt hash ($6$ or $5$), as the install image hands it over")
 	checkConfig := flag.Bool("check-config", false, "Read and check the configuration, then exit; the installer runs it before it stops the running release (#1251)")
 	flag.Parse()
