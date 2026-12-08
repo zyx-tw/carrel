@@ -47,6 +47,8 @@ func NewApp(p *Platform, verifier IdentityVerifier) *App {
 	var local *localIssuer
 	if issuer == "" {
 		local = newLocalIssuer(p.Store, origin, p.Config.OIDC.WithDefaults().ClientID, p.Config.OrganizationName(), p.Config.TrustedProxy)
+		// Carrel Auth (#1615): the same accounts, as an OpenID Provider.
+		local.provider = newProvider(p.Store, origin)
 		issuer, ep = local.issuer, nil
 		if verifier == nil {
 			verifier = localVerifier{p.Store}
@@ -101,6 +103,7 @@ func (a *App) oauthRoutes(mux *http.ServeMux, origin, issuer string, ep *endpoin
 	if local != nil {
 		oauth.local = local
 		local.routes(mux)
+		local.provider.routes(mux)
 	}
 	console := consoleHandler{p: p, o: oauth}
 	oauth.Console = console.finish
@@ -267,7 +270,7 @@ func (a *App) oauthRateLimit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// /signin writes a state, as /oauth/authorize does.
 		// A passkey step (accounts.go) writes a ceremony, and a sign-up an account.
-		if strings.HasPrefix(r.URL.Path, "/oauth/") || r.URL.Path == "/signin" || (strings.HasPrefix(r.URL.Path, "/accounts/") && r.Method == "POST") {
+		if strings.HasPrefix(r.URL.Path, "/oauth/") || r.URL.Path == "/signin" || r.URL.Path == "/accounts/authorize" || (strings.HasPrefix(r.URL.Path, "/accounts/") && r.Method == "POST") {
 			// Per client address: one noisy client cannot lock everyone out of login.
 			a.mu.Lock()
 			minute := time.Now().Unix() / 60

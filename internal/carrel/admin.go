@@ -167,6 +167,8 @@ func (e *Execution) Admin(tool string, a, w D) D {
 		return e.upgradeUpdate(a, w)
 	case "account_list", "account_create", "account_approve", "account_reject", "account_revoke":
 		return e.accountTool(tool, a, w)
+	case "client_list", "client_create", "client_delete":
+		return e.clientTool(tool, a, w)
 	case "site_access_update":
 		return e.SiteAccessSet(a)
 	case "machine_unfence":

@@ -2172,7 +2172,7 @@
     "/accounts/signin": {
       "get": {
         "x-carrel-audience": "public",
-        "summary": "The sign-in page Carrel shows as its own issuer: one passkey button. Only Carrel's own callback may receive the code. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys.",
+        "summary": "The sign-in page Carrel shows as its own issuer: a password form and a passkey button. With request=<id> it serves an authorization request of Carrel Auth, and a browser that already signed in goes straight back. Only on a site with no issuer, which signs people in with Carrel accounts.",
         "responses": {
           "200": {
             "description": "The page"
@@ -2184,7 +2184,7 @@
       },
       "post": {
         "x-carrel-audience": "public",
-        "summary": "A passkey sign-in step from that page, as JSON: without credential it returns the options and a ceremony, with one it returns the callback address with a code. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys.",
+        "summary": "A sign-in step from that page, as JSON: a username and password, or a passkey (without credential it returns the options and a ceremony, with one the callback address). Only on a site with no issuer, which signs people in with Carrel accounts.",
         "responses": {
           "200": {
             "description": "Options, or the callback address"
@@ -2227,7 +2227,7 @@
     "/accounts/invite": {
       "get": {
         "x-carrel-audience": "public",
-        "summary": "An invitation: one button sets up the account's passkey. The link is /accounts/invite#<token>: the token stays in the fragment and the page posts it. Used once, expires after 48 hours. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys.",
+        "summary": "An invitation: one button sets up the account's passkey, and a form sets a password instead. The link is /accounts/invite#<token>: the token stays in the fragment and the page posts it. Used once, expires after 48 hours. Only on a site with no issuer, which signs people in with Carrel accounts.",
         "responses": {
           "200": {
             "description": "The page"
@@ -2236,7 +2236,7 @@
       },
       "post": {
         "x-carrel-audience": "public",
-        "summary": "The invitation's passkey step, as JSON with the token in the body: options first, then the passkey, which replaces the account's old ones and activates it. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys.",
+        "summary": "The invitation step, as JSON with the token in the body: with password it sets the password (12 to 256 characters) and activates the account; otherwise options first, then the passkey, which replaces the account's old ones and activates it. Only on a site with no issuer, which signs people in with Carrel accounts.",
         "responses": {
           "200": {
             "description": "Options, or a message"
@@ -2259,6 +2259,152 @@
             "description": "To the fragment form"
           }
         }
+      }
+    },
+    "/accounts/.well-known/openid-configuration": {
+      "get": {
+        "summary": "OpenID Provider discovery document. Carrel Auth, the built-in OpenID provider, at the issuer <origin>/accounts.",
+        "responses": {
+          "200": {
+            "description": "The discovery document"
+          }
+        },
+        "x-carrel-audience": "public"
+      }
+    },
+    "/.well-known/oauth-authorization-server/accounts": {
+      "get": {
+        "summary": "OAuth authorization server metadata (RFC 8414), at the path inserted before the issuer path. Carrel Auth, the built-in OpenID provider, at the issuer <origin>/accounts.",
+        "responses": {
+          "200": {
+            "description": "The metadata"
+          }
+        },
+        "x-carrel-audience": "public"
+      }
+    },
+    "/accounts/keys": {
+      "get": {
+        "summary": "The public keys that sign ID tokens, as a JWK set. Carrel Auth, the built-in OpenID provider, at the issuer <origin>/accounts.",
+        "responses": {
+          "200": {
+            "description": "The key set"
+          }
+        },
+        "x-carrel-audience": "public"
+      }
+    },
+    "/accounts/authorize": {
+      "get": {
+        "summary": "Authorization endpoint: checks the request, then sends the browser to the sign-in page, or back to the client when a session already covers it. Carrel Auth, the built-in OpenID provider, at the issuer <origin>/accounts.",
+        "responses": {
+          "302": {
+            "description": "To the sign-in page or the client"
+          },
+          "400": {
+            "description": "Not a valid request"
+          }
+        },
+        "x-carrel-audience": "public"
+      },
+      "post": {
+        "summary": "Authorization endpoint, with the request as a form. Carrel Auth, the built-in OpenID provider, at the issuer <origin>/accounts.",
+        "responses": {
+          "302": {
+            "description": "To the sign-in page or the client"
+          },
+          "400": {
+            "description": "Not a valid request"
+          }
+        },
+        "x-carrel-audience": "public"
+      }
+    },
+    "/accounts/authorize/callback": {
+      "get": {
+        "summary": "Where the sign-in page returns: sends the browser to the client with a code. Carrel Auth, the built-in OpenID provider, at the issuer <origin>/accounts.",
+        "responses": {
+          "302": {
+            "description": "To the client"
+          }
+        },
+        "x-carrel-audience": "public"
+      }
+    },
+    "/accounts/oauth/token": {
+      "post": {
+        "summary": "Token endpoint: authorization code with PKCE, and refresh tokens, which rotate on every use. Carrel Auth, the built-in OpenID provider, at the issuer <origin>/accounts.",
+        "responses": {
+          "200": {
+            "description": "Tokens"
+          },
+          "400": {
+            "description": "An OAuth error"
+          },
+          "401": {
+            "description": "Wrong client credentials"
+          }
+        },
+        "x-carrel-audience": "public"
+      }
+    },
+    "/accounts/oauth/introspect": {
+      "post": {
+        "summary": "Token introspection (RFC 7662), for the client the token belongs to. Carrel Auth, the built-in OpenID provider, at the issuer <origin>/accounts.",
+        "responses": {
+          "200": {
+            "description": "Whether the token is active, and its claims"
+          }
+        },
+        "x-carrel-audience": "public"
+      }
+    },
+    "/accounts/userinfo": {
+      "get": {
+        "summary": "The claims of the account an access token belongs to. Carrel Auth, the built-in OpenID provider, at the issuer <origin>/accounts.",
+        "responses": {
+          "200": {
+            "description": "Claims"
+          },
+          "401": {
+            "description": "No valid token"
+          }
+        },
+        "x-carrel-audience": "public"
+      },
+      "post": {
+        "summary": "The same claims, with the token in a form. Carrel Auth, the built-in OpenID provider, at the issuer <origin>/accounts.",
+        "responses": {
+          "200": {
+            "description": "Claims"
+          },
+          "401": {
+            "description": "No valid token"
+          }
+        },
+        "x-carrel-audience": "public"
+      }
+    },
+    "/accounts/revoke": {
+      "post": {
+        "summary": "Token revocation (RFC 7009). Carrel Auth, the built-in OpenID provider, at the issuer <origin>/accounts.",
+        "responses": {
+          "200": {
+            "description": "Revoked, or the token was not valid"
+          }
+        },
+        "x-carrel-audience": "public"
+      }
+    },
+    "/accounts/end_session": {
+      "get": {
+        "summary": "RP-initiated logout: ends the provider session, then returns to a registered address. Carrel Auth, the built-in OpenID provider, at the issuer <origin>/accounts.",
+        "responses": {
+          "302": {
+            "description": "To the client or the sign-in page"
+          }
+        },
+        "x-carrel-audience": "public"
       }
     }
   }

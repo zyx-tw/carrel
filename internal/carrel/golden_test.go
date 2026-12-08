@@ -529,6 +529,9 @@ func goldenScenario(g *goldenRun) {
 	for _, tool := range accountTools[1:] {
 		call("admin", tool, D{"username": "bob"}, admin)
 	}
+	call("admin", "client_list", D{}, admin)
+	call("admin", "client_create", D{"name": "portal", "redirect_uris": []any{"https://portal.example/cb"}}, admin)
+	call("admin", "client_delete", D{"client_id": "carrel-0000000000000000"}, admin)
 
 	call("apps", "app_create", D{"machine": "web", "name": "site", "repo": "alice/site", "start": "./run", "port": 8080, "dry_run": true}, alice)
 	call("apps", "app_create", D{"machine": "web", "name": "site", "repo": "alice/site", "start": "./run", "port": 8080}, alice)
