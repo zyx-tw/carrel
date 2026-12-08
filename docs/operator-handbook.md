@@ -156,9 +156,26 @@ network that has DHCP and reaches the internet, with no public address. The stic
 question before it erases a disk, then installs Proxmox VE, the node side and the control plane
 by itself: nobody waits at the keyboard after the questions.
 
-### 1. Make the image
+### 1. Get the image
 
-On a Debian or Proxmox VE host with `proxmox-auto-install-assistant`, `xorriso`, `zstd` and `cpio`:
+Every release carries the image: `carrel-installer-amd64.iso`, with its SHA-256 in
+`carrel-installer-amd64.iso.sha256`. Download both from
+[the latest release](https://github.com/zyx-tw/carrel/releases/latest) and check the image:
+
+```sh
+base=https://github.com/zyx-tw/carrel/releases/latest/download
+curl -fLO $base/carrel-installer-amd64.iso
+curl -fLO $base/carrel-installer-amd64.iso.sha256
+sha256sum -c carrel-installer-amd64.iso.sha256
+```
+
+Check: it prints `carrel-installer-amd64.iso: OK`. The first line of each install screen names
+the release the image installs.
+
+#### Make the image yourself
+
+To add a root key, or to pin another release, make the image on a Debian or Proxmox VE host
+with `proxmox-auto-install-assistant`, `xorriso`, `zstd` and `cpio`:
 
 ```sh
 tag=v0.47.0
@@ -178,12 +195,16 @@ The image pins 2 things of that release, as they are on the day it is made:
 Check: it prints `carrel-v0.47.0.iso`, those 2 digests and the SHA-256 of the image. Check the
 Proxmox ISO against
 [its published checksum](https://enterprise.proxmox.com/iso/SHA256SUMS) first.
+`--ssh-key root.pub` adds a public key that signs in as root; `--country`, `--timezone`,
+`--keyboard` and `--fqdn` set what the Proxmox installer would ask.
+`scripts/release-install-image.sh` is how a release makes its own image, in a `debian:trixie`
+container.
+
+#### Write the stick
 
 Write the image to a stick of 2 GB or more as a raw image: `dd`, or the "DD image" mode of a
 writing tool. A tool that copies the files onto its own file system (Rufus in ISO mode, Ventoy)
 makes a stick the image does not start from.
-`--ssh-key root.pub` adds a public key that signs in as root; `--country`, `--timezone`,
-`--keyboard` and `--fqdn` set what the Proxmox installer would ask.
 
 ### 2. Answer the questions
 

@@ -2,6 +2,8 @@ package carrel
 
 import (
 	"net/http"
+	"os"
+	"path"
 	"regexp"
 	"strings"
 	"testing"
@@ -50,7 +52,7 @@ func TestTheHandbooksAreMainSitePages(t *testing.T) {
 		}
 		pages[path] = body
 	}
-	if !strings.Contains(pages["/self-host"], releases) || !strings.Contains(pages["/self-host"], "Make the image") {
+	if !strings.Contains(pages["/self-host"], `href="`+installImage+`"`) || !strings.Contains(pages["/self-host"], "Get the image") {
 		t.Fatalf("self-host: %s", pages["/self-host"])
 	}
 	if strings.Contains(pages["/self-host"], "Upgrade and rollback</h2>") {
@@ -96,5 +98,21 @@ func TestAnOrganizationHasNoHandbookPages(t *testing.T) {
 		if w := requestApp(app, "GET", path, "", map[string]string{"Host": "carrel.test"}); w.Code != http.StatusNotFound {
 			t.Fatalf("%s: %d", path, w.Code)
 		}
+	}
+}
+
+// The Download ISO button names the file the release workflow uploads.
+func TestTheDownloadIsTheFileTheReleaseUploads(t *testing.T) {
+	script, err := os.ReadFile("../../scripts/release-install-image.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow, err := os.ReadFile("../../.github/workflows/release-please.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := path.Base(installImage)
+	if !strings.Contains(string(script), "\nname="+name+"\n") || !strings.Contains(string(workflow), "/"+name+`"`) || !strings.Contains(string(workflow), "/"+name+`.sha256"`) {
+		t.Fatalf("the release does not upload %s and its .sha256", name)
 	}
 }
