@@ -54,22 +54,10 @@ func (o *OAuth) productHome(w http.ResponseWriter, status string, who D) {
 	if status != "" {
 		note = `<p class="muted" role="status">` + status + `</p>`
 	}
-	steps := []string{
-		"Add Carrel to your agent with Install. It signs you in once.",
-		"Ask for a machine in your own words. The agent picks the size and starts it.",
-		"Work on it over SSH, publish a port or a name, and take snapshots.",
-		"Give it back when you are done. Your lab's quota decides how much you hold.",
-	}
-	var how strings.Builder
-	for i, s := range steps {
-		fmt.Fprintf(&how, `<li class="row"><span class="n num">%d</span><span class="grow">%s</span></li>`, i+1, s)
-	}
-	writePage(w, "", sitePage{Title: "Carrel", Nav: nav, Script: "/web/home.js?v=" + webVersion,
-		Main: `<div class="hero"><h1 class="headline">Carrel</h1><p class="subtitle">` + tagline + `</p></div>` +
-			`<div class="groups">` +
-			`<section aria-labelledby="install"><h2 class="section-title" id="install"><span class="name">Install</span></h2><div class="actions">` + installMenu(o.Origin, true) + `</div>` + note + `</section>` +
-			`<section aria-labelledby="how"><h2 class="section-title" id="how"><span class="name">How it works</span></h2><ol class="rows steps">` + how.String() + `</ol></section>` +
-			orgs + `</div>`})
+	writePage(w, "", sitePage{Title: "Carrel", Nav: nav, MainClass: "home", Script: "/web/home.js?v=" + webVersion,
+		Main: `<div class="first"><div class="hero"><h1 class="headline">Carrel</h1><p class="subtitle">` + tagline + `</p></div>` +
+			`<div class="actions">` + installMenu(o.Origin, true) + `</div>` + note + `</div>` +
+			`<div class="groups">` + howItWorks + orgs + `</div>`})
 }
 
 // statusPage says what happened and the way out (ui.zyx.tw status-page).
@@ -126,3 +114,20 @@ func (o *OAuth) signedIn(w http.ResponseWriter, r *http.Request, txn D, code str
 		http.Redirect(w, r, "/", 303)
 	}
 }
+
+// howItWorks is the main site's How it works section.
+var howItWorks = func() string {
+	steps := []string{
+		"Add Carrel to your agent with Install. It signs you in once.",
+		"Ask for a machine in your own words. The agent picks the size and starts it.",
+		"Work on it over SSH, publish a port or a name, and take snapshots.",
+		"Give it back when you are done. Your lab's quota decides how much you hold.",
+	}
+	var b strings.Builder
+	b.WriteString(`<section aria-labelledby="how"><h2 class="section-title" id="how"><span class="name">How it works</span></h2><ol class="rows steps">`)
+	for i, s := range steps {
+		fmt.Fprintf(&b, `<li class="row"><span class="n num">%d</span><span class="grow">%s</span></li>`, i+1, s)
+	}
+	b.WriteString(`</ol></section>`)
+	return b.String()
+}()

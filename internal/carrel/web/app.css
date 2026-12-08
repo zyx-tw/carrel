@@ -58,11 +58,21 @@ svg { display: block; }
 .cornerlink .label::after { content: "]"; position: absolute; left: 100%; visibility: hidden; }
 .cornerlink[aria-current="page"] .label::before, .cornerlink[aria-current="page"] .label::after { visibility: visible; }
 button.cornerlink { height: auto; }
-/* On a phone the trail gives way to the page's links; the page names itself. */
+/* On a phone the page's links fold behind Menu and the trail keeps its place
+   (ui.zyx.tw TopCorners foldNav): only its last step shows. */
 .phone-only { display: none; }
+.navmenu { display: none; }
+.navmenu .window nav { display: flex; flex-direction: column; gap: 0; }
+.navmenu .window .cornerlink { display: flex; width: 100%; height: 2.5rem; align-items: center; padding-inline: .75rem; border-radius: var(--radius-inner); color: var(--foreground); }
+.navmenu .window .cornerlink::after { content: none; }
+.navmenu .window .cornerlink:hover, .navmenu .window .cornerlink:focus-visible { background: var(--muted); }
+.navmenu .window .cornerlink .label::before, .navmenu .window .cornerlink .label::after { content: none; }
+.navmenu .window form { display: contents; }
 @media (width < 40rem) {
-  .corner.tl nav { display: none; }
-  .corner.tr nav { gap: 1.25rem; }
+  .corner.tl { right: 6rem; }
+  .trail li:not(:last-child) { display: none; }
+  .corner.tr .links { display: none; }
+  .navmenu { display: block; }
   .phone-only { display: block; margin-bottom: .75rem; }
 }
 
@@ -75,6 +85,14 @@ main.wide { max-width: none; }
 /* A spotlight page: one thing, centered on both axes. */
 main.spotlight { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding-block: 5rem; }
 main.spotlight .actions { justify-content: center; }
+/* The main site's home: the name and Install fill the first screen, centered
+   on both axes; the sections below stay in the centered column. */
+main.home { padding-top: 0; }
+main.home .first { min-height: 100svh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 2.5rem; padding-block: 5rem; }
+main.home .first .hero + * { margin-top: 0; }
+main.home .first .actions { justify-content: center; }
+main.home .first details.menu .window { left: 50%; translate: -50% 0; }
+main.home .section-title { justify-content: center; }
 
 .headline { font-size: 2.5rem; line-height: 3rem; font-weight: 500; letter-spacing: -.025em; text-wrap: pretty; }
 .subtitle { margin-top: .75rem; color: var(--muted-foreground); text-wrap: pretty; }
@@ -137,6 +155,7 @@ details[open] > .window { animation: window-in 200ms var(--ease); }
 .window .item { display: flex; width: 100%; height: 2.5rem; align-items: center; gap: .5rem; padding-inline: .75rem; border-radius: var(--radius-inner);
   white-space: nowrap; text-align: left; outline: none; }
 .window .item:hover, .window .item:focus-visible { background: var(--muted); }
+.window .item .brand { width: 1rem; height: 1rem; flex: none; }
 .window .item .hint { margin-left: auto; padding-left: 1rem; color: var(--muted-foreground); }
 .window .label { padding: .5rem .75rem; color: var(--muted-foreground); }
 .window hr { margin: .25rem -.25rem; height: 1px; background: var(--border); }
