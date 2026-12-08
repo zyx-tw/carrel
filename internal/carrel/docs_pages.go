@@ -24,8 +24,12 @@ import (
 // goes.
 const repoFiles = "https://github.com/zyx-tw/carrel/blob/main/"
 
-// releases is where the self-host page sends people for a release.
-const releases = "https://github.com/zyx-tw/carrel/releases/latest"
+// releases is the latest release; installImage is its install image, which
+// scripts/release-install-image.sh names the same in every release.
+const (
+	releases     = "https://github.com/zyx-tw/carrel/releases/latest"
+	installImage = releases + "/download/carrel-installer-amd64.iso"
+)
 
 type handbook struct {
 	Slug, File, Title, Source string
@@ -217,6 +221,6 @@ func (o *OAuth) selfHost(w http.ResponseWriter, r *http.Request) {
 	d := renderDoc(handbookSections(docs.OperatorHandbook, "Install from a stick", "Install with no one at the machine"))
 	writePage(w, "", sitePage{Title: "Self-host | Carrel", Trail: []crumb{{Label: "Self-host"}}, Nav: productNav(o.visitor(r), "/self-host"), MainClass: "doc",
 		Main: `<h1 class="headline">Self-host</h1>` +
-			`<div class="actions"><a class="btn default" href="` + releases + `">Latest release</a><a class="btn outline" href="/docs/operator-handbook">Operator handbook</a></div>` +
+			`<div class="actions"><a class="btn default" href="` + installImage + `">Download ISO</a><a class="btn outline" href="` + releases + `">Release notes</a></div>` +
 			contentsList(d.Contents) + `<article class="page-text">` + d.HTML + `</article>`})
 }
