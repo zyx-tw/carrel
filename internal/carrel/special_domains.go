@@ -308,7 +308,10 @@ func (e *Execution) checkGrantOverlap(t D, kind, name, ignore, ignoreGrant, zone
 			continue
 		}
 		recorded := str(r["name"])
-		if covering(kind) && under(recorded, strings.TrimPrefix(name, "*.")) && recorded != strings.TrimPrefix(name, "*.") && recorded != name {
+		// The owner record that proves this very name is the tenant's
+		// (auto_approve.go) sits under a wildcard's base; it is no name.
+		owner := r["type"] == "TXT" && recorded == ownerRecordName(kind, name) && strings.Trim(str(r["content"]), `"`) == ownerRecordValue(t)
+		if covering(kind) && !owner && under(recorded, strings.TrimPrefix(name, "*.")) && recorded != strings.TrimPrefix(name, "*.") && recorded != name {
 			// A wildcard never covers a name that belongs to someone else.
 			fail("conflict", "The wildcard would cover an existing name: "+recorded, D{"recovery": "revise_request"})
 		}
@@ -355,6 +358,10 @@ var domainRequestKind = requestKind{
 		}
 		zone, existing := e.checkSpecialName(t, kind, name, "")
 		return merge(target, D{"domain_kind": kind, "name": name, "zone": zone, "existing_record": existing})
+	},
+	review: func(e *Execution, r, t D) string { return e.domainReview(r, t) },
+	approve: func(e *Execution, a, w, r, t D) D {
+		return e.approveDomain("request_approve", a, w, r, t)
 	},
 }
 

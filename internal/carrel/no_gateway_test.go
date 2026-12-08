@@ -209,6 +209,8 @@ func TestNoGatewayGrantsNothingAndPublishesNothing(t *testing.T) {
 	app := NewApp(p, nil)
 	ctx, alice, admin := context.Background(), person("alice", false), person("root", true)
 	assertOK(t, app.Call(ctx, "zone_create", D{"name": "lab.example", "token": "zone-token-0123456789abcdef", "tenants": []any{"alice"}}, admin))
+	// Someone's record at the name keeps the request for an admin.
+	dns.records["video.lab.example"] = []D{{"id": "talk", "type": "A", "name": "video.lab.example", "content": "192.0.2.8"}}
 	request := app.Call(ctx, "domain_request", D{"name": "video.lab.example", "reason": "a talk"}, alice)
 	assertOK(t, request)
 	id := obj(request["request"])["id"]
@@ -300,9 +302,11 @@ func TestNoGatewayServesSRVNames(t *testing.T) {
 	ctx, alice, admin := context.Background(), person("alice", false), person("root", true)
 	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGold golden"
 	assertOK(t, app.Call(ctx, "machine_create", D{"name": "web", "image": "debian-13", "size": "small", "ssh_keys": []any{key}}, alice))
+	// A port above 1023 off the sensitive list is approved by carrel itself.
 	port := app.Call(ctx, "port_request", D{"public_port": 25565, "reason": "minecraft"}, alice)
-	assertOK(t, port)
-	assertOK(t, app.Call(ctx, "request_approve", D{"request_id": obj(port["request"])["id"]}, admin))
+	if obj(port["request"])["status"] != "approved" {
+		t.Fatalf("port_request: %s", encoded(port))
+	}
 	assertOK(t, app.Call(ctx, "port_create", D{"machine": "web", "port": 25565, "proto": "tcp", "public_port": 25565}, alice))
 
 	// Any other kind is the gateway's.
@@ -381,9 +385,11 @@ func TestNoGatewayRefusesNonSRVGrantByName(t *testing.T) {
 			// The grant is approved while the site still has a gateway.
 			name := map[string]string{"exact": "mc.lab.example", "wildcard": "*.mc.lab.example"}[kind]
 			domain := map[string]string{"exact": "mc.lab.example", "wildcard": "app.mc.lab.example"}[kind]
+			// A name in a zone open to alice alone is approved by carrel itself.
 			request := app.Call(ctx, "domain_request", D{"name": name, "kind": kind, "reason": "a name"}, alice)
-			assertOK(t, request)
-			assertOK(t, app.Call(ctx, "request_approve", D{"request_id": obj(request["request"])["id"]}, admin))
+			if obj(request["request"])["status"] != "approved" {
+				t.Fatalf("domain_request: %s", encoded(request))
+			}
 			if len(p.Store.Objects("domain_grants")) != 1 {
 				t.Fatalf("grants: %s", encoded(p.Store.Objects("domain_grants")))
 			}

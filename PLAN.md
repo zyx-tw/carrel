@@ -503,10 +503,16 @@ Four kinds share one flow: `quota_request` (more of a dimension), `domain_reques
 section 6.12).
 
 1. A member files a request with a reason. A quota request may carry an end date.
-2. Admins are notified by email.
-3. An admin approves or rejects with a tool call. The result appears in the member's next tool
+2. Carrel runs every check of the kind at once. A request that passes them, needs no judgment and
+   stays inside what the tenant already owns is approved by carrel itself in the same call, with
+   the approval an admin would run (`decided_by: carrel:auto`). The rules per kind are in
+   section 6.10; any other request keeps `pending` and carries `review`, one sentence that says
+   why an admin decides and, where the member can change that, how. A dry run answers
+   `approval: automatic` or the same `review`.
+3. Admins are notified by email of what waits for them.
+4. An admin approves or rejects with a tool call. The result appears in the member's next tool
    response and in `request_list`.
-4. A request with `until` becomes a temporary grant and restores its previous limit on that date.
+5. A request with `until` becomes a temporary grant and restores its previous limit on that date.
    Existing machines keep running. `over_limit` reports excess; growth in that dimension is blocked,
    while cleanup/reduction remains available. Stopping a tenant requires explicit admin suspension.
 
@@ -765,8 +771,23 @@ request it; admins approve it.
      covers an existing name that belongs to someone else;
    - `delegated` is allowed only in a zone open to this tenant alone;
    - the port is not on the never list.
-3. An admin approves with `request_approve`. A name that already exists in the zone needs
-   `adopt: true`, which replaces the old record.
+3. Carrel approves by itself (section 5.3) only what needs no judgment:
+   - a name outside the site's own zone (never `winlab.tw` or a name under it, so
+     `auth.winlab.tw` and every lab name reach an admin), outside the control plane's host, with
+     no address record to adopt, for no private site's machine, that the tenant owns: the zone is
+     open to this tenant alone, or it holds a TXT record `_carrel-owner.<name>` (for a wildcard or
+     an SRV name, its base) whose value is `carrel-tenant=<slug>`. Carrel never writes that
+     record, so only the zone's holder can, and a record carrying a `carrel:` comment does not
+     count;
+   - a port of 1024 or above that is off the sensitive list (databases, remote desktops,
+     container and cluster control planes, caches and search engines) and for no private site's
+     machine;
+   - and in both cases only while the tenant holds fewer than 5 grants of that kind: ports are
+     shared by the site, and every name costs certificate orders on the site's ACME account.
+
+   Everything else, adopt above all, waits for an admin. An admin approves with
+   `request_approve`. A name that already exists in the zone needs `adopt: true`, which replaces
+   the old record.
 4. The approved name or port becomes a grant of the tenant. `domain_create` can later point it at
    another of the tenant's machines without a new approval. Deleting the machine leaves the grant
    unattached for 30 days, then it is released.

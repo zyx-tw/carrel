@@ -216,8 +216,8 @@ func specialDomainScenario(g *goldenRun, dns *statefulDNS) {
 	call("z", "domain_request", D{"name": "app.lab.example", "reason": "not open to bob"}, bob)
 	call("z", "domain_request", D{"name": "*.lab.example", "kind": "wildcard", "reason": "the zone's wildcard"}, alice)
 	call("z", "domain_request", D{"name": "nowhere.example", "reason": "no such zone"}, alice)
-	www := call("z", "domain_request", D{"name": "www.lab.example", "reason": "alice's site"}, alice)
-	call("z", "request_approve", D{"request_id": requestID(www)}, admin)
+	// A zone open to alice alone: carrel approves the name itself (PLAN 5.3).
+	call("z", "domain_request", D{"name": "www.lab.example", "reason": "alice's site"}, alice)
 	call("z", "domain_create", D{"machine": "web", "name": "www.lab.example", "target_port": 8080}, alice)
 	call("z", "zone_delete", D{"zone": "lab.example", "confirm": "lab.example"}, admin)
 	rows("z")
@@ -225,8 +225,7 @@ func specialDomainScenario(g *goldenRun, dns *statefulDNS) {
 	// obtains each certificate (delegated.go).
 	call("dl", "domain_request", D{"name": "*.apps.winlab.tw", "kind": "delegated", "reason": "not a zone of one tenant"}, alice)
 	call("dl", "domain_request", D{"name": "*.d.lab.example", "kind": "delegated", "reason": "not open to bob"}, bob)
-	dl := call("dl", "domain_request", D{"name": "*.d.lab.example", "kind": "delegated", "reason": "an ingress controller"}, alice)
-	call("dl", "request_approve", D{"request_id": requestID(dl)}, admin)
+	call("dl", "domain_request", D{"name": "*.d.lab.example", "kind": "delegated", "reason": "an ingress controller"}, alice)
 	ask := func(step, name string) {
 		ok, why := g.p.execution(bg).AskDelegated(name)
 		g.lines = append(g.lines, fmt.Sprintf("%s ask %s %v %s", step, name, ok, why))
@@ -256,14 +255,16 @@ func specialDomainScenario(g *goldenRun, dns *statefulDNS) {
 	rows("dl")
 	// p: a special port and an SRV record that names it.
 	call("p", "port_request", D{"public_port": 25565, "reason": "minecraft", "dry_run": true}, alice)
-	mc := call("p", "port_request", D{"public_port": 25565, "reason": "minecraft"}, alice)
+	call("p", "port_request", D{"public_port": 25565, "reason": "minecraft"}, alice)
 	call("p", "port_request", D{"public_port": 25565, "reason": "mine too"}, bob)
 	call("p", "port_request", D{"public_port": 25565, "proto": "udp", "reason": "another protocol"}, bob)
 	for _, port := range []int{22, 443, 20030, 31001} {
 		call("p", "port_request", D{"public_port": port, "reason": "never granted"}, bob)
 	}
-	call("p", "request_approve", D{"request_id": requestID(mc), "adopt": true}, admin)
-	call("p", "request_approve", D{"request_id": requestID(mc)}, admin)
+	// 25565 is approved by carrel itself; a database port waits for an admin.
+	db := call("p", "port_request", D{"public_port": 3306, "reason": "a database"}, bob)
+	call("p", "request_approve", D{"request_id": requestID(db), "adopt": true}, admin)
+	call("p", "request_reject", D{"request_id": requestID(db)}, admin)
 	call("p", "port_list", D{}, alice)
 	call("p", "port_create", D{"machine": "bweb", "port": 25565, "proto": "tcp", "public_port": 25565}, bob)
 	opened := call("p", "port_create", D{"machine": "web", "port": 25565, "proto": "tcp", "public_port": 25565}, alice)
