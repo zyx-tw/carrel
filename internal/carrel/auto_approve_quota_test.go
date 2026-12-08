@@ -1,7 +1,7 @@
 package carrel
 
 // TestAutoApproveQuota pins which quota requests carrel approves by itself
-// (PLAN 5.2, 5.3): at most half the default limit more, for at most 30 days,
+// (PLAN 5.2, 5.3): from at least the default limit, at most half the default limit more, for at most 30 days,
 // in a dimension the site can measure, with room left and storage at the ok
 // watermark. The grant ends like an admin's: the previous limit comes back.
 
@@ -66,6 +66,16 @@ func TestAutoApproveQuota(t *testing.T) {
 	if q := obj(p.Store.TenantN(1)["quota"]); num(q["vcpu"]) != 16 || num(q["memory_mb"]) != 32768 {
 		t.Fatalf("limits after the end date: %v", q)
 	}
+	// A limit an admin set below the default stays with an admin.
+	bobT := p.Store.Tenant("user:bob")
+	limits := obj(bobT["quota"])
+	limits["machines"] = 4
+	p.Store.Exec("UPDATE tenants SET quota=? WHERE n=?", string(encoded(limits)), bobT["n"])
+	low := obj(ask(bob, D{"dimension": "machines", "amount": 8, "until": days(3)})["request"])
+	if low["status"] != "pending" || !strings.Contains(str(low["review"]), "below the default") {
+		t.Errorf("raise over a lowered limit: %v", low)
+	}
+	app.Call(ctx, "request_reject", D{"request_id": low["id"]}, admin)
 	// A dry run says what would happen.
 	dry := app.Call(ctx, "quota_request", D{"dimension": "vcpu", "amount": 20, "until": days(3), "reason": "a course project", "dry_run": true}, bob)
 	if dry["approval"] != "automatic" {

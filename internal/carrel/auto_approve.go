@@ -195,6 +195,9 @@ func (e *Execution) quotaReview(r, t D) string {
 		return fmt.Sprintf("Give until, at most %d days ahead, to have it approved without an admin; a lasting limit is decided by an admin", autoQuotaDays)
 	case parseExpiry(str(r["until"])).After(time.Now().AddDate(0, 0, autoQuotaDays)):
 		return fmt.Sprintf("until is more than %d days ahead; an admin decides", autoQuotaDays)
+	case current < num(DefaultQuota[dim]):
+		// An admin set this tenant below the default on purpose.
+		return "This limit was set below the default by an admin; an admin decides"
 	case amount-current > most:
 		return fmt.Sprintf("The increase is %g; carrel grants at most %g (half the default limit of %s) by itself, an admin decides on more", amount-current, most, dim)
 	case e.expiringGrant(t, dim, site):

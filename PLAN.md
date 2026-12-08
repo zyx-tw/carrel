@@ -502,7 +502,8 @@ only when all of these hold:
 - the dimension is one whose growth the site can measure: vCPU, memory, disk, frozen space,
   machines, networks, images, services and service space (addresses, public ports and domains
   are fixed allocations and stay with an admin);
-- the new total adds at most half the dimension's default limit (8 vCPU, 16384 MiB, 100 GiB);
+- the current limit is at least the default (a tenant an admin set lower stays with an admin), and
+  the new total adds at most half the dimension's default limit (8 vCPU, 16384 MiB, 100 GiB);
 - `until` is given and at most 30 days ahead, so the raise ends by itself;
 - it names no site, and no other end date already controls the dimension;
 - every node answers, storage is at the `ok` watermark, and the room left to allocate on the
