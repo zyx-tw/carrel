@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.58.0](https://github.com/zyx-tw/carrel/compare/v0.57.0...v0.58.0) (2026-12-08)
+
+
+### Features
+
+* **orgs:** show only the version on an organization card ([#1625](https://github.com/zyx-tw/carrel/issues/1625)) ([a019eae](https://github.com/zyx-tw/carrel/commit/a019eae2b61a2806e4d8eafcbe084c2b6da196b4))
+
+
+### Bug fixes
+
+* **orgs:** report to the main site whatever the sign-in issuer ([#1624](https://github.com/zyx-tw/carrel/issues/1624)) ([93504d5](https://github.com/zyx-tw/carrel/commit/93504d5ea5007eac995202a35a9f3628be7f8be9))
+
 ## [0.57.0](https://github.com/zyx-tw/carrel/compare/v0.56.0...v0.57.0) (2026-12-08)
 
 
