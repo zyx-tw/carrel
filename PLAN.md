@@ -297,8 +297,11 @@ Member infrastructure mutations return a durable operation and wait up to 55 sec
 (`wait_seconds=0` submits immediately). Successful creation or start/resume/reboot requires SSH readiness,
 initialization completion and requested guest health checks, and includes the SSH command. The
 agent sends the member's public key; Carrel never generates or returns a private key. ISO support
-is deferred (section 7.8). Public endpoint results report `routing_configured`; application reachability
-from outside still needs a client-side check.
+is deferred (section 7.8). Public endpoint results report `routing_configured`. `port_create` and `domain_create` then
+connect to the new address from outside themselves, before the caller hears they succeeded, and
+add `reachability`: `reachable`, `pending` (the certificate is queued), `unreachable` with what
+they saw and how to fix it (nothing listens on the machine's port, the gateway reached nothing, the
+name does not resolve yet), or `not_checked` for UDP and wildcard names (#1600).
 
 ### 4.4 Admin tools
 
