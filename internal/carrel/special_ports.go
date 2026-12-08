@@ -94,7 +94,7 @@ var portRequestKind = requestKind{
 		e.checkSpecialPort(port, proto, "")
 		return D{"public_port": port, "proto": proto}
 	},
-	review: func(e *Execution, r, t D) string { return portReview(r) },
+	review: func(e *Execution, r, t D) string { return e.portReview(r, t) },
 	approve: func(e *Execution, a, w, r, t D) D {
 		return e.approvePort("request_approve", a, w, r, t)
 	},

@@ -781,7 +781,9 @@ request it; admins approve it.
      count;
    - a port of 1024 or above that is off the sensitive list (databases, remote desktops,
      container and cluster control planes, caches and search engines) and for no private site's
-     machine.
+     machine;
+   - and in both cases only while the tenant holds fewer than 5 grants of that kind: ports are
+     shared by the site, and every name costs certificate orders on the site's ACME account.
 
    Everything else, adopt above all, waits for an admin. An admin approves with
    `request_approve`. A name that already exists in the zone needs `adopt: true`, which replaces

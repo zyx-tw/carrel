@@ -107,11 +107,20 @@ func TestAutoApprove(t *testing.T) {
 		{3306, "pending", "well-known"},
 		{1000, "pending", "well-known"},
 		{6443, "pending", "well-known"},
+		{25566, "approved", ""},
+		{25567, "approved", ""},
+		{25568, "approved", ""},
+		{25569, "approved", ""},
+		// Public ports are shared by the site: the sixth waits for an admin.
+		{25570, "pending", "already holds 5"},
 	} {
 		r := g.call("p", "port_request", D{"public_port": c.port, "reason": "a port"}, bob)
 		req := obj(r["request"])
 		if req["status"] != c.want || !strings.Contains(str(req["review"]), c.review) {
 			t.Errorf("port %d: status %v review %q, want %s %q", c.port, req["status"], req["review"], c.want, c.review)
+		}
+		if c.want == "pending" {
+			g.call("p", "request_reject", D{"request_id": req["id"]}, admin)
 		}
 	}
 }

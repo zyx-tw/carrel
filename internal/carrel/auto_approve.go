@@ -27,6 +27,12 @@ import (
 // A special port is approved by itself only when it is 1024 or above, is not
 // on the sensitive list and asks for no private site's machine.
 
+// maxAutoGrants bounds the grants of one kind a tenant may hold when carrel
+// approves another by itself: public ports are shared by the whole site and
+// every name costs certificate orders on the site's ACME account, so a
+// tenant past it asks an admin.
+const maxAutoGrants = 5
+
 // autoApprover is who decides an automatic approval.
 const autoApprover = "carrel:auto"
 
@@ -74,6 +80,8 @@ func (e *Execution) domainReview(r, t D) string {
 		return "The name already has records; an admin decides whether to adopt them"
 	case r["vmid"] != nil:
 		return "A name for a private site's machine is decided by an admin"
+	case len(e.grants(integer(t["n"]))) >= maxAutoGrants:
+		return fmt.Sprintf("This tenant already holds %d special names; an admin decides on more", maxAutoGrants)
 	case e.zoneOnlyFor(zone, integer(t["n"])):
 		return ""
 	case e.ownerRecordHeld(zone, kind, name, t):
@@ -99,13 +107,15 @@ func (e *Execution) ownerRecordHeld(zone, kind, name string, t D) bool {
 
 // portReview says why a port request needs an admin, or "" when carrel may
 // approve it itself.
-func portReview(r D) string {
+func (e *Execution) portReview(r, t D) string {
 	port := integer(r["public_port"])
 	switch {
 	case r["vmid"] != nil || r["machine"] != nil:
 		return "A port for a private site's machine is decided by an admin"
 	case sensitivePort(port):
 		return fmt.Sprintf("Port %d is a well-known service port; an admin decides", port)
+	case len(e.specialPorts(integer(t["n"]))) >= maxAutoGrants:
+		return fmt.Sprintf("This tenant already holds %d special ports; an admin decides on more", maxAutoGrants)
 	}
 	return ""
 }
