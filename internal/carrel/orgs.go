@@ -122,7 +122,11 @@ func (e *Execution) orgList() D {
 	e.requireOrgs()
 	out := []D{}
 	for _, o := range e.S.SiteRows(orgKind) {
-		out = append(out, orgView(o))
+		v := orgView(o)
+		if h := orgHealthView(e.S.SiteGet(orgHealthKind, str(o["name"]))); h != nil {
+			v["health"] = h
+		}
+		out = append(out, v)
 	}
 	slices.SortFunc(out, func(x, y D) int { return strings.Compare(str(x["name"]), str(y["name"])) })
 	return D{"orgs": out}

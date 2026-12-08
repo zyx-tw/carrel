@@ -6572,7 +6572,7 @@
     },
     {
       "name": "org_list",
-      "description": "Admin: list the organizations registered on this site, their origins, and whether each box has used its claim code.",
+      "description": "Admin: list the organizations registered on this site, their origins, whether each box has used its claim code, and its health: whether its public /healthz answers, its version, when it last answered and since when it has answered without a gap.",
       "inputSchema": {
         "type": "object",
         "properties": {},

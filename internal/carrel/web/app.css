@@ -230,3 +230,10 @@ a.row.link:hover .name { text-decoration: underline; text-underline-offset: 3px;
 .page-text table { display: block; overflow-x: auto; width: 100%; font-size: .875rem; line-height: 1.375rem; }
 .page-text :is(th, td) { text-align: left; vertical-align: top; padding: .5rem 1rem .5rem 0; border-bottom: 1px solid var(--border); }
 .page-text th { font-weight: 500; color: var(--muted-foreground); }
+
+/* ---- Organizations on the product home ---- */
+.row .end { display: flex; flex-direction: column; align-items: flex-end; text-align: right; flex: none; }
+.orgs .grow > * { display: block; }
+.orgs a.grow { padding-block: .5rem; margin-block: -.5rem; }
+.orgs a.grow:hover .name { text-decoration: underline; text-underline-offset: 3px; }
+.orgs a.grow .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -176,6 +176,8 @@ type OAuth struct {
 	Organization string
 	// Product is the main site (no_machines): its home is the product page.
 	Product bool
+	// Orgs is the organizations section of the product home, or nil.
+	Orgs func() string
 	// local is Carrel as its own issuer, on a site with no issuer.
 	local    *localIssuer
 	locks    [64]sync.Mutex
