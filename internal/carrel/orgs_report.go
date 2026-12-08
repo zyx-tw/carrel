@@ -196,12 +196,19 @@ func (p *Platform) startOrgReport() {
 			_ = attemptLogged("org_report", func() {
 				key, err := orgReportKey(keyPath)
 				if err != nil {
-					slog.Warn("org_report_key_failed", "error", err.Error())
+					if last != "key_failed" {
+						slog.Warn("org_report_key_failed", "error", err.Error())
+						last = "key_failed"
+					}
 					return
 				}
 				state, err := sendOrgReport(p.ctx, client, target, key, p.execution(p.ctx).orgReport())
 				if err != nil {
-					slog.Warn("org_report_failed", "main_site", target, "error", err.Error())
+					// Logged when reports start failing, not every 5 minutes.
+					if last != "failed" {
+						slog.Warn("org_report_failed", "main_site", target, "error", err.Error())
+						last = "failed"
+					}
 					return
 				}
 				if state != last {
@@ -249,47 +256,66 @@ func cleanReport(body D, at float64) D {
 	return out
 }
 
+// reportOrg finds the organization a report belongs to: the one whose
+// approved key it carries, or else a claimed one with the report's origin,
+// whose pending slot it may fill.
+func reportOrg(orgs []D, sum, origin string) (org D, approved bool) {
+	for _, o := range orgs {
+		if held := str(o["report_key_sha256"]); held != "" && secureEqual(held, sum) {
+			return o, true
+		}
+	}
+	origin = strings.TrimRight(origin, "/")
+	for _, o := range orgs {
+		if origin != "" && strings.TrimRight(str(o["origin"]), "/") == origin && o["claimed_at"] != nil {
+			return o, false
+		}
+	}
+	return nil, false
+}
+
 // recordOrgReport keeps a report and returns the key's state: "accepted"
 // for an approved key, "pending" for a key held for approval, "" for a
-// refusal (no claimed organization has the report's origin).
+// refusal (no claimed organization has the report's origin). A refusal and
+// a key already pending write nothing, so posts without an approved key
+// never take the writer.
 func (p *Platform) recordOrgReport(ctx context.Context, key string, body D) (state, fingerprint string) {
-	sum := digest(key)
+	sum, origin := digest(key), str(body["origin"])
+	fingerprint = reportFingerprint(sum)
+	e := p.execution(ctx)
+	org, approved := reportOrg(e.S.SiteRows(orgKind), sum, origin)
+	if org == nil {
+		return "", fingerprint
+	}
+	if !approved && str(obj(e.S.SiteGet(orgHealthKind, str(org["name"]))["report_pending"])["key_sha256"]) == sum {
+		return "pending", fingerprint
+	}
 	p.writer.Lock()
 	defer p.writer.Unlock()
 	at := now()
-	p.execution(ctx).Transaction(func(tx *Execution) {
-		orgs := tx.S.SiteRows(orgKind)
-		var org D
-		for _, o := range orgs {
-			if held := str(o["report_key_sha256"]); held != "" && secureEqual(held, sum) {
-				org = o
-			}
-		}
-		if org != nil {
-			name := str(org["name"])
-			h := merge(tx.S.SiteGet(orgHealthKind, name))
-			h["report"] = cleanReport(body, at)
-			delete(h, "report_pending")
-			tx.S.SitePut(orgHealthKind, name, h)
-			state = "accepted"
-			return
-		}
-		origin := strings.TrimRight(str(body["origin"]), "/")
-		for _, o := range orgs {
-			if origin != "" && strings.TrimRight(str(o["origin"]), "/") == origin && o["claimed_at"] != nil {
-				org = o
-			}
-		}
+	e.Transaction(func(tx *Execution) {
+		// Again inside the transaction: an admin may have approved or
+		// removed the organization since the read above.
+		org, approved := reportOrg(tx.S.SiteRows(orgKind), sum, origin)
 		if org == nil {
 			return
 		}
 		name := str(org["name"])
 		h := merge(tx.S.SiteGet(orgHealthKind, name))
-		h["report_pending"] = D{"key_sha256": sum, "at": at}
+		if approved {
+			h["report"] = cleanReport(body, at)
+			delete(h, "report_pending")
+			state = "accepted"
+		} else {
+			// An organization with an approved key still takes a pending
+			// one: a box reinstalled makes a new key. The approved key keeps
+			// working until an admin approves the new one.
+			h["report_pending"] = D{"key_sha256": sum, "at": at}
+			state = "pending"
+		}
 		tx.S.SitePut(orgHealthKind, name, h)
-		state = "pending"
 	})
-	return state, reportFingerprint(sum)
+	return state, fingerprint
 }
 
 // orgReportApprove binds the pending report key whose fingerprint the box
