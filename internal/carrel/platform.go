@@ -47,6 +47,8 @@ func validateKeys(keys any) {
 }
 
 type Platform struct {
+	// orgProbe reaches organizations' boxes from outside (#1598).
+	orgProbe orgProbe
 	// privateSitesHeld is set while a restored control plane waits for an
 	// admin to reapply revocations made after its archive (#1237).
 	privateSitesHeld atomic.Bool
@@ -158,7 +160,7 @@ type Execution struct {
 
 func NewPlatform(s *Store, b Backend, c Config) *Platform {
 	ctx, cancel := context.WithCancel(context.Background())
-	p := &Platform{Store: s, Backend: b, Config: c, HTTP: &http.Client{Timeout: 20 * time.Second}, ctx: ctx, cancel: cancel, reports: map[int]chan struct{}{}, netboxKick: make(chan struct{}, 1), maintainKick: make(chan struct{}, 1), domainKick: make(chan struct{}, 1)}
+	p := &Platform{Store: s, Backend: b, Config: c, HTTP: &http.Client{Timeout: 20 * time.Second}, ctx: ctx, cancel: cancel, reports: map[int]chan struct{}{}, netboxKick: make(chan struct{}, 1), maintainKick: make(chan struct{}, 1), domainKick: make(chan struct{}, 1), orgProbe: defaultOrgProbe()}
 	// One site per process: the zone and the public name are fixed at start.
 	// LoadConfig requires domain; a config built in code without one keeps
 	// the zone already set.

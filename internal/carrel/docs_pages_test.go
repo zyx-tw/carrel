@@ -59,7 +59,7 @@ func TestTheHandbooksAreMainSitePages(t *testing.T) {
 		t.Fatalf("self-host is more than its button: %s", pages["/self-host"])
 	}
 	prompt := selfHostPrompt("https://carrel.test")
-	for _, want := range []string{installImage + ".sha256", "serial", "Never guess", "claim code", "org_create", "/healthz", "whoami"} {
+	for _, want := range []string{installImage + ".sha256", "serial", "Never guess", "claim code", "org_create", "/v1/orgs/<organization name>/check", "whoami"} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("the self-host prompt has no %q: %s", want, prompt)
 		}

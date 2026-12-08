@@ -1987,6 +1987,33 @@
         }
       }
     },
+    "/v1/orgs/{name}/check": {
+      "get": {
+        "x-carrel-audience": "public",
+        "summary": "Checks a registered organization's own origin from outside now (#1598): dns, port 443, certificate and /healthz, in order, stopping at the first that fails. Each check has ok, what it saw and, when it failed, how to fix it. live is true when all pass. 404 for a name not registered; 429 within 10 seconds of the last check of that organization.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The checks"
+          },
+          "404": {
+            "description": "No organization has this name"
+          },
+          "429": {
+            "description": "Checked less than 10 seconds ago"
+          }
+        }
+      }
+    },
     "/v1/orgs/claim": {
       "post": {
         "x-carrel-audience": "public",

@@ -177,6 +177,7 @@ func (p *Platform) CheckOrgs(ctx context.Context, client *http.Client) {
 		version, problem string
 		ms               float64
 		capacity         D
+		checks           []D
 	}
 	answers := make([]answer, len(orgs))
 	var wg sync.WaitGroup
@@ -188,6 +189,10 @@ func (p *Platform) CheckOrgs(ctx context.Context, client *http.Client) {
 			a.version, a.problem, a.ms = askOrgTimed(ctx, client, str(o["origin"]))
 			if a.problem == "" {
 				a.capacity = askCapacity(ctx, client, str(o["origin"]))
+			} else if o["claimed_at"] != nil {
+				// A box that claimed and does not answer: which step is
+				// missing (#1598).
+				a.checks = p.orgProbe.orgGoLive(ctx, str(o["origin"]))
 			}
 		}()
 	}
@@ -218,6 +223,9 @@ func (p *Platform) CheckOrgs(ctx context.Context, client *http.Client) {
 				}
 			} else {
 				rec["problem"], rec["up_since"] = answers[i].problem, nil
+				if answers[i].checks != nil {
+					rec["checks"] = answers[i].checks
+				}
 			}
 			tx.S.SitePut(orgHealthKind, name, rec)
 		}
@@ -257,6 +265,9 @@ func orgHealthView(h D) D {
 	}
 	if s := str(h["problem"]); s != "" {
 		out["problem"] = s
+	}
+	if c := arr(h["checks"]); len(c) > 0 {
+		out["checks"] = c
 	}
 	if h["latency_ms"] != nil {
 		out["latency_ms"] = num(h["latency_ms"])
