@@ -115,19 +115,35 @@ func (o *OAuth) signedIn(w http.ResponseWriter, r *http.Request, txn D, code str
 	}
 }
 
-// howItWorks is the main site's How it works section.
+// sessionTurn is one exchange in the How it works session: the prompt, the
+// tool the agent calls and its answer.
+type sessionTurn struct{ Prompt, Tool, Input, Output, Reply string }
+
+// session is How it works: one conversation with Carrel, the same turns as
+// the agent-session demo on ui.zyx.tw.
+var session = []sessionTurn{
+	{"Start a small machine called sandbox", "carrel machine_create", `name: "sandbox", size: "small"`, "running: 2 vCPU, 4 GB, 20 GB", "sandbox is up, and your SSH key is on it."},
+	{"Install nginx on it", "Bash", `ssh sandbox "sudo apt install -y nginx"`, "nginx 1.26 is active (running)", "nginx is serving on port 80."},
+	{"Give it a public name", "carrel domain_create", `machine: "sandbox", sub: "demo", target_port: 80`, "https://demo.lab.example is ready", "It is live at https://demo.lab.example."},
+	{"Take a snapshot before I change anything", "carrel snapshot_create", `machine: "sandbox", name: "before"`, "before saved", "Saved. Ask me to roll back to it any time."},
+}
+
+// howItWorks is the main site's How it works: the session in a terminal
+// window (ui.zyx.tw agent-session). Without the script, or under reduced
+// motion, it shows the whole session; home.js plays it turn by turn.
 var howItWorks = func() string {
-	steps := []string{
-		"Add Carrel to your agent with Install. It signs you in once.",
-		"Ask for a machine in your own words. The agent picks the size and starts it.",
-		"Work on it over SSH, publish a port or a name, and take snapshots.",
-		"Give it back when you are done. Your lab's quota decides how much you hold.",
-	}
+	e := html.EscapeString
 	var b strings.Builder
-	b.WriteString(`<section aria-labelledby="how"><h2 class="section-title" id="how"><span class="name">How it works</span></h2><ol class="rows steps">`)
-	for i, s := range steps {
-		fmt.Fprintf(&b, `<li class="row"><span class="n num">%d</span><span class="grow">%s</span></li>`, i+1, s)
+	b.WriteString(`<section aria-labelledby="how"><h2 class="section-title" id="how"><span class="name">How it works</span></h2>`)
+	b.WriteString(`<div class="session" data-session><span class="edge-label">claude</span><div class="log">`)
+	for _, t := range session {
+		fmt.Fprintf(&b, `<div class="turn" data-prompt="%s"><p class="muted prompt"><span aria-hidden="true">&gt; </span>%s</p>`, e(t.Prompt), e(t.Prompt))
+		b.WriteString(`<p class="muted think" hidden><span class="blink" aria-hidden="true">* </span>Thinking…</p>`)
+		fmt.Fprintf(&b, `<p class="call"><span aria-hidden="true">● </span>%s<span class="muted">(%s)</span></p>`, e(t.Tool), e(t.Input))
+		b.WriteString(`<p class="muted run" hidden>Running…</p>`)
+		fmt.Fprintf(&b, `<p class="muted out"><span aria-hidden="true">└ </span>%s</p>`, e(t.Output))
+		fmt.Fprintf(&b, `<p class="reply"><span aria-hidden="true">● </span>%s</p></div>`, e(t.Reply))
 	}
-	b.WriteString(`</ol></section>`)
+	b.WriteString(`</div><p class="input"><span class="muted" aria-hidden="true">&gt; </span><span class="typed"></span><span class="blink" aria-hidden="true">█</span></p></div></section>`)
 	return b.String()
 }()

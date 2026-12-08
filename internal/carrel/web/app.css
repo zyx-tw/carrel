@@ -256,3 +256,17 @@ a.row.link:hover .name { text-decoration: underline; text-underline-offset: 3px;
 .orgs a.grow { padding-block: .5rem; margin-block: -.5rem; }
 .orgs a.grow:hover .name { text-decoration: underline; text-underline-offset: 3px; }
 .orgs a.grow .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- How it works: a coding agent's session (ui.zyx.tw agent-session) ---- */
+.session { position: relative; display: flex; flex-direction: column; height: 24rem; padding-top: 1.5rem; text-align: left;
+  border: 1px solid var(--border); border-radius: var(--radius-control); }
+.session .edge-label { position: absolute; top: -.625rem; left: .75rem; padding-inline: .25rem; background: var(--background);
+  color: var(--muted-foreground); font-size: .875rem; line-height: 1.25rem; }
+.session .log { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: .75rem; overflow: hidden;
+  padding-inline: 1rem; overflow-wrap: anywhere; }
+.session .turn { display: flex; flex-direction: column; gap: .75rem; }
+.session .out, .session .run { padding-left: 1rem; }
+.session .input { margin: .75rem 1rem 1rem; padding-top: .75rem; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.session [hidden] { display: none; }
+@media (prefers-reduced-motion: no-preference) { .session .blink { animation: blink 1s step-end infinite; } }
+@keyframes blink { 50% { opacity: 0; } }
