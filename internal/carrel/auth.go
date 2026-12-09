@@ -221,6 +221,22 @@ func (o *OAuth) forget(refresh string) {
 	}
 }
 
+// geminiRelay is the Gemini app's redirect: Google's relay with a per-person
+// id, so no hosted list can name it (#1661,
+// developers.google.com/connected-apps/mcp/oauth).
+var geminiRelay = regexp.MustCompile(`^https://oauth-redirect(?:-sandbox|-test)?\.googleusercontent\.com/[ra]/user_bound_custom-mcp-[A-Za-z0-9_-]+$`)
+
+// registrable is a redirect an MCP client may register: a hosted or loopback
+// one, or the Gemini relay. Anything else stays exact-match only: Carrel
+// starts machines, so a sign-in never goes to an address nobody set up.
+func (o *OAuth) registrable(s string) bool {
+	return o.allowedRedirect(s) || len(s) <= 512 && geminiRelay.MatchString(s)
+}
+
+// knownRedirect is a destination the operator set up or this machine's
+// loopback: the consent page warns about every other one.
+func (o *OAuth) knownRedirect(s string) bool { return o.allowedRedirect(s) }
+
 func (o *OAuth) allowedRedirect(s string) bool {
 	u, err := url.Parse(s)
 	if err != nil || u.User != nil || u.Fragment != "" {
@@ -359,7 +375,7 @@ func (o *OAuth) protectedResource(w http.ResponseWriter, path string) {
 	jsonResponse(w, 200, D{"resource": resource, "authorization_servers": []string{server}, "scopes_supported": scopes, "bearer_methods_supported": []string{"header"}})
 }
 func (o *OAuth) serverMetadata(w http.ResponseWriter) {
-	jsonResponse(w, 200, D{"issuer": o.Origin, "authorization_endpoint": o.Origin + "/oauth/authorize", "token_endpoint": o.Origin + "/oauth/token", "registration_endpoint": o.Origin + "/oauth/register", "revocation_endpoint": o.Origin + "/oauth/revoke", "revocation_endpoint_auth_methods_supported": []string{"none"}, "response_types_supported": []string{"code"}, "grant_types_supported": []string{"authorization_code", "refresh_token"}, "code_challenge_methods_supported": []string{"S256"}, "token_endpoint_auth_methods_supported": []string{"none"}, "authorization_response_iss_parameter_supported": true, "scopes_supported": scopes})
+	jsonResponse(w, 200, D{"issuer": o.Origin, "authorization_endpoint": o.Origin + "/oauth/authorize", "token_endpoint": o.Origin + "/oauth/token", "registration_endpoint": o.Origin + "/oauth/register", "revocation_endpoint": o.Origin + "/oauth/revoke", "revocation_endpoint_auth_methods_supported": clientAuthMethods, "response_types_supported": []string{"code"}, "grant_types_supported": []string{"authorization_code", "refresh_token"}, "code_challenge_methods_supported": []string{"S256"}, "token_endpoint_auth_methods_supported": clientAuthMethods, "authorization_response_iss_parameter_supported": true, "scopes_supported": scopes})
 }
 func (o *OAuth) register(w http.ResponseWriter, r *http.Request) {
 	o.locks[0].Lock()
@@ -374,18 +390,20 @@ func (o *OAuth) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirects, ok := data["redirect_uris"].([]any)
-	if !ok || len(redirects) < 1 || len(redirects) > 5 {
+	// Gemini registers 6 at once (#1661).
+	if !ok || len(redirects) < 1 || len(redirects) > 10 {
 		oauthError(w, "invalid_redirect_uri", 400)
 		return
 	}
 	for _, u := range redirects {
 		value, ok := u.(string)
-		if !ok || !o.allowedRedirect(value) {
+		if !ok || !o.registrable(value) {
 			oauthError(w, "invalid_redirect_uri", 400)
 			return
 		}
 	}
-	if textAt(data, "token_endpoint_auth_method", "none") != "none" {
+	method := textAt(data, "token_endpoint_auth_method", "none")
+	if method != "none" && method != "client_secret_basic" && method != "client_secret_post" {
 		oauthError(w, "invalid_client_metadata", 400)
 		return
 	}
@@ -393,9 +411,19 @@ func (o *OAuth) register(w http.ResponseWriter, r *http.Request) {
 	if len(name) > 100 {
 		name = name[:100]
 	}
-	c := D{"client_id": "carrel-" + random(24), "redirect_uris": redirects, "client_name": string(name), "token_endpoint_auth_method": "none", "grant_types": []string{"authorization_code", "refresh_token"}, "response_types": []string{"code"}}
+	c := D{"client_id": "carrel-" + random(24), "redirect_uris": redirects, "client_name": string(name), "token_endpoint_auth_method": method, "grant_types": []string{"authorization_code", "refresh_token"}, "response_types": []string{"code"}}
+	out := D{}
+	for k, v := range c {
+		out[k] = v
+	}
+	// A confidential client gets a secret once; only its digest is kept.
+	if method != "none" {
+		secret := random(32)
+		c["secret"] = digest(secret)
+		out["client_secret"], out["client_secret_expires_at"] = secret, 0
+	}
 	o.Store.OAuthPut("client", str(c["client_id"]), c, registrationTTL)
-	jsonResponse(w, 201, c)
+	jsonResponse(w, 201, out)
 }
 func (o *OAuth) authorize(w http.ResponseWriter, r *http.Request) {
 	resource := o.Origin + "/mcp"
@@ -489,7 +517,7 @@ func (o *OAuth) callback(w http.ResponseWriter, r *http.Request) {
 	consent := random(32)
 	txn["code"] = q.Get("code")
 	o.Store.OAuthPut("consent", consent, txn, 300)
-	consentPage(w, o.Organization, str(txn["name"]), str(txn["redirect"]), consent)
+	consentPage(w, o.Organization, str(txn["name"]), str(txn["redirect"]), consent, o.knownRedirect(str(txn["redirect"])))
 }
 func (o *OAuth) consent(w http.ResponseWriter, r *http.Request) {
 	if r.ParseForm() != nil {
@@ -550,16 +578,50 @@ func (o *OAuth) withClient(w http.ResponseWriter, r *http.Request, next func(cli
 		return
 	}
 	q := r.PostForm
-	cid := q.Get("client_id")
+	cid, secret, basic := q.Get("client_id"), q.Get("client_secret"), false
+	if id, pass, ok := r.BasicAuth(); ok {
+		// RFC 6749 2.3.1: both parts are form-encoded inside Basic.
+		id, e1 := url.QueryUnescape(id)
+		pass, e2 := url.QueryUnescape(pass)
+		if e1 != nil || e2 != nil || cid != "" && cid != id || q.Has("client_secret") {
+			basicRefused(w)
+			return
+		}
+		cid, secret, basic = id, pass, true
+		r.PostForm.Set("client_id", id)
+	}
 	hash := sha256.Sum256([]byte(cid))
 	o.locks[int(hash[0])%len(o.locks)].Lock()
 	defer o.locks[int(hash[0])%len(o.locks)].Unlock()
 	client := o.Store.OAuthGet("client", cid)
-	if client == nil {
+	if client == nil || !clientAuthenticated(client, secret, basic) {
+		// RFC 6749 5.2: a client that tried Basic gets 401 and a challenge.
+		if basic {
+			basicRefused(w)
+			return
+		}
 		oauthError(w, "invalid_client", 400)
 		return
 	}
 	next(client)
+}
+
+func basicRefused(w http.ResponseWriter) {
+	w.Header().Set("WWW-Authenticate", `Basic realm="carrel"`)
+	oauthError(w, "invalid_client", 401)
+}
+
+// clientAuthenticated checks the secret of a confidential client, sent the
+// way it registered; a public client sends none.
+func clientAuthenticated(client D, secret string, basic bool) bool {
+	switch str(client["token_endpoint_auth_method"]) {
+	case "client_secret_basic":
+		return basic && secret != "" && secureEqual(digest(secret), str(client["secret"]))
+	case "client_secret_post":
+		return !basic && secret != "" && secureEqual(digest(secret), str(client["secret"]))
+	default:
+		return !basic && secret == ""
+	}
 }
 func (o *OAuth) revoke(w http.ResponseWriter, r *http.Request, client D) {
 	q := r.PostForm
@@ -741,7 +803,7 @@ button:focus-visible { box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 25%
 
 // consentPage asks the person to let an agent in. organization names whose
 // accounts sign in here (Config.OrganizationName); empty shows Carrel alone.
-func consentPage(w http.ResponseWriter, organization, name, redirect, nonce string) {
+func consentPage(w http.ResponseWriter, organization, name, redirect, nonce string, known bool) {
 	u, err := url.Parse(redirect)
 	must(err)
 	host := u.Hostname()
@@ -760,11 +822,21 @@ func consentPage(w http.ResponseWriter, organization, name, redirect, nonce stri
 	w.Header().Set("Referrer-Policy", "strict-origin")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	// Where the code goes, in the person's words: a client registered by
+	// anyone names itself, so the destination is what they can check.
+	destination := "這台電腦上的程式"
+	if u.Scheme == "https" {
+		destination = "<strong>" + html.EscapeString(host) + "</strong>"
+	}
+	warning := ""
+	if !known {
+		warning = "只有你剛在這個 app 按下連接時才允許，別人傳來的連結請按取消。"
+	}
 	header, revoke := "<span>Carrel</span>", ""
 	if organization != "" {
 		org := html.EscapeString(organization)
 		header = "<span>" + org + `</span><span aria-hidden="true">/</span><span>Carrel</span>`
 		revoke = "你可以在 " + org + " 帳號的應用程式頁面撤銷存取。"
 	}
-	fmt.Fprintf(w, `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>連接 Carrel</title><style>%s</style></head><body><header>%s</header><main><form method="post" action="/oauth/consent" aria-labelledby="title"><h1 id="title">連接 Carrel</h1><div class="text"><p>允許 <strong>%s</strong> 以你的帳號權限管理 Carrel 資源。</p><p>登入會持續保留，關閉瀏覽器後仍可使用。%s</p></div><input type="hidden" name="consent" value="%s"><div class="actions"><button name="allow" value="no">取消</button><button class="primary" name="allow" value="yes">允許</button></div></form></main></body></html>`, consentStyle, header, html.EscapeString(name), revoke, html.EscapeString(nonce))
+	fmt.Fprintf(w, `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>連接 Carrel</title><style>%s</style></head><body><header>%s</header><main><form method="post" action="/oauth/consent" aria-labelledby="title"><h1 id="title">連接 Carrel</h1><div class="text"><p>允許 <strong>%s</strong> 以你的帳號權限管理 Carrel 資源。</p><p>登入結果會送到 %s。%s</p><p>登入會持續保留，關閉瀏覽器後仍可使用。%s</p></div><input type="hidden" name="consent" value="%s"><div class="actions"><button name="allow" value="no">取消</button><button class="primary" name="allow" value="yes">允許</button></div></form></main></body></html>`, consentStyle, header, html.EscapeString(name), destination, warning, revoke, html.EscapeString(nonce))
 }

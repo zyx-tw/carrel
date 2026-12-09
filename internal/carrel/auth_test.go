@@ -224,7 +224,7 @@ func TestOAuthRedirectAndConsentBoundaries(t *testing.T) {
 		}
 	}
 	w := httptest.NewRecorder()
-	consentPage(w, "WinLab", `<script>alert(1)</script>`, "http://[::1]:1234/cb", "nonce")
+	consentPage(w, "WinLab", `<script>alert(1)</script>`, "http://[::1]:1234/cb", "nonce", true)
 	if !strings.Contains(w.Body.String(), "<span>WinLab</span>") || !strings.Contains(w.Body.String(), "WinLab 帳號") {
 		t.Fatal("the organization is missing from the consent page")
 	}
@@ -239,7 +239,7 @@ func TestOAuthRedirectAndConsentBoundaries(t *testing.T) {
 // The main site names no organization: the page shows Carrel alone.
 func TestConsentPageWithoutOrganization(t *testing.T) {
 	w := httptest.NewRecorder()
-	consentPage(w, "", "agent", "http://localhost:1234/cb", "nonce")
+	consentPage(w, "", "agent", "http://localhost:1234/cb", "nonce", true)
 	if body := w.Body.String(); strings.Contains(body, "WinLab") || !strings.Contains(body, "<header><span>Carrel</span></header>") {
 		t.Fatal("consent page without an organization", body)
 	}
