@@ -96,7 +96,7 @@ func TestTheMainSiteChecksEachOrganization(t *testing.T) {
 		t.Fatalf("lab-a up again: %v", again)
 	}
 	body := requestApp(app, "GET", "/", "", map[string]string{"Host": "carrel.test"}).Body.String()
-	for _, want := range []string{"Organizations", "v0.51.0", "carrel.lab-a.example", "Not installed", "12 / 64", "256 GB", "100% up in 24 hours", "Answers in"} {
+	for _, want := range []string{"Organizations", "v0.51.0", "carrel.lab-a.example", "Not installed", "12 / 64", "256 GB", "Uptime (24h)", "100%", "Updated less than a minute ago"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("the home has no %q: %s", want, body)
 		}
@@ -106,7 +106,7 @@ func TestTheMainSiteChecksEachOrganization(t *testing.T) {
 	if n := strings.Count(body, `class="uptime"`); n != 3 {
 		t.Fatalf("%d organizations show a day: %s", n, body)
 	}
-	if n := strings.Count(body, "up in 24 hours"); n != 2 {
+	if n := strings.Count(body, "No checks yet"); n != 2 {
 		t.Fatalf("%d organizations show a share of the day", n)
 	}
 	for _, gone := range []string{"Up for", "Not reachable from outside"} {
