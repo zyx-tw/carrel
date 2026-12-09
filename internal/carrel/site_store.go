@@ -161,14 +161,21 @@ func (s *Store) pairedSites() []site {
 // is logged and must not stop the start.
 func (s *Store) queryPairedSites() []site {
 	out := []site{}
-	for _, r := range s.Rows(`SELECT id,kind,tenant,state,name,prefix,nodes FROM paired_sites ORDER BY id`) {
+	for _, r := range s.Rows(`SELECT id,kind,tenant,state,name,prefix,nodes,attributes FROM paired_sites ORDER BY id`) {
 		var nodes []NodeConfig
 		if err := json.Unmarshal([]byte(str(r["nodes"])), &nodes); err != nil {
 			slog.Error("paired_site_unreadable", "id", num(r["id"]), "error", err)
 			continue
 		}
+		attrs, err := storedSiteAttributes(str(r["kind"]), r["attributes"])
+		if err != nil {
+			// Fail closed: the site stays (its machines keep their node) but
+			// reads as an untrusted owner site on the star, the narrowest.
+			slog.Error("paired_site_attributes_unreadable", "id", num(r["id"]), "error", err)
+			attrs = siteAttributesOf(siteKindPrivate)
+		}
 		out = append(out, site{Name: str(r["name"]), Owner: int(num(r["tenant"])), ID: int(num(r["id"])),
-			State: str(r["state"]), Prefix: str(r["prefix"]), Nodes: nodes, siteAttributes: siteAttributesOf(str(r["kind"]))})
+			State: str(r["state"]), Prefix: str(r["prefix"]), Nodes: nodes, siteAttributes: attrs})
 	}
 	return out
 }
