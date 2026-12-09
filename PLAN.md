@@ -2424,9 +2424,11 @@ M9 (import) is production only and is checked once, by hand, against its sentenc
 
 The nested staging VM on the R640 node retired with that node (2026-10-20). The staging site on
 anvil (`sites/stg`, VM 1110 to 1112, zone `zhanyongxiang.com`) retired on 2026-12-09, when anvil
-joined B09 as a node; its files, the skill bench glue and the release drill are in git history
-before that date. A test site is now a nested Proxmox VE inside a B09 tenant machine
-(`machine_create` with `nested_virt`), made for one check and deleted after it.
+was emptied to become a site of its own; its files and the release drill are in git history
+before that date, and the skill bench glue moved to `scripts/bench/`. A test site is now a nested
+Proxmox VE inside a B09 tenant machine (`machine_create` with `nested_virt`), made for one check
+and deleted after it. A check that moves a machine between nodes needs 2 nested nodes in the test
+site's cluster, joined with `install.sh --join`.
 
 ### 10.6 Importing machines
 
@@ -2550,7 +2552,7 @@ old host.
 | M1 Host baseline | A bare host after `install.sh` has the configured storage, both SDN zones, the infra network, the firewall, the gateway and all templates; a tenant address cannot reach host port 8006, and a VXLAN or BGP packet is dropped when it comes from an address that is not a node or carries a forged node address on the public interface |
 | M2 Control plane | A clean agent with only the MCP connector, given "Open a VM on winlab for my SDN homework", signs in through Keycloak and ends with a working SSH session |
 | M3 Access | The same agent opens a port and a domain under the tenant's wildcard certificate, a second tenant cannot reach the machine until `peer_create`, and `machine_access_reset` recovers a machine whose keys were deleted |
-| M4 Quotas and requests | A project tenant runs out of quota, files `quota_request`, an admin approves it, and the retry succeeds; a temporary grant expires on its date; the project requests a name that already exists, such as `afc.winlab.tw` (its twin in the staging zone on staging), an admin approves it with `adopt: true`, and the site answers over HTTPS on that name |
+| M4 Quotas and requests | A project tenant runs out of quota, files `quota_request`, an admin approves it, and the retry succeeds; a temporary grant expires on its date; the project requests a name that already exists, such as a throwaway record seeded in the test site's own zone, an admin approves it with `adopt: true`, and the site answers over HTTPS on that name |
 | M5 Private networks | Two host VMs on two private networks reach each other only through a router VM, a machine of another tenant on the same node captures no frame from those networks, a frame sent from outside with a guessed VNI never arrives, and 1450 byte packets pass end to end |
 | M6 Custom images | A tenant imports a cloud image by URL and checksum and gets a managed machine with an SSH line; another installs Debian from an ISO through `machine_console_create`, enters its reserved address in the installer, and both files show in `quota_get`; an import URL that points at an internal address such as `10.0.0.0/8` is refused, and so is a qcow2 image with a backing file; a second import by the same tenant waits in `queued` until the first ends |
 | M7 Skills | Every skill in 4.5.1 has evaluation cases, passes the release gate of 4.5.3 on staging for both Claude Code and Codex, `usage_get` shows reads per skill version, and an agent that hits a known problem finds its issue with `issue_search` instead of filing a duplicate |

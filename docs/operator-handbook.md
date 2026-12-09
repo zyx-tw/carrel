@@ -1965,7 +1965,7 @@ A VM created after #1372 has a pinned id (`carrel-<uuid4>`) in its meta snippet
 first boot. An older VM has no snippet; its id comes from the SHA-1 of its stored user-data and
 network bytes, so never regenerate those files. Only `machine_access_reset` changes a pinned id, on purpose.
 
-Test site check for the pinned id, on a new VM:
+Test site check for the pinned id, on a new VM (the test site needs 2 nodes, PLAN 10.5):
 
 1. Change its user-data and migrate it to another node.
 2. Run `cloud-init status` and compare the SSH host keys with the ones from before: they are
