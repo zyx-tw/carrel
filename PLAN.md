@@ -92,11 +92,14 @@ Ask your agent for a machine, get an SSH line back, and never touch Proxmox.
 | 2026-11-29 | A private site takes only its owner's personal tenant, never a project tenant the owner belongs to (section 8.4) |
 | 2026-11-29 | A standalone install by another organization is a goal. The licence and the handbook's audience change with that work (section 8.4, issue #570) |
 | 2026-11-29 | A control plane feature that not every shape needs is a module that a setting switches. The control plane gets no plugin point (section 8.5) |
+| 2026-12-05 | Every site belongs to one organization, and an organization has one policy. A private site's organization is the member who owns it: the node enforces the limits the organization sets on what the control plane may do there, so the organization trusts the release it installed, not the running control plane (section 8.4) |
 | 2026-12-06 | Tool names follow one vocabulary: `<noun>_<verb>` with a closed verb list, `create` and `delete` for every kind of thing, and arguments named after the thing they select. The old names are not accepted, with no alias period, since the API is still in development (section 4.7, issue #1490) |
+| 2026-12-07 | The levels are machine, cluster (= site) and organization. The documents said owner, or AS in conversation, for an organization. A zone is a cluster's purpose label, such as GPU or server (section 8.4) |
 | 2026-12-07 | An organization's site runs on its own machines under its own domain, with its own DNS provider or certificate. The main site registers the organization and binds its sign-in with a claim code; it gives no names and writes no DNS records. It checks the site from outside and names the missing record or step (section 8.4, issues #1479, #1547 and #1598) |
 | 2026-12-08 | Endpoints: a tenant registers an HTTP server that speaks OpenAI API paths, carrel verifies each claimed path by calling it, and the organization's control plane serves them behind one OpenAI compatible address with tenant API keys and metered quota. carrel states the contract and verifies it; it ships no model catalog and no scheduler (section 7.12) |
 | 2026-12-08 | Carrel Auth: a site with no external issuer is its own OpenID Provider, with accounts, groups, passwords and passkeys in its own database. The protocol is zitadel/oidc; Carrel adds dynamic client registration and Client ID Metadata Documents for MCP clients (section 3.4, issue #1615) |
 | 2026-12-09 | A lab zone (a second lab-run cluster, such as anvil or a cluster in another building) joins over the same WireGuard star as a private site, with its own `10.<site>.<tenant>.0/24`; no EVPN runs between zones, and zones reach each other by routing. It stays trusted, and any tenant its access rule allows places machines there. This replaces the stretched `10.200.N.0/24` between lab sites of 2026-11-27 (section 8.4) |
+| 2026-12-09 | A site is described by attributes, not by a kind: its organization, who places machines (an access rule or the owner), its link (the cluster's own EVPN or the WireGuard star), trust in both directions, its role (home or member) and its capabilities (CPU, GPU, DPU). A private site, a lab zone and a GPU zone are combinations of them. This folds in the organization and two-way trust of 2026-12-05 (section 8.4, issue #1648, replacing pull request #1477) |
 
 ### 1.6 Current core and deferred work
 
@@ -1968,13 +1971,46 @@ A host that cannot meet 8.3 is a separate site with its own cluster. Sites never
 ring. One control plane manages every site, and each site runs a site agent: it connects out to
 the control plane, pulls the desired state, applies it to its own Proxmox and reports the actual
 state. The site agent is one process per node (8.6), because each node applies its own firewall
-and units. With the control plane away, a site keeps running what it last received. Sites come in two
-kinds:
+and units. With the control plane away, a site keeps running what it last received.
 
-| Kind | Run by | Trust | Who places machines there |
-|---|---|---|---|
-| Lab site | lab admins (B09, and later GPU, DPU or dev clusters, issue #217) | trusted like B09 | any tenant the site's access rule allows |
-| Private site | the member who owns the hardware (issue #568) | untrusted: its owner has root | only the owner's personal tenant (decided 2026-11-29); the compute quota it adds counts only there |
+**Site attributes** (decided 2026-12-09, issue #1648). A site is not of a kind. It has these
+attributes, and code reads them, never a kind:
+
+| Attribute | Values | What it decides |
+|---|---|---|
+| Organization | the lab, or the member who owns the hardware (an organization of one) | whose policy the site follows (decided 2026-12-05, named 2026-12-07) |
+| Placement | `access`: any tenant the site's access rule allows; `owner`: only the owner's personal tenant (decided 2026-11-29) | who places machines, and where the compute quota it adds counts |
+| Link | `evpn`: the cluster's own EVPN, `10.200.N.0/24`; `star`: the WireGuard star to the home site, `10.<site>.<tenant>.0/24` | addresses, peers and how carrel reaches the nodes (agent only on the star) |
+| Trust | both directions, from the organization (below) | what the control plane accepts from the site, and what the site accepts from the control plane |
+| Role | `home`: CT 100, CT 101, the exit node, the gateway and the public address; `member` | what only one site serves |
+| Capabilities | CPU, and GPUs or DPUs by model and count | what a machine request can ask for; placement keeps the sites that offer it |
+
+Machines sit in a cluster, and every cluster (a site) belongs to one organization: whoever owns
+the hardware and sets its policy. The organization that runs the control plane holds the lab's
+sites, and a member who owns a private site is an organization of one. A zone, in conversation,
+is a cluster's purpose label, such as GPU or server: its capabilities. Sites of one organization
+trust each other and share tenant networks. Sites of different organizations meet only through
+the pairing: the `paired_sites` record is the agreement, and it says what each side allows the
+other. Neither side takes the other's word.
+
+Trust runs both ways, and both follow from the organization:
+
+| | Same organization as the control plane | Another organization |
+|---|---|---|
+| The control plane trusts the site | yes, like B09 | no: the control plane checks what the site reports (threat model, below) |
+| The site trusts the control plane | yes | only inside the organization's limits, which the node enforces (decided 2026-12-05, not built) |
+
+The shapes in use or planned are combinations:
+
+| Shape | Organization | Placement | Link | Role | Capabilities |
+|---|---|---|---|---|---|
+| B09 | the lab | access | evpn | home | CPU |
+| Private site (issue #568) | the member | owner | star | member | CPU |
+| Lab zone, such as anvil (decided 2026-12-09) | the lab | access | star | member | CPU |
+| GPU zone, such as a cluster in another building | the lab | access | star | member | CPU and GPUs |
+
+A GPU zone needs no new branch: its GPUs are a capability, and allocating them (passthrough or
+vGPU, not decided) is a node op and a quota dimension added later (section 11.2).
 
 A private site joins through a WireGuard gateway to a lab site, and the lab site treats its traffic
 as external. Its public entry either goes through the lab site's address, which needs an admin's
@@ -2015,8 +2051,9 @@ pending with a 12 digit fingerprint the box also logs; an admin compares the two
 minutes old shows the site as `reporting`. A box reports when its issuer is the main site's own,
 or to `report_to` in its config (`off` turns it off).
 
-A site has a purpose: servers, GPUs or DPUs. Today every site is a server site. A GPU site and a
-DPU site are a direction, not built: carrel does not allocate GPUs yet (section 11.2).
+A site's purpose (servers, GPUs or DPUs) is its capabilities. Today every site offers CPU only.
+A machine request may already name a GPU model and count; until a site offers one, placement
+refuses it and names what each site offers. Allocating GPUs is not built (section 11.2).
 
 A private site is 1 machine, or several machines in 1 cluster of their own. Either way it joins as
 1 site. Inside such a cluster, tenant networks use the same EVPN design as a lab site: "no EVPN"
@@ -2076,6 +2113,81 @@ of #567 was settled on 2026-11-30:
   another site, an address outside the site's prefix or a feature only a lab site has. A site
   that claims a job and stops answering cannot hold other sites' work beyond a short bound, and an
   admin can revoke the site at any time. The work is split in #568.
+- **Organization's limits** (decided by Loki 2026-12-05, not built). The threat model above protects the
+  lab from a site of another organization. This one protects that organization from the lab: the
+  other direction of trust. The organization does not have to trust the running control plane, only
+  the release it chose to install: no op replaces `carrel-agent` or `node-agent.py`, and the
+  organization installs each release by hand after the installer checks its digest. The node holds
+  a policy file that the organization writes. The installer writes a default one, no op can write
+  it, and the control plane can read it. It sets:
+  - the VMID window carrel may use;
+  - caps on vCPU, memory and disk for carrel's guests together, because quota lives in the
+    control plane;
+  - the storage and the bridges carrel may use;
+  - which of the organization's own networks a carrel guest may reach: none unless the organization lists one.
+
+  `carrel-agent` checks every job against the policy before it runs, so a plugin job and the
+  guest relay pass the same check as a node op. A site of the lab's own organization needs no
+  policy file. 6 gaps stand between the code and this (read on 2026-12-05 at `62a4d89`):
+  1. There is no policy file. The limits live only in the node program.
+  2. 6 ops check that a VMID is in a tenant's range and not that the guest carries the `carrel`
+     tag: `reconcile` (the guest firewall files), `import_finish`, `vmids_present`, `probe_ssh`,
+     `storage_usage` and `cloud_init_remove`. `import_finish` writes the tag itself, so it can
+     adopt a guest of the organization's that sits in the range.
+  3. `inventory` reports every guest and volume on the host. The control plane drops the ones
+     that are not the site's after it has received them.
+  4. `reconcile` applies the whole cluster SDN, so a change the organization left pending is applied too.
+  5. Ops that only the lab's own sites use are refused in the control plane and not on the node.
+     On a private site's first node, `fetch_start` pushes a file into CT 103 and runs a command
+     there without checking that the CT is carrel's.
+  6. A private node masquerades its tenants out of its own uplink, and no rule was found that
+     keeps a carrel guest off the organization's network (not tested).
+
+  The work is accepted on 2 hosts: one whose own guests all sit below VMID 10000, and one with
+  guests at 100 to 103 plus an untagged guest inside a tenant's range. After pairing, the control
+  plane can neither read nor change those guests, and changes nothing on the host outside
+  carrel's own units, nft tables and SDN objects.
+- **What the lab offers a site of another organization** (not built). Today a site that the
+  control plane does not trust is refused every optional feature in one branch, and apps,
+  runners, databases and backups have no site check at all. One table per pairing replaces both.
+  It lists what of the lab this site may use: the jump host, a lab port, a lab name and each
+  optional feature. Every tool reads that table, and `catalog_get` shows it.
+- **Pairing lifecycle** (not built). Today a pairing is `pending`, `active` or `revoked`, only an
+  admin revokes, and pairing again after a revoke takes a new site id and one more octet of the
+  98. Either side will be able to suspend or end a pairing: the organization from the node or
+  through MCP, an admin with `site_revoke`. A member who pairs again gets the same site id and
+  octet back, so the pool is spent per member and not per pairing. A second site for one member
+  gets the request the refusal already names. Ending a pairing says what happens to the machine
+  records and the quota they held.
+- **Organization's own entry** (a direction, not built). A private site can run its own gateway
+  for a name the organization holds. The organization adds one wildcard DNS record that points at
+  the site's own address, and the gateway gets each certificate by HTTP validation when a name is
+  first used, as the lab gateway does for a delegated name. No DNS token leaves the organization.
+  carrel records the entry, as it records the organization's own address today.
+- **Federation** (a direction; shape decided by Loki 2026-12-05). Each organization that installs
+  carrel alone (#570) has a control plane of its own: WinLab is one, and another lab can be the
+  next. They meet at a main site, `carrel.zyx.tw` (decided by Loki 2026-12-05), which holds no
+  machines. It keeps the register of member control planes and is their trust anchor (OpenID
+  Federation), offers sign-in to a member that has no identity provider, and is the default MCP
+  endpoint: a member's agent signs in there and sees the sites of every member that admits it,
+  and the main site passes each call to the control plane that owns the site. It gives no names
+  and writes no DNS records (decided 2026-12-07, which replaced the 2026-12-05 plan of a shared
+  domain under the main site). Each member keeps its own MCP endpoint, which works with the main
+  site away, and has the last word on admission, as an eduroam service provider has (RFC 7593).
+  The main site passes a call with a token made for that one member by token exchange (RFC
+  8693), and it runs no op on a member's nodes. A member that uses the main site's sign-in trusts
+  the main site with its accounts; a member with its own identity provider does not. The order of
+  work (decided by Loki 2026-12-05):
+  1. An install a person outside computer science can finish: an image that wraps the Proxmox
+     installer, asks which disk to erase, sets the address and shows the first admin's
+     credential on the console at first boot (#570).
+  2. The main site: a carrel with no machines that keeps the register and offers sign-in to
+     members that have none.
+  3. Joining: a member control plane pairs with the main site. WinLab is the first member.
+  4. Lending: an agent at the main site sees the sites of every member that admits it, and a
+     call is passed to the member that owns the site.
+  5. Admin work through MCP: the features of "Turn a feature on" in the operator handbook, which
+     need a root shell today.
 
 A call without `site` is filled in while the tenant can use exactly 1 site. Once it can use 2 or
 more, such a call is refused and the error lists the sites the tenant can use with their access
@@ -2648,23 +2760,27 @@ M3 note: `machine_access_reset` exists (section 7.10) and the M3 sentence about 
 | exit node | the node with the public address; does SNAT and DNAT |
 | fetch network | the reserved network `N = 255`, used only by the image fetcher's namespace on each node |
 | grant | one allocation: a port, a domain (own or special), a peer rule, a snapshot |
-| lab site | a site run by the lab admins (section 8.4) |
+| lab site | a site of the lab's own organization, run by the lab admins: B09 or a lab zone (section 8.4) |
+| lab zone | a lab site joined over the WireGuard star, such as anvil (section 8.4, decided 2026-12-09) |
 | module | an optional part of the control plane that a setting switches, such as NetBox sync (section 8.5) |
 | managed machine | a machine carrel can configure and check from outside: cloud-init keys and addresses, the SSH check |
+| organization | whoever owns a cluster's hardware and sets its policy: the lab for a lab site, the member for a private site. Above it: machine, then cluster (= site). Called owner, or AS, before 2026-12-07 (section 8.4) |
+| pairing | the agreement between a control plane and a site of another organization: the `paired_sites` record, which says what each side allows the other (section 8.4) |
 | plugin | a separate program next to the site agent that adds one capability (section 8.5) |
 | primary network | the tenant's routed `/24`, where every machine's `net0` sits |
 | private network | a layer 2 segment of one tenant, with no gateway and no filtering (section 6.8) |
 | private site | a site on hardware a member owns, used only by that member's personal tenant (section 8.4) |
 | reconciler | the loop that rebuilds derived state from the database |
 | serial `N` | a tenant's permanent number; addresses, VMIDs and ports derive from it |
-| site | one Proxmox cluster in one room; carrel's counterpart of an availability zone. In conversation "zone" and "cluster" also mean a site. The documents and the API say site, because zone names a DNS zone or an EVPN zone |
+| site | one Proxmox cluster in one room; carrel's counterpart of an availability zone. In conversation "cluster" also means a site. The documents and the API say site |
+| site attributes | what a site is: organization, placement, link, trust, role and capabilities; code reads these, never a kind (section 8.4, issue #1648) |
 | site agent | the program on each site that connects out to the control plane and applies its desired state (section 8.4); today the control plane reaches `node-agent` over SSH instead |
 | slug | a tenant's DNS-safe name, fixed at registration |
 | source | a Proxmox host that machines are imported from |
 | special domain, special port | a name or public port outside the tenant's own subtree or block, granted by an admin (section 6.10) |
 | tenant | a member or a project |
-| zone | a DNS zone carrel manages (section 6.10), or an EVPN zone (section 6.2). For a zone of machines, see site |
-| site purpose | what a site's hardware is for: servers, GPUs or DPUs. Only server sites exist today (section 8.4) |
+| zone | a DNS zone carrel manages (section 6.10), or an EVPN zone (section 6.2). In conversation, a cluster's purpose label, such as GPU or server: see site purpose |
+| site purpose | what a site's hardware is for: servers, GPUs or DPUs; its capabilities, and its zone in conversation. Only server sites exist today (section 8.4) |
 | unmanaged machine | a machine installed from an ISO: quota and metrics work, key injection and the SSH check do not |
 
 ## 15. B09 rollout record
