@@ -75,11 +75,15 @@ func TestRegistrationRefusesWhatTheConsentPageCannotName(t *testing.T) {
 		{"myapp://cb"},
 		{"javascript:alert(1)"},
 		{"https://evil.test:99999/cb"},
-		{"https://evil.test/" + strings.Repeat("a", 520)},
+		{"https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-" + strings.Repeat("a", 520)},
 	} {
 		if code, out := register(t, o, D{"redirect_uris": uris}); code != 400 {
 			t.Fatal("registered", uris, out)
 		}
+	}
+	// Loopback keeps its old rule: no length cap.
+	if code, _ := register(t, o, D{"redirect_uris": []string{"http://localhost:1234/cb?s=" + strings.Repeat("a", 600)}}); code != 201 {
+		t.Fatal("a long loopback redirect refused")
 	}
 	if code, _ := register(t, o, D{"redirect_uris": geminiRedirects[:1], "token_endpoint_auth_method": "private_key_jwt"}); code != 400 {
 		t.Fatal("an unsupported auth method registered")
@@ -123,14 +127,14 @@ func TestConfidentialClientsSendTheirSecret(t *testing.T) {
 		{with("client_id", cid["none"]), "", "", 200},
 		{with("client_id", cid["none"], "client_secret", "x"), "", "", 400},
 		{tok, cid["client_secret_basic"], secret["client_secret_basic"], 200},
-		{tok, cid["client_secret_basic"], "wrong", 400},
+		{tok, cid["client_secret_basic"], "wrong", 401},
 		{with("client_id", cid["client_secret_basic"], "client_secret", secret["client_secret_basic"]), "", "", 400},
 		{with("client_id", cid["client_secret_basic"]), "", "", 400},
 		{with("client_id", cid["client_secret_post"], "client_secret", secret["client_secret_post"]), "", "", 200},
 		{with("client_id", cid["client_secret_post"], "client_secret", "wrong"), "", "", 400},
-		{tok, cid["client_secret_post"], secret["client_secret_post"], 400},
+		{tok, cid["client_secret_post"], secret["client_secret_post"], 401},
 		{with("client_id", cid["client_secret_basic"]), cid["client_secret_post"], secret["client_secret_post"], 401},
-		{tok, cid["none"], "", 400},
+		{tok, cid["none"], "", 401},
 	} {
 		if got := revoke(c.form, c.user, c.pass); got != c.want {
 			t.Fatal(c.form, c.user, got, "want", c.want)

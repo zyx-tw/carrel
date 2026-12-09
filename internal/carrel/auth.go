@@ -230,7 +230,7 @@ var geminiRelay = regexp.MustCompile(`^https://oauth-redirect(?:-sandbox|-test)?
 // one, or the Gemini relay. Anything else stays exact-match only: Carrel
 // starts machines, so a sign-in never goes to an address nobody set up.
 func (o *OAuth) registrable(s string) bool {
-	return len(s) <= 512 && (o.allowedRedirect(s) || geminiRelay.MatchString(s))
+	return o.allowedRedirect(s) || len(s) <= 512 && geminiRelay.MatchString(s)
 }
 
 // knownRedirect is a destination the operator set up or this machine's
@@ -584,7 +584,7 @@ func (o *OAuth) withClient(w http.ResponseWriter, r *http.Request, next func(cli
 		id, e1 := url.QueryUnescape(id)
 		pass, e2 := url.QueryUnescape(pass)
 		if e1 != nil || e2 != nil || cid != "" && cid != id || q.Has("client_secret") {
-			oauthError(w, "invalid_client", 401)
+			basicRefused(w)
 			return
 		}
 		cid, secret, basic = id, pass, true
@@ -595,10 +595,20 @@ func (o *OAuth) withClient(w http.ResponseWriter, r *http.Request, next func(cli
 	defer o.locks[int(hash[0])%len(o.locks)].Unlock()
 	client := o.Store.OAuthGet("client", cid)
 	if client == nil || !clientAuthenticated(client, secret, basic) {
+		// RFC 6749 5.2: a client that tried Basic gets 401 and a challenge.
+		if basic {
+			basicRefused(w)
+			return
+		}
 		oauthError(w, "invalid_client", 400)
 		return
 	}
 	next(client)
+}
+
+func basicRefused(w http.ResponseWriter) {
+	w.Header().Set("WWW-Authenticate", `Basic realm="carrel"`)
+	oauthError(w, "invalid_client", 401)
 }
 
 // clientAuthenticated checks the secret of a confidential client, sent the
