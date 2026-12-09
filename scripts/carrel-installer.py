@@ -57,6 +57,8 @@ from typing import ClassVar
 from urllib.parse import urlsplit
 
 VERSION = "@TAG@"
+# The release archive first-boot.sh fetches after the erase; make-install-image.sh fills it in.
+ARCHIVE_URL = "@ARCHIVE_URL@"
 # The last row of every screen: the licence notice approved for the image
 # (NOTICE at the root of the stick says the rest). Split after "product."
 # on a screen narrower than the line.
@@ -395,7 +397,10 @@ def ask_https(url, timeout=10, opener=None, must_succeed=False):
     Any HTTP answer means the network got there, except for a URL that
     must succeed (a release file the install fetches), which needs a 2xx."""
     opener = opener or urllib.request.build_opener()
-    request = urllib.request.Request(url, method="GET", headers={"Cache-Control": "no-cache"})
+    # One byte is enough to know a file is there: the archive is not fetched here.
+    request = urllib.request.Request(
+        url, method="GET", headers={"Cache-Control": "no-cache", "Range": "bytes=0-0"}
+    )
     try:
         with opener.open(request, timeout=timeout) as answer:
             return answer_time(answer.headers), ""
@@ -415,7 +420,7 @@ def check_https(urls, opener=None, pause=time.sleep):
     dates, failed = [], []
     for url in urls:
         # The release files are what the install fetches: they must be there.
-        must = url.startswith(RELEASES)
+        must = url.startswith(RELEASES) or url == ARCHIVE_URL
         date, why = ask_https(url, opener=opener, must_succeed=must)
         if why:
             pause(5)
@@ -525,6 +530,8 @@ def contract_urls(config=None):
     """The URLs an install fetches from: the release, and what the config names."""
     config = config if isinstance(config, dict) else {}
     urls = [RELEASES if VERSION.startswith("@") else f"{RELEASES}/download/{VERSION}/SHA256SUMS"]
+    if not ARCHIVE_URL.startswith("@"):
+        urls.append(ARCHIVE_URL)
     for key in ("report_url", "issuer"):
         value = config.get(key)
         if (
@@ -1161,11 +1168,14 @@ class Reporter:
             self.url, body, {"Content-Type": "application/json", "Authorization": f"Bearer {self.token}"}
         )
         try:
-            urllib.request.build_opener(NoRedirect).open(request, timeout=5).read()
+            with urllib.request.build_opener(NoRedirect).open(request, timeout=5) as answer:
+                answer.read()
+                # The site answers 204 when it kept the report; anything else
+                # (a proxy's page, a redirect target) did not hear it.
+                return answer.status == 204
         except Exception as e:  # noqa: BLE001 (a report that fails never stops the install by itself)
             log("report failed", e)
             return False
-        return True
 
 
 # ---------------------------------------------------------------- the install
@@ -1557,7 +1567,10 @@ def agent_install(con, answers, config):
     # The host contract (#1613): every check, then the erase or nothing.
     con.frame(progress_lines(0, 0.1, "checking this machine against the host contract", since, note))
     wait_for_clock()
-    checks = host_checks(serial=config["disk_serial"], urls=contract_urls(config))
+    # The disk the contract checks is the one erased: the same scan (review of 2026-12-09).
+    scanned = disks(mounted=True)
+    checked, _ = by_serial(scanned, config["disk_serial"])
+    checks = host_checks(serial=config["disk_serial"], urls=contract_urls(config), found=scanned)
     if failing(checks):
         why = "this machine does not meet the host contract: " + checks_said(checks) + ". Nothing was erased"
         report(0, "failed", 0.0, why, force=True, checks=checks)
@@ -1610,7 +1623,19 @@ def agent_install(con, answers, config):
             30,
             failed_lines(0, why, ["BootNext is spent: the system this machine had starts next."]),
         )
-    disk, why = same_disk(disk, disks(mounted=True))
+    report(
+        0,
+        "starting",
+        1.0,
+        f"erasing {disk['name']}, {human(disk['size'])} {disk['model']}, serial {disk['serial']}",
+        force=True,
+    )
+    # Last, right before the answer file names it: still the disk the contract checked.
+    disk, why = (
+        same_disk(checked, disks(mounted=True))
+        if checked
+        else (None, "the checked disk is gone. Nothing was erased")
+    )
     if not disk:
         report(0, "failed", 0.0, why, force=True)
         return finish(
@@ -1619,13 +1644,6 @@ def agent_install(con, answers, config):
             30,
             failed_lines(0, why, ["BootNext is spent: the system this machine had starts next."]),
         )
-    report(
-        0,
-        "starting",
-        1.0,
-        f"erasing {disk['name']}, {human(disk['size'])} {disk['model']}, serial {disk['serial']}",
-        force=True,
-    )
     Path(answers).write_text(with_disk(Path(answers).read_text(), disk["name"]))
     code, step, frac = run_official(con, answers, report, note)
     if code:

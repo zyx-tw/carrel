@@ -177,9 +177,10 @@ def test_an_agent_install_that_fails_the_contract_erases_nothing(monkeypatch, tm
     monkeypatch.setattr(installer, "finish", lambda con, how, s, lines: ended.append(how) or 1)
 
     def no(*a, **k):
-        raise AssertionError("looked for a disk to erase")
+        raise AssertionError("erased")
 
-    monkeypatch.setattr(installer, "disks", no)
+    # The contract's own scan lists the disks; nothing is erased.
+    monkeypatch.setattr(installer, "disks", lambda **k: [disk()])
     monkeypatch.setattr(installer, "run_official", no)
     answers = tmp_path / "answer.toml"
     answers.write_text("[disk-setup]\n")
@@ -214,15 +215,31 @@ def test_a_bad_agent_config_is_reported_as_checks(monkeypatch):
 def test_the_reporter_sends_the_checks(monkeypatch):
     bodies = []
 
+    statuses = [204, 200]
+
+    class Answered:
+        def __init__(self, status):
+            self.status = status
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return b""
+
     class Open:
         def open(self, request, timeout=None):
             bodies.append(json.loads(request.data))
-            return SimpleNamespace(read=lambda: b"")
+            return Answered(statuses.pop(0))
 
     monkeypatch.setattr(installer.urllib.request, "build_opener", lambda *a: Open())
     send = installer.Reporter("https://site.test/v1/installs/report", "cit_t")
-    send(0, "starting", 0.1, "x", force=True, checks=[installer.item("time", True, "fine")] * 20)
-    send(1, "running", 0.5, "y", force=True)
+    # 204 is the site keeping the report; a 200 page (a proxy's) is not.
+    assert send(0, "starting", 0.1, "x", force=True, checks=[installer.item("time", True, "fine")] * 20)
+    assert not send(1, "running", 0.5, "y", force=True)
     assert len(bodies[0]["checks"]) == 12 and "checks" not in bodies[1]
 
 
@@ -393,15 +410,33 @@ def agent_until_erase(monkeypatch, tmp_path, scans, heard=True):
 
 def test_an_agent_install_erases_only_the_disk_it_checked(monkeypatch, tmp_path):
     big = disk(size=128 * 1000**3)
-    _, ended, erased, text = agent_until_erase(monkeypatch, tmp_path, [[big], [disk(size=32 * 1000**3)]])
-    assert ended == ["reboot"] and erased == [] and installer.NO_DISK in text
-    _, _, erased, _ = agent_until_erase(monkeypatch, tmp_path, [[big], [big]])
+    # Scans: the contract's, the lookup, the last one before the erase.
+    small = disk(size=32 * 1000**3)
+    other = disk(name="sdb", size=64 * 1000**3)
+    for scans in ([[big], [big], [small]], [[big], [other], [other]], [[big], [big], [other]]):
+        _, ended, erased, text = agent_until_erase(monkeypatch, tmp_path, scans)
+        assert ended == ["reboot"] and erased == [] and installer.NO_DISK in text, scans
+    _, _, erased, _ = agent_until_erase(monkeypatch, tmp_path, [[big], [big], [big]])
     assert len(erased) == 1
 
 
 def test_an_agent_install_nobody_hears_erases_nothing(monkeypatch, tmp_path):
-    report, ended, erased, _ = agent_until_erase(monkeypatch, tmp_path, [], heard=False)
+    report, ended, erased, _ = agent_until_erase(monkeypatch, tmp_path, [[disk()]], heard=False)
     assert ended == ["reboot"] and erased == [] and len(report.sent) == 3
+
+
+def test_the_archive_is_part_of_the_contract(monkeypatch):
+    archive = "https://mirror.test/carrel-v1-linux-amd64.tar.gz"
+    monkeypatch.setattr(installer, "ARCHIVE_URL", archive)
+    assert archive in installer.contract_urls()
+    gone = urllib.error.HTTPError(archive, 404, "nope", {}, None)
+    said, _ = installer.check_https([archive], Opener(fails={archive: gone}), pause=lambda s: None)
+    assert not said["ok"] and "HTTP 404" in said["saw"]
+
+
+def test_first_boot_writes_the_control_plane_file_before_setup():
+    block = FIRST_BOOT[FIRST_BOOT.index("if [[ -f $answers ]]; then") :]
+    assert block.index('"$control"') < block.index("carrel-setup.py")
 
 
 def first_boot_rerun(tmp_path, control):

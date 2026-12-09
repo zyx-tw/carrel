@@ -163,8 +163,10 @@ fi
 if [[ -f $answers ]]; then
 	origin=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("origin", ""))' "$answers")
 	step 6 "starting the control plane at $origin"
-	CARREL_INSTALL_SCREEN=1 python3 "$scripts/carrel-setup.py" --answers "$answers"
+	# Before setup: setup removes the answers, so a run that stops in it
+	# still finds the control plane here and runs the first job again.
 	python3 -c 'import json, sys; json.dump({"origin": sys.argv[1]}, open(sys.argv[2], "w"))' "$origin" "$control"
+	CARREL_INSTALL_SCREEN=1 python3 "$scripts/carrel-setup.py" --answers "$answers"
 else
 	origin=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["origin"])' "$control")
 fi
