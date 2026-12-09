@@ -166,7 +166,7 @@ func TestCarrelAccountsSignInWithPasskeys(t *testing.T) {
 	if link.Path != "/accounts/invite" || link.Fragment == "" {
 		t.Fatalf("invite link: %s", link)
 	}
-	if page := requestApp(app, "GET", link.Path, "", nil); page.Code != 200 || !strings.Contains(page.Body.String(), `data-step="invite"`) {
+	if page := requestApp(app, "GET", link.Path, "", nil); page.Code != 200 || !strings.Contains(page.Body.String(), `data-step="invite-password"`) || strings.Contains(page.Body.String(), "passkey") {
 		t.Fatalf("invite page: %d %s", page.Code, page.Body)
 	}
 	// A link made before the move goes to the fragment form.
