@@ -1247,7 +1247,10 @@ def test_a_refused_hash_stays_for_the_next_run(tmp_path, monkeypatch, capsys):
     assert not module.ROOT_HASH.exists()
     # The first run with no hash says how to give root a password; later runs say nothing.
     module.root_account({"origin": OWN["origin"]}, first=True)
-    assert "-root-password" in capsys.readouterr().out
+    assert (
+        "pct exec 100 -- /usr/local/bin/carrel -config /etc/carrel/config.json -root-password"
+        in capsys.readouterr().out
+    )
     module.root_account({"origin": OWN["origin"]})
     assert capsys.readouterr().out == ""
 

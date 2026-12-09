@@ -134,12 +134,16 @@ Check: ask the agent to run `whoami`. It answers with your username; a member of
 A site with no `issuer` signs people in itself, with Carrel accounts, passwords and passkeys. It
 has no sign-in until the first admin exists.
 
-The first admin is the `root` account. Give it a password on the control plane host; the
-command reads the password on stdin, so it never shows in `ps` or a shell history:
+The first admin is the `root` account. A host installed from the stick gives it the root password
+by itself. To give it a password by hand, run this on the control plane host (on a stick install,
+the Proxmox host, which runs the control plane in CT 100). The command reads the password on
+stdin, so it never shows in `ps` or a shell history:
 
 ```sh
-IFS= read -rs pw && printf '%s\n' "$pw" | carrel -config /etc/carrel/config.json -root-password; unset pw
+IFS= read -rs pw && printf '%s\n' "$pw" | pct exec 100 -- /usr/local/bin/carrel -config /etc/carrel/config.json -root-password; unset pw
 ```
+
+On a control plane that is not in a container, drop `pct exec 100 --`.
 
 Check: it prints the account, with `"username":"root"`, `"state":"active"` and `"admin":true`.
 Then the home page's Sign in takes `root` and that password.
