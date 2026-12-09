@@ -234,15 +234,19 @@ makes a stick the image does not start from.
 Boot the machine from the stick. The image starts by itself and asks, one line each:
 
 - **Web address**: the name people reach this carrel at, such as `https://carrel.example.org`.
+  Press Enter to leave it for later ([Add the web address later](#add-the-web-address-later)).
 - **Cloudflare token**: a token with Zone Read and DNS Edit on the zone that holds that name. The
-  image finds the zone with it. A certificate of your own goes through
-  [agent mode](#install-with-no-one-at-the-machine), not a question.
-- **Sign-in issuer**, **Admin group** and **Member group**: the groups default to `carrel-admin`
-  and `carrel-member`.
-- **Root password**, typed twice: 12 characters or more. It signs in on the console and over SSH.
+  image finds the zone with it. It is asked only with a web address. A certificate of your own goes
+  through [agent mode](#install-with-no-one-at-the-machine), not a question.
+- **Root password**, typed twice: 12 characters or more. It signs in on the console and over SSH,
+  and it is the password of carrel's `root` account.
 
-Before going on, it fetches the issuer's discovery document and asks Cloudflare for the zone. A
-wrong answer comes back to its question with the reason, and nothing is erased.
+The site signs people in itself, with [Carrel accounts](#carrel-accounts). The install makes the
+`root` account, an admin, with the root password. An external issuer goes through agent mode or
+`carrel-setup --issuer`.
+
+Before going on, it asks Cloudflare for the zone. A wrong answer comes back to its question with
+the reason, and nothing is erased.
 
 ### 3. Choose the disk
 
@@ -263,7 +267,7 @@ CT 102 the jump host), then runs `carrel-setup` with the answers ([step 5](#5-ru
 control plane and gets its certificate.
 
 Check: the console ends with `carrel answers at https://carrel.example.org` and the machine's
-address. Press Enter for the login prompt. How people reach the name (public DNS, an internal
+address. Open that address and sign in as `root` with the root password. Press Enter for the login prompt. How people reach the name (public DNS, an internal
 resolver, a VPN or a gateway of your own) is your network's choice.
 
 If a step fails, the console says which and why. The reason is also at the end of
@@ -280,8 +284,9 @@ of values:
 - The name: `--origin`, and how its certificate comes: `--certificate` and `--key` for a pair you
   place, or `--cloudflare-zone` (the zone's ID) and `--cloudflare-token-file` for a zone carrel
   gets one from.
-- The sign-in: `--issuer`, `--admin-group` and `--member-group`, with `--client-id` and `--audience`
-  when the issuer's client is not called `carrel-mcp`.
+- The sign-in: none, and the site signs people in itself with Carrel accounts. Or `--issuer`,
+  `--admin-group` and `--member-group`, with `--client-id` and `--audience` when the issuer's
+  client is not called `carrel-mcp`. A run with no `--issuer` keeps the sign-in the site has.
 
 ```sh
 carrel-setup --origin https://carrel.example.org \
@@ -358,6 +363,24 @@ To connect an agent:
 
 Then continue with step 6 of [Minimal install](#minimal-install).
 
+### Add the web address later
+
+A host installed without a web address has the node side and no control plane yet. The console
+says so, with the machine's address. Give it the name and its Cloudflare token on the host, as
+root:
+
+```sh
+printf '%s\n' '<token>' > /root/cloudflare-token && chmod 600 /root/cloudflare-token
+carrel-setup --origin https://carrel.example.org --cloudflare-token-file /root/cloudflare-token
+```
+
+It starts the control plane, gets the certificate through Cloudflare and serves the name through
+the gateway (CT 101). On its first run it also gives the `root` account the root password the
+install handed over (`/etc/carrel/root-password-hash`, removed once taken). Run it again with
+another `--origin` or token to change them.
+
+Check: it ends with `sign in at https://carrel.example.org as root, with the root password`.
+
 ## Install with no one at the machine
 
 Agent mode installs from the same image with no keyboard and no screen: an agent config holds
@@ -373,7 +396,7 @@ takes a certificate of your own.
   "report_url": "https://agent.example.org/install-report",
   "report_token": "<a random string>",
   "origin": "https://carrel.example.org",
-  "issuer": "https://sso.example.org/realms/lab",
+  "root_password_hash": "$6$...",
   "cloudflare_token": "<token>"
 }
 ```
@@ -381,13 +404,17 @@ takes a certificate of your own.
 - `disk_serial` is required: the install erases the one disk with that serial, and nothing when no
   disk or more than one has it. Read it with `lsblk -o NAME,SERIAL` on the machine: names like
   `sda` can differ between the running system and the installer.
-- `root_password_hash` (`openssl passwd -6`), `root_ssh_keys` or both: one is required.
-- `origin` and the sign-in are optional: without them the host stops after the node side, as
-  `carrel-setup` by hand expects. With `origin`, give `cloudflare_token`, or `certificate_pem` and
-  `key_pem` (the PEM text) for a certificate of your own. `admin_group`, `member_group`,
-  `client_id`, `audience`, `username_claim` and `cloudflare_zone` are the flags of `carrel-setup`.
-- `claim_code` replaces `origin` and the sign-in with what the main site registered for the
-  organization; `cloudflare_token`, or `certificate_pem` and `key_pem`, is still required.
+- `root_password_hash` (`openssl passwd -6`), `root_ssh_keys` or both: one is required. With no
+  `issuer`, a `$6$` or `$5$` hash is also the `root` account's password. A yescrypt hash (`$y$`)
+  or keys alone leave `root` without one: give it one with `carrel -root-password`
+  ([Carrel accounts](#carrel-accounts)).
+- `origin` is optional: without it the host stops after the node side, as
+  [Add the web address later](#add-the-web-address-later) expects. With `origin`, give
+  `cloudflare_token`, or `certificate_pem` and `key_pem` (the PEM text) for a certificate of your
+  own.
+- `issuer` is optional: without it the site signs people in itself. `admin_group`, `member_group`,
+  `client_id`, `audience` and `username_claim` go with `issuer`; `cloudflare_zone` is the flag of
+  `carrel-setup`.
 
 Build the image with it: `make-install-image.sh ... --agent-config agent.json`. It refuses a
 config that names no disk or no way to sign in. The image holds the config's secrets, so it is

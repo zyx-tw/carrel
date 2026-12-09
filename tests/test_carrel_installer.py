@@ -266,33 +266,6 @@ def test_the_answers_are_checked_before_the_erase():
     assert installer.check_answers({**values, "certificate_pem": "c"}, setup_stub(zone=None)) == (None, "")
 
 
-def test_the_claim_code_is_traded_before_the_erase():
-    asked = []
-
-    def claimed(code, main_site):
-        asked.append((code, main_site))
-        if code != CODE:
-            raise SystemExit("carrel-setup: the main site refused the claim code: unknown, used or expired.")
-        return {
-            "origin": "https://carrel.nycu.example",
-            "issuer": "https://auth.example/realms/carrel",
-            "admin_group": "labs/nycu/admins",
-            "member_group": "labs/nycu/members",
-            "client_id": "carrel-nycu",
-            "username_claim": "carrel_username",
-        }
-
-    stub = setup_stub()
-    stub.claimed, stub.MAIN_ORIGIN = claimed, "https://carrel.zyx.tw"
-    values = {"claim_code": CODE, "cloudflare_token": "t" * 40}
-    assert installer.check_answers(values, stub) == (None, "")
-    # The claimed values replace the code, and the zone is found for the claimed origin.
-    assert asked == [(CODE, "https://carrel.zyx.tw")] and "claim_code" not in values
-    assert values["origin"] == "https://carrel.nycu.example" and values["cloudflare_zone"] == "0" * 32
-    key, why = installer.check_answers({"claim_code": "ccc_bad", "cloudflare_token": "t" * 40}, stub)
-    assert key == "claim_code" and why.startswith("the main site refused")
-
-
 def test_report_url_is_https_but_for_a_local_test():
     config = {**GOOD, "report_url": "http://127.0.0.1:8080/r", "report_token": "cit_x"}
     assert any("https URL" in p for p in installer.check_agent(config))
@@ -403,19 +376,6 @@ def test_only_entries_named_carrel_are_counted():
     assert installer.boot_entries(listed) == {"0003"}
 
 
-def test_origin_and_issuer_go_together():
-    # carrel-setup runs after the erase: half a sign-in would fail with the disk already gone.
-    assert any(
-        "go together" in p
-        for p in installer.check_agent(
-            {**GOOD, "origin": "https://carrel.example.org", "cloudflare_token": "t" * 40}
-        )
-    )
-    assert any(
-        "go together" in p for p in installer.check_agent({**GOOD, "issuer": "https://sso.example.org"})
-    )
-
-
 EFI_HANDOFF = "BootCurrent: 0004\nBootOrder: 0002,0000\nBoot0002* debian\tHD(1)\nBoot0004* carrel installer (once)\tHD(2)\n"
 SPARE = json.dumps(
     {"blockdevices": [{"name": "sdc", "serial": "7VQ08G3S", "size": 4294967296, "type": "disk"}]}
@@ -475,36 +435,7 @@ def test_every_screen_ends_with_the_licence_line(monkeypatch):
     assert "Proxmox" not in full.getvalue()
 
 
-CODE = "ccc_" + "a" * 32
-
-
 TOKEN = "t" * 40
-
-
-def test_a_claim_code_stands_for_the_origin_and_the_sign_in_not_the_dns():
-    claim = {**GOOD, "claim_code": CODE, "cloudflare_token": TOKEN}
-    assert installer.check_agent(claim) == []
-    assert installer.check_agent({**claim, "main_site": "https://carrel.test"}) == []
-    pem = {
-        "certificate_pem": "-----BEGIN CERTIFICATE-----\nc",
-        "key_pem": "-----BEGIN " + "PRIVATE KEY-----\nk",
-    }
-    assert installer.check_agent({**GOOD, "claim_code": CODE, **pem}) == []
-    # The name's DNS stays the organization's own: one way to the certificate, always.
-    assert any("needs cloudflare_token" in p for p in installer.check_agent({**GOOD, "claim_code": CODE}))
-    assert any(
-        "needs cloudflare_token" in p
-        for p in installer.check_agent({**claim, "certificate_pem": "c", "key_pem": "k"})
-    )
-    assert any(
-        "ccc_" in p for p in installer.check_agent({**GOOD, "claim_code": "nope", "cloudflare_token": TOKEN})
-    )
-    assert any(
-        "leave out origin" in p for p in installer.check_agent({**claim, "origin": "https://carrel.x.org"})
-    )
-    assert any(
-        "only works with claim_code" in p for p in installer.check_agent({**GOOD, "main_site": "https://x"})
-    )
 
 
 class Keys:
@@ -522,23 +453,6 @@ class Keys:
 
 def typed(text):
     return [*text, "enter"]
-
-
-def test_a_claim_code_on_the_screen_asks_for_the_cloudflare_token_and_the_root_password(monkeypatch):
-    monkeypatch.setattr(installer, "check_answers", lambda values: (None, ""))
-    password = "correct horse battery"
-    con = Keys([*typed(CODE), *typed(TOKEN), *typed(password), *typed(password)])
-    values = installer.ask(con)
-    assert values["claim_code"] == CODE and not values.get("origin") and values["password"] == password
-    assert values["cloudflare_token"] == TOKEN
-    # The questions the code stands for are not on the screen once it is given.
-    assert "Web address" in con.frames[0] and "Web address" not in con.frames[-1]
-    assert "Cloudflare token" in con.frames[-1] and "Sign-in issuer" not in con.frames[-1]
-    # Enter on an empty code asks the questions as before.
-    con = Keys(["enter", "up", *typed("nope")])
-    with pytest.raises(IndexError):
-        installer.ask(con)
-    assert "Web address" in con.frames[1] and "starting ccc_" in con.frames[-1]
 
 
 def test_an_agent_install_on_bios_turns_off_for_the_stick_to_come_out():
@@ -565,3 +479,77 @@ def test_a_failed_agent_install_on_bios_turns_off(monkeypatch):
     assert installer.after_failure() == "poweroff"
     monkeypatch.setattr(installer.Path, "is_dir", lambda self: True)
     assert installer.after_failure() == "reboot"
+
+
+def test_an_issuer_needs_an_origin_and_groups_need_an_issuer():
+    # carrel-setup runs after the erase: half a sign-in would fail with the disk already gone.
+    assert any(
+        "issuer only works with origin" in p
+        for p in installer.check_agent({**GOOD, "issuer": "https://sso.example.org"})
+    )
+    named = {**GOOD, "origin": "https://carrel.example.org", "cloudflare_token": TOKEN}
+    # No issuer: the site signs people in itself (#1627).
+    assert installer.check_agent(named) == []
+    assert any("only work with issuer" in p for p in installer.check_agent({**named, "admin_group": "a"}))
+    assert installer.check_agent({**named, "issuer": "https://sso.example.org", "admin_group": "a"}) == []
+    # The claim code is gone from the image: the main site needs no registration.
+    assert any(
+        "claim_code is not a key" in p
+        for p in installer.check_agent({**named, "claim_code": "ccc_" + "a" * 32})
+    )
+
+
+def test_the_screen_asks_for_the_root_password_only(monkeypatch):
+    monkeypatch.setattr(installer, "check_answers", lambda values: (None, ""))
+    password = "correct horse battery"
+    # Enter on the web address skips the Cloudflare token: both come later, with carrel-setup.
+    con = Keys(["enter", *typed(password), *typed(password)])
+    values = installer.ask(con)
+    assert not values.get("origin") and values["password"] == password and "cloudflare_token" not in values
+    shown = "".join(con.frames)
+    assert "Web address" in shown and "Cloudflare token" not in "".join(con.frames[1:])
+    for gone in ("Sign-in issuer", "Admin group", "Member group", "Claim code"):
+        assert gone not in shown
+    # A web address needs its Cloudflare token: the gateway gets the certificate with it.
+    con = Keys([*typed("https://carrel.example.org"), *typed(TOKEN), *typed(password), *typed(password)])
+    values = installer.ask(con)
+    assert values["origin"] == "https://carrel.example.org" and values["cloudflare_token"] == TOKEN
+    con = Keys([*typed("https://carrel.example.org"), "enter"])
+    with pytest.raises(IndexError):
+        installer.ask(con)
+    assert "Cloudflare token:" in con.frames[-1] and "the token, as Cloudflare shows it" in con.frames[-1]
+
+
+HASH6 = "$6$saltstring$svn8UoSVapNtMuq1ukKS4tPQd8iKwSMHWjl/O817G3uBnIFNjnQJuesI68u4OTLiBFdcbYEdFCoEOfaS35inz1"
+
+
+def test_the_root_account_gets_a_hash_carrel_auth_checks():
+    typed_in = []
+    openssl = lambda pw: typed_in.append(pw) or HASH6 + "\n"
+    assert installer.root_hash({}, {"password": "Hello world!"}, openssl) == HASH6
+    assert typed_in == ["Hello world!"]
+    # A site with an issuer has no root account.
+    assert installer.root_hash({"issuer": "https://sso.example.org"}, {"password": "x"}, openssl) == ""
+    # An agent config's hash is taken when Carrel Auth checks its kind.
+    assert installer.root_hash({}, {"hash": HASH6}, openssl) == HASH6
+    assert installer.root_hash({}, {"hash": "$y$j9T$abc$def"}, openssl) == ""
+    assert installer.root_hash({}, {"keys": ["ssh-ed25519 AAAA"]}, openssl) == ""
+
+    def broken(pw):
+        raise installer.subprocess.CalledProcessError(1, ["openssl"])
+
+    assert installer.root_hash({}, {"password": "Hello world!"}, broken) == ""
+
+
+def test_a_blank_web_address_after_the_disk_screen_drops_the_old_token(monkeypatch):
+    # Review of 2026-12-09: Esc on the disk screen keeps the answers; the token must not outlive its address.
+    seen = []
+    monkeypatch.setattr(installer, "check_answers", lambda values: seen.append(dict(values)) or (None, ""))
+    password = "correct horse battery"
+    values = {"origin": "https://carrel.example.org", "cloudflare_token": TOKEN, "cloudflare_zone": "0" * 32}
+    con = Keys(["enter", *typed(password), *typed(password)])
+    values = installer.ask(con, {k: v for k, v in values.items() if k != "origin"})
+    assert "cloudflare_token" not in values and "cloudflare_zone" not in values and not values.get("origin")
+    assert "cloudflare_token" not in seen[-1]
+    # A hash Carrel Auth would refuse is not handed over.
+    assert installer.root_hash({}, {"hash": "$6$x"}, None) == ""

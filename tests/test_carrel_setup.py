@@ -108,7 +108,12 @@ def test_the_two_sets_are_told_apart():
     assert module.missing(dict(OWN, **PAIR)) == ([], [])
     zone = {"cloudflare_zone": ZONE, "cloudflare_token_file": "token"}
     assert module.missing(dict(OWN, **zone)) == ([], [])
-    assert module.missing(dict(PAIR, origin=OWN["origin"])) == ([], ["issuer", "admin_group", "member_group"])
+    # No issuer: the site signs people in itself (#1627); an issuer needs its groups.
+    assert module.missing(dict(PAIR, origin=OWN["origin"])) == ([], [])
+    assert module.missing(dict(PAIR, origin=OWN["origin"], issuer=OWN["issuer"])) == (
+        [],
+        ["admin_group", "member_group"],
+    )
     assert module.missing({k: v for k, v in OWN.items() if k != "origin"} | PAIR) == (["origin"], [])
 
 
@@ -129,9 +134,8 @@ def test_a_missing_set_names_the_main_site():
         stdin=subprocess.DEVNULL,
     )
     assert result.returncode != 0
-    assert "--cloudflare-token-file (or --certificate with --key), --issuer" in result.stderr
-    assert "--issuer, --admin-group, --member-group missing" in result.stderr
-    assert "main site" in result.stderr
+    assert "--cloudflare-token-file (or --certificate with --key) missing" in result.stderr
+    assert "--issuer" not in result.stderr
 
 
 def test_the_console_asks_for_a_cloudflare_token_only():
@@ -345,6 +349,7 @@ def drive(
     monkeypatch.setattr(module, "SITE", tmp_path / "site.json")
     monkeypatch.setattr(module, "WORK", tmp_path / "work")
     monkeypatch.setattr(module, "ISSUE", tmp_path / "issue.d" / "carrel.issue")
+    monkeypatch.setattr(module, "ROOT_HASH", tmp_path / "root-password-hash")
     monkeypatch.setattr(module.os, "geteuid", lambda: 0)
     monkeypatch.setattr(module, "wait_healthy", lambda origin, address: health)
     monkeypatch.setattr(module, "certificate_fault", lambda path, host: fault)
@@ -384,13 +389,25 @@ def drive(
 
     monkeypatch.setattr(module, "run", run)
     monkeypatch.setattr(module, "inside", inside)
-    monkeypatch.setattr(module.subprocess, "run", lambda argv, **kw: calls.append(argv))
+    root_hash = flags.pop("root_hash", None)
+    if root_hash:
+        (tmp_path / "root-password-hash").write_text(root_hash + "\n")
+
+    def ran(argv, **kw):
+        calls.append(argv)
+        if "-root-password-hash" in argv:
+            calls.append(["stdin", kw.get("input")])
+            return subprocess.CompletedProcess(argv, 0, "{}", "")
+        return None
+
+    monkeypatch.setattr(module.subprocess, "run", ran)
+    own = OWN if flags.pop("sign_in", True) else {"origin": OWN["origin"]}
     values = dict(
-        OWN, certificate=str(tmp_path / "fullchain.pem"), key=str(tmp_path / "privkey.pem"), **flags
+        own, certificate=str(tmp_path / "fullchain.pem"), key=str(tmp_path / "privkey.pem"), **flags
     )
     if issued:
         (tmp_path / "token").write_text("t\n")
-        values = dict(OWN, cloudflare_zone=ZONE, cloudflare_token_file=str(tmp_path / "token"), **flags)
+        values = dict(own, cloudflare_zone=ZONE, cloudflare_token_file=str(tmp_path / "token"), **flags)
     argv = [x for k, v in values.items() for x in ("--" + k.replace("_", "-"), v)]
     module.main(argv)
     return module, calls, pushed
@@ -1173,3 +1190,74 @@ def test_setup_turns_automatic_upgrades_on_unless_an_admin_chose(capsys):
     run, calls = box({"ok": False, "error": {"code": "not_found"}})
     module.automatic_upgrades(run)
     assert len(calls) == 1
+
+
+HASH = "$6$saltstring$svn8UoSVapNtMuq1ukKS4tPQd8iKwSMHWjl/O817G3uBnIFNjnQJuesI68u4OTLiBFdcbYEdFCoEOfaS35inz1"
+
+
+def test_no_issuer_makes_a_site_that_signs_people_in_itself():
+    module = load()
+    config = module.control_config(
+        module.site_file("pve1", "192.168.1.20"), {"origin": OWN["origin"], "client_id": "x"}
+    )
+    assert "issuer" not in config and "oidc" not in config
+    # A run with no issuer keeps the sign-in the site has.
+    held = module.control_config(module.site_file("pve1", "192.168.1.20"), OWN)
+    out = module.merged(held, config, False)
+    assert out["issuer"] == OWN["issuer"] and out["oidc"] == held["oidc"]
+    assert "issuer" not in module.merged(config, config, False)
+
+
+def test_the_root_account_gets_the_root_password_once(tmp_path, monkeypatch, capsys):
+    module, calls, _ = drive(tmp_path, monkeypatch, held=None, sign_in=False, root_hash=HASH)
+    # No issuer: nothing asked of one, and nothing opened for one.
+    assert ["asked from CT 100"] not in calls
+    given = [c for c in calls if "-root-password-hash" in c]
+    assert given == [
+        [
+            "pct",
+            "exec",
+            "100",
+            "--",
+            "/usr/local/bin/carrel",
+            "-config",
+            "/etc/carrel/config.json",
+            "-root-password-hash",
+        ]
+    ]
+    assert ["stdin", HASH + "\n"] in calls
+    assert not module.ROOT_HASH.exists()
+    out = capsys.readouterr().out
+    assert "as root, with the root password" in out and HASH not in out
+
+
+def test_a_refused_hash_stays_for_the_next_run(tmp_path, monkeypatch, capsys):
+    module = load()
+    monkeypatch.setattr(module, "ROOT_HASH", tmp_path / "root-password-hash")
+    module.ROOT_HASH.write_text(HASH + "\n")
+    refused = lambda argv, **kw: subprocess.CompletedProcess(
+        argv, 1, "", '{"msg":"root_password_failed","error":"x"}'
+    )
+    module.root_account({"origin": OWN["origin"]}, run=refused)
+    assert module.ROOT_HASH.exists() and "got no password" in capsys.readouterr().out
+    # A site with an issuer has no root account: the hash goes, and nothing runs.
+    module.root_account(
+        {"origin": OWN["origin"], "issuer": OWN["issuer"]}, run=lambda *a, **k: pytest.fail("ran")
+    )
+    assert not module.ROOT_HASH.exists()
+    # The first run with no hash says how to give root a password; later runs say nothing.
+    module.root_account({"origin": OWN["origin"]}, first=True)
+    assert "-root-password" in capsys.readouterr().out
+    module.root_account({"origin": OWN["origin"]})
+    assert capsys.readouterr().out == ""
+
+
+def test_client_keys_need_an_issuer(tmp_path):
+    result = subprocess.run(
+        ["python3", str(ROOT / "scripts" / "carrel-setup.py"), "--origin", OWN["origin"], "--client-id", "x"],
+        capture_output=True,
+        text=True,
+        check=False,
+        stdin=subprocess.DEVNULL,
+    )
+    assert result.returncode != 0 and "--client-id only work with --issuer" in result.stderr
