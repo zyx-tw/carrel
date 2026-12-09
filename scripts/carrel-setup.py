@@ -96,7 +96,7 @@ SIGN_IN = ("issuer", "admin_group", "member_group")
 ASK = {
     "origin": "The URL people reach this carrel at, such as https://carrel.example.org",
     "cloudflare_token_file": "A file with a Cloudflare token that edits the DNS of the zone that holds the name",
-    "issuer": "The OpenID Connect issuer people sign in with, as an https URL (Enter: carrel signs people in itself)",
+    "issuer": "The OpenID Connect issuer people sign in with, as an https URL (Enter: none, or the one the site has)",
     "admin_group": "The issuer's group whose members are admins",
     "member_group": "The issuer's group whose members may sign in",
 }
@@ -850,6 +850,9 @@ def setup(args):
         values = {**claimed(code, main_site), **values}
     if sys.stdin.isatty() and not args.answers and any(missing(values)):
         values = ask(values)
+    given = [k for k in ("client_id", "audience", "username_claim") if values.get(k)]
+    if given and not values.get("issuer"):
+        raise SystemExit(f"carrel-setup: {', '.join('--' + k.replace('_', '-') for k in given)} only work with --issuer")
     name, sign_in = missing(values)
     if name or sign_in:
         lacking = ", ".join(FLAGS.get(k, "--" + k.replace("_", "-")) for k in name + sign_in)

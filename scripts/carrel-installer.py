@@ -102,7 +102,7 @@ SIGN_IN_KEYS = {"issuer", "admin_group", "member_group", "client_id", "audience"
 # The root password's hash for the root account, as a SHA-crypt string Carrel
 # Auth checks: carrel-setup gives it to the control plane once, then removes it.
 ROOT_HASH = "etc/carrel/root-password-hash"
-SHA_CRYPT = r"\$(5|6)\$\S+"
+SHA_CRYPT = r"\$5\$(rounds=\d+\$)?[./0-9A-Za-z]{0,16}\$[./0-9A-Za-z]{43}|\$6\$(rounds=\d+\$)?[./0-9A-Za-z]{0,16}\$[./0-9A-Za-z]{86}"
 # The keys carrel-setup reads from the answers file.
 SETUP_KEYS = AGENT_KEYS - {"disk_serial", "report_url", "report_token", "insecure_report_url", "root_password_hash", "root_ssh_keys"}
 MIN_PASSWORD = 12
@@ -723,6 +723,10 @@ def ask(con, values=None):
                     at, typed = at - 1, ""
                 continue
             values[key], at, typed, error = value, at + 1, "", ""
+            if key == "origin" and not value:
+                # Back from the disk screen: a token given for an earlier address goes with it.
+                values.pop("cloudflare_token", None)
+                values.pop("cloudflare_zone", None)
         elif k == "up" and at > 0:
             at -= 1
             typed = "" if asked[at][3] else values.get(asked[at][0], "")

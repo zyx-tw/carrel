@@ -1250,3 +1250,14 @@ def test_a_refused_hash_stays_for_the_next_run(tmp_path, monkeypatch, capsys):
     assert "-root-password" in capsys.readouterr().out
     module.root_account({"origin": OWN["origin"]})
     assert capsys.readouterr().out == ""
+
+
+def test_client_keys_need_an_issuer(tmp_path):
+    result = subprocess.run(
+        ["python3", str(ROOT / "scripts" / "carrel-setup.py"), "--origin", OWN["origin"], "--client-id", "x"],
+        capture_output=True,
+        text=True,
+        check=False,
+        stdin=subprocess.DEVNULL,
+    )
+    assert result.returncode != 0 and "--client-id only work with --issuer" in result.stderr

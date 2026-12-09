@@ -539,3 +539,17 @@ def test_the_root_account_gets_a_hash_carrel_auth_checks():
         raise installer.subprocess.CalledProcessError(1, ["openssl"])
 
     assert installer.root_hash({}, {"password": "Hello world!"}, broken) == ""
+
+
+def test_a_blank_web_address_after_the_disk_screen_drops_the_old_token(monkeypatch):
+    # Review of 2026-12-09: Esc on the disk screen keeps the answers; the token must not outlive its address.
+    seen = []
+    monkeypatch.setattr(installer, "check_answers", lambda values: seen.append(dict(values)) or (None, ""))
+    password = "correct horse battery"
+    values = {"origin": "https://carrel.example.org", "cloudflare_token": TOKEN, "cloudflare_zone": "0" * 32}
+    con = Keys(["enter", *typed(password), *typed(password)])
+    values = installer.ask(con, {k: v for k, v in values.items() if k != "origin"})
+    assert "cloudflare_token" not in values and "cloudflare_zone" not in values and not values.get("origin")
+    assert "cloudflare_token" not in seen[-1]
+    # A hash Carrel Auth would refuse is not handed over.
+    assert installer.root_hash({}, {"hash": "$6$x"}, None) == ""
