@@ -15,9 +15,11 @@
 # xorriso, zstd and cpio installed. The source ISO is not changed.
 #
 # What the image does on the machine it boots (carrel-installer.py):
-#   - It starts by itself and asks first: the web address, a Cloudflare token
-#     for that name, the sign-in issuer and its groups, and a root password,
-#     typed twice. It checks the issuer and the token before going on.
+#   - It starts by itself and asks first: the web address and a Cloudflare
+#     token for that name (both may wait for carrel-setup), and a root
+#     password, typed twice. The site signs people in itself: the root
+#     password is also its root account's (#1627). It checks the token
+#     before going on.
 #   - Then it lists the disks, and erases only the one a person names by
 #     typing it. It installs there (ext4, with an LVM thin pool for guests),
 #     takes its address from DHCP and keeps it as a static one.

@@ -15,10 +15,11 @@ the main site's (PLAN 8.4, Federation):
 - The name: --origin, with a certificate you place (--certificate and --key) or
   a Cloudflare zone carrel gets one from (--cloudflare-zone, the zone's ID, and
   --cloudflare-token-file).
-- The sign-in: --issuer with --admin-group and --member-group, and the
-  issuer's --client-id and --username-claim when they are not carrel's
-  defaults. A lab that signs in through the main site's realm takes its own
-  client and groups there (carrel-auth, "Add a lab").
+- The sign-in: none, and the site signs people in itself (Carrel Auth), with
+  the root account the install made (#1627). Or --issuer with --admin-group
+  and --member-group, and the issuer's --client-id and --username-claim when
+  they are not carrel's defaults. A lab that signs in through the main site's
+  realm takes its own client and groups there (carrel-auth, "Add a lab").
 
 Or take the sign-in from the main site: --claim with the claim code its admin
 gave your organization (org_create, #1547). The main site answers with
@@ -74,6 +75,7 @@ WORK = Path("/var/lib/carrel/setup")
 CONTROL = "100"
 CONFIG = "/etc/carrel/config.json"
 ISSUE = Path("/etc/issue.d/carrel.issue")
+ROOT_HASH = Path("/etc/carrel/root-password-hash")
 CERTIFICATES = "/var/lib/carrel/certificates"
 ORIGIN_PAIR = f"{CERTIFICATES}/live/_origin"
 PLACED_PAIRS = f"{CERTIFICATES}/placed"
@@ -94,7 +96,7 @@ SIGN_IN = ("issuer", "admin_group", "member_group")
 ASK = {
     "origin": "The URL people reach this carrel at, such as https://carrel.example.org",
     "cloudflare_token_file": "A file with a Cloudflare token that edits the DNS of the zone that holds the name",
-    "issuer": "The OpenID Connect issuer people sign in with, as an https URL",
+    "issuer": "The OpenID Connect issuer people sign in with, as an https URL (Enter: carrel signs people in itself)",
     "admin_group": "The issuer's group whose members are admins",
     "member_group": "The issuer's group whose members may sign in",
 }
@@ -168,11 +170,14 @@ def missing(values):
     issued = values.get("cloudflare_token_file") or values.get("cloudflare_token")
     if not placed and not issued:
         name.append("certificate")
+    # With no issuer the site signs people in itself (Carrel Auth, #1627).
+    if not values.get("issuer"):
+        return name, []
     return name, [k for k in SIGN_IN if not values.get(k)]
 
 
 def control_config(site, values):
-    """CT 100's config.json for one host with its own name and its own issuer."""
+    """CT 100's config.json for one host with its own name, and its own issuer or none."""
     origin = values["origin"].rstrip("/")
     parts = urlsplit(origin)
     if parts.scheme != "https" or not parts.hostname or parts.path or parts.query or parts.fragment or parts.port:
@@ -183,19 +188,20 @@ def control_config(site, values):
     config = {
         "origin": origin,
         "domain": domain,
-        "issuer": values["issuer"].rstrip("/"),
-        "oidc": {"admin_groups": [values["admin_group"]], "member_groups": [values["member_group"]]},
         "database": "/var/lib/carrel/carrel.db",
         "site": site["site"],
         "ssh_jump": True,
         "nodes": [{"name": n["name"], "target": n["name"]} for n in site["nodes"]],
     }
+    if values.get("issuer"):
+        config["issuer"] = values["issuer"].rstrip("/")
+        config["oidc"] = {"admin_groups": [values["admin_group"]], "member_groups": [values["member_group"]]}
     for key in ("client_id", "audience", "username_claim"):
-        if values.get(key):
+        if values.get(key) and "oidc" in config:
             config["oidc"][key] = values[key]
     # The client is the audience unless told otherwise, as on the main site's
     # realm: a token one site receives names only that site.
-    if values.get("client_id") and not values.get("audience"):
+    if values.get("client_id") and not values.get("audience") and "oidc" in config:
         config["oidc"]["audience"] = values["client_id"]
     zone, token = values.get("cloudflare_zone"), values.get("cloudflare_token")
     if bool(zone) != bool(token):
@@ -216,6 +222,8 @@ def ask(values, read=input):
         if values.get(key):
             continue
         if key == "cloudflare_token_file" and (values.get("certificate") or values.get("cloudflare_token")):
+            continue
+        if key in DEFAULT_GROUPS and not values.get("issuer"):
             continue
         default = DEFAULT_GROUPS.get(key, "")
         shown = f" [{default}]" if default else ""
@@ -354,9 +362,12 @@ def merged(current, new, placed):
     A placed pair takes the DNS provider out: it was this command's other way to
     get the certificate."""
     out = dict(current)
-    for key in ("origin", "domain", "issuer"):
+    for key in ("origin", "domain"):
         out[key] = new[key]
-    out["oidc"] = {**current.get("oidc", {}), **new["oidc"]}
+    # No issuer given keeps the sign-in the site has: an issuer, or its own.
+    if new.get("issuer"):
+        out["issuer"] = new["issuer"]
+        out["oidc"] = {**current.get("oidc", {}), **new["oidc"]}
     for key in ("cloudflare_zone", "cloudflare_token"):
         if key in new:
             out[key] = new[key]
@@ -780,6 +791,51 @@ def wait_healthy(origin, address, seconds=300):
     return state, detail
 
 
+def check_issuer(issuer, site, scripts):
+    """Check the issuer from this host and from CT 100, and open its private addresses (#1485)."""
+    # A wrong issuer shows only at the first sign-in, as a 503 with no reason.
+    # Asked from this host first: nothing is opened for a URL that is no issuer.
+    asked = f"{issuer}/.well-known/openid-configuration"
+    document, why = discovery(issuer, outside)
+    if document is None:
+        raise SystemExit(f"carrel-setup: this machine does not get {asked}: {why or 'no reason given'}. Check the URL")
+    open_issuer(site, dropped_addresses(issuer, document), scripts)
+    answers, why = issuer_answers(issuer)
+    if not answers:
+        raise SystemExit(
+            f"carrel-setup: carrel (CT {CONTROL}) does not get {asked}, and this machine does: "
+            f"{why or 'no reason given'}. What CT {CONTROL} may reach is in nft list table inet carrel_infra"
+        )
+
+
+def root_account(config, first=False, run=None):
+    """Give Carrel Auth's root account the root password the install handed over, once (#1627).
+
+    The hash file is removed once the control plane took it, so a later run
+    never resets root's password. A site with an issuer has no root account."""
+    if config.get("issuer"):
+        ROOT_HASH.unlink(missing_ok=True)
+        return
+    if not ROOT_HASH.exists():
+        if first:
+            say(f"the root account has no password yet: give it one with pct exec {CONTROL} -- carrel -root-password "
+                "(the operator handbook, Carrel accounts)")
+        return
+    done = (run or subprocess.run)(
+        ["pct", "exec", CONTROL, "--", "/usr/local/bin/carrel", "-config", CONFIG, "-root-password-hash"],
+        input=ROOT_HASH.read_text(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if done.returncode:
+        # The hash stays for the next run; carrel's error never holds it.
+        say(f"the root account got no password: {(done.stderr or done.stdout).strip()[-300:] or 'no reason given'}")
+        return
+    ROOT_HASH.unlink(missing_ok=True)
+    say(f"sign in at {config['origin']} as root, with the root password")
+
+
 def setup(args):
     values = {k: v for k, v in vars(args).items() if v and k != "answers"}
     if args.answers:
@@ -836,20 +892,9 @@ def setup(args):
         fault = key_fault(certificate, key)
         if fault:
             raise SystemExit(f"carrel-setup: {key} {fault}. Nothing was changed")
-    # A wrong issuer shows only at the first sign-in, as a 503 with no reason.
-    # Asked from this host first: nothing is opened for a URL that is no issuer.
-    asked = f"{config['issuer']}/.well-known/openid-configuration"
-    document, why = discovery(config["issuer"], outside)
-    if document is None:
-        raise SystemExit(f"carrel-setup: this machine does not get {asked}: {why or 'no reason given'}. Check the URL")
     scripts = Path(install["scripts"])
-    open_issuer(site, dropped_addresses(config["issuer"], document), scripts)
-    answers, why = issuer_answers(config["issuer"])
-    if not answers:
-        raise SystemExit(
-            f"carrel-setup: carrel (CT {CONTROL}) does not get {asked}, and this machine does: "
-            f"{why or 'no reason given'}. What CT {CONTROL} may reach is in nft list table inet carrel_infra"
-        )
+    if config.get("issuer"):
+        check_issuer(config["issuer"], site, scripts)
     # install.sh writes CT 100's config.json only when it has none. A second run
     # corrects a value, so it must change the file that is there.
     held = held_config()
@@ -945,6 +990,7 @@ def setup(args):
         Path(args.answers).unlink(missing_ok=True)
         for name in ("answers-fullchain.pem", "answers-privkey.pem"):
             (WORK / name).unlink(missing_ok=True)
+    root_account(config, first=bool(args.answers))
     automatic_upgrades()
     console(f"carrel answers at {config['origin']}, on this machine's address {address}.")
     print(health)

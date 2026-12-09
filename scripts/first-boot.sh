@@ -145,11 +145,11 @@ chmod 755 /usr/local/sbin/carrel-setup
 address=$(python3 -c 'import json; print(json.load(open("/etc/carrel/site.json"))["nodes"][0]["address"])')
 if [[ ! -f $answers ]]; then
 	# An agent config may leave the control plane for later.
-	python3 "$installer" step 7 "done" "carrel $tag is installed at $address."$'\n'"Next: run carrel-setup. It asks for the name and the sign-in of this site."
+	python3 "$installer" step 7 "done" "carrel $tag is installed at $address."$'\n'"Next: run carrel-setup. It asks for the web address of this site and its Cloudflare token."
 	# The report token reports this install only.
 	rm -f /etc/carrel/report.json
 	say "carrel $tag is installed on this machine, at $address." \
-		"Next: run carrel-setup. It asks for the name and the sign-in of this site."
+		"Next: run carrel-setup. It asks for the web address of this site and its Cloudflare token."
 	echo "== $(date -Is) first-boot.sh done, without a control plane"
 	exit 0
 fi

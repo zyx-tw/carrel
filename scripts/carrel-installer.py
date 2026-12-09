@@ -95,14 +95,14 @@ AGENT_KEYS = {
     "cloudflare_token",
     "certificate_pem",
     "key_pem",
-    "claim_code",
-    "main_site",
 }
-# A claim code from the main site gives the origin and the sign-in (#1547).
-# The name's DNS stays the organization's own: a Cloudflare token, or a pair.
-CLAIM_CODE = r"ccc_[A-Za-z0-9_-]{20,}"
-CLAIMED_KEYS = {"origin", "domain", "issuer", "admin_group", "member_group", "client_id", "audience", "username_claim"}
-OWN_DNS = {"cloudflare_zone", "cloudflare_token", "certificate_pem", "key_pem"}
+# The sign-in of an external issuer: with no issuer, the site signs people in
+# itself (Carrel Auth), and the install makes its root account (#1627).
+SIGN_IN_KEYS = {"issuer", "admin_group", "member_group", "client_id", "audience", "username_claim"}
+# The root password's hash for the root account, as a SHA-crypt string Carrel
+# Auth checks: carrel-setup gives it to the control plane once, then removes it.
+ROOT_HASH = "etc/carrel/root-password-hash"
+SHA_CRYPT = r"\$(5|6)\$\S+"
 # The keys carrel-setup reads from the answers file.
 SETUP_KEYS = AGENT_KEYS - {"disk_serial", "report_url", "report_token", "insecure_report_url", "root_password_hash", "root_ssh_keys"}
 MIN_PASSWORD = 12
@@ -196,21 +196,8 @@ def check_agent(config):
         problems.append("root_ssh_keys is a list of public keys")
     if not hashed and not keys:
         problems.append("root_password_hash or root_ssh_keys: without one nobody signs in as root")
-    if config.get("claim_code"):
-        if not re.fullmatch(CLAIM_CODE, str(config["claim_code"])):
-            problems.append("claim_code is the code org_create gave, ccc_ and then letters and digits")
-        given = sorted(k for k in CLAIMED_KEYS if config.get(k))
-        if given:
-            problems.append(f"claim_code gives the origin and the sign-in: leave out {', '.join(given)}")
-        placed = config.get("certificate_pem") and config.get("key_pem")
-        if bool(placed) == bool(config.get("cloudflare_token")):
-            problems.append("claim_code needs cloudflare_token for the origin's zone, or certificate_pem with key_pem")
-    elif config.get("main_site"):
-        problems.append("main_site only works with claim_code")
-    if config.get("main_site") and urlsplit(str(config["main_site"])).scheme != "https":
-        problems.append("main_site is an https URL")
-    if bool(config.get("origin")) != bool(config.get("issuer")):
-        problems.append("origin and issuer go together: carrel-setup needs both, and it runs after the erase")
+    if config.get("issuer") and not config.get("origin"):
+        problems.append("issuer only works with origin: carrel-setup needs both, and it runs after the erase")
     if config.get("origin"):
         fault = origin_fault(config["origin"])
         if fault:
@@ -231,11 +218,14 @@ def check_agent(config):
         if group in config and not (isinstance(config[group], str) and config[group].strip()):
             problems.append(f"{group} is a group name; leave it out for the default")
     if not config.get("origin"):
-        kept = {"origin", "issuer", "claim_code", "main_site"} | (OWN_DNS if config.get("claim_code") else set())
-        orphans = sorted(k for k in SETUP_KEYS - kept if config.get(k))
+        orphans = sorted(k for k in SETUP_KEYS - {"origin", "issuer"} if config.get(k))
         if orphans:
-            problems.append(f"{', '.join(orphans)} only work with origin and issuer")
-    elif config.get("domain"):
+            problems.append(f"{', '.join(orphans)} only work with origin")
+    else:
+        orphans = sorted(k for k in SIGN_IN_KEYS - {"issuer"} if config.get(k))
+        if orphans and not config.get("issuer"):
+            problems.append(f"{', '.join(orphans)} only work with issuer: with none, carrel signs people in itself")
+    if config.get("origin") and config.get("domain"):
         parts = url_parts(config["origin"])
         host = (parts.hostname or "") if parts else ""
         if not host.endswith("." + str(config["domain"])):
@@ -273,16 +263,6 @@ def curl_like(*argv):
 def check_answers(values, setup=None):
     """Check the answers against the world before the erase: (key at fault, reason) or (None, "")."""
     setup = setup or setup_module()
-    # The claim comes before the erase: a bad code shows while the disk is
-    # whole, and the main site answers the same code again if a reply is lost.
-    if values.get("claim_code"):
-        try:
-            given = setup.claimed(values["claim_code"], values.get("main_site") or setup.MAIN_ORIGIN)
-        except SystemExit as e:
-            return "claim_code", str(e).removeprefix("carrel-setup: ")
-        values.update(given)
-        values.pop("claim_code")
-        values.pop("main_site", None)
     if values.get("issuer"):
         document, why = setup.discovery(values["issuer"].rstrip("/"), curl_like)
         if document is None:
@@ -640,13 +620,9 @@ def wrap(text, width):
 # ---------------------------------------------------------------- questions
 
 FIELDS = [
-    ("claim_code", "Claim code", "from the main site's admin; Enter to give your own", False),
-    ("origin", "Web address", "such as https://carrel.example.org", False),
+    ("origin", "Web address", "such as https://carrel.example.org; Enter for later", False),
     ("cloudflare_token", "Cloudflare token", "with Zone Read and DNS Edit on the name's zone", True),
-    ("issuer", "Sign-in issuer", "the OpenID Connect issuer people sign in with", False),
-    ("admin_group", "Admin group", "the issuer's group whose members are admins", False),
-    ("member_group", "Member group", "the issuer's group whose members may sign in", False),
-    ("password", "Root password", f"for the console and SSH, {MIN_PASSWORD} characters or more", True),
+    ("password", "Root password", f"for SSH and Carrel's root, {MIN_PASSWORD} characters or more", True),
     ("password_again", "Root password again", "the same password, to be sure of it", True),
 ]
 
@@ -656,17 +632,19 @@ assert all(len(hint) <= 52 for _, _, hint, _ in FIELDS)
 
 
 def fields(values):
-    """The questions still asked: a claim code leaves the Cloudflare token and the root password."""
-    if values.get("claim_code"):
-        return [f for f in FIELDS if f[0] in ("claim_code", "cloudflare_token", "password", "password_again")]
+    """The questions still asked: with no web address, no Cloudflare token either.
+
+    The site signs people in itself (Carrel Auth): the root password is also
+    the password of its root account. carrel-setup adds the web address and
+    the token later; an external issuer goes through agent mode or its flags."""
+    if "origin" in values and not values["origin"]:
+        return [f for f in FIELDS if f[0] != "cloudflare_token"]
     return FIELDS
 
 
 def field_fault(key, value, values):
-    if key == "claim_code" and value and not re.fullmatch(CLAIM_CODE, value):
-        return "the code as the main site's admin gave it, starting ccc_"
     if key == "origin":
-        return origin_fault(value)
+        return value and origin_fault(value)
     if key == "issuer":
         return issuer_fault(value)
     if key == "cloudflare_token" and not re.fullmatch(r"[A-Za-z0-9_-]{20,}", value):
@@ -722,7 +700,7 @@ def ask(con, values=None):
     while True:
         asked = fields(values)
         if at == len(asked):
-            con.frame([*header(), [T("  Checking the issuer and the Cloudflare token...", Console.DIM)]])
+            con.frame([*header(), [T("  Checking the answers...", Console.DIM)]])
             key, why = check_answers(values)
             if not key:
                 return values
@@ -987,6 +965,10 @@ def hand_over(disk, values, root):
         if root.get("hash"):
             # On stdin: an error message carries the command line, never the hash.
             sh("chroot", target, "chpasswd", "-e", input=f"root:{root['hash']}\n")
+        hashed = root_hash(values, root, lambda pw: sh("chroot", target, "openssl", "passwd", "-6", "-stdin", input=pw + "\n").stdout)
+        if hashed:
+            (target / ROOT_HASH).touch(mode=0o600)
+            (target / ROOT_HASH).write_text(hashed + "\n")
         if root.get("keys"):
             ssh = target / "root/.ssh"
             ssh.mkdir(mode=0o700, exist_ok=True)
@@ -1005,6 +987,28 @@ def hand_over(disk, values, root):
     finally:
         subprocess.run(["umount", str(target)], check=False)
         subprocess.run(["vgchange", "-an", "pve"], check=False, capture_output=True)
+
+
+def root_hash(values, root, openssl):
+    """The root password as a SHA-crypt string for the root account of Carrel Auth (#1627), or "".
+
+    A site with an issuer has no root account. The password typed on the
+    screen is hashed by the new system's openssl, on stdin; an agent config's
+    root_password_hash is taken as it is when Carrel Auth checks its kind
+    ($6$ or $5$, not yescrypt's $y$). Without one, carrel-setup says how to
+    give the root account a password."""
+    if values.get("issuer"):
+        return ""
+    if root.get("password"):
+        try:
+            hashed = openssl(root["password"]).strip()
+        except (OSError, subprocess.CalledProcessError) as e:
+            # Never the command's input: the error names the command only.
+            log("no root account hash: openssl passwd failed:", type(e).__name__)
+            return ""
+        return hashed if re.fullmatch(SHA_CRYPT, hashed) else ""
+    hashed = str(root.get("hash") or "")
+    return hashed if re.fullmatch(SHA_CRYPT, hashed) else ""
 
 
 HANDOFF_LABEL = "carrel installer (once)"
