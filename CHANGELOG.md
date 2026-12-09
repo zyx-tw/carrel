@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.61.0](https://github.com/zyx-tw/carrel/compare/v0.60.1...v0.61.0) (2026-12-09)
+
+
+### Features
+
+* carry the tenant network on its own interface and addresses ([#1641](https://github.com/zyx-tw/carrel/issues/1641)) ([bac9253](https://github.com/zyx-tw/carrel/commit/bac925386d3844ba3dc00e330128a332c2809c87))
+
 ## [0.60.1](https://github.com/zyx-tw/carrel/compare/v0.60.0...v0.60.1) (2026-12-09)
 
 
