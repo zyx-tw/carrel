@@ -609,8 +609,9 @@ With `--release` and `--config`, `install.sh` also does step 4 and installs the 
    `tenant_interface` and each node's `tenant_address` move the tenant network between nodes
    (EVPN peers and VXLAN) onto a separate device, such as a faster switch; management, SSH, the
    agents and the public VLAN stay on `underlay_interface`. Setting or removing them takes a rerun
-   of `install-network.py` on every node, and tenant traffic between nodes stops until the last
-   node has rerun.
+   of `install-network.py` on every node, then `bootstrap-platform.py --firewall` on the first
+   exit node. The first rerun moves every node's VTEP at once (the SDN is cluster wide), so tenant
+   traffic between nodes stops until each node's firewall has caught up: rerun them back to back.
 2. First exit node: `scripts/bootstrap-platform.py --admin-key <public key>` creates CT 100 and CT 101.
    After a node joins the site, or when `JUMP_FIREWALL` changes, run
    `scripts/bootstrap-platform.py --firewall` on the first exit node: it rewrites only the infra

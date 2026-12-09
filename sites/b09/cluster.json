@@ -4,11 +4,12 @@
   "storage": "local-zfs",
   "content_storage": {"vztmpl": "rs822rp1", "iso": "rs822rp1", "import": "rs822rp1", "images": "rs822rp1"},
   "underlay_interface": "vmbr0",
+  "tenant_interface": "bond0.202",
   "nodes": [
-    {"name": "carrel01", "address": "192.168.19.101"},
-    {"name": "carrel02", "address": "192.168.19.102"},
-    {"name": "carrel03", "address": "192.168.19.103"},
-    {"name": "carrel04", "address": "192.168.19.104"}
+    {"name": "carrel01", "address": "192.168.19.101", "tenant_address": "172.16.62.101"},
+    {"name": "carrel02", "address": "192.168.19.102", "tenant_address": "172.16.62.102"},
+    {"name": "carrel03", "address": "192.168.19.103", "tenant_address": "172.16.62.103"},
+    {"name": "carrel04", "address": "192.168.19.104", "tenant_address": "172.16.62.104"}
   ],
   "exit_nodes": ["carrel01"],
   "agent_nodes": ["carrel01", "carrel02", "carrel03", "carrel04"],
