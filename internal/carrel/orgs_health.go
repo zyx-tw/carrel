@@ -401,8 +401,8 @@ func (p *Platform) orgsSection() string {
 // draws them; each number is written beside its bar.
 func orgDetail(h D, at float64) string {
 	var b strings.Builder
+	b.WriteString(`<dl class="usage">`)
 	if c := obj(h["capacity"]); len(c) > 0 {
-		b.WriteString(`<dl class="usage">`)
 		for _, k := range []struct{ key, label, unit string }{{"vcpu", "vCPU", ""}, {"memory_gib", "Memory", " GB"}, {"disk_gib", "Disk", " GB"}} {
 			d := obj(c[k.key])
 			if d == nil || num(d["total"]) <= 0 {
@@ -411,9 +411,9 @@ func orgDetail(h D, at float64) string {
 			used, total := num(d["used"]), num(d["total"])
 			fmt.Fprintf(&b, `<div><dt>%s</dt><dd class="num">%s / %s%s</dd>%s</div>`, k.label, plainNumber(used), plainNumber(total), k.unit, meterCells(used/total, uptimeBuckets))
 		}
-		b.WriteString(`</dl>`)
 	}
-	// One cell an hour, oldest first; an hour with no check is empty.
+	// The last day, one cell an hour, oldest first, in the same cells as
+	// the bars above: an hour with no check is empty.
 	byHour := map[float64][2]float64{}
 	for _, e := range arr(h["history"]) {
 		if v := arr(e); len(v) == 3 {
@@ -437,15 +437,14 @@ func orgDetail(h D, at float64) string {
 	}
 	share := "No checks yet"
 	if u := uptimeOf(h["history"]); u >= 0 {
-		share = strconv.FormatFloat(math.Floor(u*1000)/10, 'f', -1, 64) + "% up in 24 hours"
+		share = strconv.FormatFloat(math.Floor(u*1000)/10, 'f', -1, 64) + "%"
 	}
-	network := ""
-	if boolean(h["reporting"]) {
-		network = "Reported " + since(num(obj(h["report"])["at"]), at) + " ago"
-	} else if boolean(h["up"]) && h["latency_ms"] != nil {
-		network = "Answers in " + plainNumber(math.Round(num(h["latency_ms"]))) + " ms"
+	fmt.Fprintf(&b, `<div class="uptime"><dt>Uptime (24h)</dt><dd class="num">%s</dd><span class="cells" aria-hidden="true">%s</span></div></dl>`, share, cells.String())
+	// One line for both kinds of box: when the main site last heard from
+	// it, by checking it or by its report.
+	if h["last_ok_at"] != nil {
+		fmt.Fprintf(&b, `<div class="sub foot"><span>Updated %s ago</span></div>`, since(num(h["last_ok_at"]), at))
 	}
-	fmt.Fprintf(&b, `<div class="uptime" role="img" aria-label="%s">%s</div><div class="sub foot"><span>%s</span><span>%s</span></div>`, share, cells.String(), share, network)
 	return b.String()
 }
 

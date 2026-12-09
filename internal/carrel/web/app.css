@@ -287,10 +287,7 @@ a.row.link:hover .name { text-decoration: underline; text-underline-offset: 3px;
 .orgs .cells { display: flex; flex-basis: 100%; gap: 2px; height: .75rem; }
 .orgs .cells i { flex: 1; border-radius: 2px; background: currentColor; }
 .orgs .cells i.none { background: var(--muted); }
-.orgs .uptime { display: flex; gap: 2px; height: 1.25rem; }
-.orgs .uptime i { flex: 1; border-radius: 2px; background: currentColor; }
-.orgs .uptime i.none { background: var(--muted); }
-.orgs .foot { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.orgs .foot { display: flex; justify-content: flex-end; }
 .orgs .low { color: var(--data-low); }
 .orgs .mid { color: var(--data-mid); }
 .orgs .high { color: var(--data-high); }
