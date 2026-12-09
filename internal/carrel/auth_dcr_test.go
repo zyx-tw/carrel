@@ -58,6 +58,13 @@ func TestRegistrationRefusesWhatTheConsentPageCannotName(t *testing.T) {
 	eleven := append(append([]string{}, geminiRedirects...), geminiRedirects[:5]...)
 	for _, uris := range [][]string{
 		eleven,
+		{"https://evil.test/cb"},
+		{"https://oauth-redirect.googleusercontent.com/r/other-id"},
+		{"https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-1?x=1"},
+		{"https://oauth-redirect.googleusercontent.com:443/r/user_bound_custom-mcp-1"},
+		{"https://oauth-redirect-prod.googleusercontent.com/r/user_bound_custom-mcp-1"},
+		{"https://evil.test/oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-1"},
+		{"http://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-1"},
 		{"http://evil.test/cb"},
 		{"https://user@evil.test/cb"},
 		{"https://evil.test/cb#frag"},

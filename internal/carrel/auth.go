@@ -221,29 +221,16 @@ func (o *OAuth) forget(refresh string) {
 	}
 }
 
+// geminiRelay is the Gemini app's redirect: Google's relay with a per-person
+// id, so no hosted list can name it (#1661,
+// developers.google.com/connected-apps/mcp/oauth).
+var geminiRelay = regexp.MustCompile(`^https://oauth-redirect(?:-sandbox|-test)?\.googleusercontent\.com/[ra]/user_bound_custom-mcp-[A-Za-z0-9_-]+$`)
+
 // registrable is a redirect an MCP client may register: a hosted or loopback
-// one, or any https address the consent page can name (#1661). Gemini
-// registers a different relay address for each person, so no list fits it;
-// the consent page shows where the sign-in goes and asks first.
+// one, or the Gemini relay. Anything else stays exact-match only: Carrel
+// starts machines, so a sign-in never goes to an address nobody set up.
 func (o *OAuth) registrable(s string) bool {
-	if len(s) > 512 {
-		return false
-	}
-	if o.allowedRedirect(s) {
-		return true
-	}
-	u, err := url.Parse(s)
-	if err != nil || u.Scheme != "https" || u.User != nil || u.Fragment != "" || strings.Contains(s, "#") || u.Opaque != "" {
-		return false
-	}
-	host := u.Hostname()
-	if !matches(`^[A-Za-z0-9.-]+$`, host) || !strings.Contains(host, ".") || net.ParseIP(host) != nil {
-		return false
-	}
-	if self, err := url.Parse(o.Origin); err == nil && strings.EqualFold(self.Hostname(), host) {
-		return false
-	}
-	return u.Port() == "" || matches(`^[0-9]{1,5}$`, u.Port()) && integer(u.Port()) > 0 && integer(u.Port()) <= 65535
+	return len(s) <= 512 && (o.allowedRedirect(s) || geminiRelay.MatchString(s))
 }
 
 // knownRedirect is a destination the operator set up or this machine's
