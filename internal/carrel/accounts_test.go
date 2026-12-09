@@ -14,7 +14,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/go-webauthn/webauthn/protocol/webauthncbor"
 )
@@ -160,9 +159,6 @@ func TestCarrelAccountsSignInWithPasskeys(t *testing.T) {
 	if page := requestApp(app, "GET", to.RequestURI(), "", nil); !strings.Contains(page.Body.String(), "no accounts yet") || strings.Contains(page.Body.String(), `data-step="`) {
 		t.Fatalf("closed sign-in: %s", page.Body)
 	}
-	if code, out := postJSON(app, "/accounts/signup", D{"username": "eve"}, ""); code != 400 || !strings.Contains(str(out["message"]), "sign-ups") {
-		t.Fatalf("closed sign-up: %d %v", code, out)
-	}
 	invite, err := InviteAccount(s, app.Platform.Config, "alice", true)
 	must(err)
 	link, _ := url.Parse(str(invite["invite_url"]))
@@ -191,38 +187,11 @@ func TestCarrelAccountsSignInWithPasskeys(t *testing.T) {
 	if code, body := whoami(app, cookie); code != 200 || !strings.Contains(body, `"username":"alice"`) || !strings.Contains(body, `"admin":true`) {
 		t.Fatalf("whoami: %d %s", code, body)
 	}
-	// Sign-up opens once an admin exists, and waits for approval.
-	bob := newAuthenticator()
-	if code, out := passkey(t, app, "/accounts/signup", D{"username": "bob"}, bob.create); code != 200 || !strings.Contains(str(out["message"]), "waiting for an admin") {
-		t.Fatalf("sign-up: %d %v", code, out)
-	}
-	if a := accountByName(s, "bob"); a["state"] != accountPending || boolean(a["admin"]) {
-		t.Fatalf("bob: %v", a)
-	}
-	if code, out, _ := accountSignIn(t, app, bob); code != 400 || !strings.Contains(str(out["message"]), "approve") {
-		t.Fatalf("pending sign-in: %d %v", code, out)
-	}
-	if code, out := postJSON(app, "/accounts/signup", D{"username": "alice"}, ""); code != 400 || !strings.Contains(str(out["message"]), "taken") {
-		t.Fatalf("taken name: %d %v", code, out)
-	}
-	// One address holds one waiting sign-up.
-	if code, out := passkey(t, app, "/accounts/signup", D{"username": "carl"}, newAuthenticator().create); code != 400 || !strings.Contains(str(out["message"]), "this address") {
-		t.Fatalf("second sign-up from one address: %d %v", code, out)
-	}
-	// A sign-up no admin answered within a day goes, with its name.
-	b := accountByName(s, "bob")
-	b["created_at"] = time.Now().Unix() - pendingAccountTTL - 1
-	s.SitePut(accountKind, str(b["sub"]), b)
-	if code, out := passkey(t, app, "/accounts/signup", D{"username": "carl"}, newAuthenticator().create); code != 200 {
-		t.Fatalf("sign-up after the first expired: %d %v", code, out)
-	}
-	if accountByName(s, "bob") != nil || s.SiteGet(accountNameKind, "bob") != nil {
-		t.Fatal("the expired sign-up stays")
-	}
-	// Another site's page cannot run a step.
-	w = requestApp(app, "POST", "/accounts/signup", `{"username":"mallory"}`, map[string]string{"Content-Type": "application/json", "Origin": "https://evil.test"})
-	if w.Code != 403 {
-		t.Fatalf("cross-origin step: %d", w.Code)
+	// Nobody signs themselves up: the page and its step are gone.
+	for _, m := range []string{"GET", "POST"} {
+		if w := requestApp(app, m, "/accounts/signup", `{"username":"mallory"}`, map[string]string{"Content-Type": "application/json"}); w.Code != 404 && w.Code != 405 {
+			t.Fatalf("%s sign-up: %d", m, w.Code)
+		}
 	}
 	// Revoking ends the session at its next call.
 	a := accountByName(s, "alice")

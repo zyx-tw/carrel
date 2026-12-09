@@ -103,6 +103,7 @@ main.home .section-title { justify-content: center; }
 .subtitle { margin-top: .75rem; color: var(--muted-foreground); text-wrap: pretty; }
 .hero + * { margin-top: 5rem; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; min-height: 3rem; }
+.headline.signin { font-size: 2rem; line-height: 2.5rem; }
 .title { font-size: 1.5rem; line-height: 2rem; font-weight: 500; }
 .groups { display: flex; flex-direction: column; gap: 5rem; }
 .section-title { font-weight: 500; text-transform: uppercase; font-variant-ligatures: none; display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.5rem; }
@@ -218,6 +219,8 @@ main[aria-busy="true"] .loaded { opacity: .6; }
 /* ---- Passkey pages ---- */
 form[data-step] { width: 100%; max-width: 24rem; display: flex; flex-direction: column; align-items: stretch; gap: .75rem; text-align: left; }
 form[data-step] label { font-weight: 500; }
+form[data-step] + .actions { width: 100%; max-width: 24rem; margin-top: .75rem; }
+form[data-step] + .actions .btn { flex: 1; }
 p[role=status]:empty { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -292,3 +295,12 @@ a.row.link:hover .name { text-decoration: underline; text-underline-offset: 3px;
 .orgs .mid { color: var(--data-mid); }
 .orgs .high { color: var(--data-high); }
 .orgs .none { color: var(--border); }
+
+/* ---- Dialogs: every "New ..." form opens in one ---- */
+dialog.modal { margin: auto; width: min(28rem, calc(100vw - 2rem)); padding: 1.5rem; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--background); color: var(--foreground); box-shadow: var(--shadow-window); }
+dialog.modal::backdrop { background: oklch(0.24 0.012 60 / 30%); }
+dialog.modal .title { margin-bottom: 1.5rem; }
+dialog.modal form.inline { flex-direction: column; align-items: stretch; flex-wrap: nowrap; padding: 0; border: 0; }
+dialog.modal form.inline .field.grow, dialog.modal form.inline .field.narrow { width: 100%; min-width: 0; flex: none; }
+dialog.modal form.inline .btn { width: 100%; }
+dialog.modal form.inline .btn.ghost { order: 1; }

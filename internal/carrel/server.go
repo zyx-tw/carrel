@@ -334,7 +334,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) { a.handler.Serv
 const oauthRequestsPerMinute = 60
 
 // accountSteps are the POST routes of the sign-in pages (accounts.go).
-var accountSteps = map[string]bool{"/accounts/signin": true, "/accounts/signup": true, "/accounts/invite": true, "/accounts/register": true}
+var accountSteps = map[string]bool{"/accounts/signin": true, "/accounts/invite": true, "/accounts/register": true}
 
 const registrationsPerHour = 20
 
