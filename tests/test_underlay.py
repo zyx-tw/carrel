@@ -8,6 +8,11 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = json.loads((ROOT / "sites/b09/cluster.json").read_text())
+# These tests describe a site whose tenant network rides the underlay. B09 splits it onto
+# bond0.202 (#1643), so drop those keys here; _split_site adds them back where a test needs them.
+SITE.pop("tenant_interface", None)
+for _node in SITE["nodes"]:
+    _node.pop("tenant_address", None)
 
 
 def load(name):
