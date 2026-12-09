@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.60.0](https://github.com/zyx-tw/carrel/compare/v0.59.0...v0.60.0) (2026-12-09)
+
+
+### Features
+
+* **install:** ask only the root password; the root account gets it ([#1632](https://github.com/zyx-tw/carrel/issues/1632)) ([de5b902](https://github.com/zyx-tw/carrel/commit/de5b902963cf8be3e5fd1c9787ec47ecdd4580c3))
+
+
+### Bug fixes
+
+* **web:** sign-in spacing, no sign-up, New forms in dialogs, trail starts at Carrel ([#1636](https://github.com/zyx-tw/carrel/issues/1636)) ([35d03b3](https://github.com/zyx-tw/carrel/commit/35d03b334966605d29f9dcc9852295b546c92a54))
+
 ## [0.59.0](https://github.com/zyx-tw/carrel/compare/v0.58.0...v0.59.0) (2026-12-09)
 
 
