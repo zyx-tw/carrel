@@ -23,6 +23,8 @@ and snapshots, come on when a node reports that plugin.
 | `public.address` | The public IPv4 address of the first exit node, with its prefix length. Leave out the whole `public` block for a site with no public address. |
 | `public.gateway` | The router for that address. |
 | `public.vlan` | The VLAN on `underlay_interface` that carries the public address. |
+| `tenant_interface` | Optional. A separate device on each node for the tenant network between nodes (EVPN peers, VXLAN), such as `bond0.202` on a faster switch. Leave it out to keep the tenant network on `underlay_interface`. Management, SSH, the agents and the public VLAN stay on `underlay_interface`. |
+| `nodes[].tenant_address` | Each node's address on `tenant_interface`. Every node needs one when `tenant_interface` is set, and none may equal a node `address`. A node `mac` cannot be used with `tenant_interface`. |
 
 ### No public address
 

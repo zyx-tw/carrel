@@ -369,12 +369,53 @@ def node_macs(site):
     return macs
 
 
+def tenant_network(site):
+    """The tenant network between nodes (#1640): its interface and each node's address on it.
+
+    Without tenant_interface it is the underlay itself, as before. With it, the
+    EVPN peers, the VTEPs and the VXLAN and BGP accept rules move there, and
+    every node names its tenant_address; management, the public VLAN, SSH and
+    the agents stay on underlay_interface and address.
+    """
+    management = {n["name"]: str(ipaddress.IPv4Address(n["address"])) for n in site["nodes"]}
+    interface = site.get("tenant_interface")
+    named = [n for n in site["nodes"] if "tenant_address" in n]
+    if interface is None:
+        if named:
+            raise SystemExit("tenant_address needs tenant_interface in the site file")
+        return site["underlay_interface"], management
+    if type(interface) is not str or not re.fullmatch(r"[A-Za-z0-9_.@-]{1,15}", interface):
+        raise SystemExit("tenant_interface must be an interface name")
+    if interface == site["underlay_interface"]:
+        raise SystemExit("tenant_interface must differ from underlay_interface: leave it out instead")
+    if len(named) != len(site["nodes"]):
+        raise SystemExit("with tenant_interface every node must have a tenant_address")
+    if any("mac" in n for n in site["nodes"]):
+        # mac pins the underlay NIC; on another interface it would drop all VXLAN.
+        raise SystemExit("a node mac cannot be used with tenant_interface")
+    tenant = {n["name"]: str(ipaddress.IPv4Address(n["tenant_address"])) for n in site["nodes"]}
+    if len(set(tenant.values())) != len(tenant) or set(tenant.values()) & set(management.values()):
+        raise SystemExit("tenant_address must be unique and differ from every node address")
+    return interface, tenant
+
+
+def as_hosts(*address_maps):
+    """Each address as a /32, in site order, management first, without repeats."""
+    out = []
+    for m in address_maps:
+        for a in m.values():
+            if a + "/32" not in out:
+                out.append(a + "/32")
+    return out
+
+
 def site_layout(node, site):
     """Return this node's address, the other nodes' addresses and the exit nodes."""
     addresses = {n["name"]: str(ipaddress.IPv4Address(n["address"])) for n in site["nodes"]}
     if node not in addresses:
         raise SystemExit(f"{node} is not in the site file")
     macs = node_macs(site)
+    tenant_interface, tenant = tenant_network(site)
     private = site.get("private", False)
     if type(private) is not bool:
         raise SystemExit("private in the site file must be true or false")
@@ -385,7 +426,7 @@ def site_layout(node, site):
         if any(k in site for k in ("exit_nodes", "public", "public_entries", "ipv6")):
             raise SystemExit("a private site must not set exit_nodes, public, public_entries or ipv6")
         exits, cidr = [], None
-        protected = [a + "/32" for a in addresses.values()]
+        protected = as_hosts(addresses, tenant)
         entries = []
     else:
         exits = site["exit_nodes"]
@@ -400,7 +441,7 @@ def site_layout(node, site):
         if any(k in site for k in ("public_entries", "ipv6")):
             raise SystemExit("a site without public must not set public_entries or ipv6")
         cidr = None
-        protected = [a + "/32" for a in addresses.values()]
+        protected = as_hosts(addresses, tenant)
         # No entry: the guest firewall opens only a public address to
         # tenants, and the underlay stays closed to them.
         entries = []
@@ -409,7 +450,7 @@ def site_layout(node, site):
         if any(cidr.ip in ipaddress.IPv4Network(n) for n in NOT_PUBLIC):
             raise SystemExit(f"public.address {cidr.ip} is in a private, tenant, loopback or link-local range")
         public = str(cidr.ip) + "/32"
-        protected = [a + "/32" for a in addresses.values()] + [public]
+        protected = as_hosts(addresses, tenant) + [public]
         entries = [{"address": public, "port": 443}]
     protected += [str(ipaddress.IPv4Network(p)) for p in site.get("protected_addresses", [])]
     # Another protected host's public HTTPS (such as the lab host's gateway): the
@@ -426,6 +467,9 @@ def site_layout(node, site):
     return {"address": addresses[node], "peers": [a for n, a in addresses.items() if n != node],
             "peer_macs": {addresses[n]: m for n, m in macs.items() if n != node},
             "all": list(addresses.values()), "exit_nodes": exits, "interface": site["underlay_interface"],
+            # The tenant network (#1640): the same as the above unless the site file splits it.
+            "tenant_interface": tenant_interface, "tenant_address": tenant[node],
+            "tenant_peers": [a for n, a in tenant.items() if n != node], "tenant_all": list(tenant.values()),
             # The SDN's exit nodes: the lab's, or on a private site every node
             # for itself, so each sends its own tenants out of its own uplink
             # (#1113) and none of them depends on another (#1114).
@@ -446,7 +490,8 @@ def site_layout(node, site):
 
 def rendered_tenant_host(layout):
     """The tenant-host table text for this node's layout, as install writes it."""
-    return tenant_host_nft(underlay_rules(layout["interface"], layout["address"], layout["peers"], layout["peer_macs"]),
+    return tenant_host_nft(underlay_rules(layout["tenant_interface"], layout["tenant_address"], layout["tenant_peers"],
+                                          layout["peer_macs"]),
                            ipv6=bool(layout["ipv6"]), mtu6=layout["ipv6"]["mtu"] if layout["ipv6"] else 1420,
                            private=layout["private"])
 
@@ -489,7 +534,9 @@ def main():
     # The hostname alone could match another machine, such as an older host
     # with the same name (issue #48): the site's address must be here.
     check_underlay(layout["interface"], address, node)
-    peers = ",".join(layout.get("all", [address]))
+    if layout["tenant_interface"] != layout["interface"]:
+        check_underlay(layout["tenant_interface"], layout["tenant_address"], node)
+    peers = ",".join(layout["tenant_all"])
     exits = ",".join(layout["sdn_exits"])
     # PVE's SDN regeneration hook requires dnsmasq@.service; carrel's private
     # network DHCP also runs dnsmasq, in its own namespace.
@@ -566,7 +613,7 @@ def main():
         else:
             # The uplink's networks and the underlay's, which may be another interface.
             networks = [str(ipaddress.IPv4Interface(f'{a["local"]}/{a["prefixlen"]}').network)
-                        for dev in sorted({uplink, layout["interface"]})
+                        for dev in sorted({uplink, layout["interface"], layout["tenant_interface"]})
                         for i in json.loads(run("ip", "-j", "-4", "address", "show", "dev", dev))
                         for a in i.get("addr_info", [])]
             snat = entry_snat_nft(uplink, networks)

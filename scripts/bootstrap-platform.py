@@ -149,8 +149,12 @@ def check_node_macs(config):
 def underlay(config, node):
     # Same rule as install-network.py (PLAN 6.3): VXLAN and BGP from the other
     # site nodes on the underlay interface only; dropped everywhere else.
+    # On the tenant network when the site file splits it (#1640); install-network.py
+    # validates the split on every node.
     check_node_macs(config)
-    addresses = {n["name"]: str(ipaddress.IPv4Address(n["address"])) for n in config["nodes"]}
+    interface = config.get("tenant_interface", config["underlay_interface"])
+    addresses = {n["name"]: str(ipaddress.IPv4Address(n.get("tenant_address", n["address"])))
+                 for n in config["nodes"]}
     peers = [a for n, a in addresses.items() if n != node]
     macs = {addresses[n["name"]]: n["mac"] for n in config["nodes"] if "mac" in n and n["name"] != node}
     if node not in addresses:
@@ -161,10 +165,10 @@ def underlay(config, node):
     rules = []
     for match in ("udp dport 4789", "tcp dport 179") if peers else ():
         if all(p in macs for p in peers):
-            rules += [f'iifname "{config["underlay_interface"]}" ether saddr {macs[p]} ip saddr {p} '
+            rules += [f'iifname "{interface}" ether saddr {macs[p]} ip saddr {p} '
                       f"ip daddr {addresses[node]} {match} accept" for p in peers]
         else:
-            rules.append(f'iifname "{config["underlay_interface"]}" ip saddr {{ {", ".join(peers)} }} '
+            rules.append(f'iifname "{interface}" ip saddr {{ {", ".join(peers)} }} '
                          f"ip daddr {addresses[node]} {match} accept")
     return rules + ["udp dport 4789 counter drop", "tcp dport 179 counter drop"]
 

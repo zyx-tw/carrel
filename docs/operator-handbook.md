@@ -606,6 +606,11 @@ With `--release` and `--config`, `install.sh` also does step 4 and installs the 
    defaults to `local`. A shared storage keeps one copy per site.
    `apt_mirrors` (`debian`, `ubuntu`) points new VMs and CTs at a package mirror;
    Debian's security archive stays upstream.
+   `tenant_interface` and each node's `tenant_address` move the tenant network between nodes
+   (EVPN peers and VXLAN) onto a separate device, such as a faster switch; management, SSH, the
+   agents and the public VLAN stay on `underlay_interface`. Setting or removing them takes a rerun
+   of `install-network.py` on every node, and tenant traffic between nodes stops until the last
+   node has rerun.
 2. First exit node: `scripts/bootstrap-platform.py --admin-key <public key>` creates CT 100 and CT 101.
    After a node joins the site, or when `JUMP_FIREWALL` changes, run
    `scripts/bootstrap-platform.py --firewall` on the first exit node: it rewrites only the infra
