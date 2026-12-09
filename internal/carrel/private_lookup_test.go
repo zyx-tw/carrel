@@ -11,7 +11,7 @@ func TestAPrivateMachineIsFoundOnItsOwnSite(t *testing.T) {
 	if n, ok := e.P.lookupNode(m); !ok || n.Name != "s1-pve1" || n.Target != "s1-pve1" {
 		t.Fatal("node", n, ok)
 	}
-	if got := e.P.siteOf(m); got.Name != st.Name || got.Kind != siteKindPrivate {
+	if got := e.P.siteOf(m); got.Name != st.Name || !got.ownerPlaced() {
 		t.Fatal("site", got.Name)
 	}
 	// Another tenant's row naming that node finds nothing.

@@ -24,7 +24,7 @@ func TestAPrivateMachineTakesThePoolAddress(t *testing.T) {
 		t.Fatal(got)
 	}
 	if f := attempt(func() {
-		machineAddress(site{Kind: siteKindPrivate, Prefix: "bad", siteAttributes: siteAttributesOf(siteKindPrivate)}, 7, 12)
+		machineAddress(site{Prefix: "bad", siteAttributes: siteAttributesOf(siteKindPrivate)}, 7, 12)
 	}); f == nil {
 		t.Fatal("a site with no pool got an address")
 	}

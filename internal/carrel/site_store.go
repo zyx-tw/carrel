@@ -167,7 +167,7 @@ func (s *Store) queryPairedSites() []site {
 			slog.Error("paired_site_unreadable", "id", num(r["id"]), "error", err)
 			continue
 		}
-		out = append(out, site{Name: str(r["name"]), Kind: str(r["kind"]), Owner: int(num(r["tenant"])), ID: int(num(r["id"])),
+		out = append(out, site{Name: str(r["name"]), Owner: int(num(r["tenant"])), ID: int(num(r["id"])),
 			State: str(r["state"]), Prefix: str(r["prefix"]), Nodes: nodes, siteAttributes: siteAttributesOf(str(r["kind"]))})
 	}
 	return out
