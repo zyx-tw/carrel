@@ -158,11 +158,12 @@ def test_host_checks_list_every_item_and_say_the_failing_ones():
 
 
 class Recorder:
-    def __init__(self):
-        self.sent = []
+    def __init__(self, heard=True):
+        self.sent, self.heard, self.url = [], heard, "https://site.test/v1/installs/report"
 
     def __call__(self, step, state, frac, detail, force=False, checks=None):
         self.sent.append({"step": step, "state": state, "detail": detail, "checks": checks})
+        return self.heard
 
 
 def test_an_agent_install_that_fails_the_contract_erases_nothing(monkeypatch, tmp_path):
@@ -321,3 +322,107 @@ def test_an_item_fits_the_sites_300_bytes():
     assert (
         len(long["saw"].encode()) <= 300 and len(long["fix"].encode()) <= 300 and long["saw"].startswith("磁")
     )
+
+
+# Review of 2026-12-09 (dual review of #1614).
+
+
+def test_a_release_file_must_be_there_not_just_answer():
+    url = installer.RELEASES + "/download/v1.2.3/SHA256SUMS"
+    gone = urllib.error.HTTPError(url, 404, "nope", {"Date": email.utils.formatdate(NOW, usegmt=True)}, None)
+    said, _ = installer.check_https([url], Opener(fails={url: gone}), pause=lambda s: None)
+    assert not said["ok"] and "HTTP 404" in said["saw"] and "published release" in said["fix"]
+
+
+def test_a_cached_date_counts_its_age():
+    class Aged(Opener):
+        def open(self, request, timeout=None):
+            assert request.get_header("Cache-control") == "no-cache"
+            answer = Answer(email.utils.formatdate(NOW - 600, usegmt=True))
+            answer.headers["Age"] = "600"
+            return answer
+
+    said, dates = installer.check_https(["https://example.test/"], Aged(), pause=lambda s: None)
+    assert said["ok"] and installer.check_time(dates, now=NOW)["ok"]
+
+
+def test_the_clock_waits_for_ntp_only_where_chrony_is():
+    ran = []
+    installer.wait_for_clock(run=lambda argv, **k: ran.append(argv), which=lambda name: "/usr/bin/chronyc")
+    assert ran and ran[0][:2] == ["chronyc", "waitsync"]
+    ran.clear()
+    installer.wait_for_clock(run=lambda argv, **k: ran.append(argv), which=lambda name: None)
+    assert ran == []
+
+
+def test_a_disk_changed_since_the_check_is_not_erased():
+    checked = disk(size=128 * 1000**3)
+    assert installer.same_disk(checked, [disk(size=128 * 1000**3)])[0] == checked
+    for found in (
+        [disk(size=32 * 1000**3)],
+        [disk(name="sdb", size=128 * 1000**3)],
+        [disk(mounted=True, size=128 * 1000**3)],
+        [],
+    ):
+        again, why = installer.same_disk(checked, found)
+        assert again is None and "Nothing was erased" in why, found
+
+
+def agent_until_erase(monkeypatch, tmp_path, scans, heard=True):
+    """agent_install with a passing contract up to the erase; scans are what each disks() call finds."""
+    report = Recorder(heard)
+    ended, erased = [], []
+    good = [installer.item("disk", True, "sda")]
+    monkeypatch.setattr(installer, "check_agent", lambda config: [])
+    monkeypatch.setattr(installer, "agent_reporter", lambda config: report)
+    monkeypatch.setattr(installer, "host_checks", lambda **k: good)
+    monkeypatch.setattr(installer, "wait_for_clock", lambda: None)
+    monkeypatch.setattr(installer.time, "sleep", lambda s: None)
+    monkeypatch.setattr(installer, "after_failure", lambda: "reboot")
+    monkeypatch.setattr(installer, "carrel_installed", lambda name: False)
+    monkeypatch.setattr(installer, "check_answers", lambda values: (None, None))
+    monkeypatch.setattr(installer, "finish", lambda con, how, s, lines: ended.append(how) or 1)
+    found = iter(scans)
+    monkeypatch.setattr(installer, "disks", lambda **k: next(found))
+    monkeypatch.setattr(installer, "run_official", lambda *a: erased.append(a) or (1, 0, 0.0))
+    answers = tmp_path / "answer.toml"
+    answers.write_text(f'[disk-setup]\ndisk-list = ["{installer.NO_DISK}"]\n')
+    installer.agent_install(SimpleNamespace(frame=lambda lines: None), answers, {"disk_serial": "S1"})
+    return report, ended, erased, answers.read_text()
+
+
+def test_an_agent_install_erases_only_the_disk_it_checked(monkeypatch, tmp_path):
+    big = disk(size=128 * 1000**3)
+    _, ended, erased, text = agent_until_erase(monkeypatch, tmp_path, [[big], [disk(size=32 * 1000**3)]])
+    assert ended == ["reboot"] and erased == [] and installer.NO_DISK in text
+    _, _, erased, _ = agent_until_erase(monkeypatch, tmp_path, [[big], [big]])
+    assert len(erased) == 1
+
+
+def test_an_agent_install_nobody_hears_erases_nothing(monkeypatch, tmp_path):
+    report, ended, erased, _ = agent_until_erase(monkeypatch, tmp_path, [], heard=False)
+    assert ended == ["reboot"] and erased == [] and len(report.sent) == 3
+
+
+def first_boot_rerun(tmp_path, control):
+    """first-boot.sh from the control plane file to the first job, with no answers file."""
+    start = FIRST_BOOT.index("control=/var/lib/carrel/setup/control-plane.json")
+    end = FIRST_BOOT.index("\nfi\n", FIRST_BOOT.index("now=7")) + 4
+    block = FIRST_BOOT[start:end].replace(
+        "/var/lib/carrel/setup/control-plane.json", str(tmp_path / "control.json")
+    )
+    if control:
+        (tmp_path / "control.json").write_text(json.dumps({"origin": "https://site.test"}))
+    body = f"answers={tmp_path / 'answers.json'}; tag=v1; say() {{ :; }}\n" + block
+    return first_boot_part(tmp_path, body, first_job_exit=1)
+
+
+def test_first_boot_run_again_runs_the_first_job_again(tmp_path):
+    code, calls, _ = first_boot_rerun(tmp_path, control=True)
+    assert code == 1 and calls[0].startswith("first-job carrel answers at https://site.test")
+    assert not any(c.startswith("step 7") for c in calls)
+
+
+def test_first_boot_without_a_control_plane_is_done_without_a_job(tmp_path):
+    code, calls, _ = first_boot_rerun(tmp_path, control=False)
+    assert code == 0 and calls[0] == "step 7" and not any(c.startswith("first-job") for c in calls)

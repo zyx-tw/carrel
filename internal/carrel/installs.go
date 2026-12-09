@@ -260,12 +260,31 @@ func (p *Platform) recordInstallReport(ctx context.Context, token string, r inst
 		i["step_progress"], i["detail"], i["updated_at"] = r.StepProgress, r.Detail, now()
 		i["reports"] = integer(i["reports"]) + 1
 		if r.Checks != nil {
-			// Only the latest checks: a report repeats them in full.
+			// A report's checks replace the earlier ones of the same name
+			// and keep the rest, so the first job's report adds first_job
+			// to the host contract instead of erasing it (review of
+			// 2026-12-09). The list stays bounded by the check names.
 			checks := []any{}
-			failed := 0
+			at := map[string]int{}
+			for _, c := range dicts(obj(i["preflight"])["checks"]) {
+				at[str(c["check"])] = len(checks)
+				checks = append(checks, c)
+			}
 			for _, c := range r.Checks {
-				checks = append(checks, D{"check": c.Check, "ok": c.OK, "saw": c.Saw, "fix": c.Fix})
-				if !c.OK {
+				row := D{"check": c.Check, "ok": c.OK, "saw": c.Saw, "fix": c.Fix}
+				if k, seen := at[c.Check]; seen {
+					checks[k] = row
+					continue
+				}
+				if len(checks) >= maxPreflightChecks {
+					continue
+				}
+				at[c.Check] = len(checks)
+				checks = append(checks, row)
+			}
+			failed := 0
+			for _, c := range dicts(checks) {
+				if c["ok"] != true {
 					failed++
 				}
 			}
@@ -281,6 +300,10 @@ func (p *Platform) recordInstallReport(ctx context.Context, token string, r inst
 	}
 	return nil
 }
+
+// maxPreflightChecks bounds the checks an install keeps across its reports:
+// the host contract's items and the agent config's, with room to spare.
+const maxPreflightChecks = 24
 
 func (a *App) installRoutes(mux *http.ServeMux) {
 	p := a.Platform

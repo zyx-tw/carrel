@@ -231,4 +231,27 @@ func TestAnInstallReportsItsHostContract(t *testing.T) {
 	if got["ok"] != true || integer(got["failed"]) != 0 {
 		t.Fatalf("preflight after the fix: %s", encoded(got))
 	}
+	// The first job's report adds first_job and keeps the host contract
+	// (review of 2026-12-09).
+	postReport(app, token, withChecks("failed", []D{{"check": "first_job", "ok": false, "saw": "node_list failed", "fix": "Read the carrel journal"}}))
+	got = obj(obj(e().Admin("install_get", D{"install_id": id}, admin)["install"])["preflight"])
+	names := []string{}
+	for _, c := range dicts(got["checks"]) {
+		names = append(names, str(c["check"]))
+	}
+	if strings.Join(names, ",") != "virtualization,disk,first_job" || got["ok"] != false || integer(got["failed"]) != 1 {
+		t.Fatalf("preflight after the first job: %s", encoded(got))
+	}
+	// New names past the bound are dropped, so a token cannot grow the list.
+	for k := 0; k < 4; k++ {
+		many := []D{}
+		for j := 0; j < 12; j++ {
+			many = append(many, D{"check": fmt.Sprintf("extra_%c%c", 'a'+k, 'a'+j), "ok": true})
+		}
+		postReport(app, token, withChecks("failed", many))
+	}
+	got = obj(obj(e().Admin("install_get", D{"install_id": id}, admin)["install"])["preflight"])
+	if n := len(dicts(got["checks"])); n != maxPreflightChecks {
+		t.Fatalf("checks kept: %d", n)
+	}
 }

@@ -145,7 +145,11 @@ printf '#!/bin/sh\nexec python3 %s/carrel-setup.py "$@"\n' "$scripts" >/usr/loca
 chmod 755 /usr/local/sbin/carrel-setup
 
 address=$(python3 -c 'import json; print(json.load(open("/etc/carrel/site.json"))["nodes"][0]["address"])')
-if [[ ! -f $answers ]]; then
+# carrel-setup removes the answers once the control plane answers, so a run
+# again after a failed first job finds the control plane by this file, not by
+# the answers (review of 2026-12-09).
+control=/var/lib/carrel/setup/control-plane.json
+if [[ ! -f $answers && ! -f $control ]]; then
 	# An agent config may leave the control plane for later.
 	python3 "$installer" step 7 "done" "carrel $tag is installed at $address."$'\n'"Next: run carrel-setup. It asks for the web address of this site and its Cloudflare token."
 	# The report token reports this install only.
@@ -156,10 +160,14 @@ if [[ ! -f $answers ]]; then
 	exit 0
 fi
 
-# carrel-setup removes the answers once the control plane answers.
-origin=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("origin", ""))' "$answers")
-step 6 "starting the control plane at $origin"
-CARREL_INSTALL_SCREEN=1 python3 "$scripts/carrel-setup.py" --answers "$answers"
+if [[ -f $answers ]]; then
+	origin=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("origin", ""))' "$answers")
+	step 6 "starting the control plane at $origin"
+	CARREL_INSTALL_SCREEN=1 python3 "$scripts/carrel-setup.py" --answers "$answers"
+	python3 -c 'import json, sys; json.dump({"origin": sys.argv[1]}, open(sys.argv[2], "w"))' "$origin" "$control"
+else
+	origin=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["origin"])' "$control")
+fi
 # One real job through the new control plane before done (#1613). It
 # reports step 7 itself, done or failed with the reason and the fix.
 now=7
