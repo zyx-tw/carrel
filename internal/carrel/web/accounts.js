@@ -88,19 +88,6 @@ if (signin) {
   );
 }
 
-const signup = document.querySelector("[data-step=signup]");
-if (signup) {
-  signup.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const button = signup.querySelector("button");
-    step(button, async () => {
-      const done = await run("/accounts/signup", { username: signup.username.value.trim() }, true);
-      signup.hidden = true;
-      show(done.message);
-    });
-  });
-}
-
 const invite = document.querySelector("[data-step=invite]");
 if (invite) {
   invite.addEventListener("click", () =>

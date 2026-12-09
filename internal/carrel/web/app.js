@@ -53,6 +53,17 @@ const noMachines = "noMachines" in document.body.dataset;
 // section is a titled group of the page: [TITLE] and an action on its right.
 const section = (title, action, ...children) => h("section", h("h2.section-title", h("span.name", title), action || null), ...children);
 
+// modal shows form in a dialog and puts it in slot. Cancel, Escape and a
+// click on the backdrop close it; so does anything that replaces slot.
+function modal(slot, title, form) {
+  const dialog = h("dialog.modal", h("h2.title", title), form);
+  dialog.addEventListener("close", () => { if (dialog.isConnected) slot.replaceChildren(); });
+  dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
+  slot.replaceChildren(dialog);
+  dialog.showModal();
+  return dialog;
+}
+
 // skeleton stands in for content on its way.
 const skeleton = (lines = 3) => h("div.rows", { "aria-hidden": "true" }, Array.from({ length: lines }, () => h("div.skeleton.line")));
 
@@ -125,7 +136,7 @@ async function wait(op, after) {
 
 async function overview() {
   const form = h("div");
-  const head = h("div.hero", h("div.head", h("h1.headline", "Machines"), h("button.btn.default", { onclick: () => form.replaceChildren(createForm(form)) }, "New machine")));
+  const head = h("div.hero", h("div.head", h("h1.headline", "Machines"), h("button.btn.default", { onclick: () => modal(form, "New machine", createForm(form)) }, "New machine")));
   const list = h("div", skeleton(4));
   const side = h("div.stack", section("Quota", null, skeleton(3)), section("Site", null, skeleton(3)));
   const banners = h("div");
@@ -194,7 +205,7 @@ function quota(tenant) {
   const q = tenant?.quota || {};
   const slot = h("div");
   const box = h("div", dimensions.map(([k, label, div]) => meter(label, (q.used?.[k] || 0) / div, (q.limit?.[k] || 0) / div, div > 1 ? " GiB" : k === "disk_gb" ? " GiB" : "")));
-  return section("Quota", h("button.btn.ghost", { onclick: () => slot.replaceChildren(requestForm(slot, tenant)) }, "Request more"), slot, box);
+  return section("Quota", h("button.btn.ghost", { onclick: () => modal(slot, "Request more quota", requestForm(slot, tenant)) }, "Request more"), slot, box);
 }
 
 function requestForm(slot, tenant) {
@@ -287,7 +298,7 @@ async function machinePage(name) {
   const more = menu("More", [
     on && ["Reboot", () => run("reboot")],
     on && ["Force stop", () => run("stop")],
-    ["Rename", () => slot.replaceChildren(typedForm(slot, "New name", "Rename", async (value) => {
+    ["Rename", () => modal(slot, "Rename machine", typedForm(slot, "New name", "Rename", async (value) => {
       await call("machine_rename", { machine: name, name: value, confirm: name });
       location.href = `/m/${encodeURIComponent(value)}`;
     }))],
@@ -495,7 +506,7 @@ function auditSection(audit) {
 // runs Carrel on its own machines and domain.
 function orgsSection(reload) {
   const slot = h("div");
-  const add = h("button.btn.ghost", { onclick: () => slot.replaceChildren(orgForm(slot, reload)) }, "Register");
+  const add = h("button.btn.ghost", { onclick: () => modal(slot, "Register organization", orgForm(slot, reload)) }, "Register");
   return section("Organizations", add, slot, later(call("org_list"), (r) => {
     const rows = (r.orgs || []).map((o) => {
       // A box that has not claimed yet shows the button for a new code in
@@ -600,7 +611,7 @@ function accountsSection(accounts, tenants, pending, reload) {
     }
     return h("div.row", h("div.grow", h("div.name", a.username), sub && h("div.sub", sub)), st, ...actions);
   });
-  const add = h("button.btn.ghost", { onclick: () => slot.replaceChildren(newAccountForm(slot)) }, "New account");
+  const add = h("button.btn.ghost", { onclick: () => modal(slot, "New account", newAccountForm(slot)) }, "New account");
   const all = [...pending, ...rows];
   return section("Members", add, slot, all.length ? h("div.rows", all) : empty("No accounts yet."));
 }
@@ -638,13 +649,13 @@ function check(name, label) {
 function groupsSection(reload) {
   const slot = h("div");
   const add = h("button.btn.ghost", {
-    onclick: () => slot.replaceChildren(inlineForm(slot, [text("group", "Name", { required: true, pattern: "[a-z0-9][a-z0-9._-]{0,63}" }), text("description", "Description"), check("project", "Project")], "Create",
+    onclick: () => modal(slot, "New group", inlineForm(slot, [text("group", "Name", { required: true, pattern: "[a-z0-9][a-z0-9._-]{0,63}" }), text("description", "Description"), check("project", "Project")], "Create",
       async (f) => { await call("group_create", { group: f.group.value.trim(), description: f.description.value.trim(), project: f.project.checked }); reload(); })),
   }, "New group");
   return section("Groups", add, slot, later(call("group_list"), (r) => h("div.rows", (r.groups || []).map((g) => {
     const st = h("span.sub.status");
     const who = g.members.length ? g.members.join(", ") : "No members";
-    const member = (tool, key) => () => slot.replaceChildren(inlineForm(slot, [text("username", "Username", { required: true })], tool === "add" ? "Add" : "Remove",
+    const member = (tool, key) => () => modal(slot, tool === "add" ? "Add member" : "Remove member", inlineForm(slot, [text("username", "Username", { required: true })], tool === "add" ? "Add" : "Remove",
       async (f) => { await call("group_update", { group: g.name, [key]: [f.username.value.trim()] }); reload(); }));
     const more = menu("More", [
       ["Add member", member("add", "add")],
@@ -664,7 +675,7 @@ function groupsSection(reload) {
 function clientsSection(reload) {
   const slot = h("div");
   const add = h("button.btn.ghost", {
-    onclick: () => slot.replaceChildren(inlineForm(slot, [text("name", "Name", { required: true }), text("redirect", "Redirect URI", { type: "url", required: true }), check("public", "Public")], "Register",
+    onclick: () => modal(slot, "New client", inlineForm(slot, [text("name", "Name", { required: true }), text("redirect", "Redirect URI", { type: "url", required: true }), check("public", "Public")], "Register",
       async (f) => {
         const r = await call("client_create", { name: f.name.value.trim(), redirect_uris: [f.redirect.value.trim()], auth_method: f.public.checked ? "none" : "client_secret_basic" });
         const lines = [`Issuer: ${r.issuer}`, `Client ID: ${r.client.client_id}`, r.client_secret && `Client secret: ${r.client_secret}`].filter(Boolean).join("\n");

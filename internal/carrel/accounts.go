@@ -329,13 +329,11 @@ func (v localVerifier) Verify(_ context.Context, token string) (D, error) {
 	return D{"sub": a["sub"], "username": a["username"], "admin": boolean(a["admin"]), "projects": accountProjects(v.store, a), "exp": int64(integer(t["exp"]))}, nil
 }
 
-// routes serves the sign-in, sign-up and invitation pages and their
+// routes serves the sign-in and invitation pages and their
 // passkey steps.
 func (l *localIssuer) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /accounts/signin", l.signinPage)
 	mux.HandleFunc("POST /accounts/signin", l.signinPost)
-	mux.HandleFunc("GET /accounts/signup", l.signupPage)
-	mux.HandleFunc("POST /accounts/signup", l.json(l.signup))
 	// The token is in the fragment, which no request carries: the page
 	// posts it, so access logs and Referer never hold it (#1554).
 	mux.HandleFunc("GET /accounts/invite", l.invitePage)
@@ -467,11 +465,11 @@ func (l *localIssuer) consentPage(w http.ResponseWriter, r *http.Request, a *opA
 func (l *localIssuer) signinForm(w http.ResponseWriter, r *http.Request, status int, message string) {
 	// A client an admin did not register is named, with where it returns:
 	// signing in is the person's yes to it.
-	head := `<div class="hero"><h1 class="headline">Sign in</h1></div>`
+	head := `<div class="hero"><h1 class="headline signin">Sign in</h1></div>`
 	if txn, ok := l.authorization(r.URL.Query()); ok {
 		if a := l.provider.authRequest(str(txn["request"])); a != nil {
 			if name, where := l.provider.clientLine(r.Context(), a); name != "" {
-				head = `<div class="hero"><h1 class="headline">Sign in to ` + html.EscapeString(name) + `</h1><p class="subtitle">It returns to ` + html.EscapeString(where) + `.</p></div>`
+				head = `<div class="hero"><h1 class="headline signin">Sign in to ` + html.EscapeString(name) + `</h1><p class="subtitle">It returns to ` + html.EscapeString(where) + `.</p></div>`
 			}
 		}
 	}
@@ -481,8 +479,7 @@ func (l *localIssuer) signinForm(w http.ResponseWriter, r *http.Request, status 
 		`<span class="field"><input id="username" name="username" required maxlength="64" autocomplete="username" autocapitalize="none" spellcheck="false"></span>`+
 		`<label for="password">Password</label><span class="field"><input id="password" name="password" type="password" required maxlength="256" autocomplete="current-password"></span>`+
 		`<button class="btn default">Sign in</button></form>`+
-		`<div class="actions"><button class="btn outline" data-step="signin">Sign in with a passkey</button>`+
-		`<a class="btn ghost" href="/accounts/signup">Sign up</a></div><p class="muted" role="status">`+html.EscapeString(message)+`</p>`)
+		`<div class="actions"><button class="btn outline" data-step="signin">Sign in with a passkey</button></div><p class="muted" role="status">`+html.EscapeString(message)+`</p>`)
 }
 
 // signinPost takes a sign-in step as JSON from the page's script, or the
@@ -650,56 +647,6 @@ func (l *localIssuer) signedIn(r *http.Request, found account, txn D, method str
 	code := random(32)
 	l.store.OAuthPut("local_code", digest(code), D{"sub": found.D["sub"], "redirect": txn["redirect"], "challenge": txn["challenge"]}, 60)
 	return D{"redirect": str(txn["redirect"]) + "?" + url.Values{"code": {code}, "state": {str(txn["state"])}, "iss": {l.issuer}}.Encode()}
-}
-
-func (l *localIssuer) signupPage(w http.ResponseWriter, r *http.Request) {
-	if !accountsOpen(l.store) {
-		accountPage(w, 200, l.organization, "Sign up", `<div class="hero"><h1 class="headline">Sign up</h1><p class="subtitle">This site has no accounts yet. Its admin creates the first one on the server.</p></div>`)
-		return
-	}
-	accountPage(w, 200, l.organization, "Sign up", `<div class="hero"><h1 class="headline">Sign up</h1></div><form data-step="signup"><label for="username">Username</label>`+
-		`<span class="field"><input id="username" name="username" required maxlength="64" autocomplete="username" autocapitalize="none" spellcheck="false"></span>`+
-		`<button class="btn default">Create passkey</button></form><p class="muted" role="status"></p>`)
-}
-
-// signup makes a pending account with a passkey. An admin approves it.
-func (l *localIssuer) signup(r *http.Request, body D) D {
-	if body["credential"] == nil {
-		name := str(body["username"])
-		if !accountsOpen(l.store) {
-			fail("closed", "This site does not take sign-ups yet.")
-		}
-		if !portalUsername.MatchString(name) {
-			fail("invalid", "Use lower-case letters, digits, dots, dashes or underscores.")
-		}
-		l.store.Transaction(expirePending)
-		if l.store.SiteGet(accountNameKind, name) != nil || name == rootAccount {
-			fail("conflict", "That username is taken.")
-		}
-		u := account{D{"sub": "acct-" + random(16), "username": name, "passkeys": "[]"}}
-		return l.beginRegistration(u, D{"sub": u.D["sub"], "username": name})
-	}
-	c, session := l.takeCeremony(str(body["ceremony"]))
-	u := account{D{"sub": c["sub"], "username": c["username"], "passkeys": "[]"}}
-	cred := l.finishRegistration(u, session, body)
-	from := digest("signup:" + clientIP(r, l.trustedProxy))
-	l.store.Transaction(func(tx *Store) {
-		expirePending(tx)
-		if countAccounts(tx, accountPending) >= maxPendingAccounts {
-			fail("busy", "Too many sign-ups are waiting for an admin. Try again later.")
-		}
-		for _, p := range tx.SiteRows(accountKind) {
-			if p["state"] == accountPending && p["signup_from"] == from {
-				fail("busy", "A sign-up from this address is already waiting for an admin. Try again once they answer it, or after a day.")
-			}
-		}
-		// The passkey names the sub it was made for.
-		a := newAccount(tx, str(c["sub"]), str(c["username"]), accountPending, false)
-		a.D["signup_from"] = from
-		a.setCredentials([]webauthn.Credential{*cred})
-		tx.SitePut(accountKind, str(a.D["sub"]), a.D)
-	})
-	return D{"message": "Your account is waiting for an admin. Sign in once they approve it."}
 }
 
 // invitePage is the same page for every link: the token stays in the

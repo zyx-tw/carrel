@@ -38,8 +38,8 @@ type sitePage struct {
 // own origin, and nothing else. form-action is 'self' for the Sign out form.
 const pageCSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
-// writePage writes p. organization is a text label in the trail, never a
-// theme: every organization's site looks the same.
+// writePage writes p. organization is accepted for the callers that pass it;
+// the trail starts at Carrel, not at an organization's name.
 func writePage(w http.ResponseWriter, organization string, p sitePage) {
 	w.Header().Set("Content-Security-Policy", pageCSP)
 	// same-origin, not no-referrer: under no-referrer a browser sends the
@@ -57,9 +57,6 @@ func writePage(w http.ResponseWriter, organization string, p sitePage) {
 	w.WriteHeader(p.Status)
 	var trail strings.Builder
 	steps := []crumb{}
-	if organization != "" {
-		steps = append(steps, crumb{Label: organization})
-	}
 	home := crumb{Href: "/", Label: "Carrel"}
 	if len(p.Trail) == 0 {
 		home.Href = ""
