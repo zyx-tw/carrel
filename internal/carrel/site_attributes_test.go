@@ -4,7 +4,7 @@ import "testing"
 
 // privateShape is a stored private site as its row reads.
 func privateShape() site {
-	return site{Kind: siteKindPrivate, siteAttributes: siteAttributesOf(siteKindPrivate)}
+	return site{siteAttributes: siteAttributesOf(siteKindPrivate)}
 }
 
 // Each shape answers the attribute questions as #1648's table says, and a
@@ -12,7 +12,7 @@ func privateShape() site {
 func TestSiteShapesAnswerByAttribute(t *testing.T) {
 	home := site{siteAttributes: configSiteAttributes(true)}
 	second := site{siteAttributes: configSiteAttributes(false)}
-	lab := site{Kind: siteKindLab, siteAttributes: siteAttributesOf(siteKindLab)}
+	lab := site{siteAttributes: siteAttributesOf(siteKindLab)}
 	private := privateShape()
 	for _, c := range []struct {
 		name                                      string

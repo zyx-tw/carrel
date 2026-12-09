@@ -20,10 +20,10 @@ type site struct {
 	NoGateway     bool
 	ServiceHosts  []ServiceHostConfig
 	IPv6Prefix    string
-	// Kind, Owner, ID and State are set for a site kept in the store
-	// (#1088): its kind ("lab" or "private"), its owner tenant, its serial
-	// id and its state. A config site leaves them empty.
-	Kind   string
+	// Owner, ID and State are set for a site kept in the store (#1088): its
+	// owner tenant, its serial id and its state. Its stored kind stays in
+	// the store: code reads the attributes (#1651). A config site leaves
+	// them empty.
 	Owner  int
 	ID     int
 	State  string
