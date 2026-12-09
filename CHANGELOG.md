@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.60.1](https://github.com/zyx-tw/carrel/compare/v0.60.0...v0.60.1) (2026-12-09)
+
+
+### Bug fixes
+
+* **web:** hide passkey sign-in and passkey setup, password only ([#1637](https://github.com/zyx-tw/carrel/issues/1637)) ([2c6afcd](https://github.com/zyx-tw/carrel/commit/2c6afcd7f312784643e33f6751cfdf6459f6aab1))
+
 ## [0.60.0](https://github.com/zyx-tw/carrel/compare/v0.59.0...v0.60.0) (2026-12-09)
 
 
