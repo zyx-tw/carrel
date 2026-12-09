@@ -324,3 +324,73 @@ def test_the_jump_host_reaches_the_control_plane_login_check_on_one_port():
     rules = module.JUMP_FIREWALL.splitlines()
     accept = "OUT ACCEPT -dest 10.200.0.3 -p tcp -dport 8080"
     assert rules.index(accept) < rules.index("OUT DROP -dest 10.200.0.0/24")
+
+
+def _split_site():
+    site = json.loads(json.dumps(SITE))
+    site["tenant_interface"] = "bond0.202"
+    for i, n in enumerate(site["nodes"], start=1):
+        n["tenant_address"] = f"172.16.62.{10 + i}"
+    return site
+
+
+def test_a_site_without_tenant_keys_keeps_the_tenant_network_on_the_underlay():
+    layout = load("install-network.py").site_layout("carrel02", SITE)
+    assert layout["tenant_interface"] == "vmbr0"
+    assert layout["tenant_address"] == layout["address"]
+    assert layout["tenant_peers"] == layout["peers"]
+    assert layout["tenant_all"] == layout["all"]
+
+
+def test_a_split_site_moves_only_the_tenant_network():
+    module = load("install-network.py")
+    layout = module.site_layout("carrel02", _split_site())
+    # Management, SSH, agents and the public VLAN stay where they were.
+    assert layout["interface"] == "vmbr0" and layout["address"] == "192.168.19.102"
+    assert layout["peers"] == ["192.168.19.101", "192.168.19.103", "192.168.19.104"]
+    # EVPN peers, VTEPs and the VXLAN and BGP rules move.
+    assert layout["tenant_interface"] == "bond0.202" and layout["tenant_address"] == "172.16.62.12"
+    assert layout["tenant_all"] == ["172.16.62.11", "172.16.62.12", "172.16.62.13", "172.16.62.14"]
+    nft = module.rendered_tenant_host(layout)
+    assert 'iifname "bond0.202" ip saddr { 172.16.62.11, 172.16.62.13, 172.16.62.14 }' in nft
+    assert "ip daddr 172.16.62.12 udp dport 4789 accept" in nft
+    assert '"vmbr0" ip saddr' not in nft
+    # Tenants are kept off both sets of node addresses.
+    assert "192.168.19.104/32" in layout["protected"] and "172.16.62.14/32" in layout["protected"]
+
+
+def test_bootstrap_underlay_follows_the_tenant_network():
+    site = _split_site()
+    layout = load("install-network.py").site_layout("carrel01", site)
+    expected = load("install-network.py").underlay_rules(
+        layout["tenant_interface"], layout["tenant_address"], layout["tenant_peers"], layout["peer_macs"]
+    )
+    assert load("bootstrap-platform.py").underlay(site, "carrel01") == expected
+
+
+@pytest.mark.parametrize(
+    "change, message",
+    [
+        (lambda s: s["nodes"][1].pop("tenant_address"), "every node must have a tenant_address"),
+        (lambda s: s.pop("tenant_interface"), "tenant_address needs tenant_interface"),
+        (lambda s: s.update(tenant_interface="bond0; drop"), "tenant_interface must be an interface name"),
+        (lambda s: s.update(tenant_interface="vmbr0"), "must differ from underlay_interface"),
+        (lambda s: s["nodes"][1].update(tenant_address="172.16.62.11"), "must be unique"),
+        (lambda s: s["nodes"][1].update(tenant_address="192.168.19.101"), "must be unique"),
+        (lambda s: s["nodes"][1].update(mac="aa:bb:cc:dd:ee:ff"), "mac cannot be used with tenant_interface"),
+    ],
+)
+def test_an_invalid_tenant_network_is_refused(change, message):
+    site = _split_site()
+    change(site)
+    with pytest.raises(SystemExit, match=message):
+        load("install-network.py").site_layout("carrel02", site)
+
+
+def test_check_underlay_accepts_a_vlan_device(monkeypatch):
+    module = load("install-network.py")
+    found = [{"ifname": "bond0.202", "addr_info": [{"local": "172.16.62.12", "prefixlen": 24}]}]
+    monkeypatch.setattr(module, "run", lambda *args: json.dumps(found))
+    module.check_underlay("bond0.202", "172.16.62.12", "carrel02")
+    with pytest.raises(SystemExit, match="not on bond0.202"):
+        module.check_underlay("bond0.202", "172.16.62.13", "carrel02")
