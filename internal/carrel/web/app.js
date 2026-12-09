@@ -582,7 +582,8 @@ function accountsSection(accounts, tenants, pending, reload) {
     } else {
       sub = [a.admin && "Admin", machines, t && t.status !== "active" && capital(t.status)].filter(Boolean).join(", ");
       const self = a.username === document.body.dataset.user;
-      const more = menu("More", [
+      // root is the site's own account: its password is set on the server only.
+      const more = a.root ? null : menu("More", [
         ["New passkey link", () => invite(slot, a.username, a.admin)],
         t && !noMachines && [t.status === "active" ? "Suspend machines" : "Resume machines", () => {
           const active = t.status === "active";
@@ -594,7 +595,8 @@ function accountsSection(accounts, tenants, pending, reload) {
           if (confirm(`Revoke ${a.username}? They and their agents are signed out at once. Their machines keep running.`)) run("account_revoke", more)();
         }, true],
       ]);
-      actions = [more];
+      if (a.root) sub = ["Site owner", sub].filter(Boolean).join(", ");
+      actions = more ? [more] : [];
     }
     return h("div.row", h("div.grow", h("div.name", a.username), sub && h("div.sub", sub)), st, ...actions);
   });

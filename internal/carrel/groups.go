@@ -160,6 +160,9 @@ func (e *Execution) groupTool(tool string, a, w D) D {
 			fail("invalid", u+" is in both add and remove", D{"recovery": "revise_request"})
 		}
 	}
+	if name == adminGroup && slices.Contains(remove, rootAccount) {
+		fail("conflict", "root is an admin for good", D{"recovery": "revise_request"})
+	}
 	if name == adminGroup && slices.Contains(remove, str(w["username"])) {
 		fail("conflict", "You cannot remove yourself from admins", D{"recovery": "revise_request"})
 	}

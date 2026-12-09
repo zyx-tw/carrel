@@ -131,16 +131,39 @@ Check: ask the agent to run `whoami`. It answers with your username; a member of
 
 ### Carrel accounts
 
-A site with no `issuer` signs people in itself, with Carrel accounts and passkeys. It has no
-sign-in until the first admin exists. Print an invitation for them on the control plane host:
+A site with no `issuer` signs people in itself, with Carrel accounts, passwords and passkeys. It
+has no sign-in until the first admin exists.
+
+The first admin is the `root` account. Give it a password on the control plane host; the
+command reads the password on stdin, so it never shows in `ps` or a shell history:
+
+```sh
+IFS= read -rs pw && printf '%s\n' "$pw" | carrel -config /etc/carrel/config.json -root-password; unset pw
+```
+
+Check: it prints the account, with `"username":"root"`, `"state":"active"` and `"admin":true`.
+Then the home page's Sign in takes `root` and that password.
+
+`root` is the site's own account:
+
+- It is always an admin, in the `admins` group.
+- No tool and no admin page button revokes it, makes a new passkey link for it or takes it out of
+  `admins`. `account_create` refuses the name, and nobody can sign up as `root`.
+- Only the command above changes its password. Run it again to set a new one: the old password
+  stops working, and every session and agent token of `root` ends.
+
+`-root-password-hash` does the same with the root password's SHA-crypt hash (`$6$` or `$5$`, as
+`openssl passwd -6` makes it) on stdin, in place of the password.
+
+Invite other people from the admin page, or on the host:
 
 ```sh
 carrel -config /etc/carrel/config.json -invite-account alice -admin
 ```
 
-It prints a link that is good once, for 48 hours. Opening it sets up a passkey; then the home page's
-Sign in works, and others can sign up and wait for an admin. Run it again for an account whose
-owner lost their passkey: the new passkey replaces the old ones. A site with an issuer refuses it.
+It prints a link that is good once, for 48 hours. Opening it sets up a passkey or a password; then
+others can sign up and wait for an admin. Run it again for an account whose owner lost their
+passkey: the new passkey replaces the old ones. A site with an issuer refuses both commands.
 
 ### Next
 

@@ -52,6 +52,10 @@ func checkPassword(hash, pw string) bool {
 	if len(pw) > maxPassword {
 		return false
 	}
+	// Only the root account holds a crypt hash: the one its install gave.
+	if isShaCrypt(hash) {
+		return checkShaCrypt(hash, pw)
+	}
 	var version, memory, passes int
 	var threads uint8
 	parts := strings.Split(hash, "$")
