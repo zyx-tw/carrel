@@ -479,7 +479,7 @@ func (l *localIssuer) signinForm(w http.ResponseWriter, r *http.Request, status 
 		`<span class="field"><input id="username" name="username" required maxlength="64" autocomplete="username" autocapitalize="none" spellcheck="false"></span>`+
 		`<label for="password">Password</label><span class="field"><input id="password" name="password" type="password" required maxlength="256" autocomplete="current-password"></span>`+
 		`<button class="btn default">Sign in</button></form>`+
-		`<div class="actions"><button class="btn outline" data-step="signin">Sign in with a passkey</button></div><p class="muted" role="status">`+html.EscapeString(message)+`</p>`)
+		`<p class="muted" role="status">`+html.EscapeString(message)+`</p>`)
 }
 
 // signinPost takes a sign-in step as JSON from the page's script, or the
@@ -653,10 +653,9 @@ func (l *localIssuer) signedIn(r *http.Request, found account, txn D, method str
 // fragment until the button posts it.
 func (l *localIssuer) invitePage(w http.ResponseWriter, r *http.Request) {
 	accountPage(w, 200, l.organization, "Invitation", `<div class="hero"><h1 class="headline">Invitation</h1></div>`+
-		`<div class="actions"><button class="btn default" data-step="invite">Create passkey</button></div>`+
-		`<form data-step="invite-password" method="post"><label for="password">Or choose a password</label>`+
+		`<form data-step="invite-password" method="post"><label for="password">Choose a password</label>`+
 		`<span class="field"><input id="password" name="password" type="password" required minlength="12" maxlength="256" autocomplete="new-password"></span>`+
-		`<button class="btn outline">Set password</button></form><p class="muted" role="status"></p>`)
+		`<button class="btn default">Set password</button></form><p class="muted" role="status"></p>`)
 }
 
 func (l *localIssuer) invited(token string) D {
