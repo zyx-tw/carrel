@@ -1005,7 +1005,7 @@ the new one fails its health check.
 
 Automatic upgrades are off until an admin turns them on (`upgrade_update`, or Turn on under
 Upgrades on the admin page). `carrel-setup` turns them on for a site it installs from the image,
-unless an admin chose before; a site deployed by hand, such as B09 or staging, stays off. The
+unless an admin chose before; a site deployed by hand, such as B09, stays off. The
 window is the host's local time, 03:00 to 05:00 unless changed. The timer:
 
 - installs one release a run, so a site three releases behind takes three hours;
@@ -1929,7 +1929,7 @@ the old principals path until their owners reset or recreate them: the `principa
 carrel-keys puller and the principals file push stay while any machine created before the
 login-time helper exists.
 
-Check a reset on staging before a release that changes it. Reset a VM made without the CA, then:
+Check a reset on a test site (PLAN 10.5) before a release that changes it. Reset a VM made without the CA, then:
 
 1. `machine_get` shows `ssh_user_ca`, `ca_principals` and `ca_sync` on the record.
 2. A lab certificate logs in as `user`.
@@ -1965,7 +1965,7 @@ A VM created after #1372 has a pinned id (`carrel-<uuid4>`) in its meta snippet
 first boot. An older VM has no snippet; its id comes from the SHA-1 of its stored user-data and
 network bytes, so never regenerate those files. Only `machine_access_reset` changes a pinned id, on purpose.
 
-Staging check for the pinned id, on a new VM:
+Test site check for the pinned id, on a new VM:
 
 1. Change its user-data and migrate it to another node.
 2. Run `cloud-init status` and compare the SSH host keys with the ones from before: they are

@@ -430,7 +430,7 @@ once GPUs exist.
 A skill exists only if it measurably helps. Every skill is evaluated offline before release and
 watched in production after it.
 
-**Offline bench** (runs on staging, section 10.5):
+**Offline bench** (runs on a test site, section 10.5):
 
 1. Each skill has cases in `skills/<name>/evals/<case>.yaml`: the member's sentence, the starting
    state (quota, existing machines), and outcome checks.
@@ -2422,8 +2422,11 @@ differences from production: staging has its own DNS zone (`domain`, decision 13
 Let's Encrypt staging CA, so a run never issues real certificates or touches `winlab.tw` records.
 M9 (import) is production only and is checked once, by hand, against its sentence.
 
-The nested staging VM on the R640 node retired with that node (2026-10-20). Until the planned
-one exists, changes are checked on disposable tenant machines.
+The nested staging VM on the R640 node retired with that node (2026-10-20). The staging site on
+anvil (`sites/stg`, VM 1110 to 1112, zone `zhanyongxiang.com`) retired on 2026-12-09, when anvil
+joined B09 as a node; its files, the skill bench glue and the release drill are in git history
+before that date. A test site is now a nested Proxmox VE inside a B09 tenant machine
+(`machine_create` with `nested_virt`), made for one check and deleted after it.
 
 ### 10.6 Importing machines
 

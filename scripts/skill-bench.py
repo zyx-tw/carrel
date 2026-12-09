@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline skill bench (issue #853, PLAN 4.5.3). Runs on staging, never in CI.
+"""Offline skill bench (issue #853, PLAN 4.5.3). Runs against a test site (PLAN 10.5), never in CI.
 
 For every case in skills/<name>/evals/*.yaml it runs two arms (skill visible, skill hidden),
 --runs times per arm, for each agent (claude, codex). Outcomes are checked through the admin

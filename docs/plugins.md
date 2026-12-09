@@ -245,7 +245,7 @@ carrel writes the units, not the artifact. The plugin cannot change them.
    The directory and every parent up to `/` must be root's or yours and writable by nobody else,
    (a sticky directory such as `/tmp` is accepted), so a shared directory below it may fail; use a
    directory under your home.
-5. On staging, list it in the site file, deploy, and call its tools through `/mcp`.
+5. On a test site (PLAN 10.5), list it in the site file, deploy, and call its tools through `/mcp`.
 
 ## Checklist
 
