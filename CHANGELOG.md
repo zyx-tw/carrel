@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.62.0](https://github.com/zyx-tw/carrel/compare/v0.61.0...v0.62.0) (2026-12-09)
+
+
+### Features
+
+* **install:** a host contract checked before the erase, with a fix per failed item ([#1614](https://github.com/zyx-tw/carrel/issues/1614)) ([9bbe553](https://github.com/zyx-tw/carrel/commit/9bbe553b9160d9ed05fb1a431495eba9c9822011))
+
+
+### Bug fixes
+
+* **install:** name the carrel binary in CT 100 by its path ([#1634](https://github.com/zyx-tw/carrel/issues/1634)) ([5ba8651](https://github.com/zyx-tw/carrel/commit/5ba86512da5fed86e92ac071247f021965311a7b))
+* **oauth:** let the Gemini app register its per-person redirects ([#1662](https://github.com/zyx-tw/carrel/issues/1662)) ([1e48adb](https://github.com/zyx-tw/carrel/commit/1e48adb49db171214dcb3b9171dc2743c2ad677e))
+
 ## [0.61.0](https://github.com/zyx-tw/carrel/compare/v0.60.1...v0.61.0) (2026-12-09)
 
 
