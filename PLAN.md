@@ -84,7 +84,7 @@ Ask your agent for a machine, get an SSH line back, and never touch Proxmox.
 | 2026-11-12 | Functions: a container image that sleeps without memory and wakes from a microVM snapshot on a request. The contract is an OCI image that serves HTTP, so the same image runs on AWS Lambda. Pet machines stay the default. Built since: the host agent and the control plane side (section 7.11) |
 | 2026-11-28 | Functions are renamed to services (#908): the contract is an OCI image that serves HTTP, the Cloud Run service contract, and a minimum instance count can keep one awake. Compute has two nouns: a machine has state, a service has none; whether either sleeps is a setting. `app` stays the deployment of a repository. The rename breaks the API with no alias: 1 function existed |
 | 2026-11-11 | A call without `site` is filled in while the tenant can use exactly 1 site. From the moment it can use 2, the call is refused and the error lists the sites it can use. A result always names the site (section 8.4, issue #217) |
-| 2026-11-27 | Addresses are hybrid: lab sites share a stretched `10.200.N.0/24` over EVPN; a private site uses `10.<site>.<tenant>.0/24` over a WireGuard star and is untrusted (section 8.4, issue #567) |
+| 2026-11-27 | Addresses are hybrid: lab sites share a stretched `10.200.N.0/24` over EVPN; a private site uses `10.<site>.<tenant>.0/24` over a WireGuard star and is untrusted (section 8.4, issue #567; the lab part is superseded 2026-12-09) |
 | 2026-11-29 | The core is what every deployment shape needs. Any other feature is optional in 1 of 3 ways: a site capability, a control plane module that a setting switches, or a plugin next to the site agent. Migrate and drain are core on a site of 2 or more nodes. This replaces "every other feature is a plugin" of 2026-11-25 (section 8.5) |
 | 2026-11-29 | A private site's agent reaches the control plane over public HTTPS with a single-use pairing token, so pairing needs no tunnel first (section 8.4) |
 | 2026-11-29 | Quota splits by dimension across sites: compute counts per site; names and ports, which every site shares, count once per tenant (section 8.4) |
@@ -96,6 +96,7 @@ Ask your agent for a machine, get an SSH line back, and never touch Proxmox.
 | 2026-12-07 | An organization's site runs on its own machines under its own domain, with its own DNS provider or certificate. The main site registers the organization and binds its sign-in with a claim code; it gives no names and writes no DNS records. It checks the site from outside and names the missing record or step (section 8.4, issues #1479, #1547 and #1598) |
 | 2026-12-08 | Endpoints: a tenant registers an HTTP server that speaks OpenAI API paths, carrel verifies each claimed path by calling it, and the organization's control plane serves them behind one OpenAI compatible address with tenant API keys and metered quota. carrel states the contract and verifies it; it ships no model catalog and no scheduler (section 7.12) |
 | 2026-12-08 | Carrel Auth: a site with no external issuer is its own OpenID Provider, with accounts, groups, passwords and passkeys in its own database. The protocol is zitadel/oidc; Carrel adds dynamic client registration and Client ID Metadata Documents for MCP clients (section 3.4, issue #1615) |
+| 2026-12-09 | A lab zone (a second lab-run cluster, such as anvil or a cluster in another building) joins over the same WireGuard star as a private site, with its own `10.<site>.<tenant>.0/24`; no EVPN runs between zones, and zones reach each other by routing. It stays trusted, and any tenant its access rule allows places machines there. This replaces the stretched `10.200.N.0/24` between lab sites of 2026-11-27 (section 8.4) |
 
 ### 1.6 Current core and deferred work
 
@@ -2023,12 +2024,29 @@ below is about the link between sites (decided 2026-11-29). A third shape runs n
 someone installs carrel alone, with a control plane of their own, and their first site is a lab
 site from that control plane's view. That shape is a goal (decided 2026-11-29, issue #570).
 
-Addresses are hybrid (issue #567, decided 2026-11-27). Lab sites share each tenant's
-`10.200.N.0/24`, stretched over EVPN, and trust each other. A private site uses
-`10.<site>.<tenant>.0/24`, reached over a WireGuard star to a lab site, with no EVPN shared with
-another site. The rest of #567 was settled on 2026-11-30:
+Addresses are per site (issue #567, decided 2026-11-27; lab sites changed 2026-12-09). The first
+lab site (B09) keeps each tenant's `10.200.N.0/24` over EVPN inside its own cluster. Every other
+site, a private site or a lab zone, uses `10.<site>.<tenant>.0/24`, reached over a WireGuard star
+to the first lab site, with no EVPN shared with another site. A tenant's machines in 2 sites are on
+2 networks and reach each other by routing through the star, like subnets in 2 availability zones.
 
-- **Private address pool.** Each private site takes one second octet `O` from `10.1` to `10.99`,
+Decided 2026-12-09 (Loki), replacing "lab sites share a stretched `10.200.N.0/24` over EVPN" of
+2026-11-27: a lab zone and a private site differ only in trust, never in how they connect.
+
+| | Private site | Lab zone |
+|---|---|---|
+| Joins | pairing token, WireGuard star | the same |
+| Addresses | `10.<site>.<tenant>.0/24` | the same |
+| Trust | untrusted: the owner has root | trusted like B09 |
+| Who places machines | the owner's personal tenant | any tenant the site's access rule allows |
+| Public ports and names | an admin approves each, or the owner's own address | through the first lab site's address, like B09's own machines |
+
+Why: a second cluster in another room or building reaches B09 only by routing, so a stretched
+EVPN needs a routed underlay, BGP between clusters and an MTU plan first; the star already runs
+for private sites, and a third zone copies the same steps (handbook, "Add a lab zone"). The rest
+of #567 was settled on 2026-11-30:
+
+- **Private address pool.** Each private site or lab zone takes one second octet `O` from `10.1` to `10.99`,
   except `10.10` (the old host's `10.10.10.0/24`). The owner's network there is `10.O.N.0/24`,
   with `N` the owner's serial; gateway `.1` and machines `.10` to `.250`, as in 6.1. The pool
   stays clear of `10.200` (tenants), `10.201` (VPN clients) and `10.251` (service egress). An
@@ -2039,10 +2057,10 @@ another site. The rest of #567 was settled on 2026-11-30:
   octet stays with its site id after the site is removed. The site name comes from the owner's
   slug; a site agent never names its site. Node names are kept per site. A VMID stays unique
   across every site (6.1), so a machine is known by its site and its VMID with no new key.
-- **Limits.** 98 private sites ever, and 1 per member; a second needs a request an admin approves
+- **Limits.** 98 sites ever from this pool (private sites and lab zones together), and 1 private site per member; a second needs a request an admin approves
   (decided by Loki 2026-11-30). Tenant serials stay `1` to `254` (3.2). When the pool, the serials
   or the member's allowance runs out, pairing is refused with an error that says which.
-- **IPv6.** Lab sites share one tenant IPv6 pool, stretched like `10.200.N.0/24`, so a machine
+- **IPv6.** (Before 2026-12-09; a lab zone gets no IPv6 until decided.) Lab sites share one tenant IPv6 pool, stretched like `10.200.N.0/24`, so a machine
   keeps the 6.13 address on any lab site; this replaces the earlier plan of a `/48` per lab site.
   Private sites get no IPv6 for now (decided by Loki 2026-11-30). When they do, they take ULA
   only, never lab public addresses: one carrel-wide `/48`, a `/56` per site id, a `/64` per tenant.
