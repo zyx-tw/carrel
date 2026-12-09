@@ -153,6 +153,14 @@ CREATE INDEX paired_sites_tenant ON paired_sites(tenant);`)
 	func(tx *sql.Tx) error {
 		return schema7RenameOperations(tx)
 	},
+	// 7 to 8: a paired site's own attributes (#1648, #1651). NULL keeps the
+	// attributes its kind gives (siteAttributesOf); a lab zone stores kind
+	// private, so a reader that ignores the column still sees a star site
+	// placed by its owner and untrusted, the narrower reading.
+	func(tx *sql.Tx) error {
+		_, err := tx.Exec(`ALTER TABLE paired_sites ADD COLUMN attributes TEXT`)
+		return err
+	},
 }
 
 // SchemaVersion is the version this release writes and reads.

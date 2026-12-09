@@ -1,5 +1,11 @@
 package carrel
 
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+)
+
 // Site attributes (#1648): what a site is, as independent properties. Code
 // asks a site one of the questions below, never which kind it is: a private
 // site, a lab zone and a GPU zone are combinations of the same attributes.
@@ -9,9 +15,10 @@ package carrel
 //	private site   owner      star  untrusted  member
 //	lab zone       access     star  trusted    member
 //
-// A stored row keeps its kind ("lab" or "private") as before; the
-// attributes are derived from it when the row is read (siteAttributesOf),
-// so the store is unchanged.
+// A stored row keeps its kind ("lab" or "private"). Its attributes column
+// (schema 8) is NULL for a row whose kind says it all (siteAttributesOf),
+// or holds the attributes of another shape, checked by
+// storedSiteAttributes. A lab zone is kind private with attributes.
 
 // Who may place machines on a site.
 const (
@@ -113,3 +120,71 @@ func (s site) untrusted() bool { return s.Trust == trustUntrusted }
 // publications on the home site's address without an approval. A trusted
 // star site will (#1648); until the exit node routes them it does not.
 func (s site) autoEntry() bool { return !s.untrusted() && !s.onStar() }
+
+// storedAttributes is the attributes column of a paired site.
+type storedAttributes struct {
+	Placement    string           `json:"placement"`
+	Link         string           `json:"link"`
+	Trust        string           `json:"trust"`
+	Capabilities siteCapabilities `json:"capabilities"`
+}
+
+// storedSiteAttributes reads a row's attributes: its kind's when the column
+// is NULL, else the column's, refused unless it is a shape carrel knows.
+// A stored site is never the home site. The kind still bounds the column,
+// so a reader that knows only kinds is never wider than the row: a private
+// row stays on the star, a lab row stays a trusted EVPN site.
+func storedSiteAttributes(kind string, column any) (siteAttributes, error) {
+	if column == nil || str(column) == "" {
+		return siteAttributesOf(kind), nil
+	}
+	var a storedAttributes
+	dec := json.NewDecoder(strings.NewReader(str(column)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&a); err != nil {
+		return siteAttributes{}, fmt.Errorf("attributes: %w", err)
+	}
+	if dec.More() {
+		return siteAttributes{}, fmt.Errorf("attributes: data after the object")
+	}
+	out := siteAttributes{Placement: a.Placement, Link: a.Link, Trust: a.Trust, Role: roleMember, Capabilities: a.Capabilities}
+	switch {
+	case a.Placement != placementAccess && a.Placement != placementOwner:
+		return out, fmt.Errorf("placement %q is neither access nor owner", a.Placement)
+	case a.Link != linkEVPN && a.Link != linkStar:
+		return out, fmt.Errorf("link %q is neither evpn nor star", a.Link)
+	case a.Trust != trustTrusted && a.Trust != trustUntrusted:
+		return out, fmt.Errorf("trust %q is neither trusted nor untrusted", a.Trust)
+	case a.Trust == trustUntrusted && (a.Placement != placementOwner || a.Link != linkStar):
+		return out, fmt.Errorf("an untrusted site is its owner's, on the star")
+	case a.Placement == placementOwner && a.Trust == trustTrusted:
+		// No shape has it: a site its owner alone uses is the owner's host,
+		// and carrel checks what that host answers.
+		return out, fmt.Errorf("a site placed by its owner is untrusted")
+	case a.Link == linkEVPN && (a.Trust != trustTrusted || a.Placement != placementAccess):
+		return out, fmt.Errorf("a site on the cluster's EVPN is trusted and open by its access rule")
+	case kind == siteKindPrivate && a.Link != linkStar:
+		return out, fmt.Errorf("a private row stays on the star")
+	case kind == siteKindLab && a.Link != linkEVPN:
+		return out, fmt.Errorf("a lab row stays on the EVPN")
+	}
+	if err := a.Capabilities.check(); err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+// check refuses a capability list carrel could not place against.
+func (c siteCapabilities) check() error {
+	for _, g := range c.GPUs {
+		if g.Model == "" || g.Count < 1 || g.Mode != "" && g.Mode != "passthrough" && g.Mode != "vgpu" {
+			return fmt.Errorf("GPU %q: a model, a count of 1 or more and a mode of passthrough or vgpu", g.Model)
+		}
+	}
+	for _, d := range c.DPUs {
+		if d.Model == "" || d.Count < 1 {
+			return fmt.Errorf("DPU %q: a model and a count of 1 or more", d.Model)
+		}
+	}
+	return nil
+}
