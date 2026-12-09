@@ -21,8 +21,8 @@ Run, from a clone on the operator's machine, with a member token from `login.py`
 
 ```sh
 export CARREL_TOKEN_FILE=/path/to/token BENCH_KEY=/path/to/bench-key
-export CARREL_URL=https://carrel.<test site> STG_ROOT=root@<node> BENCH_SSH_HOST=<public address>
-export BENCH_PVE=<host of the bench container> BENCH_CT=<its id>
+export CARREL_URL=https://carrel.test.example.org STG_ROOT=root@192.0.2.10 BENCH_SSH_HOST=192.0.2.20
+export BENCH_PVE=root@192.0.2.30 BENCH_CT=150   # the bench container and its Proxmox host
 python3 scripts/bench/bench.py oracle &
 python3 scripts/skill-bench.py rescue --runs 1 --agents claude --admin-url http://127.0.0.1:8790 \
   --arm-command "python3 scripts/bench/bench.py arm" --agent-cmd claude=scripts/bench/agent.sh
