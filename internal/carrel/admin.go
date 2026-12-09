@@ -83,7 +83,7 @@ func (e *Execution) Admin(tool string, a, w D) D {
 			}
 			reservations, snapshots := e.nodeLoad(n, nil)
 			programs := obj(obj(inventory)["programs"])
-			entry = merge(entry, D{"capacity": summarize(obj(inventory), reservations, snapshots, time.Now(), n.Private), "inventory": inventory,
+			entry = merge(entry, D{"capacity": summarize(obj(inventory), reservations, snapshots, time.Now(), n.OwnerHost), "inventory": inventory,
 				"programs": programs, "programs_current": programs["version"] == Version && programs["intact"] == true})
 			// Whether the node holds the last state this control plane sent
 			// it; unknown until this process has reconciled the node (#603).
@@ -472,7 +472,7 @@ func (e *Execution) suspendTenant(t D) {
 		// stands, and the site loses its tunnel and entries. A copied
 		// branch may still be the untagged clone, which the node refuses
 		// to touch; it has onboot 0 and create refuses the tenant now.
-		if e.P.siteOf(m).Kind == siteKindPrivate || m["branch_copy"] != nil {
+		if e.P.siteOf(m).untrusted() || m["branch_copy"] != nil {
 			if err := attempt(stop); err != nil {
 				slog.Warn("suspend_private_stop_failed", "tenant", t["n"], "vmid", m["vmid"], "error", describe(err))
 			}

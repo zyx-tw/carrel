@@ -43,7 +43,7 @@ func (e *Execution) freeSlot(t D) int {
 // machineAddress is the address of tenant n's host on site st: 10.200.N.host
 // on a lab site, 10.O.N.host on a private site (PLAN 8.4).
 func machineAddress(st site, n, host int) string {
-	if st.Kind == siteKindPrivate {
+	if st.onStar() {
 		if p := privateTenantPrefix(st.Prefix, n); p != "" {
 			return strings.TrimSuffix(p, "0/24") + strconv.Itoa(host)
 		}
@@ -62,7 +62,7 @@ func (e *Execution) AllocateMachine(t, spec D) (D, portGrant) {
 	}
 	at := e.P.siteOfNode(str(spec["node"]))
 	m := merge(spec, D{"vmid": vmid, "tenant_n": n, "ip": machineAddress(at, n, 10+slot), "host": 10 + slot, "mac": fmt.Sprintf("02:ca:%02x:%02x:00:01", n, slot), "state": "provisioning", "created_at": time.Now().Unix(), "allocation_id": randomID(), "nics": []D{}, "operation_id": op})
-	if at.Kind == siteKindPrivate {
+	if at.onStar() {
 		// The guest reports to its own gateway, where the site's agent
 		// relays it (#1099); a lab guest reports to the control plane.
 		m["report_base"] = "http://" + machineAddress(at, n, 1) + ":8080"
@@ -70,7 +70,7 @@ func (e *Execution) AllocateMachine(t, spec D) (D, portGrant) {
 	e.Put("machines", vmid, n, m)
 	// A private site has no public entry yet (#1102): its machines get no
 	// SSH port on the lab's address.
-	if m["public_ssh"] == false || at.Kind == siteKindPrivate || at.PublicAddress == "" {
+	if m["public_ssh"] == false || !at.autoEntry() || at.PublicAddress == "" {
 		return m, portGrant{}
 	}
 	port := e.AllocatePort(t)
@@ -397,7 +397,7 @@ func (e *Execution) sshProbe() func(context.Context, D) bool {
 		return e.P.sshProbe
 	}
 	return func(ctx context.Context, m D) bool {
-		if e.P.siteOf(m).Kind != siteKindPrivate {
+		if !e.P.siteOf(m).onStar() {
 			return probeSSH(ctx, m)
 		}
 		var out any

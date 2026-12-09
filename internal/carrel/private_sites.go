@@ -36,7 +36,7 @@ func privatePrefix(o int) string { return fmt.Sprintf("10.%d.0.0/16", o) }
 // privateOctet reads the octet back from a private site's stored prefix:
 // only one of the pool, so a lab row's prefix never moves the mark.
 func privateOctet(v site) (int, bool) {
-	if v.Kind != siteKindPrivate {
+	if !v.onStar() {
 		return 0, false
 	}
 	p, err := netip.ParsePrefix(v.Prefix)
@@ -154,7 +154,7 @@ func (s *Store) nextSiteID(rows []site, m siteMarks) int {
 // private site, read from the rows of the approval's transaction.
 func privateAllowance(rows []site, n int) {
 	for _, v := range rows {
-		if v.Kind == siteKindPrivate && v.Owner == n && (v.State == sitePending || v.State == siteActive) {
+		if v.ownerPlaced() && v.Owner == n && (v.State == sitePending || v.State == siteActive) {
 			fail("conflict", "The member already has a private site; revoke it first or reject the request", D{"site": v.Name, "recovery": "revise_request"})
 		}
 	}
@@ -307,7 +307,7 @@ func (s *Store) networkPrefixes(n int) []netip.Prefix {
 // keeps its octet (PLAN 8.4).
 func (e *Execution) refusePrivatePool(n int, prefix netip.Prefix) {
 	for _, v := range e.S.pairedSites() {
-		if v.Kind != siteKindPrivate || v.Owner != n {
+		if !v.ownerPlaced() || v.Owner != n {
 			continue
 		}
 		if p, err := netip.ParsePrefix(v.Prefix); err == nil && p.Overlaps(prefix) {

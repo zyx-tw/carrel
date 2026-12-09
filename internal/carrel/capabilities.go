@@ -109,7 +109,7 @@ var features = []feature{
 // yet (PLAN 8.4, #1098): each needs a node plugin, a gateway or a fetcher
 // that only the lab runs, and its host is its owner's.
 func (f feature) reason(p *Platform, s site) string {
-	if s.Kind == siteKindPrivate {
+	if s.untrusted() {
 		return "A private site does not offer this"
 	}
 	return f.check(p, s)
@@ -137,7 +137,7 @@ func (p *Platform) sites() []D {
 		for _, f := range features {
 			if reason := f.reason(p, s); reason != "" {
 				off := D{"available": false, "reason": reason, "tools": f.tools}
-				if f.row != "" && s.Kind != siteKindPrivate {
+				if f.row != "" && !s.untrusted() {
 					off["turn_on"] = turnOn(f.row)
 				}
 				out[f.name] = off

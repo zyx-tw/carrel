@@ -396,7 +396,7 @@ func (e *Execution) approveDomain(tool string, a, w, r, t D) D {
 	if r["vmid"] != nil && tool == "request_approve" {
 		// The machine may have gone, or another taken its VMID, since.
 		m := e.S.Get("machines", str(r["vmid"]))
-		if m == nil || str(m["allocation_id"]) != str(r["target"]) || e.P.siteOf(m).Kind != siteKindPrivate {
+		if m == nil || str(m["allocation_id"]) != str(r["target"]) || !e.P.siteOf(m).untrusted() {
 			fail("conflict", "The machine this name was asked for is gone", D{"recovery": "revise_request"})
 		}
 		g.Target, g.VMID, g.TargetPort = str(r["target"]), integer(r["vmid"]), integer(r["target_port"])

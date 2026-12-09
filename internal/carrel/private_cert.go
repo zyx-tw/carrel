@@ -195,7 +195,7 @@ func approvedRequest(s *Store, digest, keySHA256 string) D {
 // privateSiteOf is the private site with this id among rows, in any state.
 func privateSiteOf(rows []site, id int) (site, bool) {
 	for _, v := range rows {
-		if v.ID == id && v.Kind == siteKindPrivate {
+		if v.ID == id && v.onStar() {
 			return v, true
 		}
 	}

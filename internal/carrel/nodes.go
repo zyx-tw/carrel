@@ -15,9 +15,10 @@ import (
 // the SSH alias of its node adapter. Every machine record names its node.
 type nodeRef struct {
 	Name, Target string
-	// Private marks a node of a private site: its host is the owner's, often
-	// small, so admission scales the memory reserve to it (#1200).
-	Private bool
+	// OwnerHost marks a node of a site its owner places on: the host is the
+	// owner's, often small, so admission scales the memory reserve to it
+	// (#1200).
+	OwnerHost bool
 }
 
 var nodeName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
@@ -179,7 +180,7 @@ func (e *Execution) nodeCapacity(node nodeRef, proposed D, cached bool) D {
 		inventory = e.Call(D{"op": "inventory"}, node.Target)
 		must(checkInventoryNode(inventory, node))
 	}
-	return summarize(obj(inventory), reservations, snapshots, at, node.Private)
+	return summarize(obj(inventory), reservations, snapshots, at, node.OwnerHost)
 }
 
 // nodeLoad lists what admission counts against a node: its machines, with
@@ -259,7 +260,7 @@ func (e *Execution) nodeCapacities(s site, proposed D, cached bool) ([]D, int) {
 			continue
 		}
 		reservations, snapshots := e.nodeLoad(n, proposed)
-		out = append(out, summarize(obj(inventories[i]), reservations, snapshots, times[i], n.Private))
+		out = append(out, summarize(obj(inventories[i]), reservations, snapshots, times[i], n.OwnerHost))
 	}
 	// Observations skip an unreachable node; fresh reads fail closed.
 	if failure != nil && (!cached || len(out) == 0) {
@@ -446,7 +447,7 @@ func (e *Execution) Place(s site, cpu, memory, disk float64, skip ...string) (no
 		}
 		if f := attempt(func() {
 			reservations, snapshots := e.nodeLoad(n, nil)
-			c = summarize(obj(inventories[i]), reservations, snapshots, times[i], n.Private)
+			c = summarize(obj(inventories[i]), reservations, snapshots, times[i], n.OwnerHost)
 			accepted = e.admits(c, cpu, memory, disk, nil, false)
 		}); f != nil {
 			if _, ok := f.(Failure); !ok {

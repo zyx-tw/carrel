@@ -112,7 +112,7 @@ func pairedNodes(kind, name string, nodes []NodeConfig) ([]NodeConfig, error) {
 	for _, n := range nodes {
 		// A private node's target is ignored (storedSites), so only a lab
 		// node's counts.
-		if kind == siteKindPrivate {
+		if siteAttributesOf(kind).Link == linkStar {
 			n.Target = ""
 		}
 		if seen["n:"+n.Name] || (n.Target != "" && seen["t:"+n.Target]) {
@@ -123,7 +123,7 @@ func pairedNodes(kind, name string, nodes []NodeConfig) ([]NodeConfig, error) {
 		if !nodeName.MatchString(n.Name) || len(n.Name) > maxPairedNodeName {
 			return nil, fmt.Errorf("node name %q of site %s is not a node name of at most %d characters", n.Name, name, maxPairedNodeName)
 		}
-		if kind == siteKindLab && !labNodeTarget(n) {
+		if siteAttributesOf(kind).Link != linkStar && !labNodeTarget(n) {
 			return nil, fmt.Errorf("node %s of site %s needs a node-name target that is not carrel's own, over ssh or agent", n.Name, name)
 		}
 		stored = append(stored, n)
@@ -168,7 +168,7 @@ func (s *Store) queryPairedSites() []site {
 			continue
 		}
 		out = append(out, site{Name: str(r["name"]), Kind: str(r["kind"]), Owner: int(num(r["tenant"])), ID: int(num(r["id"])),
-			State: str(r["state"]), Prefix: str(r["prefix"]), Nodes: nodes})
+			State: str(r["state"]), Prefix: str(r["prefix"]), Nodes: nodes, siteAttributes: siteAttributesOf(str(r["kind"]))})
 	}
 	return out
 }
@@ -203,7 +203,7 @@ func (p *Platform) storedSites() []site {
 		built, seen := []NodeConfig{}, map[string]bool{}
 		for _, n := range v.Nodes {
 			name := pairedNodeName(v.ID, n.Name)
-			if v.Kind == siteKindPrivate {
+			if v.onStar() {
 				n = NodeConfig{Name: n.Name, Target: name, Transport: "agent"}
 			}
 			clash = clash || !nodeName.MatchString(n.Name) || !nodeName.MatchString(name) || nodes[name] || !labNodeTarget(n) ||
@@ -255,7 +255,7 @@ func (p *Platform) privateSites(states ...string) []site {
 	}
 	out := []site{}
 	for _, s := range p.storedSites() {
-		if s.Kind == siteKindPrivate && slices.Contains(states, s.State) {
+		if s.ownerPlaced() && slices.Contains(states, s.State) {
 			out = append(out, s)
 		}
 	}

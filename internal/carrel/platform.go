@@ -717,7 +717,7 @@ func (e *Execution) PublicMachine(m D, ports []portGrant) D {
 	// member's own unfiltered segments (issue #75).
 	st := e.P.siteOf(m)
 	safe["site"] = st.Name
-	if st.Kind == siteKindPrivate {
+	if st.onStar() {
 		safe["site_state"] = e.P.privateSiteState(st)
 	}
 	safe["access"] = D{"inbound": textAt(m, "network_access", "tenant"), "private_nics": "unfiltered_experiment_networks", "allowed_connections": allowed}
@@ -819,7 +819,7 @@ func (e *Execution) noPublicAddress(t, a D) bool {
 	noPublic := false
 	_ = attempt(func() {
 		at := e.siteFor(t, a)
-		noPublic = at.Kind != siteKindPrivate && at.PublicAddress == ""
+		noPublic = at.autoEntry() && at.PublicAddress == ""
 	})
 	return noPublic
 }

@@ -43,7 +43,7 @@ func (e *Execution) ownEntryOpen(a, t D) D {
 		fail("invalid", "Give machine, port, proto and the public_port your router forwards with address", D{"recovery": "revise_request"})
 	}
 	m := e.Machine(t, a["machine"])
-	if e.P.siteOf(m).Kind != siteKindPrivate {
+	if !e.P.siteOf(m).ownerPlaced() {
 		fail("invalid", "address is for a machine on your private site; a lab machine's port is on the lab's address", D{"recovery": "revise_request"})
 	}
 	address := e.checkOwnAddress(str(a["address"]))

@@ -28,6 +28,8 @@ type site struct {
 	ID     int
 	State  string
 	Prefix string
+	// The site's attributes (#1648): what code asks instead of its kind.
+	siteAttributes
 }
 
 // Sites lists the lab sites the control plane manages: the config's sites,
@@ -38,7 +40,7 @@ type site struct {
 func (p *Platform) Sites() []site {
 	out := p.configSites()
 	for _, s := range p.storedSites() {
-		if s.Kind == siteKindLab && s.State == siteActive {
+		if !s.ownerPlaced() && !s.untrusted() && s.State == siteActive {
 			out = append(out, s)
 		}
 	}
@@ -51,11 +53,13 @@ func (p *Platform) configSites() []site {
 	out := []site{}
 	if len(c.Sites) == 0 {
 		out = append(out, site{Name: or(c.Site, unnamedSite), PublicAddress: c.PublicAddress, Nodes: c.Nodes,
-			Fetch: c.Fetch, NoGateway: c.NoGateway, ServiceHosts: c.ServiceHosts, IPv6Prefix: c.IPv6Prefix})
+			Fetch: c.Fetch, NoGateway: c.NoGateway, ServiceHosts: c.ServiceHosts, IPv6Prefix: c.IPv6Prefix,
+			siteAttributes: configSiteAttributes(true)})
 	}
 	for _, s := range c.Sites {
 		out = append(out, site{Name: s.Name, PublicAddress: s.PublicAddress, Nodes: s.Nodes, Fetch: s.Fetch,
-			NoGateway: s.NoGateway, ServiceHosts: s.ServiceHosts, IPv6Prefix: s.IPv6Prefix})
+			NoGateway: s.NoGateway, ServiceHosts: s.ServiceHosts, IPv6Prefix: s.IPv6Prefix,
+			siteAttributes: configSiteAttributes(len(out) == 0)})
 	}
 	return out
 }
@@ -97,14 +101,14 @@ func (p *Platform) nodeConfigs() []NodeConfig {
 // first is the node that serves what belongs to the whole site: image
 // files, the fetcher and the desired state's revision.
 func (s site) first() nodeRef {
-	return nodeRef{Name: s.Nodes[0].Name, Target: s.Nodes[0].Target, Private: s.Kind == siteKindPrivate}
+	return nodeRef{Name: s.Nodes[0].Name, Target: s.Nodes[0].Target, OwnerHost: s.ownerPlaced()}
 }
 
 // refs is the site's nodes as node references.
 func (s site) refs() []nodeRef {
 	out := []nodeRef{}
 	for _, n := range s.Nodes {
-		out = append(out, nodeRef{Name: n.Name, Target: n.Target, Private: s.Kind == siteKindPrivate})
+		out = append(out, nodeRef{Name: n.Name, Target: n.Target, OwnerHost: s.ownerPlaced()})
 	}
 	return out
 }
@@ -223,7 +227,7 @@ func (e *Execution) usableSites(t D) []site {
 // peer. The lab's public address must not lead to a host its owner
 // controls, and a private site's own entry is #1102.
 func (e *Execution) refusePrivateEntry(m D) {
-	if m != nil && str(m["node"]) != "" && e.P.siteOf(m).Kind == siteKindPrivate {
+	if m != nil && str(m["node"]) != "" && !e.P.siteOf(m).autoEntry() {
 		fail("invalid", "A machine on a private site cannot be published yet", D{"machine": m["name"], "site": e.P.siteOf(m).Name, "recovery": "revise_request"})
 	}
 }
@@ -239,7 +243,7 @@ func (e *Execution) siteFor(t, a D) site {
 		// A private site is found among the tenant's own sites only; a lab
 		// site the configuration dropped is refused as before.
 		for _, s := range usable {
-			if s.Kind == siteKindPrivate && s.Name == str(e.Op["site"]) {
+			if s.ownerPlaced() && s.Name == str(e.Op["site"]) {
 				return s
 			}
 		}

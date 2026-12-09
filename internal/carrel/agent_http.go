@@ -146,7 +146,7 @@ func (p *Platform) agentRoutes(mux *http.ServeMux, allowed func(*http.Request, s
 			Source string `json:"source"`
 			Body   D      `json:"body"`
 		}
-		if p.storedKind(node) != siteKindPrivate || (kind != "status" && kind != "keys" && kind != "access") ||
+		if s, ok := p.storedSite(node); !ok || !s.onStar() || (kind != "status" && kind != "keys" && kind != "access") ||
 			json.NewDecoder(io.LimitReader(r.Body, maxGuestRelay)).Decode(&in) != nil || !p.guestOnNode(in.Source, node) {
 			jsonResponse(w, 403, D{"ok": false})
 			return
@@ -368,39 +368,39 @@ func (p *Platform) onAgent(name string) bool {
 // follow the sites as they are now, so a stored site activated or revoked
 // after start moves its nodes at once (#1133).
 func (p *Platform) UseAgents() {
-	p.Backend = &RoutedBackend{SSH: p.Backend, Hub: p.Hub, Nodes: p.routedNodes, StoredKind: p.storedKind, OwnVMIDs: p.privateVMIDs}
+	p.Backend = &RoutedBackend{SSH: p.Backend, Hub: p.Hub, Nodes: p.routedNodes, StoredSite: p.storedSite, OwnVMIDs: p.privateVMIDs}
 }
 
-// storedKind is the kind of the stored site whose node target is, in any
-// state, or "". It reads every row, not only the ones storedSites keeps: a
+// storedSite is the stored site whose node target is, in any state, and
+// whether there is one. It reads every row, not only the ones storedSites keeps: a
 // revoked row left out because another site took one of its targets still
 // marks its other targets, so revocation is not undone by a clash. A
 // private site's node is known by the name its site id gives it. A config
 // node's target and a carrel-* or malformed target never count, so a stray
 // row cannot block a config node, the gateway, the jump host or the backup.
-func (p *Platform) storedKind(target string) string {
+func (p *Platform) storedSite(target string) (site, bool) {
 	if p.Store == nil || target == "" {
-		return ""
+		return site{}, false
 	}
 	for _, s := range p.configSites() {
 		for _, n := range s.Nodes {
 			if n.Target == target {
-				return ""
+				return site{}, false
 			}
 		}
 	}
 	for _, s := range p.Store.pairedSites() {
 		for _, n := range s.Nodes {
 			t := n
-			if s.Kind == siteKindPrivate {
+			if s.onStar() {
 				t = NodeConfig{Name: n.Name, Target: pairedNodeName(s.ID, n.Name), Transport: "agent"}
 			}
 			if t.Target == target && labNodeTarget(t) {
-				return s.Kind
+				return s, true
 			}
 		}
 	}
-	return ""
+	return site{}, false
 }
 
 // sweepAgents fails the jobs of agents that went silent, until ctx ends.
