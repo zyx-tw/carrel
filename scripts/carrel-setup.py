@@ -818,8 +818,8 @@ def root_account(config, first=False, run=None):
         return
     if not ROOT_HASH.exists():
         if first:
-            say(f"the root account has no password yet: give it one with pct exec {CONTROL} -- carrel -root-password "
-                "(the operator handbook, Carrel accounts)")
+            say(f"the root account has no password yet: give it one with pct exec {CONTROL} -- /usr/local/bin/carrel "
+                f"-config {CONFIG} -root-password, the password on stdin (the operator handbook, Carrel accounts)")
         return
     done = (run or subprocess.run)(
         ["pct", "exec", CONTROL, "--", "/usr/local/bin/carrel", "-config", CONFIG, "-root-password-hash"],
@@ -993,7 +993,8 @@ def setup(args):
         Path(args.answers).unlink(missing_ok=True)
         for name in ("answers-fullchain.pem", "answers-privkey.pem"):
             (WORK / name).unlink(missing_ok=True)
-    root_account(config, first=bool(args.answers))
+    # The first run: from the install image's answers, or the first by hand on a host it left for later.
+    root_account(config, first=bool(args.answers) or held is None)
     automatic_upgrades()
     console(f"carrel answers at {config['origin']}, on this machine's address {address}.")
     print(health)
