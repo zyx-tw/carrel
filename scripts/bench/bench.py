@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Staging glue for scripts/skill-bench.py (issue #848). Standard library only.
+"""Test site glue for scripts/skill-bench.py (issue #848). Standard library only.
 
-Runs on the operator's machine, next to skill-bench.py: it needs root on a staging node to set
+Runs on the operator's machine, next to skill-bench.py: it needs root on the node of a test site (PLAN 10.5) to set
 skills_hidden. The agents run elsewhere, in the bench container (agent.sh, run-claude.sh), never
 under an operator account: they run with bypassPermissions and would reach the operator's files.
 
-  bench.py arm      Run as the bench's --arm-command. Sets skills_hidden on the staging control
+  bench.py arm      Run as the bench's --arm-command. Sets skills_hidden on the test site's control
                     plane for BENCH_ARM (hidden hides BENCH_SKILL), then resets the start state of
                     BENCH_CASE: the case's machines are deleted and created again, with a throwaway
                     key when the case says `keys: lost`.
@@ -14,12 +14,12 @@ under an operator account: they run with bypassPermissions and would reach the o
                       /admin/machines/<name>/ports      {"count": n} public port grants on it
 
 Environment:
-  CARREL_URL        https://carrel.zhanyongxiang.com
-  CARREL_TOKEN_FILE a member access token for the bench tenant (see sites/stg/README.md)
-  STG_ROOT          root@10.10.11.110, the node that holds the control plane CT
+  CARREL_URL        the test site's origin, such as https://carrel.test.example.org
+  CARREL_TOKEN_FILE a member access token for the bench tenant (see scripts/bench/README.md)
+  STG_ROOT          root@<node>, the node that holds the control plane CT
   STG_CT            100
   BENCH_KEY         a copy of the bench agent's private key, to check that its login works
-  BENCH_SSH_HOST    198.18.61.10, where tenant SSH ports answer
+  BENCH_SSH_HOST    the public address where tenant SSH ports answer
 """
 
 import json
@@ -33,14 +33,14 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 skill_bench = __import__("skill-bench") if (ROOT / "scripts" / "skill-bench.py").exists() else None
 
-URL = os.environ.get("CARREL_URL", "https://carrel.zhanyongxiang.com").rstrip("/") + "/mcp"
-STG_ROOT = os.environ.get("STG_ROOT", "root@10.10.11.110")
+URL = os.environ["CARREL_URL"].rstrip("/") + "/mcp"
+STG_ROOT = os.environ["STG_ROOT"]
 STG_CT = os.environ.get("STG_CT", "100")
-SSH_HOST = os.environ.get("BENCH_SSH_HOST", "198.18.61.10")
+SSH_HOST = os.environ["BENCH_SSH_HOST"]
 SSH_WAIT = 120
 CONFIG = "/etc/carrel/config.json"
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline skill bench (issue #853, PLAN 4.5.3). Runs on staging, never in CI.
+"""Offline skill bench (issue #853, PLAN 4.5.3). Runs against a test site (PLAN 10.5), never in CI.
 
 For every case in skills/<name>/evals/*.yaml it runs two arms (skill visible, skill hidden),
 --runs times per arm, for each agent (claude, codex). Outcomes are checked through the admin
@@ -10,7 +10,7 @@ Usage: skill-bench.py SKILL [--dry-run] [--runs 5] [--agents claude,codex] [--ro
          [--admin-url URL] [--admin-token-env VAR] [--arm-command CMD] [--agent-cmd NAME=CMD]
 
 --arm-command is run before each run with BENCH_SKILL, BENCH_ARM (visible|hidden) and BENCH_CASE
-in its environment; it sets skills_hidden on the staging server and resets the case's start state.
+in its environment; it sets skills_hidden on the test site and resets the case's start state.
 --agent-cmd replaces the command of an agent; the prompt arrives on stdin, the transcript is read
 from stdout as JSON lines. Standard library only.
 """
