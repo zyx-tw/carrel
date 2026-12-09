@@ -1,6 +1,7 @@
 package carrel
 
 import (
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -87,6 +88,9 @@ func TestTheRootAccountIsTheSitesOwn(t *testing.T) {
 	if r := call("group_update", D{"group": "lab", "remove": []any{"root"}}); r["changed"] != true {
 		t.Fatalf("remove root from a group: %v", r)
 	}
+	if r := call("account_approve", D{"username": "root"}); boolean(r["ok"]) {
+		t.Fatalf("approve root: %v", r)
+	}
 	// Nobody else takes the name.
 	if _, err := InviteAccount(s, app.Platform.Config, "rooted", false); err != nil {
 		t.Fatal(err)
@@ -107,5 +111,57 @@ func TestTheRootAccountIsTheSitesOwn(t *testing.T) {
 	other, _ := noMachinesApp(t)
 	if _, err := SetRootPassword(other.Platform.Store, other.Platform.Config, "a long new password", false); err == nil {
 		t.Fatal("an issuer site took a root password")
+	}
+}
+
+// An account named root from before the name was kept loses what its holder
+// gave it: the passkey, the groups and the profile (review of 2026-12-09).
+func TestRootTakesOverAnOlderAccountOfThatName(t *testing.T) {
+	app := accountsApp(t)
+	s := app.Platform.Store
+	s.Transaction(func(tx *Store) {
+		a := D{"sub": "acct-old", "username": "root", "state": accountActive, "admin": false, "passkeys": `[{"id":"AAAA"}]`, "groups": []any{"lab"}, "email": "x@y.z", "signup_from": "f"}
+		tx.SitePut(accountNameKind, "root", D{"sub": "acct-old"})
+		tx.SitePut(accountKind, "acct-old", a)
+	})
+	_, err := SetRootPassword(s, app.Platform.Config, "a long enough password", false)
+	must(err)
+	root := accountByName(s, "root")
+	if root["passkeys"] != "[]" || root["groups"] != nil || root["email"] != nil || root["signup_from"] != nil || !boolean(root["admin"]) || !boolean(root["root"]) {
+		t.Fatalf("root kept the old holder's things: %v", root)
+	}
+	// A second run keeps what root itself has.
+	s.Transaction(func(tx *Store) {
+		root := accountByName(tx, "root")
+		root["groups"] = []any{"lab"}
+		tx.SitePut(accountKind, str(root["sub"]), root)
+	})
+	_, err = SetRootPassword(s, app.Platform.Config, "another long password", false)
+	must(err)
+	if len(stringList(accountByName(s, "root")["groups"])) != 1 {
+		t.Fatalf("a second run dropped root's groups: %v", accountByName(s, "root"))
+	}
+}
+
+// A crypt hash signs in once as it is, then gives way to argon2id.
+func TestACryptHashBecomesArgon2idAtSignIn(t *testing.T) {
+	app, client := providerSite(t)
+	s := app.Platform.Store
+	hash := "$6$saltstring$svn8UoSVapNtMuq1ukKS4tPQd8iKwSMHWjl/O817G3uBnIFNjnQJuesI68u4OTLiBFdcbYEdFCoEOfaS35inz1"
+	s.Transaction(func(tx *Store) {
+		a := accountByName(tx, "alice")
+		a["password"] = hash
+		tx.SitePut(accountKind, str(a["sub"]), a)
+	})
+	id := str(obj(client["client"])["client_id"])
+	if code, _, _ := passwordSignIn(t, app, authorizeQuery(id, url.Values{}), "Hello world?"); code != 400 || accountByName(s, "alice")["password"] != hash {
+		t.Fatalf("a wrong password: %d", code)
+	}
+	if code, back, _ := passwordSignIn(t, app, authorizeQuery(id, url.Values{}), "Hello world!"); code != 200 || back.Query().Get("code") == "" {
+		t.Fatalf("sign in with the crypt hash: %d %v", code, back.String())
+	}
+	got := str(accountByName(s, "alice")["password"])
+	if !strings.HasPrefix(got, "$argon2id$") || !checkPassword(got, "Hello world!") {
+		t.Fatalf("not rehashed: %q", got)
 	}
 }

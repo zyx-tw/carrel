@@ -222,11 +222,15 @@ func SetRootPassword(store *Store, cfg Config, secret string, hashed bool) (resu
 		if a == nil {
 			a = D{"sub": "acct-" + random(16), "username": rootAccount, "created_at": time.Now().Unix(), "passkeys": "[]"}
 			tx.SitePut(accountNameKind, rootAccount, D{"sub": a["sub"]})
-		} else if st := a["state"]; st == accountPending || st == accountRejected {
-			// A sign-up from before the name was kept is anyone's: its passkey goes.
-			a["passkeys"] = "[]"
-			delete(a, "signup_from")
+		} else if !boolean(a["root"]) {
+			// An account named root from before the name was kept may be
+			// anyone's: what its holder gave it goes.
+			for _, k := range []string{"signup_from", "groups", "name", "email"} {
+				delete(a, k)
+			}
 		}
+		// The password is root's only way in: a passkey has no owner to vouch for it.
+		a["passkeys"], a["root"] = "[]", true
 		endAccountTokens(tx, str(a["sub"]))
 		a["password"], a["state"], a["admin"] = hash, accountActive, true
 		tx.SitePut(accountKind, str(a["sub"]), a)
@@ -538,6 +542,16 @@ func (l *localIssuer) signin(r *http.Request, body D) D {
 		if !checkPassword(hash, str(body["password"])) {
 			fail("refused", "The username or password is wrong.")
 		}
+		// The install's crypt hash gives way to argon2id at the first sign-in.
+		if isShaCrypt(hash) {
+			upgraded := hashPassword(str(body["password"]))
+			l.store.Transaction(func(tx *Store) {
+				if b := accountGet(tx, str(a["sub"])); b != nil && b["password"] == hash {
+					b["password"] = upgraded
+					tx.SitePut(accountKind, str(b["sub"]), b)
+				}
+			})
+		}
 		return l.signedIn(r, account{a}, txn, "pwd")
 	}
 	if body["credential"] == nil {
@@ -819,7 +833,7 @@ func (e *Execution) accountTool(tool string, a, w D) D {
 		return D{"accounts": out}
 	}
 	name := str(a["username"])
-	if name == rootAccount && tool != "account_approve" {
+	if name == rootAccount {
 		fail("conflict", "root is the site's own account: no tool changes it. Its password is set on the control plane host with carrel -root-password", D{"recovery": "revise_request"})
 	}
 	if tool == "account_create" {
