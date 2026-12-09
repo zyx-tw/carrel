@@ -169,10 +169,12 @@ func (s *Store) queryPairedSites() []site {
 		}
 		attrs, err := storedSiteAttributes(str(r["kind"]), r["attributes"])
 		if err != nil {
-			// Fail closed: the site stays (its machines keep their node) but
-			// reads as an untrusted owner site on the star, the narrowest.
+			// Fail closed: the site stays (its machines keep their node) and
+			// reads as its kind alone says, the narrowest shape a row of that
+			// kind has: a private row is its owner's untrusted host, a lab
+			// row a trusted EVPN site with no capabilities.
 			slog.Error("paired_site_attributes_unreadable", "id", num(r["id"]), "error", err)
-			attrs = siteAttributesOf(siteKindPrivate)
+			attrs = siteAttributesOf(str(r["kind"]))
 		}
 		out = append(out, site{Name: str(r["name"]), Owner: int(num(r["tenant"])), ID: int(num(r["id"])),
 			State: str(r["state"]), Prefix: str(r["prefix"]), Nodes: nodes, siteAttributes: attrs})

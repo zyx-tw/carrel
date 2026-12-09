@@ -54,6 +54,8 @@ func TestStoredSiteAttributesColumn(t *testing.T) {
 		`{"placement":"anyone","link":"star","trust":"trusted"}`,
 		`{"placement":"access","link":"star","trust":"trusted","capabilities":{"gpus":[{"model":"x","count":0}]}}`,
 		`{"placement":"access","link":"star","trust":"trusted","capabilities":{"gpus":[{"model":"x","count":1,"mode":"shared"}]}}`,
+		`{"placement":"owner","link":"star","trust":"trusted"}`, // no shape: the owner's host is untrusted
+		`{"placement":"access","link":"star","trust":"trusted"} {}`,
 		`not json`,
 	} {
 		setAttributes(t, s, id, bad)
@@ -66,9 +68,13 @@ func TestStoredSiteAttributesColumn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	setAttributes(t, s, lab, `{"placement":"access","link":"star","trust":"trusted"}`)
-	if got := storedSite(t, s, lab); !reflect.DeepEqual(got.siteAttributes, narrow) {
-		t.Fatal("a lab row moved to the star", got.siteAttributes)
+	// A refused column on a lab row reads as the lab kind, not as a
+	// private site: the kind's shape is the narrowest for its row.
+	for _, bad := range []string{`{"placement":"access","link":"star","trust":"trusted"}`, `not json`} {
+		setAttributes(t, s, lab, bad)
+		if got := storedSite(t, s, lab); !reflect.DeepEqual(got.siteAttributes, siteAttributesOf(siteKindLab)) {
+			t.Fatal("a refused lab column read as", got.siteAttributes, bad)
+		}
 	}
 	setAttributes(t, s, lab, `{"placement":"access","link":"evpn","trust":"trusted","capabilities":{"dpus":[{"model":"BlueField-3","count":2}]}}`)
 	if got := storedSite(t, s, lab); got.onStar() || got.untrusted() || len(got.Capabilities.DPUs) != 1 {

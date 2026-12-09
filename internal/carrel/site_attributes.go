@@ -144,6 +144,9 @@ func storedSiteAttributes(kind string, column any) (siteAttributes, error) {
 	if err := dec.Decode(&a); err != nil {
 		return siteAttributes{}, fmt.Errorf("attributes: %w", err)
 	}
+	if dec.More() {
+		return siteAttributes{}, fmt.Errorf("attributes: data after the object")
+	}
 	out := siteAttributes{Placement: a.Placement, Link: a.Link, Trust: a.Trust, Role: roleMember, Capabilities: a.Capabilities}
 	switch {
 	case a.Placement != placementAccess && a.Placement != placementOwner:
@@ -154,6 +157,10 @@ func storedSiteAttributes(kind string, column any) (siteAttributes, error) {
 		return out, fmt.Errorf("trust %q is neither trusted nor untrusted", a.Trust)
 	case a.Trust == trustUntrusted && (a.Placement != placementOwner || a.Link != linkStar):
 		return out, fmt.Errorf("an untrusted site is its owner's, on the star")
+	case a.Placement == placementOwner && a.Trust == trustTrusted:
+		// No shape has it: a site its owner alone uses is the owner's host,
+		// and carrel checks what that host answers.
+		return out, fmt.Errorf("a site placed by its owner is untrusted")
 	case a.Link == linkEVPN && (a.Trust != trustTrusted || a.Placement != placementAccess):
 		return out, fmt.Errorf("a site on the cluster's EVPN is trusted and open by its access rule")
 	case kind == siteKindPrivate && a.Link != linkStar:
