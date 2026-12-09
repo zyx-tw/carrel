@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.59.0](https://github.com/zyx-tw/carrel/compare/v0.58.0...v0.59.0) (2026-12-09)
+
+
+### Features
+
+* **accounts:** a root account that is the site's own ([#1628](https://github.com/zyx-tw/carrel/issues/1628)) ([43ceeeb](https://github.com/zyx-tw/carrel/commit/43ceeeb408430de2fdae195868d77e196d5c61ba))
+* **orgs:** give uptime its own labeled row with the same cells ([#1629](https://github.com/zyx-tw/carrel/issues/1629)) ([1ef5c15](https://github.com/zyx-tw/carrel/commit/1ef5c15d179847c9a54de3620d2fc174e5e0cc1d))
+
 ## [0.58.0](https://github.com/zyx-tw/carrel/compare/v0.57.0...v0.58.0) (2026-12-08)
 
 
