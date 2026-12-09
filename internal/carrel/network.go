@@ -208,7 +208,7 @@ func (e *Execution) portOpen(a, t D) D {
 	// public_port asks for a special port the tenant was granted.
 	special := a["public_port"] != nil
 	var reserved specialPort
-	if vip.ID == "" && e.P.siteOf(e.Machine(t, a["machine"])).Kind == siteKindPrivate {
+	if vip.ID == "" && e.P.siteOf(e.Machine(t, a["machine"])).untrusted() {
 		// Only a target an admin approved (#1102).
 		reserved = e.entryGrant(n, vmid, integer(a["port"]), str(a["proto"]), integer(a["public_port"]))
 	} else if special {
@@ -523,7 +523,7 @@ func (e *Execution) Reconcile() D {
 		if len(st.Nodes) == 0 {
 			continue
 		}
-		if st.Kind == siteKindPrivate && (e.P.Hub == nil || !e.P.Hub.Live(st.first().Name, time.Now())) {
+		if st.onStar() && (e.P.Hub == nil || !e.P.Hub.Live(st.first().Name, time.Now())) {
 			continue
 		}
 		sites = append(sites, st)
@@ -552,7 +552,7 @@ func (e *Execution) Reconcile() D {
 	for _, st := range sites {
 		// A private site's state holds the exit node's hub key, which the
 		// home site's reply may change: built after it (below).
-		if st.Kind != siteKindPrivate {
+		if !st.onStar() {
 			siteRequest(st)
 		}
 	}
@@ -569,7 +569,7 @@ func (e *Execution) Reconcile() D {
 	firsts, sentTo := D{}, map[string]bool{}
 	var private []site
 	for _, st := range sites {
-		if st.Kind == siteKindPrivate {
+		if st.onStar() {
 			private = append(private, st)
 			continue
 		}
@@ -763,7 +763,7 @@ func (e *Execution) RefreshStorage() {
 				at, ok := e.P.lookupNode(m)
 				return ok && at.Name == n.Name
 			})
-			if e.P.storedKind(n.Target) == siteKindPrivate {
+			if s, ok := e.P.storedSite(n.Target); ok && s.untrusted() {
 				machines = usageMachines(machines)
 			}
 			for _, sample := range dicts(e.Call(D{"op": "storage_usage", "machines": machines}, n.Target)) {

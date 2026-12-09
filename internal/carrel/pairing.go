@@ -171,7 +171,7 @@ func (e *Execution) SitePair(tool string, a, w, t D) D {
 // the redeem's transaction, since an hour can pass between them.
 func (e *Execution) privateSiteAllowance(n int) {
 	for _, v := range e.S.pairedSites() {
-		if v.Kind == siteKindPrivate && v.Owner == n && (v.State == sitePending || v.State == siteActive) {
+		if v.ownerPlaced() && v.Owner == n && (v.State == sitePending || v.State == siteActive) {
 			fail("quota_exceeded", "You already have a private site; an admin can allow another", D{"site": v.Name, "limit": 1, "recovery": "contact_administrator"})
 		}
 	}

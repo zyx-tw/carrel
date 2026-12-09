@@ -21,7 +21,7 @@ var privateMachineDrops = []string{"ssh_keys", "runcmd", "user_data", "readiness
 // addresses, public addresses and VPN clients. It never gets the fetch
 // network, certificates, domain grants or delegated names.
 func (e *Execution) siteState(lab D, st site) D {
-	if st.Kind != siteKindPrivate {
+	if !st.untrusted() {
 		return lab
 	}
 	owner := st.Owner
@@ -106,7 +106,7 @@ func privateTenantPrefix(prefix string, n int) string {
 func (e *Execution) withoutPrivateMachines(state D) D {
 	machines := []D{}
 	for _, m := range dicts(state["machines"]) {
-		if e.P.siteOf(m).Kind != siteKindPrivate {
+		if !e.P.siteOf(m).onStar() {
 			machines = append(machines, m)
 		}
 	}

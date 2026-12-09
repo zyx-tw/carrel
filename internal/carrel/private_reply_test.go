@@ -53,7 +53,7 @@ func TestTheRouterChecksAPrivateReply(t *testing.T) {
 	h := NewAgentHub()
 	b := &RoutedBackend{Hub: h, SSH: &countingBackend{},
 		Nodes:      func() []NodeConfig { return []NodeConfig{{Name: "s1-pve1", Target: "s1-pve1", Transport: "agent"}} },
-		StoredKind: func(string) string { return siteKindPrivate },
+		StoredSite: func(string) (site, bool) { return privateShape(), true },
 		OwnVMIDs:   func(string) map[int]bool { return map[int]bool{10110: true} }}
 	ctx := context.Background()
 	answer := func(body string) {

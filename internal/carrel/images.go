@@ -206,7 +206,7 @@ func (e *Execution) PlanImport(tool string, a, t D) D {
 		}
 	}
 	at := e.siteFor(t, a)
-	if !at.Fetch || at.Kind == siteKindPrivate {
+	if !at.Fetch || at.untrusted() {
 		fail("invalid", "This site has no image fetcher", D{"site": at.Name, "recovery": "revise_request"})
 	}
 	kind := "iso"

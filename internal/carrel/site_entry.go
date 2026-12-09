@@ -56,7 +56,7 @@ func (e *Execution) labPorts(ports []D) []D {
 	live := e.liveSiteMachines()
 	private := map[int]bool{}
 	for _, m := range e.S.Objects("machines") {
-		if e.P.siteOf(m).Kind == siteKindPrivate {
+		if e.P.siteOf(m).onStar() {
 			private[integer(m["vmid"])] = true
 		}
 	}
@@ -103,7 +103,7 @@ func (e *Execution) labDomains(domains []D) []D {
 	out := []D{}
 	for _, d := range domains {
 		m := e.S.Get("machines", str(d["vmid"]))
-		if d["vip"] != nil && d["vip"] != "" || m == nil || e.P.siteOf(m).Kind != siteKindPrivate {
+		if d["vip"] != nil && d["vip"] != "" || m == nil || !e.P.siteOf(m).onStar() {
 			out = append(out, d)
 			continue
 		}
@@ -127,7 +127,7 @@ func (e *Execution) checkNameTarget(a, t D, kind string) D {
 		fail("invalid", "A private site's machine takes an exact name only", D{"recovery": "revise_request"})
 	}
 	m := e.Machine(t, a["machine"])
-	if e.P.siteOf(m).Kind != siteKindPrivate {
+	if !e.P.siteOf(m).untrusted() {
 		fail("invalid", "machine and target_port are for a private site's machine; a lab machine takes a name with domain_create", D{"recovery": "revise_request"})
 	}
 	port := integer(a["target_port"])
@@ -142,7 +142,7 @@ func (e *Execution) checkNameTarget(a, t D, kind string) D {
 // and such a grant for that target alone.
 func (e *Execution) checkNameGrant(g domainGrant, vmid, port int, named bool) {
 	m := e.S.Get("machines", strconv.Itoa(vmid))
-	private := vmid != 0 && m != nil && e.P.siteOf(m).Kind == siteKindPrivate
+	private := vmid != 0 && m != nil && e.P.siteOf(m).untrusted()
 	if private && (!named || g.Target == "" || g.Target != str(m["allocation_id"]) || g.TargetPort != port) {
 		fail("forbidden", "A machine on a private site takes a lab name only after an admin approves it: file domain_request with name, machine and target_port",
 			D{"recovery": "resolve_prerequisite"})

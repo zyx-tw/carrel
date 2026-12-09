@@ -53,7 +53,7 @@ func (e *Execution) siteFreezeNode(s site) string {
 // node reports the freeze plugin as supported. The reason is the first
 // node's own, from its Probe.
 func (p *Platform) freezeProblem(s site) string {
-	if s.Kind == siteKindPrivate {
+	if s.untrusted() {
 		// Its backups would sit on its owner's host (#1098).
 		return "A private site does not offer this"
 	}

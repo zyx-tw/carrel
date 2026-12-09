@@ -487,10 +487,10 @@ type RoutedBackend struct {
 	// its targets without a restart (#1133).
 	Agents map[string]string
 	Nodes  func() []NodeConfig
-	// StoredKind is the kind ("lab" or "private") of the stored site a
-	// target belongs to, in any state, or "". A stored target with no route
-	// never falls back to SSH: a site that is not active has none.
-	StoredKind func(target string) string
+	// StoredSite is the stored site a target belongs to, in any state, and
+	// whether there is one. A stored target with no route never falls back
+	// to SSH: a site that is not active has none.
+	StoredSite func(target string) (site, bool)
 	// OwnVMIDs are the VMIDs carrel placed on a private site's node: the
 	// only ones its replies may name (#1097).
 	OwnVMIDs func(target string) map[int]bool
@@ -530,11 +530,11 @@ func (b *RoutedBackend) agent(target string) (string, bool) {
 	return n.Name, true
 }
 
-func (b *RoutedBackend) storedKind(target string) string {
-	if b.StoredKind == nil {
-		return ""
+func (b *RoutedBackend) storedSite(target string) (site, bool) {
+	if b.StoredSite == nil {
+		return site{}, false
 	}
-	return b.StoredKind(target)
+	return b.StoredSite(target)
 }
 
 // errSiteNotActive refuses a stream to a stored site's node that has no
@@ -550,8 +550,9 @@ func siteNotActive(target string) Failure {
 // cannot send the call down 2 different paths.
 func (b *RoutedBackend) Call(ctx context.Context, request D, target string) (any, error) {
 	n, ok := b.route(target)
+	stored, isStored := b.storedSite(target)
 	switch {
-	case ok && n.Transport == "agent" && b.storedKind(target) == siteKindPrivate:
+	case ok && n.Transport == "agent" && isStored && stored.untrusted():
 		out, err := b.Hub.CallPrivate(ctx, request, n.Name, target)
 		if err != nil {
 			return out, err
@@ -563,7 +564,7 @@ func (b *RoutedBackend) Call(ctx context.Context, request D, target string) (any
 		return checkPrivateReply(request, out, own)
 	case ok && n.Transport == "agent":
 		return b.Hub.Call(ctx, request, n.Name, target)
-	case !ok && b.storedKind(target) != "":
+	case !ok && isStored:
 		return nil, siteNotActive(target)
 	}
 	return b.SSH.Call(ctx, request, target)
@@ -577,11 +578,11 @@ func (b *RoutedBackend) Stream(ctx context.Context, request D, target string) (i
 	if agent && b.Hub.Capable(n.Name, "stream", time.Now()) {
 		return b.Hub.Stream(ctx, request, n.Name)
 	}
-	// A stored node with no route gets no console, nor does a private
-	// site's node over SSH: its host is its owner's. A lab node's older
-	// agent still falls back to SSH.
-	kind := b.storedKind(target)
-	if (!ok && kind != "") || (agent && kind == siteKindPrivate) {
+	// A stored node with no route gets no console, nor does a star site's
+	// node over SSH: it is reached through its agent only. A lab node's
+	// older agent still falls back to SSH.
+	stored, isStored := b.storedSite(target)
+	if (!ok && isStored) || (agent && isStored && stored.onStar()) {
 		return nil, errSiteNotActive
 	}
 	s, ok := b.SSH.(Streamer)

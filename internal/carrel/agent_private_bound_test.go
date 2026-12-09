@@ -80,7 +80,7 @@ func TestTheRouterBoundsAPrivateNode(t *testing.T) {
 	boundPrivateCalls(t, 50*time.Millisecond, 300*time.Millisecond)
 	b := &RoutedBackend{Hub: NewAgentHub(), SSH: &countingBackend{},
 		Nodes:      func() []NodeConfig { return []NodeConfig{{Name: "s1-pve1", Target: "s1-pve1", Transport: "agent"}} },
-		StoredKind: func(target string) string { return siteKindPrivate }}
+		StoredSite: func(string) (site, bool) { return privateShape(), true }}
 	started := time.Now()
 	if _, err := b.Call(context.Background(), D{"op": "reconcile"}, "s1-pve1"); err == nil || time.Since(started) > 250*time.Millisecond {
 		t.Fatal("the router waited for a private node", err, time.Since(started))

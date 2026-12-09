@@ -212,7 +212,7 @@ func (e *Execution) checkEntryRequest(a, t D, public int, proto, ignore string) 
 		fail("invalid", "Give both machine and port", D{"recovery": "revise_request"})
 	}
 	m := e.Machine(t, a["machine"])
-	if e.P.siteOf(m).Kind != siteKindPrivate {
+	if !e.P.siteOf(m).untrusted() {
 		fail("invalid", "machine and port are for a private site's machine; a lab machine opens its ports with port_create", D{"recovery": "revise_request"})
 	}
 	port, vmid := integer(a["port"]), integer(m["vmid"])
