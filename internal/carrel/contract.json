@@ -6410,7 +6410,7 @@
     },
     {
       "name": "install_create",
-      "description": "Admin: start an agent-mode install of a machine with the carrel install image. Returns the agent config for make-install-image.sh --agent-config, with a report token shown only now; the image reports each step here, and install_get follows it. The control plane never holds the Cloudflare token, a private key or the root password: fill_in names what to add to the config.",
+      "description": "Admin: start an agent-mode install of a machine with the carrel install image. Returns the agent config for make-install-image.sh --agent-config, with a report token shown only now; the image reports each step here, and install_get follows it. The control plane never holds the Cloudflare token, a private key or the root password: fill_in names what to add to the config. host_contract lists what the machine needs (virtualization, a disk of at least 64 GB, outbound HTTPS, the clock, Proxmox VE 9); the image checks each before it erases anything and reports them, and once the site is up it runs one real job (node_list).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -6474,7 +6474,7 @@
     },
     {
       "name": "install_get",
-      "description": "Admin: one agent-mode install, its latest step and the reports it sent, oldest first.",
+      "description": "Admin: one agent-mode install, its latest step and the reports it sent, oldest first. preflight is the latest host contract the machine reported: each check with ok, what it saw and, when it failed, the fix; first_job is the real job the site ran once it was up.",
       "inputSchema": {
         "type": "object",
         "properties": {

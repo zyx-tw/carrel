@@ -76,6 +76,15 @@ done
 [[ -n $site && -f $site ]] || die "--site <sites/<site>/cluster.json> is required"
 [[ $(id -u) == 0 || ${CARREL_DRY_RUN:-} == 1 ]] || die "run as root"
 command -v pveversion >/dev/null || die "this is not a Proxmox host"
+# The host contract (#1613): virtualization, outbound HTTPS, the clock and the
+# Proxmox VE version, each with its fix. CARREL_SKIP_HOST_CHECK=1 skips it.
+# Only before the first install: carrel-setup runs this again on a working
+# site, which the contract must not stop (CT 100 is there by then).
+if [[ ${CARREL_DRY_RUN:-} != 1 && ${CARREL_SKIP_HOST_CHECK:-} != 1 && -f $here/carrel-installer.py ]] &&
+	! pct status 100 >/dev/null 2>&1; then
+	python3 "$here/carrel-installer.py" check-host ||
+		die "this host does not meet the host contract: fix what FAIL says above, or set CARREL_SKIP_HOST_CHECK=1"
+fi
 # One install at a time: two runs would share the image cache and the guests.
 if [[ ${CARREL_DRY_RUN:-} != 1 ]]; then
 	lock=${CARREL_LOCK_DIR:-/run/carrel}

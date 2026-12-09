@@ -2106,7 +2106,7 @@
             "installToken": []
           }
         ],
-        "summary": "The carrel install image reports one step of an agent-mode install (#1534): step, steps, step_name, state, step_progress, detail and time. 204 when kept; 401 for any token that does not report, including one whose install is done; 429 past 120 reports a minute.",
+        "summary": "The carrel install image reports one step of an agent-mode install (#1534): step, steps, step_name, state, step_progress, detail and time, and the host contract it checked as checks (#1613): at most 12 items of check, ok, saw and fix, kept as the install's preflight. 204 when kept; 401 for any token that does not report, including one whose install is done; 429 past 120 reports a minute.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2153,6 +2153,34 @@
                   },
                   "time": {
                     "type": "number"
+                  },
+                  "checks": {
+                    "type": "array",
+                    "maxItems": 12,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "check",
+                        "ok"
+                      ],
+                      "properties": {
+                        "check": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z_]{0,39}$"
+                        },
+                        "ok": {
+                          "type": "boolean"
+                        },
+                        "saw": {
+                          "type": "string",
+                          "maxLength": 300
+                        },
+                        "fix": {
+                          "type": "string",
+                          "maxLength": 300
+                        }
+                      }
+                    }
                   }
                 }
               }

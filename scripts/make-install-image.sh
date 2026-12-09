@@ -123,7 +123,8 @@ grep -qF image_sums_sha256 "$work/carrel-setup.py" ||
 # the image carries the archive's own copy, so screens and setup agree.
 grep -qxF "$name/scripts/carrel-installer.py" "$work/archive.list" && grep -qF -- '--answers' "$work/carrel-setup.py" ||
 	die "$release is older than this script: it has no install screens (#1529). Use the make-install-image.sh of $release, or a newer release"
-tar -xzOf "$work/$name.tar.gz" "$name/scripts/carrel-installer.py" | sed "s|^VERSION = \"@TAG@\"$|VERSION = \"$release\"|" >"$work/carrel-installer.py"
+tar -xzOf "$work/$name.tar.gz" "$name/scripts/carrel-installer.py" | sed -e "s|^VERSION = \"@TAG@\"$|VERSION = \"$release\"|" \
+	-e "s|^ARCHIVE_URL = \"@ARCHIVE_URL@\"$|ARCHIVE_URL = \"$archive_url\"|" >"$work/carrel-installer.py"
 if [[ -n $agent_config ]]; then
 	python3 "$work/carrel-installer.py" check-agent "$agent_config" || die "--agent-config $agent_config is not an agent config this release takes"
 fi

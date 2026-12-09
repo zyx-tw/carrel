@@ -174,3 +174,84 @@ func TestInstallToolsOnTheMainSite(t *testing.T) {
 		t.Fatalf("admin_tools has %d install tools", seen)
 	}
 }
+
+// The image reports the host contract it checked (#1613): install_get keeps
+// the latest checks as preflight, a report without them leaves it, and
+// checks out of bounds are refused.
+func TestAnInstallReportsItsHostContract(t *testing.T) {
+	app, _ := noMachinesApp(t)
+	admin := person("carol", true)
+	e := func() *Execution { return app.Platform.execution(context.Background()) }
+	preview := e().Admin("install_create", D{"name": "lab", "disk_serial": "S1", "dry_run": true}, admin)
+	if len(dicts(preview["host_contract"])) != 6 {
+		t.Fatalf("host_contract: %s", encoded(preview["host_contract"]))
+	}
+	out := e().Admin("install_create", D{"name": "lab", "disk_serial": "S1"}, admin)
+	token := str(obj(out["agent_config"])["report_token"])
+	id := str(obj(out["install"])["id"])
+	withChecks := func(state string, checks []D) string {
+		return string(encoded(D{"step": 1, "steps": 8, "step_name": "Check this machine", "state": state, "step_progress": 0, "detail": "x", "time": 1, "checks": checks}))
+	}
+	long := strings.Repeat("x", 301)
+	for _, bad := range [][]D{
+		{{"check": "Virtualization", "ok": true}},
+		{{"check": "disk", "ok": false, "saw": long}},
+		{{"check": "disk", "ok": false, "fix": long}},
+		make([]D, 13),
+	} {
+		for i := range bad {
+			if bad[i] == nil {
+				bad[i] = D{"check": "disk", "ok": true}
+			}
+		}
+		if code := postReport(app, token, withChecks("failed", bad)); code != 400 {
+			t.Fatalf("checks %s: %d", encoded(bad), code)
+		}
+	}
+	checks := []D{
+		{"check": "virtualization", "ok": false, "saw": "the CPU shows no VT-x or AMD-V", "fix": "Turn on Intel VT-x or AMD-V (SVM) in the firmware setup"},
+		{"check": "disk", "ok": true, "saw": "sda, 2 TB disk, serial S1", "fix": ""},
+	}
+	if code := postReport(app, token, withChecks("failed", checks)); code != 204 {
+		t.Fatalf("a report with checks: %d", code)
+	}
+	// A report from an image before the checks leaves the last ones.
+	if code := postReport(app, token, installReportBody(1, "failed")); code != 204 {
+		t.Fatalf("a report without checks: %d", code)
+	}
+	got := obj(obj(e().Admin("install_get", D{"install_id": id}, admin)["install"])["preflight"])
+	if got["ok"] != false || integer(got["failed"]) != 1 || len(arr(got["checks"])) != 2 ||
+		obj(arr(got["checks"])[0])["fix"] != "Turn on Intel VT-x or AMD-V (SVM) in the firmware setup" {
+		t.Fatalf("preflight: %s", encoded(got))
+	}
+	// The next try, fixed: the latest checks replace the old.
+	checks[0] = D{"check": "virtualization", "ok": true, "saw": "/dev/kvm is there", "fix": ""}
+	postReport(app, token, withChecks("starting", checks))
+	got = obj(obj(e().Admin("install_get", D{"install_id": id}, admin)["install"])["preflight"])
+	if got["ok"] != true || integer(got["failed"]) != 0 {
+		t.Fatalf("preflight after the fix: %s", encoded(got))
+	}
+	// The first job's report adds first_job and keeps the host contract
+	// (review of 2026-12-09).
+	postReport(app, token, withChecks("failed", []D{{"check": "first_job", "ok": false, "saw": "node_list failed", "fix": "Read the carrel journal"}}))
+	got = obj(obj(e().Admin("install_get", D{"install_id": id}, admin)["install"])["preflight"])
+	names := []string{}
+	for _, c := range dicts(got["checks"]) {
+		names = append(names, str(c["check"]))
+	}
+	if strings.Join(names, ",") != "virtualization,disk,first_job" || got["ok"] != false || integer(got["failed"]) != 1 {
+		t.Fatalf("preflight after the first job: %s", encoded(got))
+	}
+	// New names past the bound are dropped, so a token cannot grow the list.
+	for k := 0; k < 4; k++ {
+		many := []D{}
+		for j := 0; j < 12; j++ {
+			many = append(many, D{"check": fmt.Sprintf("extra_%c%c", 'a'+k, 'a'+j), "ok": true})
+		}
+		postReport(app, token, withChecks("failed", many))
+	}
+	got = obj(obj(e().Admin("install_get", D{"install_id": id}, admin)["install"])["preflight"])
+	if n := len(dicts(got["checks"])); n != maxPreflightChecks {
+		t.Fatalf("checks kept: %d", n)
+	}
+}

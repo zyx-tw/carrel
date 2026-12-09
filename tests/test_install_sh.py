@@ -15,7 +15,7 @@ SITE = {
 }
 
 
-def install(tmp_path, node, *args, storage_type="zfspool", dry_run=True):
+def install(tmp_path, node, *args, storage_type="zfspool", dry_run=True, host_check=False):
     bin = tmp_path / "bin"
     bin.mkdir(exist_ok=True)
     stubs = {
@@ -37,6 +37,8 @@ def install(tmp_path, node, *args, storage_type="zfspool", dry_run=True):
     key.write_text("ssh-ed25519 AAAA test\n")
     argv = [str(a).replace("KEY", str(key)) for a in args]
     env = dict(os.environ, PATH=f"{bin}:{os.environ['PATH']}")
+    if not host_check:
+        env["CARREL_SKIP_HOST_CHECK"] = "1"  # the host contract has its own tests
     if dry_run:
         env["CARREL_DRY_RUN"] = "1"
     else:
@@ -79,6 +81,13 @@ def test_a_join_that_leaves_no_cluster_stops_the_install(tmp_path):
     r = install(tmp_path, "n2", "--join", "n1", dry_run=False)
     assert r.returncode != 0 and "did not join the cluster" in r.stderr
     assert "install-network.py" not in r.stdout + r.stderr
+
+
+def test_a_host_that_runs_carrel_skips_the_host_contract(tmp_path):
+    # carrel-setup runs install.sh again on a working site: CT 100 is there
+    # (the pct stub answers), so the contract does not stop it (#1613).
+    r = install(tmp_path, "n2", "--join", "n1", dry_run=False, host_check=True)
+    assert "host contract" not in r.stderr and "did not join the cluster" in r.stderr
 
 
 def test_install_sh_checks_root_keys_are_the_cluster_file():

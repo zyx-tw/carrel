@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -70,7 +71,7 @@ func (e *Execution) installCreate(a, w D) D {
 		fill = append(fill, "cloudflare_token, or certificate_pem with key_pem")
 	}
 	if boolean(a["dry_run"]) {
-		return D{"dry_run": true, "agent_config": config, "fill_in": fill}
+		return D{"dry_run": true, "agent_config": config, "fill_in": fill, "host_contract": hostContract}
 	}
 	token := newInstallToken()
 	config["report_token"] = token
@@ -87,8 +88,8 @@ func (e *Execution) installCreate(a, w D) D {
 		tx.S.SitePut(installKind, str(install["id"]), install)
 		tx.S.SitePut(installTokenKind, str(install["token_sha256"]), D{"install_id": install["id"]})
 	})
-	return D{"dry_run": false, "install": installView(install, false), "agent_config": config, "fill_in": fill,
-		"next_action": "Fill in what fill_in names, then run make-install-image.sh --agent-config with this config. The report token is shown only now; follow the install with install_get."}
+	return D{"dry_run": false, "install": installView(install, false), "agent_config": config, "fill_in": fill, "host_contract": hostContract,
+		"next_action": "Fill in what fill_in names, then run make-install-image.sh --agent-config with this config. The report token is shown only now; follow the install with install_get: preflight shows each item of host_contract the machine checked, with a fix for each that failed, before anything is erased."}
 }
 
 func installFinished(i D) bool { return i["state"] == "done" }
@@ -146,18 +147,54 @@ func (e *Execution) installList(a D) D {
 
 // installReport is one step the image reports, checked.
 type installReport struct {
-	Step         int     `json:"step"`
-	Steps        int     `json:"steps"`
-	StepName     string  `json:"step_name"`
-	State        string  `json:"state"`
-	StepProgress float64 `json:"step_progress"`
-	Detail       string  `json:"detail"`
-	Time         float64 `json:"time"`
+	Step         int            `json:"step"`
+	Steps        int            `json:"steps"`
+	StepName     string         `json:"step_name"`
+	State        string         `json:"state"`
+	StepProgress float64        `json:"step_progress"`
+	Detail       string         `json:"detail"`
+	Time         float64        `json:"time"`
+	Checks       []installCheck `json:"checks"`
 }
 
+// installCheck is one item of the host contract the image checked (#1613):
+// what it saw and, when it failed, what to change.
+type installCheck struct {
+	Check string `json:"check"`
+	OK    bool   `json:"ok"`
+	Saw   string `json:"saw"`
+	Fix   string `json:"fix"`
+}
+
+// installChecksMax bounds the checks one report carries.
+const installChecksMax = 12
+
+var installCheckName = regexp.MustCompile(`^[a-z][a-z_]{0,39}$`)
+
 func (r installReport) valid() bool {
+	if len(r.Checks) > installChecksMax {
+		return false
+	}
+	for _, c := range r.Checks {
+		if !installCheckName.MatchString(c.Check) || len(c.Saw) > 300 || len(c.Fix) > 300 {
+			return false
+		}
+	}
 	return r.Steps >= 1 && r.Steps <= 20 && r.Step >= 1 && r.Step <= r.Steps && installStates[r.State] &&
 		r.StepProgress >= 0 && r.StepProgress <= 1 && len(r.StepName) <= 80 && len(r.Detail) <= 2000
+}
+
+// hostContract is what a machine needs before carrel installs on it
+// (#1613): install_create returns it, and the image checks each item before
+// it erases anything (carrel-installer.py HOST_CONTRACT), then runs one real
+// job once the site is up.
+var hostContract = []D{
+	{"check": "virtualization", "requires": "Intel VT-x or AMD-V is on, so /dev/kvm is there"},
+	{"check": "disk", "requires": "the disk named by disk_serial is one plain disk of at least 64 GB"},
+	{"check": "https", "requires": "outbound HTTPS reaches GitHub releases and the URLs in the config"},
+	{"check": "time", "requires": "the clock is within 2 minutes of the time HTTPS answers give"},
+	{"check": "proxmox", "requires": "Proxmox VE 9, or the version the image installs"},
+	{"check": "first_job", "requires": "once the site is up, its control plane gets the node's inventory (node_list)"},
 }
 
 // installLimiter counts reports per token digest in the current minute.
@@ -222,6 +259,37 @@ func (p *Platform) recordInstallReport(ctx context.Context, token string, r inst
 		i["state"], i["step"], i["steps"], i["step_name"] = r.State, r.Step, r.Steps, r.StepName
 		i["step_progress"], i["detail"], i["updated_at"] = r.StepProgress, r.Detail, now()
 		i["reports"] = integer(i["reports"]) + 1
+		if r.Checks != nil {
+			// A report's checks replace the earlier ones of the same name
+			// and keep the rest, so the first job's report adds first_job
+			// to the host contract instead of erasing it (review of
+			// 2026-12-09). The list stays bounded by the check names.
+			checks := []any{}
+			at := map[string]int{}
+			for _, c := range dicts(obj(i["preflight"])["checks"]) {
+				at[str(c["check"])] = len(checks)
+				checks = append(checks, c)
+			}
+			for _, c := range r.Checks {
+				row := D{"check": c.Check, "ok": c.OK, "saw": c.Saw, "fix": c.Fix}
+				if k, seen := at[c.Check]; seen {
+					checks[k] = row
+					continue
+				}
+				if len(checks) >= maxPreflightChecks {
+					continue
+				}
+				at[c.Check] = len(checks)
+				checks = append(checks, row)
+			}
+			failed := 0
+			for _, c := range dicts(checks) {
+				if c["ok"] != true {
+					failed++
+				}
+			}
+			i["preflight"] = D{"at": eventTime(now()), "step": r.Step, "ok": failed == 0, "failed": failed, "checks": checks}
+		}
 		tx.S.SitePut(installKind, str(i["id"]), i)
 		if installFinished(i) {
 			tx.S.SiteRemove(installTokenKind, sum)
@@ -232,6 +300,10 @@ func (p *Platform) recordInstallReport(ctx context.Context, token string, r inst
 	}
 	return nil
 }
+
+// maxPreflightChecks bounds the checks an install keeps across its reports:
+// the host contract's items and the agent config's, with room to spare.
+const maxPreflightChecks = 24
 
 func (a *App) installRoutes(mux *http.ServeMux) {
 	p := a.Platform

@@ -57,6 +57,8 @@ failed() {
 	say "carrel could not finish installing on this machine." \
 		"The reason is at the end of $log." \
 		"To try again, sign in as root and run: bash $home/first-boot.sh"
+	# Stop here: errexit does not end the script once the trap turned it off.
+	exit 1
 }
 trap failed ERR
 
@@ -143,7 +145,11 @@ printf '#!/bin/sh\nexec python3 %s/carrel-setup.py "$@"\n' "$scripts" >/usr/loca
 chmod 755 /usr/local/sbin/carrel-setup
 
 address=$(python3 -c 'import json; print(json.load(open("/etc/carrel/site.json"))["nodes"][0]["address"])')
-if [[ ! -f $answers ]]; then
+# carrel-setup removes the answers once the control plane answers, so a run
+# again after a failed first job finds the control plane by this file, not by
+# the answers (review of 2026-12-09).
+control=/var/lib/carrel/setup/control-plane.json
+if [[ ! -f $answers && ! -f $control ]]; then
 	# An agent config may leave the control plane for later.
 	python3 "$installer" step 7 "done" "carrel $tag is installed at $address."$'\n'"Next: run carrel-setup. It asks for the web address of this site and its Cloudflare token."
 	# The report token reports this install only.
@@ -154,11 +160,27 @@ if [[ ! -f $answers ]]; then
 	exit 0
 fi
 
-# carrel-setup removes the answers once the control plane answers.
-origin=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("origin", ""))' "$answers")
-step 6 "starting the control plane at $origin"
-CARREL_INSTALL_SCREEN=1 python3 "$scripts/carrel-setup.py" --answers "$answers"
-python3 "$installer" step 7 "done" "carrel answers at $origin"$'\n'"This machine is $address. Sign in at $origin with your account."
+if [[ -f $answers ]]; then
+	origin=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("origin", ""))' "$answers")
+	step 6 "starting the control plane at $origin"
+	# Before setup: setup removes the answers, so a run that stops in it
+	# still finds the control plane here and runs the first job again.
+	python3 -c 'import json, sys; json.dump({"origin": sys.argv[1]}, open(sys.argv[2], "w"))' "$origin" "$control"
+	CARREL_INSTALL_SCREEN=1 python3 "$scripts/carrel-setup.py" --answers "$answers"
+else
+	origin=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["origin"])' "$control")
+fi
+# One real job through the new control plane before done (#1613). It
+# reports step 7 itself, done or failed with the reason and the fix.
+now=7
+if ! python3 "$installer" first-job "carrel answers at $origin"$'\n'"This machine is $address. Sign in at $origin with your account."; then
+	# The report token stays, so the first job run again by hand still reports.
+	say "carrel is set up at $origin, but its first job failed." \
+		"The reason is at the end of $log." \
+		"To try again, sign in as root and run: python3 $installer first-job"
+	echo "== $(date -Is) first-boot.sh stopped: the first job failed"
+	exit 1
+fi
 rm -f /etc/carrel/report.json
 say "carrel answers at $origin. This machine is $address."
 echo "== $(date -Is) first-boot.sh done"
