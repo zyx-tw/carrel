@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.64.0](https://github.com/zyx-tw/carrel/compare/v0.63.0...v0.64.0) (2026-12-10)
+
+
+### Features
+
+* **orgs:** a claim binds only the box's report key ([#1680](https://github.com/zyx-tw/carrel/issues/1680)) ([#1684](https://github.com/zyx-tw/carrel/issues/1684)) ([493e57f](https://github.com/zyx-tw/carrel/commit/493e57fd35a0b5c745f5c7437d340973085d2d7f))
+* **plugins:** backups noted under a former site name stay the site's ([#1688](https://github.com/zyx-tw/carrel/issues/1688)) ([#1691](https://github.com/zyx-tw/carrel/issues/1691)) ([55335b8](https://github.com/zyx-tw/carrel/commit/55335b8c0b560be7584682b3ae22b0d2e8557e84))
+* **sites:** site_aliases keeps a renamed home site's records and DNS tags ([#1688](https://github.com/zyx-tw/carrel/issues/1688)) ([#1690](https://github.com/zyx-tw/carrel/issues/1690)) ([5a03093](https://github.com/zyx-tw/carrel/commit/5a03093ef62ae268e112b6dee931bdbc734e28f8))
+
+
+### Bug fixes
+
+* **install:** a private site records its programs' digests ([#555](https://github.com/zyx-tw/carrel/issues/555)) ([#1686](https://github.com/zyx-tw/carrel/issues/1686)) ([ebf3e93](https://github.com/zyx-tw/carrel/commit/ebf3e93fd405b4c480028de83710471368354308))
+* **install:** keep the digest writer on one traced line ([#1686](https://github.com/zyx-tw/carrel/issues/1686)) ([#1689](https://github.com/zyx-tw/carrel/issues/1689)) ([11a8226](https://github.com/zyx-tw/carrel/commit/11a8226d8752d3ae33f56349a2f975aea0da6d90))
+* **sites:** naming no site places on the home site ([#1648](https://github.com/zyx-tw/carrel/issues/1648)) ([#1685](https://github.com/zyx-tw/carrel/issues/1685)) ([482af19](https://github.com/zyx-tw/carrel/commit/482af1985ca500f12f9862a82551589a8a9e5fc9))
+
 ## [0.63.0](https://github.com/zyx-tw/carrel/compare/v0.62.0...v0.63.0) (2026-12-10)
 
 
