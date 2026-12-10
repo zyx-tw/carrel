@@ -240,3 +240,64 @@ func TestABoxReportsToTheMainSite(t *testing.T) {
 		t.Fatal("a redirect counted as a report")
 	}
 }
+
+// A claim code in a report binds the box's key, with no admin in the loop,
+// for an organization that has no key yet; never a second key (#1680).
+func TestAClaimCodeBindsTheBoxsReportKey(t *testing.T) {
+	app, _ := noMachinesApp(t)
+	p := app.Platform
+	p.Config.Orgs = &OrgsConfig{}
+	admin := person("carol", true)
+	e := func() *Execution { return p.execution(context.Background()) }
+	code := str(e().Admin("org_create", D{"name": "lab-a", "origin": "https://carrel.lab-a.example"}, admin)["claim_code"])
+	post := func(key string, body D) (int, D) {
+		w := requestApp(app, "POST", "/v1/orgs/report", string(encoded(body)), map[string]string{"Content-Type": "application/json", "Authorization": "Bearer " + key})
+		var d D
+		_ = json.Unmarshal(w.Body.Bytes(), &d)
+		return w.Code, d
+	}
+	report := D{"origin": "https://carrel.lab-a.example", "version": "v0.64.0", "status": "ok"}
+	keyA, keyB := strings.Repeat("a1", 32), strings.Repeat("b2", 32)
+
+	// A wrong code binds nothing, and the organization is not claimed yet.
+	if status, _ := post(keyA, merge(report, D{"claim": "ccc_wrong"})); status != 401 {
+		t.Fatalf("a wrong code: %d", status)
+	}
+	if status, d := post(keyA, merge(report, D{"claim": code})); status != 200 || d["state"] != "accepted" {
+		t.Fatalf("the claim code: %d %s", status, encoded(d))
+	}
+	org := e().S.SiteGet(orgKind, "lab-a")
+	if org["report_key_sha256"] != digest(keyA) || org["claimed_at"] == nil {
+		t.Fatalf("bound: %s", encoded(org))
+	}
+	if obj(e().S.SiteGet(orgHealthKind, "lab-a")["report"])["version"] != "v0.64.0" {
+		t.Fatal("the first report was not kept")
+	}
+	// The key alone names the box from now on.
+	if status, d := post(keyA, report); status != 200 || d["state"] != "accepted" {
+		t.Fatalf("the bound key: %d %s", status, encoded(d))
+	}
+	// The same code never binds a second key: that waits for an admin.
+	if status, d := post(keyB, merge(report, D{"claim": code})); status != 202 || d["state"] != "pending" {
+		t.Fatalf("a second key: %d %s", status, encoded(d))
+	}
+	if e().S.SiteGet(orgKind, "lab-a")["report_key_sha256"] != digest(keyA) {
+		t.Fatal("the second key replaced the first")
+	}
+
+	// An expired code binds nothing.
+	late := str(e().Admin("org_create", D{"name": "lab-b", "origin": "https://carrel.lab-b.example"}, admin)["claim_code"])
+	o := e().S.SiteGet(orgKind, "lab-b")
+	o["claim_expires"] = now() - 1
+	e().S.SitePut(orgKind, "lab-b", o)
+	if status, _ := post(keyB, D{"origin": "https://carrel.lab-b.example", "claim": late}); status != 401 {
+		t.Fatalf("an expired code: %d", status)
+	}
+
+	// The box side: a box with a claim code sends it with its report.
+	box, _ := noMachinesApp(t)
+	box.Platform.Config.ReportClaim = code
+	if box.Platform.execution(context.Background()).orgReport()["claim"] != code {
+		t.Fatal("the box does not send its claim code")
+	}
+}

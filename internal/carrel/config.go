@@ -134,6 +134,10 @@ type Config struct {
 	// a private network (orgs_report.go, #1609): an https origin, or "off".
 	// Absent means the main site when the issuer is the main site's own.
 	ReportTo string `json:"report_to,omitempty"`
+	// ReportClaim is the claim code carrel-setup --claim was given: the box
+	// sends it with its reports, and the main site binds the box's report
+	// key to the organization the code names (#1680).
+	ReportClaim string `json:"report_claim,omitempty"`
 	// Organization names whose accounts sign in, on pages a person sees:
 	// WinLab when left out, nothing with "" (the main site shows Carrel alone).
 	Organization *string `json:"organization,omitempty"`
@@ -469,6 +473,9 @@ func (c Config) Validate() error {
 	if ip, err := netip.ParseAddr(c.TrustedProxy); c.TrustedProxy != "" && (err != nil || ip.Zone() != "") {
 		return errors.New("trusted_proxy must be an IP address")
 	}
+	if c.ReportClaim != "" && (!strings.HasPrefix(c.ReportClaim, orgClaimPrefix) || len(c.ReportClaim) > 200) {
+		return errors.New("report_claim must be a claim code from the main site (ccc_...)")
+	}
 	if !validReportTo(c.ReportTo) {
 		return errors.New("report_to must be an https origin such as https://carrel.zyx.tw, or off")
 	}
@@ -731,8 +738,6 @@ func (c Config) registeredDomain(name string) string {
 	return labels[len(labels)-1] + "." + c.Domain
 }
 
-// OrgsConfig is how organizations sign in (#1547).
-type OrgsConfig struct {
-	// Issuer people of every organization sign in with; empty is the site's own.
-	Issuer string `json:"issuer,omitempty"`
-}
+// OrgsConfig turns on the register of organizations (#1547). It holds no
+// sign-in: every organization signs its own people in (#1680).
+type OrgsConfig struct{}

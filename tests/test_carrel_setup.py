@@ -233,26 +233,25 @@ def test_an_answers_file_is_read_as_the_flags(tmp_path, monkeypatch):
 CLAIM = {
     "org": "nycu",
     "origin": "https://carrel.nycu.example",
-    "issuer": "https://auth.example/realms/carrel",
-    "client_id": "carrel-nycu",
-    "username_claim": "carrel_username",
-    "admin_group": "labs/nycu/admins",
-    "member_group": "labs/nycu/members",
+    "report_to": "https://carrel.example",
 }
 
 
-def test_a_claim_code_gives_the_origin_and_the_sign_in_once(tmp_path, monkeypatch):
+def test_a_claim_code_gives_the_origin_and_the_register_once(tmp_path, monkeypatch):
     module = load()
     monkeypatch.setattr(module, "WORK", tmp_path / "work")
     posts = []
 
     def post(url, code):
         posts.append((url, code))
-        return (200, {"ok": True, "result": CLAIM}) if len(posts) == 1 else (401, {"ok": False})
+        # An older main site also sends a sign-in: it is never taken (#1680).
+        answer = {**CLAIM, "issuer": "https://auth.example/realms/carrel", "admin_group": "labs/nycu/admins"}
+        return (200, {"ok": True, "result": answer}) if len(posts) == 1 else (401, {"ok": False})
 
     values = module.claimed("ccc_x", "https://carrel.example/", post)
     assert posts == [("https://carrel.example/v1/orgs/claim", "ccc_x")]
-    assert "org" not in values and module.missing(values) == (["certificate"], [])
+    assert values == {"origin": "https://carrel.nycu.example", "report_to": "https://carrel.example"}
+    assert module.missing(values) == (["certificate"], [])
     assert (tmp_path / "work" / "claim.json").stat().st_mode & 0o777 == 0o600
     assert "ccc_x" not in (tmp_path / "work" / "claim.json").read_text()
     # A second run reads what the first one was given: the code works only once.
@@ -262,15 +261,50 @@ def test_a_claim_code_gives_the_origin_and_the_sign_in_once(tmp_path, monkeypatc
     # The code never crosses plain http (review of 2026-12-07).
     with pytest.raises(SystemExit, match="not an https URL"):
         module.claimed("ccc_plain", "http://carrel.example", post)
-    # The name's DNS is the organization's own: its zone and token, on Cloudflare.
-    values = {**values, "cloudflare_zone": ZONE, "cloudflare_token": "t"}
-    assert module.missing(values) == ([], [])
-    config = module.control_config(module.site_file("pve1", "192.168.1.20"), values)
+
+
+def claim_config(held=None):
+    """CT 100's config.json after carrel-setup --claim on a site that holds held."""
+    module = load()
+    values = {
+        "origin": CLAIM["origin"],
+        "report_to": CLAIM["report_to"],
+        "report_claim": "ccc_x",
+        "cloudflare_zone": ZONE,
+        "cloudflare_token": "t",
+    }
+    new = module.control_config(module.site_file("pve1", "192.168.1.20"), values)
+    return new if held is None else module.merged(held, new, placed=False)
+
+
+def test_a_claim_leaves_a_fresh_site_on_carrel_auth():
+    config = claim_config()
+    assert "issuer" not in config and "oidc" not in config
+    assert config["report_to"] == "https://carrel.example" and config["report_claim"] == "ccc_x"
     assert config["origin"] == "https://carrel.nycu.example" and config["domain"] == "nycu.example"
-    assert config["cloudflare_zone"] == ZONE and "cloudflare_zone_api" not in config
-    assert (
-        config["oidc"]["audience"] == "carrel-nycu" and config["oidc"]["username_claim"] == "carrel_username"
-    )
+
+
+def test_a_claim_keeps_a_sites_own_issuer():
+    held = {
+        "origin": "https://carrel.nycu.example",
+        "domain": "nycu.example",
+        "issuer": "https://sso.nycu.example/realms/lab",
+        "oidc": {"admin_groups": ["lab-admin"], "member_groups": ["lab-member"], "client_id": "carrel"},
+    }
+    config = claim_config(held)
+    assert config["issuer"] == held["issuer"] and config["oidc"] == held["oidc"]
+    assert config["report_to"] == "https://carrel.example" and config["report_claim"] == "ccc_x"
+
+
+def test_a_claim_keeps_carrel_auth_on_a_site_that_has_it():
+    held = {
+        "origin": "https://carrel.nycu.example",
+        "domain": "nycu.example",
+        "database": "/var/lib/carrel/carrel.db",
+    }
+    config = claim_config(held)
+    assert "issuer" not in config and "oidc" not in config
+    assert config["report_claim"] == "ccc_x"
 
 
 def test_a_claim_answer_without_the_values_changes_nothing(tmp_path, monkeypatch):

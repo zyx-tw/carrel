@@ -6549,14 +6549,14 @@
     },
     {
       "name": "org_create",
-      "description": "Admin: register an organization whose box runs on its own machines under its own domain. Returns a claim code shown only now: the box trades it within 7 days for its sign-in values (carrel-setup --claim) and keeps its own DNS. Add realm_labs_line to realm/labs in carrel-auth so its people can sign in.",
+      "description": "Admin: register an organization whose box runs on its own machines under its own domain. Returns a claim code shown only now: within 7 days the box gives it to carrel-setup --claim, which binds the box's report key to this entry. The box keeps its own DNS and its own sign-in; the claim never sets an issuer, a client or groups.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "name": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,30}$",
-            "description": "The organization's name: its client is carrel-<name>, its groups labs/<name>/admins and labs/<name>/members."
+            "description": "The organization's name in the register."
           },
           "origin": {
             "type": "string",

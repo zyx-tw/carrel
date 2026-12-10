@@ -10,10 +10,11 @@ import (
 
 // An organization's box serves its own domain: the main site registers it,
 // and the claim gives the box its sign-in and nothing else.
-func TestAnOrganizationClaimsItsSignIn(t *testing.T) {
+func TestAnOrganizationClaimsItsEntry(t *testing.T) {
 	app, _ := noMachinesApp(t)
 	c := &app.Platform.Config
-	c.Orgs = &OrgsConfig{Issuer: "https://auth.carrel.test/realms/carrel"}
+	c.Orgs = &OrgsConfig{}
+	c.Origin = "https://carrel.test"
 	c.Domain = "carrel.test"
 	admin := person("carol", true)
 	e := func() *Execution { return app.Platform.execution(context.Background()) }
@@ -41,7 +42,7 @@ func TestAnOrganizationClaimsItsSignIn(t *testing.T) {
 
 	out := e().Admin("org_create", D{"name": "nycu", "origin": "https://carrel.nycu.example/"}, admin)
 	code := str(out["claim_code"])
-	if !strings.HasPrefix(code, orgClaimPrefix) || out["realm_labs_line"] != "nycu https://carrel.nycu.example" {
+	if !strings.HasPrefix(code, orgClaimPrefix) || out["realm_labs_line"] != nil {
 		t.Fatalf("org_create: %s", encoded(out))
 	}
 	if attempt(func() { e().Admin("org_create", D{"name": "nycu", "origin": "https://carrel.other.example"}, admin) }) == nil {
@@ -63,9 +64,9 @@ func TestAnOrganizationClaimsItsSignIn(t *testing.T) {
 		keys = append(keys, k)
 	}
 	slices.Sort(keys)
-	if status != 200 || strings.Join(keys, ",") != "admin_group,client_id,issuer,member_group,org,origin,username_claim" ||
-		values["origin"] != "https://carrel.nycu.example" || values["issuer"] != c.Orgs.Issuer || values["client_id"] != "carrel-nycu" ||
-		values["admin_group"] != "labs/nycu/admins" {
+	// The origin and where to report, never a sign-in (#1680).
+	if status != 200 || strings.Join(keys, ",") != "org,origin,report_to" ||
+		values["origin"] != "https://carrel.nycu.example" || values["report_to"] != "https://carrel.test" {
 		t.Fatalf("claim: %d %s", status, encoded(values))
 	}
 	// A lost reply: the same code answers the same values again.
@@ -99,7 +100,7 @@ func TestAnOrganizationClaimsItsSignIn(t *testing.T) {
 	if strings.Contains(string(encoded(renewed)), digest(fresh)) {
 		t.Fatal("org_claim_create shows the code's digest")
 	}
-	if status, values := claim(fresh); status != 200 || values["client_id"] != "carrel-late" {
+	if status, values := claim(fresh); status != 200 || values["org"] != "late" || values["issuer"] != nil {
 		t.Fatalf("the renewed code: %d %s", status, encoded(values))
 	}
 	if status, _ := claim(late); status != 401 {

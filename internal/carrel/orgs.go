@@ -15,12 +15,13 @@ import (
 // site runs on its own machines under its own domain, with its own DNS
 // provider: the main site gives no names and writes no records. An admin
 // registers the organization with org_create, naming the origin its box
-// will serve, and hands the claim code to whoever installs the box. The box
-// trades the code at POST /v1/orgs/claim for its sign-in: the issuer, its
-// client and its groups.
-//
-// Sign-in is a realm/labs line in carrel-auth: the main site does not
-// administer the issuer. Claim codes are stored as their SHA-256 only.
+// will serve, and hands the claim code to whoever installs the box. The code
+// only proves the box belongs to that entry: POST /v1/orgs/claim answers
+// the origin and where to report, and the box's first report that carries
+// the code binds its report key (orgs_report.go). Every organization signs
+// its own people in, with its own issuer or its own Carrel Auth: nothing
+// here ever gives a box an issuer, a client or groups (#1680). Claim codes
+// are stored as their SHA-256 only.
 const (
 	orgKind      = "orgs"
 	orgTokenKind = "org_tokens"
@@ -44,18 +45,10 @@ func (e *Execution) requireOrgs() {
 	}
 }
 
-// orgValues are what the box of organization o signs in with.
+// orgValues are what a claim gives the box of organization o: its origin
+// and the main site it reports to. Never a sign-in (#1680).
 func (c Config) orgValues(o D) D {
-	issuer := c.Orgs.Issuer
-	if issuer == "" {
-		issuer = c.Issuer
-	}
-	name := str(o["name"])
-	return D{
-		"org": name, "origin": o["origin"], "issuer": issuer,
-		"client_id": "carrel-" + name, "username_claim": "carrel_username",
-		"admin_group": "labs/" + name + "/admins", "member_group": "labs/" + name + "/members",
-	}
+	return D{"org": str(o["name"]), "origin": o["origin"], "report_to": strings.TrimRight(c.Origin, "/")}
 }
 
 // orgOrigin checks the origin an organization's box serves: https and a
@@ -89,9 +82,8 @@ func (e *Execution) orgCreate(a, w D) D {
 		fail("invalid", "An organization name is a lower-case letter, then up to 30 letters, digits or hyphens, and not one of "+strings.Join(orgReserved, ", "), D{"recovery": "revise_request"})
 	}
 	org := D{"name": name, "origin": e.P.Config.orgOrigin(str(a["origin"]))}
-	realm := name + " " + str(org["origin"])
 	if boolean(a["dry_run"]) {
-		return D{"dry_run": true, "values": e.P.Config.orgValues(org), "realm_labs_line": realm}
+		return D{"dry_run": true, "values": e.P.Config.orgValues(org)}
 	}
 	code := orgClaimPrefix + random(24)
 	org["by"], org["created_at"], org["claim_sha256"], org["claim_expires"] = str(w["sub"]), now(), digest(code), now()+orgClaimTTL
@@ -102,8 +94,8 @@ func (e *Execution) orgCreate(a, w D) D {
 		tx.S.SitePut(orgKind, name, org)
 		tx.S.SitePut(orgTokenKind, str(org["claim_sha256"]), D{"org": name, "kind": "claim"})
 	})
-	return D{"dry_run": false, "org": orgView(org), "claim_code": code, "realm_labs_line": realm,
-		"next_action": "Add realm_labs_line to realm/labs in carrel-auth and deploy, then approve the person who installs the box as an admin of site " + name + " (Approve a person in carrel-auth AGENTS.md, to=admins), so they can sign in. Give them the claim code: carrel-setup --claim, or the claim code on the install screen. It is shown only now and works for 7 days. The box keeps its own DNS: its Cloudflare token for the origin's zone."}
+	return D{"dry_run": false, "org": orgView(org), "claim_code": code,
+		"next_action": "Give the claim code to whoever installs the box: carrel-setup --claim, or the claim code on the install screen. It binds the box's reports to this organization and changes nothing in how the box signs people in. It is shown only now and works for 7 days. The box keeps its own DNS and its own sign-in."}
 }
 
 // orgClaimCreate gives an organization whose box has not used its claim code
@@ -135,7 +127,7 @@ func (e *Execution) orgClaimCreate(a D) D {
 
 // orgView is an organization as the tools return it: never a digest.
 func orgView(o D) D {
-	out := D{"name": o["name"], "origin": o["origin"], "client_id": "carrel-" + str(o["name"]), "by": o["by"],
+	out := D{"name": o["name"], "origin": o["origin"], "by": o["by"],
 		"created_at": eventTime(o["created_at"]), "claimed": o["claimed_at"] != nil}
 	if o["claimed_at"] != nil {
 		out["claimed_at"] = eventTime(o["claimed_at"])
@@ -159,7 +151,7 @@ func (e *Execution) orgList() D {
 	return D{"orgs": out}
 }
 
-// claimOrg trades a claim code for the box's sign-in. The values hold no
+// claimOrg trades a claim code for the box's origin and report target. The values hold no
 // secret, so the same code answers again until it expires: an installer
 // whose reply was lost asks once more (#1554). Every refusal is the same
 // nil, so a caller learns nothing about which codes exist.
@@ -167,17 +159,12 @@ func (p *Platform) claimOrg(ctx context.Context, code string) D {
 	if !strings.HasPrefix(code, orgClaimPrefix) || !p.Config.orgsOn() {
 		return nil
 	}
-	sum := digest(code)
 	p.writer.Lock()
 	defer p.writer.Unlock()
 	var out D
 	p.execution(ctx).Transaction(func(tx *Execution) {
-		ref := tx.S.SiteGet(orgTokenKind, sum)
-		if ref == nil || ref["kind"] != "claim" {
-			return
-		}
-		o := tx.S.SiteGet(orgKind, str(ref["org"]))
-		if o == nil || !secureEqual(str(o["claim_sha256"]), sum) || num(o["claim_expires"]) < now() {
+		o := claimedBy(tx.S, code)
+		if o == nil {
 			return
 		}
 		if o["claimed_at"] == nil {

@@ -304,11 +304,14 @@ Run on the console with a value left out, it asks for it. The issuer needs a cli
 callback is `<origin>/oauth/callback` (see [Identity provider](#identity-provider)), and carrel
 must reach it: `carrel-setup` checks that first, from this machine and then from CT 100.
 
-An organization that joins the main site takes the sign-in from it instead: its admin runs
-`org_create` with the organization's name and the origin its box serves, and hands over the claim
-code. `carrel-setup --claim <code>` then gives the origin, the issuer, the client and the groups.
-The name stays the organization's own: give its Cloudflare token (or a certificate pair) as
-above. The main site gives no names and writes no DNS records.
+An organization that joins the main site's register keeps its own sign-in: its own issuer, or
+the site's own Carrel accounts (#1680). The main site's admin runs `org_create` with the
+organization's name and the origin its box serves, and hands over the claim code.
+`carrel-setup --claim <code>` then gives the origin and sets `report_to` and `report_claim` in
+`config.json`; the box's first report carries the code, and the main site binds the box's report
+key to the organization with no admin step. The claim never sets `issuer`, a client or groups. The
+name stays the organization's own: give its Cloudflare token (or a certificate pair) as above.
+The main site gives no names and writes no DNS records.
 
 A pair you place may come from any certificate authority, also one this machine does not know
 (a lab's own). `carrel-setup` waits until the name answers with the certificate in CT 100, and

@@ -18,17 +18,18 @@ the main site's (PLAN 8.4, Federation):
 - The sign-in: none, and the site signs people in itself (Carrel Auth), with
   the root account the install made (#1627). Or --issuer with --admin-group
   and --member-group, and the issuer's --client-id and --username-claim when
-  they are not carrel's defaults. A lab that signs in through the main site's
-  realm takes its own client and groups there (carrel-auth, "Add a lab").
+  they are not carrel's defaults.
 
-Or take the sign-in from the main site: --claim with the claim code its admin
-gave your organization (org_create, #1547). The main site answers with
-the origin the admin registered (on your organization's own domain) and its
-realm's issuer, client and groups; the values are kept under
-/var/lib/carrel/setup so a second run with the same code needs no second
-claim. The name stays yours: give your own Cloudflare token for its zone, or
-a certificate. A flag given with --claim replaces the value it names. On a
-terminal, a missing
+To join the main site's register, give --claim with the claim code its admin
+gave your organization (org_create, #1547). The main site answers with the
+origin the admin registered (on your organization's own domain) and where
+to report; the box then sends the code with its reports, which binds its
+report key to the organization. A claim never sets the sign-in: the site
+keeps its own issuer, or its own Carrel Auth (#1680). The answer is kept
+under /var/lib/carrel/setup so a second run with the same code needs no
+second claim. The name stays yours: give your own Cloudflare token for its
+zone, or a certificate. A flag given with --claim replaces the value it
+names. On a terminal, a missing
 value is asked for: the name then comes through Cloudflare, and the zone is
 looked up from the token. A certificate of your own is given with flags (#1529).
 
@@ -79,18 +80,11 @@ ROOT_HASH = Path("/etc/carrel/root-password-hash")
 CERTIFICATES = "/var/lib/carrel/certificates"
 ORIGIN_PAIR = f"{CERTIFICATES}/live/_origin"
 PLACED_PAIRS = f"{CERTIFICATES}/placed"
-MAIN_SITE = "give your own, or the sign-in from the main site with --claim (the name's DNS stays yours)"
+MAIN_SITE = "give your own (the name's DNS stays yours)"
 MAIN_ORIGIN = "https://carrel.zyx.tw"
 CLAIMED = "claim.json"
-# What a claim answers with, as the flags would give it.
-CLAIM_VALUES = (
-    "issuer",
-    "admin_group",
-    "member_group",
-    "origin",
-    "client_id",
-    "username_claim",
-)
+# What a claim answers with: never a sign-in (#1680).
+CLAIM_VALUES = ("origin", "report_to")
 
 SIGN_IN = ("issuer", "admin_group", "member_group")
 ASK = {
@@ -145,7 +139,10 @@ def host_facts(bridge="vmbr0"):
     """This host's short name and its address on the bridge."""
     node = subprocess.run(["hostname", "-s"], check=True, capture_output=True, text=True).stdout.strip()
     shown = subprocess.run(
-        ["ip", "-json", "-4", "addr", "show", "dev", bridge, "scope", "global"], check=True, capture_output=True, text=True
+        ["ip", "-json", "-4", "addr", "show", "dev", bridge, "scope", "global"],
+        check=True,
+        capture_output=True,
+        text=True,
     ).stdout
     addresses = [a["local"] for link in json.loads(shown) for a in link.get("addr_info", [])]
     if len(addresses) != 1:
@@ -180,11 +177,20 @@ def control_config(site, values):
     """CT 100's config.json for one host with its own name, and its own issuer or none."""
     origin = values["origin"].rstrip("/")
     parts = urlsplit(origin)
-    if parts.scheme != "https" or not parts.hostname or parts.path or parts.query or parts.fragment or parts.port:
+    if (
+        parts.scheme != "https"
+        or not parts.hostname
+        or parts.path
+        or parts.query
+        or parts.fragment
+        or parts.port
+    ):
         raise SystemExit("--origin must be an https URL with a host name and nothing after it")
     domain = values.get("domain") or default_domain(origin)
     if not domain or not parts.hostname.endswith("." + domain):
-        raise SystemExit("--origin's host must be a name under --domain, such as carrel.example.org under example.org")
+        raise SystemExit(
+            "--origin's host must be a name under --domain, such as carrel.example.org under example.org"
+        )
     config = {
         "origin": origin,
         "domain": domain,
@@ -207,9 +213,14 @@ def control_config(site, values):
     if bool(zone) != bool(token):
         raise SystemExit("--cloudflare-zone and --cloudflare-token-file go together")
     if zone and not re.fullmatch(r"[0-9a-f]{32}", zone):
-        raise SystemExit("--cloudflare-zone is the zone's ID, 32 hex digits, not its name: see the zone's Overview page")
+        raise SystemExit(
+            "--cloudflare-zone is the zone's ID, 32 hex digits, not its name: see the zone's Overview page"
+        )
     if zone:
         config["cloudflare_zone"], config["cloudflare_token"] = zone, token
+    for key in ("report_to", "report_claim"):
+        if values.get(key):
+            config[key] = values[key]
     return config
 
 
@@ -283,7 +294,11 @@ def load_answers(path):
     unknown = sorted(set(data) - set(ANSWERS))
     if unknown:
         raise SystemExit(f"carrel-setup: {path} holds keys carrel-setup does not know: {', '.join(unknown)}")
-    values = {k: v for k, v in data.items() if v and k not in ("certificate_pem", "key_pem", "report_url", "report_token")}
+    values = {
+        k: v
+        for k, v in data.items()
+        if v and k not in ("certificate_pem", "key_pem", "report_url", "report_token")
+    }
     if bool(data.get("certificate_pem")) != bool(data.get("key_pem")):
         raise SystemExit(f"carrel-setup: {path} holds certificate_pem and key_pem together or neither")
     if data.get("certificate_pem"):
@@ -302,7 +317,9 @@ def claim_post(url, code):
     import urllib.request
 
     body = json.dumps({"code": code}).encode()
-    request = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+    request = urllib.request.Request(
+        url, data=body, headers={"Content-Type": "application/json"}, method="POST"
+    )
     try:
         with urllib.request.urlopen(request, timeout=30) as answer:
             return answer.status, json.loads(answer.read())
@@ -337,11 +354,17 @@ def claimed(code, main_site=MAIN_ORIGIN, post=claim_post):
     except OSError as e:
         raise SystemExit(f"carrel-setup: {url} did not answer ({e}). Nothing was changed")
     if status == 401:
-        raise SystemExit("carrel-setup: the main site refused the claim code: unknown, used or expired. Ask its admin for a new one")
+        raise SystemExit(
+            "carrel-setup: the main site refused the claim code: unknown, used or expired. Ask its admin for a new one"
+        )
     result = body.get("result") if isinstance(body, dict) else None
     if status != 200 or not isinstance(result, dict) or any(not result.get(k) for k in CLAIM_VALUES):
-        raise SystemExit(f"carrel-setup: {url} answered {status} without the values of a claim. Nothing was changed")
+        raise SystemExit(
+            f"carrel-setup: {url} answered {status} without the values of a claim. Nothing was changed"
+        )
     values = {k: result[k] for k in CLAIM_VALUES}
+    if urlsplit(values["report_to"]).scheme != "https":
+        raise SystemExit(f"carrel-setup: {url} answered a report_to that is not https. Nothing was changed")
     WORK.mkdir(mode=0o700, parents=True, exist_ok=True)
     kept.touch(mode=0o600)
     kept.write_text(json.dumps({"code_sha256": code_sha256, "values": values}))
@@ -373,6 +396,9 @@ def merged(current, new, placed):
             out[key] = new[key]
         elif placed:
             out.pop(key, None)
+    for key in ("report_to", "report_claim"):
+        if key in new:
+            out[key] = new[key]
     return out
 
 
@@ -390,7 +416,9 @@ def inside(*argv):
 
 def outside(*argv):
     """A command on this host, not checked."""
-    return subprocess.run([str(a) for a in argv], capture_output=True, text=True, errors="replace", check=False)
+    return subprocess.run(
+        [str(a) for a in argv], capture_output=True, text=True, errors="replace", check=False
+    )
 
 
 def held_config():
@@ -438,7 +466,19 @@ def place_certificate(certificate, key):
         run("pct", "exec", CONTROL, "--", "rm", ORIGIN_PAIR)
     own_directories(ORIGIN_PAIR)
     for source, name, mode in ((certificate, "fullchain.pem", "644"), (key, "privkey.pem", "600")):
-        run("pct", "push", CONTROL, source, f"{ORIGIN_PAIR}/{name}", "--user", "carrel", "--group", "carrel", "--perms", mode)
+        run(
+            "pct",
+            "push",
+            CONTROL,
+            source,
+            f"{ORIGIN_PAIR}/{name}",
+            "--user",
+            "carrel",
+            "--group",
+            "carrel",
+            "--perms",
+            mode,
+        )
 
 
 def set_placed_pair_aside():
@@ -476,7 +516,9 @@ def first_certificate(text):
     """The first PEM certificate in `text` as DER, or None: the one a server shows for its name.
 
     Its first line starts a line, as carrel reads it: after a byte-order mark it is not found."""
-    first = re.search(r"^-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", text, re.DOTALL | re.MULTILINE)
+    first = re.search(
+        r"^-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", text, re.DOTALL | re.MULTILINE
+    )
     try:
         return ssl.PEM_cert_to_DER_cert(first.group(0)) if first else None
     except ValueError:
@@ -573,7 +615,12 @@ def dropped_addresses(issuer, document):
         except ValueError:
             continue
         # carrel drops an endpoint with another scheme, a user or no host, and asks under the issuer instead (oidc.go).
-        if parts.scheme != home.scheme or not parts.hostname or parts.username is not None or parts.password is not None:
+        if (
+            parts.scheme != home.scheme
+            or not parts.hostname
+            or parts.username is not None
+            or parts.password is not None
+        ):
             continue
         addresses = resolved(parts.hostname)
         if not addresses and name == "issuer":
@@ -583,7 +630,9 @@ def dropped_addresses(issuer, document):
                 "and reaches no resolver on a private address: a name only your own DNS knows does not work yet (#1497)"
             )
         if not addresses:
-            say(f"carrel (CT {CONTROL}) finds no address for {parts.hostname}, the host of the issuer's {name}")
+            say(
+                f"carrel (CT {CONTROL}) finds no address for {parts.hostname}, the host of the issuer's {name}"
+            )
         for address in addresses:
             if any(ipaddress.IPv4Address(address) in network for network in DROPPED):
                 found.add(f"{address}:{port}")
@@ -631,7 +680,9 @@ def open_issuer(site, addresses, scripts):
     for entry in addresses:
         if entry not in before:
             address, _, port = entry.partition(":")
-            say(f"the issuer is at the private address {address}: carrel (CT {CONTROL}) may now reach its port {port}")
+            say(
+                f"the issuer is at the private address {address}: carrel (CT {CONTROL}) may now reach its port {port}"
+            )
     for entry in before:
         if entry not in addresses:
             say(f"the issuer is no longer at {entry}: carrel (CT {CONTROL}) no longer reaches it")
@@ -700,7 +751,10 @@ NOT_ITS_KEY = {"KEY_VALUES_MISMATCH", "KEY_TYPE_MISMATCH", "NO_CERTIFICATE_ASSIG
 def key_fault(certificate, key):
     """Why `key` cannot serve with the first certificate in `certificate`: "" when it is that one's own key."""
     # -passin: a key behind a passphrase must not ask for it on the console.
-    if shutil.which("openssl") and outside("openssl", "pkey", "-in", key, "-noout", "-passin", "pass:").returncode:
+    if (
+        shutil.which("openssl")
+        and outside("openssl", "pkey", "-in", key, "-noout", "-passin", "pass:").returncode
+    ):
         return "is no private key this machine can read (PEM, with no passphrase)"
     try:
         first = first_certificate(Path(certificate).read_text(errors="replace"))
@@ -798,7 +852,9 @@ def check_issuer(issuer, site, scripts):
     asked = f"{issuer}/.well-known/openid-configuration"
     document, why = discovery(issuer, outside)
     if document is None:
-        raise SystemExit(f"carrel-setup: this machine does not get {asked}: {why or 'no reason given'}. Check the URL")
+        raise SystemExit(
+            f"carrel-setup: this machine does not get {asked}: {why or 'no reason given'}. Check the URL"
+        )
     open_issuer(site, dropped_addresses(issuer, document), scripts)
     answers, why = issuer_answers(issuer)
     if not answers:
@@ -818,8 +874,10 @@ def root_account(config, first=False, run=None):
         return
     if not ROOT_HASH.exists():
         if first:
-            say(f"the root account has no password yet: give it one with pct exec {CONTROL} -- /usr/local/bin/carrel "
-                f"-config {CONFIG} -root-password, the password on stdin (the operator handbook, Carrel accounts)")
+            say(
+                f"the root account has no password yet: give it one with pct exec {CONTROL} -- /usr/local/bin/carrel "
+                f"-config {CONFIG} -root-password, the password on stdin (the operator handbook, Carrel accounts)"
+            )
         return
     done = (run or subprocess.run)(
         ["pct", "exec", CONTROL, "--", "/usr/local/bin/carrel", "-config", CONFIG, "-root-password-hash"],
@@ -830,7 +888,9 @@ def root_account(config, first=False, run=None):
     )
     if done.returncode:
         # The hash stays for the next run; carrel's error never holds it.
-        say(f"the root account got no password: {(done.stderr or done.stdout).strip()[-300:] or 'no reason given'}")
+        say(
+            f"the root account got no password: {(done.stderr or done.stdout).strip()[-300:] or 'no reason given'}"
+        )
         return
     ROOT_HASH.unlink(missing_ok=True)
     say(f"sign in at {config['origin']} as root, with the root password")
@@ -847,12 +907,15 @@ def setup(args):
     if code:
         if os.geteuid() != 0:
             raise SystemExit("carrel-setup: run as root")
-        values = {**claimed(code, main_site), **values}
+        # The code goes to the control plane, which sends it with its reports.
+        values = {**claimed(code, main_site), "report_claim": code, **values}
     if sys.stdin.isatty() and not args.answers and any(missing(values)):
         values = ask(values)
     given = [k for k in ("client_id", "audience", "username_claim") if values.get(k)]
     if given and not values.get("issuer"):
-        raise SystemExit(f"carrel-setup: {', '.join('--' + k.replace('_', '-') for k in given)} only work with --issuer")
+        raise SystemExit(
+            f"carrel-setup: {', '.join('--' + k.replace('_', '-') for k in given)} only work with --issuer"
+        )
     name, sign_in = missing(values)
     if name or sign_in:
         lacking = ", ".join(FLAGS.get(k, "--" + k.replace("_", "-")) for k in name + sign_in)
@@ -860,7 +923,9 @@ def setup(args):
     certificate, key = values.get("certificate"), values.get("key")
     if bool(certificate) != bool(key):
         raise SystemExit("carrel-setup: --certificate and --key go together")
-    if certificate and (values.get("cloudflare_zone") or values.get("cloudflare_token_file") or values.get("cloudflare_token")):
+    if certificate and (
+        values.get("cloudflare_zone") or values.get("cloudflare_token_file") or values.get("cloudflare_token")
+    ):
         raise SystemExit("carrel-setup: give a certificate pair or a Cloudflare zone, not both")
     for file in (certificate, key, values.get("cloudflare_token_file")):
         if file and not Path(file).is_file():
@@ -870,7 +935,9 @@ def setup(args):
     if values.get("cloudflare_token_file"):
         values["cloudflare_token"] = Path(values["cloudflare_token_file"]).read_text().strip()
         if not values["cloudflare_token"]:
-            raise SystemExit(f"carrel-setup: {values['cloudflare_token_file']} is empty: it holds the Cloudflare token")
+            raise SystemExit(
+                f"carrel-setup: {values['cloudflare_token_file']} is empty: it holds the Cloudflare token"
+            )
     if values.get("cloudflare_token") and not values.get("cloudflare_zone") and not certificate:
         host = urlsplit(values.get("origin", "")).hostname or ""
         zone, why = cloudflare_zone_id(values["cloudflare_token"], host, cloudflare_fetch)
@@ -879,7 +946,9 @@ def setup(args):
         values["cloudflare_zone"] = zone
         say(f"the Cloudflare zone that holds {host} is {zone}")
     if not INSTALL.exists() or not SITE.exists():
-        raise SystemExit("carrel-setup: this host was not installed by first-boot.sh: see /var/log/carrel-first-boot.log")
+        raise SystemExit(
+            "carrel-setup: this host was not installed by first-boot.sh: see /var/log/carrel-first-boot.log"
+        )
     install = json.loads(INSTALL.read_text())
     site = json.loads(SITE.read_text())
     config = control_config(site, values)
@@ -926,7 +995,9 @@ def setup(args):
             "(an older make-install-image.sh made it): the image is checked against the release's own checksum file only"
         )
     try:
-        run(scripts / "install.sh", "--site", SITE, "--release", install["release"], "--config", path, *pinned)
+        run(
+            scripts / "install.sh", "--site", SITE, "--release", install["release"], "--config", path, *pinned
+        )
         changed = held is not None and config != held
         if changed:
             replace_config(path)
@@ -941,7 +1012,9 @@ def setup(args):
         # The source named now is the DNS provider: a pair placed by an earlier run would stay in use.
         aside = set_placed_pair_aside()
         if aside:
-            say(f"the certificate placed before is now at {aside} in CT {CONTROL}: carrel gets a new one through Cloudflare")
+            say(
+                f"the certificate placed before is now at {aside} in CT {CONTROL}: carrel gets a new one through Cloudflare"
+            )
     if certificate or changed or aside:
         # carrel reads config.json at start, and sends a placed pair to the
         # gateway on a maintenance pass: one runs at start, the next 5 minutes
@@ -999,8 +1072,10 @@ def setup(args):
     console(f"carrel answers at {config['origin']}, on this machine's address {address}.")
     print(health)
     # How people reach the site is the network's choice, not a step of carrel's (#1609).
-    print(f"{host} reaches carrel at {address} through whatever your network uses: public DNS, "
-          "an internal resolver, a VPN or a gateway of your own.")
+    print(
+        f"{host} reaches carrel at {address} through whatever your network uses: public DNS, "
+        "an internal resolver, a VPN or a gateway of your own."
+    )
     print("To connect an agent:")
     print(f"  claude mcp add --transport http carrel {config['origin']}/mcp")
 
@@ -1009,10 +1084,15 @@ def automatic_upgrades(runner=subprocess.run):
     """Turn automatic upgrades on for a site this command set up (#1567), unless
     an admin already chose. A site deployed by hand stays off. A release from
     before the upgrade tools has nothing to turn on."""
+
     def call(*args):
         try:
-            done = runner(["pct", "exec", CONTROL, "--", "/usr/local/bin/carrel", "tool", *args, "--json"],
-                          capture_output=True, text=True, check=False)
+            done = runner(
+                ["pct", "exec", CONTROL, "--", "/usr/local/bin/carrel", "tool", *args, "--json"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
             return json.loads(done.stdout)
         except (OSError, ValueError):
             return {}
@@ -1021,27 +1101,44 @@ def automatic_upgrades(runner=subprocess.run):
     if not current.get("ok") or "changed_at" in current:
         return
     if call("upgrade_update", json.dumps({"auto": True})).get("ok"):
-        say(f"automatic upgrades are on, in the window {current.get('window')} of this machine's time: "
-            "carrel status shows them, the admin page turns them off")
+        say(
+            f"automatic upgrades are on, in the window {current.get('window')} of this machine's time: "
+            "carrel status shows them, the admin page turns them off"
+        )
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", nargs="?", choices=["site-file"], help="Print the derived site file and stop")
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument(
+        "command", nargs="?", choices=["site-file"], help="Print the derived site file and stop"
+    )
     parser.add_argument("--origin", help=ASK["origin"])
-    parser.add_argument("--domain", help="The DNS zone carrel names hosts under (default: the origin's host without its first label)")
+    parser.add_argument(
+        "--domain",
+        help="The DNS zone carrel names hosts under (default: the origin's host without its first label)",
+    )
     parser.add_argument("--certificate", type=Path, help="The origin's certificate chain, as a PEM file")
     parser.add_argument("--key", type=Path, help="The private key of --certificate, as a PEM file")
     parser.add_argument(
-        "--cloudflare-zone", help="The ID of the Cloudflare zone that holds the name (default: looked up from the token)"
+        "--cloudflare-zone",
+        help="The ID of the Cloudflare zone that holds the name (default: looked up from the token)",
     )
-    parser.add_argument("--cloudflare-token-file", type=Path, help="A file with a token that edits that zone's DNS")
+    parser.add_argument(
+        "--cloudflare-token-file", type=Path, help="A file with a token that edits that zone's DNS"
+    )
     parser.add_argument("--issuer", help=ASK["issuer"])
     parser.add_argument("--admin-group", help=ASK["admin_group"])
     parser.add_argument("--member-group", help=ASK["member_group"])
-    parser.add_argument("--claim", help="A claim code from the main site's admin: it gives the origin and the sign-in (#1547)")
+    parser.add_argument(
+        "--claim",
+        help="A claim code from the main site's admin: it gives the origin and joins the main site's register; never the sign-in (#1547, #1680)",
+    )
     parser.add_argument("--main-site", help=f"The main site a claim code is from (default {MAIN_ORIGIN})")
-    parser.add_argument("--answers", type=Path, help="A JSON file of these values, as the install image writes it (#1529)")
+    parser.add_argument(
+        "--answers", type=Path, help="A JSON file of these values, as the install image writes it (#1529)"
+    )
     parser.add_argument("--client-id", help="The issuer's client for carrel (default carrel-mcp)")
     parser.add_argument("--audience", help="The audience of the issuer's tokens (default: the client)")
     parser.add_argument(
