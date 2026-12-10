@@ -127,7 +127,7 @@ func (e *Execution) orgClaimCreate(a D) D {
 
 // orgView is an organization as the tools return it: never a digest.
 func orgView(o D) D {
-	out := D{"name": o["name"], "origin": o["origin"], "client_id": "carrel-" + str(o["name"]), "by": o["by"],
+	out := D{"name": o["name"], "origin": o["origin"], "by": o["by"],
 		"created_at": eventTime(o["created_at"]), "claimed": o["claimed_at"] != nil}
 	if o["claimed_at"] != nil {
 		out["claimed_at"] = eventTime(o["claimed_at"])
