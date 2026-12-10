@@ -95,11 +95,12 @@ Ask your agent for a machine, get an SSH line back, and never touch Proxmox.
 | 2026-12-05 | Every site belongs to one organization, and an organization has one policy. A private site's organization is the member who owns it: the node enforces the limits the organization sets on what the control plane may do there, so the organization trusts the release it installed, not the running control plane (section 8.4) |
 | 2026-12-06 | Tool names follow one vocabulary: `<noun>_<verb>` with a closed verb list, `create` and `delete` for every kind of thing, and arguments named after the thing they select. The old names are not accepted, with no alias period, since the API is still in development (section 4.7, issue #1490) |
 | 2026-12-07 | The levels are machine, cluster (= site) and organization. The documents said owner, or AS in conversation, for an organization. A zone is a cluster's purpose label, such as GPU or server (section 8.4) |
-| 2026-12-07 | An organization's site runs on its own machines under its own domain, with its own DNS provider or certificate. The main site registers the organization and binds its sign-in with a claim code; it gives no names and writes no DNS records. It checks the site from outside and names the missing record or step (section 8.4, issues #1479, #1547 and #1598) |
+| 2026-12-07 | An organization's site runs on its own machines under its own domain, with its own DNS provider or certificate. The main site registers the organization and binds its sign-in with a claim code (the sign-in part superseded 2026-12-10: a claim binds only the report key); it gives no names and writes no DNS records. It checks the site from outside and names the missing record or step (section 8.4, issues #1479, #1547 and #1598) |
 | 2026-12-08 | Endpoints: a tenant registers an HTTP server that speaks OpenAI API paths, carrel verifies each claimed path by calling it, and the organization's control plane serves them behind one OpenAI compatible address with tenant API keys and metered quota. carrel states the contract and verifies it; it ships no model catalog and no scheduler (section 7.12) |
 | 2026-12-08 | Carrel Auth: a site with no external issuer is its own OpenID Provider, with accounts, groups, passwords and passkeys in its own database. The protocol is zitadel/oidc; Carrel adds dynamic client registration and Client ID Metadata Documents for MCP clients (section 3.4, issue #1615) |
 | 2026-12-09 | A lab zone (a second lab-run cluster, such as anvil or a cluster in another building) joins over the same WireGuard star as a private site, with its own `10.<site>.<tenant>.0/24`; no EVPN runs between zones, and zones reach each other by routing. It stays trusted, and any tenant its access rule allows places machines there. This replaces the stretched `10.200.N.0/24` between lab sites of 2026-11-27 (section 8.4) |
 | 2026-12-09 | A site is described by attributes, not by a kind: its organization, who places machines (an access rule or the owner), its link (the cluster's own EVPN or the WireGuard star), trust in both directions, its role (home or member) and its capabilities (CPU, GPU, DPU). A private site, a lab zone and a GPU zone are combinations of them. This folds in the organization and two-way trust of 2026-12-05 (section 8.4, issue #1648, replacing pull request #1477) |
+| 2026-12-10 | Every organization is autonomous for identity: its own issuer or its own Carrel Auth. The main site is a register (name, origin, health and capacity reports, version) and holds no member accounts and no groups for organizations. A claim only proves that a box belongs to a register entry, by binding its report key, and never touches the site's issuer, client or groups. Decided by Loki; the open questions are in #1680 |
 
 ### 1.6 Current core and deferred work
 
@@ -2223,7 +2224,8 @@ of #567 was settled on 2026-11-30:
   carrel alone (#570) has a control plane of its own: WinLab is one, and another lab can be the
   next. They meet at a main site, `carrel.zyx.tw` (decided by Loki 2026-12-05), which holds no
   machines. It keeps the register of member control planes and is their trust anchor (OpenID
-  Federation), offers sign-in to a member that has no identity provider, and is the default MCP
+  Federation), offers sign-in to a member that has no identity provider (superseded 2026-12-10:
+  every organization signs its own people in, #1680), and is the default MCP
   endpoint: a member's agent signs in there and sees the sites of every member that admits it,
   and the main site passes each call to the control plane that owns the site. It gives no names
   and writes no DNS records (decided 2026-12-07, which replaced the 2026-12-05 plan of a shared
@@ -2231,13 +2233,14 @@ of #567 was settled on 2026-11-30:
   site away, and has the last word on admission, as an eduroam service provider has (RFC 7593).
   The main site passes a call with a token made for that one member by token exchange (RFC
   8693), and it runs no op on a member's nodes. A member that uses the main site's sign-in trusts
-  the main site with its accounts; a member with its own identity provider does not. The order of
+  the main site with its accounts; a member with its own identity provider does not (superseded
+  2026-12-10: no member uses the main site's sign-in, #1680). The order of
   work (decided by Loki 2026-12-05):
   1. An install a person outside computer science can finish: an image that wraps the Proxmox
      installer, asks which disk to erase, sets the address and shows the first admin's
      credential on the console at first boot (#570).
   2. The main site: a carrel with no machines that keeps the register and offers sign-in to
-     members that have none.
+     members that have none (the sign-in superseded 2026-12-10, #1680).
   3. Joining: a member control plane pairs with the main site. WinLab is the first member.
   4. Lending: an agent at the main site sees the sites of every member that admits it, and a
      call is passed to the member that owns the site.
