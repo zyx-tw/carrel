@@ -37,6 +37,8 @@ def install(tmp_path, node, *args, storage_type="zfspool", dry_run=True, host_ch
     key.write_text("ssh-ed25519 AAAA test\n")
     argv = [str(a).replace("KEY", str(key)) for a in args]
     env = dict(os.environ, PATH=f"{bin}:{os.environ['PATH']}")
+    # Paired only when a test writes it, whatever the host running the tests.
+    env["CARREL_AGENT_CONFIG"] = str(tmp_path / "agent.json")
     if not host_check:
         env["CARREL_SKIP_HOST_CHECK"] = "1"  # the host contract has its own tests
     if dry_run:
@@ -182,6 +184,20 @@ def test_a_private_site_installs_the_agent_from_the_archive(tmp_path):
     # Nothing over SSH, and the agent waits for its pairing.
     assert not any(l.split()[1] in ("ssh", "scp") for l in lines)
     assert "carrel-agent -pair" in r.stdout
+    assert "+ systemctl restart carrel-agent.service" not in lines
+
+
+def test_a_paired_node_restarts_its_agent_on_the_new_programs(tmp_path):
+    # #1692: the new binary is on disk, but the running agent is the old one.
+    (tmp_path / "agent.json").write_text("{}")
+    path, digest = archive(tmp_path)
+    r = private_install(tmp_path, "n1", "--agent-archive", path, "--agent-sha256", digest)
+    assert r.returncode == 0, r.stderr
+    lines = [l for l in r.stdout.splitlines() if l.startswith("+ ")]
+    assert lines.index("+ systemctl restart carrel-agent.service") > lines.index(
+        "+ systemctl enable carrel-agent.service"
+    )
+    assert "carrel-agent -pair" not in r.stdout and "is paired" in r.stdout
 
 
 def test_a_wrong_digest_installs_nothing(tmp_path):

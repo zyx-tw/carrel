@@ -128,6 +128,8 @@ first_exit=${facts[0]} storage=${facts[1]} private=${facts[2]:-}
 # SSH from the lab (#1116). The archive comes over the internet and runs as
 # root, so its digest is required and checked before anything changes.
 lib=/usr/local/lib/carrel
+# Where carrel-agent -pair writes the configuration: a node with it is paired.
+agent_config=${CARREL_AGENT_CONFIG:-/etc/carrel/agent.json}
 if [[ -n $private ]]; then
 	if [[ -z $agent_archive && ! -x $lib/carrel-agent ]]; then
 		die "a private site needs --agent-archive <carrel-vX-linux-amd64.tar.gz> and --agent-sha256 <its digest>"
@@ -283,6 +285,11 @@ WantedBy=multi-user.target
 UNIT
 	run systemctl daemon-reload
 	run systemctl enable carrel-agent.service
+	# A paired node runs the agent it had until it restarts (#1692): restart
+	# it, so node_list shows the new release. It waits for running work.
+	if [[ -e $agent_config ]]; then
+		run systemctl restart carrel-agent.service
+	fi
 fi
 if [[ -n $private ]]; then
 	# The site's own WireGuard key, made once: the agent reports site.pub for
@@ -373,7 +380,9 @@ if [[ -z $private && $node == "$first_exit" && -z $release ]]; then
 	echo "Next: run install.sh again with --release <tag> --config <config.json>,"
 	echo "or write CT 100's /etc/carrel/config.json and run deploy-go.py --host root@$first_exit from a workstation."
 fi
-if [[ -n $private ]]; then
+if [[ -n $private && -e $agent_config ]]; then
+	echo "The node is paired and its agent runs the new programs: check node_list on the lab for the node's release."
+elif [[ -n $private ]]; then
 	echo "Next: pair this node with site_pair's pairing_url and ca_sha256:"
 	echo "  $lib/carrel-agent -pair <pairing_url> -ca-sha256 <ca_sha256> -node $node < token-file"
 	echo "then: systemctl start carrel-agent"
