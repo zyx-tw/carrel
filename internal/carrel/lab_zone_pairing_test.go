@@ -71,6 +71,8 @@ func TestAnAdminPairsALabZone(t *testing.T) {
 		t.Fatalf("the admin's private redeem: %d %s", code, out)
 	}
 
+	// A rule left from an earlier site of that name must not open the zone.
+	p.Store.SitePut(siteAccessKind, "anvil", D{"site": "anvil", "mode": siteOpen, "tenants": []any{bob}})
 	plan := p.Execute(ctx, "request_approve", D{"request_id": filed["request"], "dry_run": true}, root)
 	if s := obj(plan["site"]); s["trust"] != trustTrusted || s["kind"] != "lab_zone" || s["key_sha256"] == "" || s["prefix"] != privatePrefix(want) {
 		t.Fatal("plan", plan)
@@ -91,6 +93,12 @@ func TestAnAdminPairsALabZone(t *testing.T) {
 	e := p.execution(ctx)
 	if a := e.siteAccessOf("anvil"); a.Mode != siteLimited || len(a.Tenants)+len(a.Groups) != 0 {
 		t.Fatal("not closed", a)
+	}
+	// The marks file and the pool moved past the zone's id and octet, so
+	// neither is handed out again.
+	marks := e.readSiteMarks()
+	if marks.NextSiteID != zone.ID+1 || marks.NextOctet != want+1 || integer(p.Store.SiteGet(privatePoolKind, privatePoolID)["next"]) != want+1 {
+		t.Fatal("marks", marks, p.Store.SiteGet(privatePoolKind, privatePoolID))
 	}
 	// It stays closed until the exit node routes lab zones.
 	if r := p.Execute(ctx, "site_access_update", D{"site": "anvil", "mode": "open"}, root); obj(r["error"])["code"] != "unavailable" {
