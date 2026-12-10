@@ -281,6 +281,15 @@ def owner_site_prefixes(state, n):
             ipaddress.IPv4Network("10.200.0.0/16")
         ):
             out.append(str(net))
+    # A lab zone that serves tenant n (#1648): its /24 there.
+    for z in state.get("zone_peers") or []:
+        try:
+            o = integer(z.get("site"), 1, ZONE_LAST_OCTET)
+            tenants = z.get("tenants")
+            if o != 10 and isinstance(tenants, list) and n in tenants:
+                out.append(f"10.{o}.{n}.0/24")
+        except (ValueError, TypeError, AttributeError):
+            continue
     return sorted(set(out))
 
 
@@ -1112,12 +1121,49 @@ def site_peers(state):
     return sorted(out)
 
 
-def site_wg_conf(state, private_key):
-    """The exit node's WireGuard config for the private sites. Pure: no file or
-    command is touched; the caller holds the private key."""
+# A lab zone (#1648) sits below 10.64.0.0/10, where the tenants' default
+# networks are.
+ZONE_LAST_OCTET = 63
+
+
+def zone_peers(state, peers):
+    """The checked lab zone peers: [(octet, public key, 10.O.0.0/16, tenants)],
+    sorted by octet. A lab zone is trusted and serves several tenants, so its
+    peer has its whole /16 and each tenant it serves reaches its own lab /24.
+    They come under their own state key, which an older node-agent ignores.
+    A bad entry, or a key or octet a private site in peers already has,
+    refuses the whole list (the caller keeps the private sites)."""
+    out, keys, octets = [], {key for _, key, _ in peers}, {site for site, _, _ in peers}
+    for p in state.get("zone_peers") or []:
+        o = integer(p["site"], 1, ZONE_LAST_OCTET)
+        if o == 10:
+            raise ValueError("lab zone octet 10 is the old host's range")
+        key = str(p["public_key"])
+        if not WG_KEY.fullmatch(key):
+            raise ValueError("invalid lab zone public key")
+        if str(p["prefix"]) != f"10.{o}.0.0/16":
+            raise ValueError("a lab zone's prefix is its own 10.O.0.0/16")
+        tenants = p.get("tenants")
+        if not isinstance(tenants, list) or len(set(tenants)) != len(tenants):
+            raise ValueError("a lab zone's tenants are a list without repeats")
+        tenants = sorted(integer(n, 1, 254) for n in tenants)
+        if key in keys or o in octets:
+            raise ValueError("a lab zone repeats a key or an octet")
+        keys.add(key)
+        octets.add(o)
+        out.append((o, key, f"10.{o}.0.0/16", tenants))
+    return sorted(out)
+
+
+def site_wg_conf(state, private_key, zones=()):
+    """The exit node's WireGuard config for the private sites and the lab
+    zones. Pure: no file or command is touched; the caller holds the
+    private key."""
     conf = f"[Interface]\nListenPort = {SITE_PORT}\nPrivateKey = {private_key}\n"
     for site, key, prefix in site_peers(state):
         conf += f"\n# site {site}\n[Peer]\nPublicKey = {key}\nAllowedIPs = {prefix}\n"
+    for octet, key, prefix, _ in zones:
+        conf += f"\n# lab zone {octet}\n[Peer]\nPublicKey = {key}\nAllowedIPs = {prefix}\n"
     return conf
 
 
@@ -1181,20 +1227,28 @@ def site_nft(sites):
     machines ("entries", #1102): a port from SITE_ENTRY, a name from the
     gateway.
 
+    A lab zone (#1648) comes as one entry per tenant it serves, marked
+    "zone": true, with network_access "tenant": that tenant's /24 in the
+    zone reaches that tenant's lab /24 alone, as a private site's does.
+
     sites: [{"octet": O (1-99), "tenant_n": owner's serial, "network_access":
     "tenant" | "restricted", "dnat": [{"ip", "proto", "port"}],
-    "entries": [{"ip", "proto", "port", "source"}]}]. Pure: no I/O."""
-    ingress, egress, seen = [], [], set()
+    "entries": [{"ip", "proto", "port", "source"}], "zone": bool}]. Pure: no I/O."""
+    ingress, egress, seen, privates, zones = [], [], set(), set(), set()
     dev = SITE_DEV
     lab_range = ipaddress.IPv4Network("10.200.0.0/16")
     for site in sorted(sites, key=lambda s: s["octet"]):
         o = integer(site["octet"], 1, 99)
         if o == 10:
             raise ValueError("private site octet 10 is the old host's range")
-        if o in seen:
-            raise ValueError("private site repeats another")
-        seen.add(o)
         n = integer(site["tenant_n"], 1, 254)
+        # A lab zone (#1648) has one entry per tenant it serves, all at its
+        # octet; a private site has one, and no zone shares its octet.
+        zone = site.get("zone") is True
+        if (o, n) in seen or o in (privates if zone else zones | privates):
+            raise ValueError("private site repeats another")
+        seen.add((o, n))
+        (zones if zone else privates).add(o)
         own, lab = f"10.{o}.{n}.0/24", f"10.200.{n}.0/24"
         # The node's own gateway address is in the tenant /24 too: never for a site.
         ingress.append(f'iifname "{dev}" ip saddr {own} ip daddr 10.200.{n}.1 counter drop')
@@ -1324,14 +1378,21 @@ def sites(state):
 
 
 def site_apply(state):
+    zone_error = None
     try:
         peers = site_peers(state)
+        # A bad lab zone list costs the zones only, never the private sites.
+        try:
+            zones = zone_peers(state, peers)
+        except (ValueError, KeyError, TypeError) as e:
+            zones, zone_error = [], f"{type(e).__name__}: {e}"[:300]
         access = {integer(p["site"], 1, 99): p.get("network_access") for p in state.get("site_peers", [])}
         entries = site_entries(state, peers)
         star = [
             {"octet": o, "tenant_n": int(prefix.split(".")[2]), "network_access": access.get(o), "entries": entries.get(prefix, [])}
             for o, _, prefix in peers
         ]
+        star += [{"octet": o, "tenant_n": n, "network_access": "tenant", "entries": [], "zone": True} for o, _, _, tenants in zones for n in tenants]
         rules = site_nft(star)
     except ValueError:
         # A refused star must not leave the running one in force: a site the
@@ -1346,12 +1407,12 @@ def site_apply(state):
     run("nft", "-c", "-f", SITE_NFT)
     run("nft", "-f", SITE_NFT)
     dev = SITE_DEV
-    if not peers:
+    if not peers and not zones:
         site_main_routes(set())
         if (NET / dev).exists():
             run("ip", "link", "del", dev)
         (VPN_KEYS / f"{dev}.conf").unlink(missing_ok=True)
-        return {}
+        return {"zone_error": zone_error} if zone_error else {}
     if not shutil.which("wg"):
         raise CommandFailure("wireguard-tools is not installed on the exit node")
     if not SITE_KEY.exists():
@@ -1364,10 +1425,10 @@ def site_apply(state):
         run("ip", "link", "add", dev, "type", "wireguard")
     run("ip", "link", "set", dev, "master", "vrf_tenants", "mtu", str(VPN_MTU))
     conf = VPN_KEYS / f"{dev}.conf"
-    write(conf, site_wg_conf(state, private), 0o600)
+    write(conf, site_wg_conf(state, private, zones), 0o600)
     run("wg", "syncconf", dev, conf)
     run("ip", "link", "set", dev, "up")
-    wanted = {prefix for _, _, prefix in peers}
+    wanted = {prefix for _, _, prefix in peers} | {prefix for _, _, prefix, _ in zones}
     for prefix in sorted(wanted):
         run("ip", "route", "replace", prefix, "dev", dev, "vrf", "vrf_tenants")
     # A site that left keeps no route: its /24 goes nowhere.
@@ -1375,7 +1436,10 @@ def site_apply(state):
         if r.get("dst") not in wanted:
             run("ip", "route", "del", str(r.get("dst")), "dev", dev, "vrf", "vrf_tenants")
     site_main_routes(wanted)
-    return {"public_key": run("wg", "pubkey", input=private), "port": SITE_PORT}
+    out = {"public_key": run("wg", "pubkey", input=private), "port": SITE_PORT}
+    if zone_error:
+        out["zone_error"] = zone_error
+    return out
 
 
 SITE_PROTO = 97  # the main-table routes site_main_routes owns

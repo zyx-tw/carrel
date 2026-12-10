@@ -57,6 +57,30 @@ func (p *Platform) recordSiteKey(node, key string) {
 	}
 }
 
+// zonePeers are the exit node's lab zone peers (#1648): one per active
+// lab zone whose agent reported its key, allowed its whole 10.O.0.0/16,
+// with the tenants it serves (siteTenants, as labPeer reads them), each of
+// which reaches its own lab /24 and no other. They go under their own
+// state key: a node-agent.py older than this ignores it, where a zone in
+// site_peers would make it refuse every private site. keys holds the
+// private sites' keys, so no key is used twice.
+func (e *Execution) zonePeers(keys map[string]bool) []D {
+	out := []D{}
+	for _, s := range e.P.starSites(siteActive) {
+		if s.ownerPlaced() {
+			continue
+		}
+		key := str(e.S.SiteGet(siteKeysKind, str(s.ID))["key"])
+		p, err := netip.ParsePrefix(s.Prefix)
+		if key == "" || err != nil || keys[key] {
+			continue
+		}
+		keys[key] = true
+		out = append(out, D{"site": int(p.Addr().As4()[1]), "public_key": key, "prefix": s.Prefix, "tenants": e.siteTenants(s)})
+	}
+	return out
+}
+
 // sitePeers are the exit node's private-site peers (PLAN 8.4, #1108): one
 // per active private site whose agent reported its key, with the owner's
 // /24 in the site's pool and the owner's lab /24. A pending or revoked
@@ -94,6 +118,10 @@ const sitePort = 31300
 // tunnel. No report means no site peer, so nothing is kept.
 func (e *Execution) recordSiteHub(node any) {
 	report := obj(obj(node)["sites"])
+	// A refused lab zone list costs the zones only (#1648).
+	if report["zone_error"] != nil {
+		slog.Warn("site_hub_zones_refused", "error", str(report["zone_error"]))
+	}
 	switch {
 	case wgKey.MatchString(str(report["public_key"])):
 		e.S.SitePut("site_hub", "exit", D{"public_key": str(report["public_key"]), "port": integer(report["port"])})

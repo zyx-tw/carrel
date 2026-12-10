@@ -135,7 +135,7 @@ func (e *Execution) approveLabZone(dry bool, w, r D) D {
 		tx.S.Log(str(w["sub"]), n, "lab_zone_approve", D{"request": r["id"], "site": name, "site_id": id, "prefix": privatePrefix(octet), "key_sha256": key}, "ok")
 		zone["id"], zone["state"], zone["prefix"], zone["node"] = id, siteActive, privatePrefix(octet), carrel
 		out = D{"request": publicRequests([]D{r})[0], "dry_run": false, "site": zone,
-			"next_action": "The zone stays closed until the exit node routes lab zones (#1648); its agent can sign in now."}
+			"next_action": "The zone is closed: open it to tenants with site_access_update once its agent has signed in."}
 	})
 	e.P.siteMarksChanged()
 	out["site_marks_offsite"] = e.P.siteMarksOffsite()
