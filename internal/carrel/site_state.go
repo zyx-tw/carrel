@@ -8,6 +8,10 @@ import (
 	"strings"
 )
 
+// labMachineDrops are the machine fields no node's state carries: a guest's
+// bootstrap, which create already sent and a node would keep on disk.
+var labMachineDrops = []string{"ssh_keys", "runcmd", "user_data"}
+
 // privateMachineDrops are the machine fields a private site never gets, on
 // top of the ones no node gets (#1119): its owner has root there, so a
 // credential or another site's backup detail would leave carrel's hands.
@@ -45,6 +49,7 @@ func (e *Execution) siteState(lab D, st site) D {
 		if !st.admits(m) {
 			continue
 		}
+		m = without(m, labMachineDrops...)
 		if st.untrusted() {
 			m = without(m, privateMachineDrops...)
 		}
@@ -53,7 +58,8 @@ func (e *Execution) siteState(lab D, st site) D {
 	out["machines"] = machines
 	// A peer admits another tenant's address into a served tenant's
 	// network: that address would point the site at the other tenant, so it
-	// stays off.
+	// stays off. On a lab zone a peer between 2 tenants it serves goes, as
+	// on a lab site: the zone is trusted and holds both tenants' machines.
 	peers := []D{}
 	for _, g := range dicts(out["peers"]) {
 		if slices.ContainsFunc(tenants, func(n int) bool { return ownsSource(str(g["source"]), n, st) }) {

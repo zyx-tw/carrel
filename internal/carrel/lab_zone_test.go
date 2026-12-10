@@ -44,7 +44,7 @@ func labZoneFixture(t *testing.T, state string) (*Platform, *fakeBackend, site, 
 		p.Store.Exec("DELETE FROM objects WHERE kind='machines' AND id=?", strconv.Itoa(vmid))
 		p.Store.Put("machines", vmid, tn, m)
 	}
-	put("za", 10150, alice, D{"node": node, "ip": "10.5." + strconv.Itoa(alice) + ".50", "host": 50})
+	put("za", 10150, alice, D{"runcmd": []any{"echo bootstrap"}, "ssh_keys": []any{"k"}, "node": node, "ip": "10.5." + strconv.Itoa(alice) + ".50", "host": 50})
 	put("zb", 10250, bob, D{"node": node, "ip": "10.5." + strconv.Itoa(bob) + ".50", "host": 50})
 	put("lab", 10151, alice, D{"ip": "10.200." + strconv.Itoa(alice) + ".51", "host": 51})
 	return p, b, zone, alice, bob
@@ -72,6 +72,11 @@ func TestALabZoneGetsItsOwnState(t *testing.T) {
 		names = append(names, str(m["name"]))
 		if m["readiness_token"] == nil {
 			t.Fatal("a trusted site lost a machine field", m["name"])
+		}
+		for _, k := range labMachineDrops {
+			if _, ok := m[k]; ok {
+				t.Fatal("a lab zone's state holds", k)
+			}
 		}
 	}
 	if strings.Join(names, ",") != "za,zb" {
@@ -197,8 +202,8 @@ func TestALabZonePoolIsRefusedToEveryTenant(t *testing.T) {
 	}
 }
 
-// Item 7: a call to a lab zone's node is bounded as a private site's is,
-// but its reply is not held to a private site's checks.
+// Item 7: a job for a lab zone's node that nobody takes fails as a private
+// site's does; its reply is not held to a private site's checks.
 func TestALabZoneCallIsBoundedNotChecked(t *testing.T) {
 	p, _, zone, _, _ := labZoneFixture(t, siteActive)
 	boundPrivateCalls(t, 50*time.Millisecond, time.Second)
