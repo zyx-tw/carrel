@@ -149,6 +149,10 @@ func (e *Execution) certificateExpiry() any {
 // orgReport is what the box reports: nothing about people or tenants.
 func (e *Execution) orgReport() D {
 	out := D{"origin": strings.TrimRight(e.P.Config.Origin, "/"), "version": str(Build()["version"]), "status": "ok"}
+	// The claim code binds this box's key on the main site (#1680).
+	if c := e.P.Config.ReportClaim; c != "" {
+		out["claim"] = c
+	}
 	if exp := e.certificateExpiry(); exp != nil {
 		out["certificate_expires"] = exp
 	}
@@ -286,6 +290,24 @@ func reportOrg(orgs []D, sum, origin string) (org D, approved bool) {
 	return nil, false
 }
 
+// claimedBy is the organization whose claim code a report carries, while
+// the code is in date, or nil.
+func claimedBy(s *Store, code string) D {
+	if !strings.HasPrefix(code, orgClaimPrefix) || len(code) > 200 {
+		return nil
+	}
+	sum := digest(code)
+	ref := s.SiteGet(orgTokenKind, sum)
+	if ref == nil || ref["kind"] != "claim" {
+		return nil
+	}
+	o := s.SiteGet(orgKind, str(ref["org"]))
+	if o == nil || !secureEqual(str(o["claim_sha256"]), sum) || num(o["claim_expires"]) < now() {
+		return nil
+	}
+	return o
+}
+
 // recordOrgReport keeps a report and returns the key's state: "accepted"
 // for an approved key, "pending" for a key held for approval, "" for a
 // refusal (no claimed organization has the report's origin). A refusal and
@@ -296,6 +318,38 @@ func (p *Platform) recordOrgReport(ctx context.Context, key string, body D) (sta
 	fingerprint = reportFingerprint(sum)
 	e := p.execution(ctx)
 	org, approved := reportOrg(e.S.SiteRows(orgKind), sum, origin)
+	// A claim code binds the key of a box whose organization has none yet,
+	// with no admin in the loop: the code is what an admin handed over
+	// (#1680). An organization that has a key keeps it; a new one waits
+	// for org_report_approve as before.
+	if !approved {
+		if o := claimedBy(e.S, str(body["claim"])); o != nil && str(o["report_key_sha256"]) == "" {
+			bound := false
+			p.writer.Lock()
+			e.Transaction(func(tx *Execution) {
+				o := claimedBy(tx.S, str(body["claim"]))
+				if o == nil || str(o["report_key_sha256"]) != "" {
+					return
+				}
+				name, at := str(o["name"]), now()
+				o["report_key_sha256"], o["report_approved_at"] = sum, at
+				if o["claimed_at"] == nil {
+					o["claimed_at"] = at
+				}
+				tx.S.SitePut(orgKind, name, o)
+				h := merge(tx.S.SiteGet(orgHealthKind, name))
+				delete(h, "report_pending")
+				h["report"] = cleanReport(body, at)
+				tx.S.SitePut(orgHealthKind, name, h)
+				bound = true
+			})
+			p.writer.Unlock()
+			if bound {
+				return "accepted", fingerprint
+			}
+			org, approved = reportOrg(e.S.SiteRows(orgKind), sum, origin)
+		}
+	}
 	if org == nil {
 		return "", fingerprint
 	}
