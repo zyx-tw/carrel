@@ -2636,7 +2636,10 @@ was emptied to become a site of its own; its files and the release drill are in 
 before that date, and the skill bench glue moved to `scripts/bench/`. A test site is now a nested
 Proxmox VE inside a B09 tenant machine (`machine_create` with `nested_virt`), made for one check
 and deleted after it. A check that moves a machine between nodes needs 2 nested nodes in the test
-site's cluster, joined with `install.sh --join`.
+site's cluster, joined with `install.sh --join`. A test site that a star site pairs with (a private site or a lab zone,
+#1648) cannot live in a B09 tenant machine: the star's WireGuard port, UDP 31300 on the public
+address, is B09's own (#1677). `scripts/test-site/anvil.sh` builds that one in a nested VM on
+anvil, on a bridge of anvil's own, with anvil as the zone.
 
 ### 10.6 Importing machines
 
