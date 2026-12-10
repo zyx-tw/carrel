@@ -344,14 +344,15 @@ func (p *pve) protect(ctx context.Context, storage, volid string, on bool) error
 
 // backupsOf are the guest's backups on the storage whose notes start with
 // prefix, oldest first. A backup with other notes is never one of carrel's.
-func (p *pve) backupsOf(ctx context.Context, storage string, vmid int, prefix string) ([]backup, error) {
+func (p *pve) backupsOf(ctx context.Context, storage string, vmid int, prefixes ...string) ([]backup, error) {
 	list, err := p.backupList(ctx, storage, url.Values{"content": {"backup"}, "vmid": {fmt.Sprint(vmid)}})
 	if err != nil {
 		return nil, err
 	}
 	out := []backup{}
 	for _, b := range list {
-		if strings.HasPrefix(strings.TrimSpace(b.Notes), prefix) {
+		notes := strings.TrimSpace(b.Notes)
+		if slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(notes, p) }) {
 			out = append(out, b)
 		}
 	}

@@ -68,8 +68,10 @@ type server struct {
 	problem                     string
 	runs                        store
 	storage, guestStorage, site string
-	mu                          sync.Mutex
-	now                         func() time.Time
+	// aliases are former names of the site (#1688).
+	aliases []string
+	mu      sync.Mutex
+	now     func() time.Time
 	// prunedAt is when the run files were last pruned.
 	prunedAt time.Time
 }
@@ -256,7 +258,7 @@ func (s *server) StartOperation(ctx context.Context, req *pluginpb.StartRequest)
 	if err != nil {
 		return nil, err
 	}
-	backups, err := s.pve.backupsOf(ctx, s.storage, r.vmid, r.prefix)
+	backups, err := s.pve.backupsOf(ctx, s.storage, r.vmid, s.prefixes(r.prefix)...)
 	if err != nil {
 		return nil, refuse(codes.Unavailable, "list the backups: %v", err)
 	}
@@ -445,7 +447,7 @@ func (s *server) start(ctx context.Context, r *run) (string, error) {
 	case "remove":
 		// The listed backup, so a protected one is unprotected first.
 		b := &backup{Volid: r.Removing}
-		if list, err := s.pve.backupsOf(ctx, s.storage, r.VMID, r.Prefix); err == nil {
+		if list, err := s.pve.backupsOf(ctx, s.storage, r.VMID, s.prefixes(r.Prefix)...); err == nil {
 			for i := range list {
 				if list[i].Volid == r.Removing {
 					b = &list[i]
@@ -629,7 +631,7 @@ func (s *server) followTask(ctx context.Context, r *run) {
 // and the newest Keep of the others stay. The new one stays this run even if
 // it failed already; the next run removes it.
 func (s *server) verify(ctx context.Context, r *run) {
-	backups, err := s.pve.backupsOf(ctx, s.storage, r.VMID, r.Prefix)
+	backups, err := s.pve.backupsOf(ctx, s.storage, r.VMID, s.prefixes(r.Prefix)...)
 	if err != nil {
 		return
 	}
@@ -678,7 +680,7 @@ func (s *server) remove(ctx context.Context, r *run) {
 			slog.Warn("backup_removal_failed", "key", r.Key, "volid", r.Removing, "exit", exit)
 		}
 	}
-	backups, err := s.pve.backupsOf(ctx, s.storage, r.VMID, r.Prefix)
+	backups, err := s.pve.backupsOf(ctx, s.storage, r.VMID, s.prefixes(r.Prefix)...)
 	if err != nil {
 		return
 	}
@@ -746,7 +748,8 @@ func newServer() *server {
 	s := &server{runs: store{dir: os.Getenv("STATE_DIRECTORY")}, now: time.Now,
 		storage:      strings.TrimSpace(os.Getenv("CARREL_BACKUP_STORAGE")),
 		guestStorage: strings.TrimSpace(os.Getenv("CARREL_GUEST_STORAGE")),
-		site:         strings.TrimSpace(os.Getenv("CARREL_SITE"))}
+		site:         strings.TrimSpace(os.Getenv("CARREL_SITE")),
+		aliases:      siteAliases(os.Getenv("CARREL_SITE_ALIASES"))}
 	base := os.Getenv("CARREL_PVE_URL")
 	if base == "" {
 		base = "https://localhost:8006"
@@ -783,4 +786,30 @@ func Problem(p pluginpb.PluginServer) string {
 		return s.problem
 	}
 	return ""
+}
+
+// siteAliases reads CARREL_SITE_ALIASES: former names of this site, comma
+// separated (#1688).
+func siteAliases(v string) []string {
+	out := []string{}
+	for _, a := range strings.Split(v, ",") {
+		if a = strings.TrimSpace(a); a != "" {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// prefixes are the note prefixes of a machine's backups: the one this site
+// writes, then the same under each former name of the site, so a renamed
+// site keeps its backups (#1688).
+func (s *server) prefixes(prefix string) []string {
+	out := []string{prefix}
+	own := "carrel-backup " + s.site + " "
+	if rest, ok := strings.CutPrefix(prefix, own); ok {
+		for _, a := range s.aliases {
+			out = append(out, "carrel-backup "+a+" "+rest)
+		}
+	}
+	return out
 }
