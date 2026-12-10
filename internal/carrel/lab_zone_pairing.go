@@ -1,7 +1,6 @@
 package carrel
 
 import (
-	"context"
 	"net/netip"
 	"slices"
 )
@@ -98,7 +97,7 @@ func (e *Execution) approveLabZone(dry bool, w, r D) D {
 	if err != nil || !secureEqual(key, str(r["key_sha256"])) {
 		fail("conflict", "The request's certificate request does not match its key; reject it", D{"recovery": "revise_request"})
 	}
-	nodes, err := pairedNodes(siteKindPrivate, name, []NodeConfig{{Name: str(r["node"])}})
+	nodes, err := starNodes(name, []NodeConfig{{Name: str(r["node"])}})
 	if err != nil {
 		fail("conflict", "The request names no usable node; reject it", D{"recovery": "revise_request"})
 	}
@@ -119,8 +118,7 @@ func (e *Execution) approveLabZone(dry bool, w, r D) D {
 		octet := tx.S.peekZoneOctet(rows, marks)
 		tx.S.SitePut(privatePoolKind, privatePoolID, D{"next": octet + 1})
 		id := tx.S.nextSiteID(rows, marks)
-		if _, err := tx.S.q.ExecContext(context.Background(), `INSERT INTO paired_sites(id,kind,tenant,state,name,prefix,nodes,attributes) VALUES(?,?,?,?,?,?,?,?)`,
-			id, siteKindPrivate, n, siteActive, name, privatePrefix(octet), string(encoded(nodes)), labZoneAttributes); err != nil {
+		if err := tx.S.insertLabZone(id, n, name, privatePrefix(octet), nodes); err != nil {
 			fail("backend_unavailable", "The store could not be written", D{"recovery": "retry_infrastructure"})
 		}
 		carrel := pairedNodeName(id, nodes[0].Name)
