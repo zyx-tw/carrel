@@ -1027,7 +1027,8 @@ reaches its own lab `/24` from its `/24` in the zone, and nothing else. An exit 
 refused at the next request, and the next reconcile drops its peer and routes on the exit node.
 Its machine records are kept.
 
-A member then places a machine with `machine_create` and `site` set to the zone's name. Its
+A member then places a machine with `machine_create` and `site` set to the zone's name. A call that
+names no site still places on the home site, so opening a zone changes nothing for it. Its
 address is `10.O.N.10` and up; it has no public SSH port, so the member reaches it from a lab
 machine of the same tenant.
 

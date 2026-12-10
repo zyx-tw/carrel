@@ -379,7 +379,7 @@
           "site": {
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
-            "description": "Site to create the machine on, from catalog_get sites[].name. Omit while the tenant can use 1 site."
+            "description": "Site to create the machine on, from catalog_get sites[].name. Omit for the lab's home site (the first in catalog_get); with no home site, omit only while the tenant can use 1 site."
           },
           "labels": {
             "type": "object",
@@ -1283,7 +1283,7 @@
           "site": {
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
-            "description": "Site the network belongs to, from catalog_get sites[].name. Only machines on that site can attach. Omit while the tenant can use 1 site."
+            "description": "Site the network belongs to, from catalog_get sites[].name. Only machines on that site can attach. Omit for the lab's home site (the first in catalog_get); with no home site, omit only while the tenant can use 1 site."
           },
           "tenant": {
             "type": "string",
@@ -2413,7 +2413,7 @@
           "site": {
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
-            "description": "Lab site to import into, from catalog_get sites[].name. The file stays on that site: machine_create refuses it on another. Omit while the tenant can use 1 site."
+            "description": "Lab site to import into, from catalog_get sites[].name. The file stays on that site: machine_create refuses it on another. Omit for the lab's home site (the first in catalog_get); with no home site, omit only while the tenant can use 1 site."
           },
           "tenant": {
             "type": "string",
@@ -2483,7 +2483,7 @@
           "site": {
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
-            "description": "Lab site to import into, from catalog_get sites[].name. The file stays on that site: machine_create refuses it on another. Omit while the tenant can use 1 site."
+            "description": "Lab site to import into, from catalog_get sites[].name. The file stays on that site: machine_create refuses it on another. Omit for the lab's home site (the first in catalog_get); with no home site, omit only while the tenant can use 1 site."
           },
           "tenant": {
             "type": "string",
@@ -5665,7 +5665,7 @@
           "site": {
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
-            "description": "Site for the new machines, from catalog_get sites[].name. Omit while the tenant can use 1 site."
+            "description": "Site for the new machines, from catalog_get sites[].name. Omit for the lab's home site (the first in catalog_get); with no home site, omit only while the tenant can use 1 site."
           }
         },
         "required": [],
@@ -6078,7 +6078,7 @@
           "site": {
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
-            "description": "Site for the new machines, from catalog_get sites[].name. Omit while the tenant can use 1 site."
+            "description": "Site for the new machines, from catalog_get sites[].name. Omit for the lab's home site (the first in catalog_get); with no home site, omit only while the tenant can use 1 site."
           }
         },
         "required": [],

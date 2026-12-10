@@ -254,8 +254,10 @@ func (e *Execution) refusePrivateEntry(m D) {
 }
 
 // siteFor is the site a call that places machines uses (PLAN 8.4): the one
-// it names, or the only one the tenant can use. Naming none while the
-// tenant can use 2 or more is refused with the list. An operation keeps the
+// it names; else the home site when the tenant can use it, so opening a
+// zone to a tenant changes nothing for calls that name no site (#1648);
+// else the only one the tenant can use. Naming none while the tenant can
+// use 2 or more and not the home site is refused with the list. An operation keeps the
 // site it chose, so a retry places on the same one; the arguments stay as
 // sent, so an idempotency key still matches them.
 func (e *Execution) siteFor(t, a D) site {
@@ -282,6 +284,8 @@ func (e *Execution) siteFor(t, a D) site {
 			fail("invalid", "Unknown site "+name+"; this tenant can use "+strings.Join(names, ", "), D{"sites": names, "recovery": "revise_request"})
 		}
 		chosen = usable[i]
+	case slicesIndex(names, e.P.home().Name) >= 0:
+		chosen = usable[slicesIndex(names, e.P.home().Name)]
 	case len(usable) == 1:
 		chosen = usable[0]
 	default:

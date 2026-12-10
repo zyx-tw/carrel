@@ -11,9 +11,10 @@ func TestNetworkBindsToOneSite(t *testing.T) {
 	twoSites(p)
 	runQueue(p)
 
-	r := member(p, "network_create", D{"name": "nogpu"})
-	if f := failure(r); f["code"] != "invalid" || !equal(f["sites"], []any{"b09", "gpu"}) {
-		t.Fatal(string(encoded(r)))
+	// Naming no site is the home site (#1648).
+	assertOK(t, member(p, "network_create", D{"name": "nogpu"}))
+	if n := find(p.Store.Objects("networks", 1), func(v D) bool { return v["name"] == "nogpu" }); n == nil || or(str(n["site"]), "b09") != "b09" {
+		t.Fatal(n)
 	}
 	assertOK(t, member(p, "network_create", D{"name": "gpunet", "site": "gpu"}))
 	assertOK(t, member(p, "network_create", D{"name": "homenet", "site": "b09"}))
@@ -26,7 +27,7 @@ func TestNetworkBindsToOneSite(t *testing.T) {
 	gpu["node"] = "carrel03"
 	p.Store.Put("machines", 10201, 1, gpu)
 
-	r = member(p, "machine_nic_attach", D{"machine": "web", "network": "gpunet"})
+	r := member(p, "machine_nic_attach", D{"machine": "web", "network": "gpunet"})
 	if f := failure(r); f["code"] != "invalid" || f["site"] != "b09" {
 		t.Fatal(string(encoded(r)))
 	}

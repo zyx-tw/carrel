@@ -1,6 +1,7 @@
 package carrel
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -27,15 +28,16 @@ func TestTenantImageIsBoundToItsSite(t *testing.T) {
 	runQueue(p)
 	sum := strings.Repeat("ab", 32)
 
-	// With 2 sites the import must name one.
-	r := member(p, "image_import", D{"name": "gpuimg", "url": "https://example.com/a.qcow2", "sha256": sum})
-	if f := failure(r); f["code"] != "invalid" {
-		t.Fatal(string(encoded(r)))
+	// With 2 sites an import that names none goes to the home site (#1648).
+	r := member(p, "image_import", D{"name": "homeimg", "url": "https://example.com/a.qcow2", "sha256": sum})
+	op := awaitStateWithinMs(t, p, str(obj(r["operation"])["id"]), "succeeded")
+	if site := obj(obj(op["result"])["image"])["site"]; site != "b09" {
+		t.Fatal("an import naming no site went to", site)
 	}
 	r = member(p, "image_import", D{"name": "gpuimg", "url": "https://example.com/a.qcow2", "sha256": sum, "site": "gpu"})
 	awaitStateWithinMs(t, p, str(obj(r["operation"])["id"]), "succeeded")
 	recs := rowsOf[imageRecord](p.Store, "images", 1)
-	if len(recs) != 1 || recs[0].Site != "gpu" {
+	if i := slices.IndexFunc(recs, func(r imageRecord) bool { return r.Name == "gpuimg" }); len(recs) != 2 || i < 0 || recs[i].Site != "gpu" {
 		t.Fatalf("%+v", recs)
 	}
 
