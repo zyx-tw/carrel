@@ -717,6 +717,8 @@ func (e *Execution) PublicMachine(m D, ports []portGrant) D {
 	// member's own unfiltered segments (issue #75).
 	st := e.P.siteOf(m)
 	safe["site"] = st.Name
+	// The restore hold covers every star site (starSites), so a star site
+	// shows its state, held or not, and a lab site has none to show.
 	if st.onStar() {
 		safe["site_state"] = e.P.privateSiteState(st)
 	}

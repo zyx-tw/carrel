@@ -213,6 +213,7 @@ func (e *Execution) checkEntryRequest(a, t D, public int, proto, ignore string) 
 	}
 	m := e.Machine(t, a["machine"])
 	if !e.P.siteOf(m).untrusted() {
+		e.refusePrivateEntry(m)
 		fail("invalid", "machine and port are for a private site's machine; a lab machine opens its ports with port_create", D{"recovery": "revise_request"})
 	}
 	port, vmid := integer(a["port"]), integer(m["vmid"])

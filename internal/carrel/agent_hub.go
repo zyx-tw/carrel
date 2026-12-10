@@ -552,9 +552,11 @@ func (b *RoutedBackend) Call(ctx context.Context, request D, target string) (any
 	n, ok := b.route(target)
 	stored, isStored := b.storedSite(target)
 	switch {
-	case ok && n.Transport == "agent" && isStored && stored.untrusted():
+	case ok && n.Transport == "agent" && isStored && stored.onStar():
+		// A star site's host may answer slowly or never, so the call is
+		// bounded (#1651); only an untrusted host's reply is checked.
 		out, err := b.Hub.CallPrivate(ctx, request, n.Name, target)
-		if err != nil {
+		if err != nil || !stored.untrusted() {
 			return out, err
 		}
 		own := map[int]bool{}

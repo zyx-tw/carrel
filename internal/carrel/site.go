@@ -40,7 +40,8 @@ type site struct {
 func (p *Platform) Sites() []site {
 	out := p.configSites()
 	for _, s := range p.storedSites() {
-		if !s.ownerPlaced() && !s.untrusted() && s.State == siteActive {
+		// A restore holds every star site, lab zones too (starSites).
+		if !s.ownerPlaced() && !s.untrusted() && s.State == siteActive && !(s.onStar() && p.privateSitesHeld.Load()) {
 			out = append(out, s)
 		}
 	}
@@ -71,17 +72,17 @@ func (p *Platform) home() site { return p.Sites()[0] }
 // siteOf is the site of a machine record, through its node.
 func (p *Platform) siteOf(m D) site { return p.siteOfNode(str(m["node"])) }
 
-// siteOfNode is the site a node belongs to. A private site's node belongs
-// to its site in every state, so its machines never count on the lab
-// (#1098). Any other node no site lists belongs to the first, as every node
-// did before sites had names.
+// siteOfNode is the site a node belongs to. A star site's node, a private
+// site's or a lab zone's, belongs to its site in every state, so its
+// machines never count on the lab (#1098, #1651). Any other node no site
+// lists belongs to the first, as every node did before sites had names.
 func (p *Platform) siteOfNode(node string) site {
 	for _, s := range p.Sites() {
 		if s.has(node) {
 			return s
 		}
 	}
-	for _, s := range p.privateSites(sitePending, siteActive, siteRevoked) {
+	for _, s := range p.starSites(sitePending, siteActive, siteRevoked) {
 		if s.has(node) {
 			return s
 		}
@@ -117,6 +118,17 @@ func (s site) refs() []nodeRef {
 func (s site) has(node string) bool {
 	for _, n := range s.Nodes {
 		if n.Name == node {
+			return true
+		}
+	}
+	return false
+}
+
+// labZoneNamed is whether name is a lab zone in any state: a star site its
+// access rule opens (#1648).
+func (p *Platform) labZoneNamed(name string) bool {
+	for _, s := range p.starSites(sitePending, siteActive, siteRevoked) {
+		if s.Name == name && !s.ownerPlaced() {
 			return true
 		}
 	}
@@ -222,13 +234,22 @@ func (e *Execution) usableSites(t D) []site {
 	return out
 }
 
-// refusePrivateEntry fails a call that would publish a machine of a private
-// site: a port, a name, a virtual or public address or another tenant's
-// peer. The lab's public address must not lead to a host its owner
-// controls, and a private site's own entry is #1102.
+// refusePrivateEntry fails a call that would publish a machine of a site
+// without automatic entry: a port, a name, a virtual or public address or
+// another tenant's peer. The lab's public address must not lead to a host
+// its owner controls (a private site's own entry is #1102), and the exit
+// node does not route a lab zone's entries yet (#1648).
 func (e *Execution) refusePrivateEntry(m D) {
-	if m != nil && str(m["node"]) != "" && !e.P.siteOf(m).autoEntry() {
-		fail("invalid", "A machine on a private site cannot be published yet", D{"machine": m["name"], "site": e.P.siteOf(m).Name, "recovery": "revise_request"})
+	if m == nil || str(m["node"]) == "" {
+		return
+	}
+	st := e.P.siteOf(m)
+	switch {
+	case st.autoEntry():
+	case st.untrusted():
+		fail("invalid", "A machine on a private site cannot be published yet", D{"machine": m["name"], "site": st.Name, "recovery": "revise_request"})
+	default:
+		fail("invalid", "A machine on a lab zone cannot be published yet; public entry to lab zones is zyx-tw/carrel#1648", D{"machine": m["name"], "site": st.Name, "recovery": "revise_request"})
 	}
 }
 

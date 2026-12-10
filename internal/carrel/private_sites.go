@@ -303,15 +303,16 @@ func (s *Store) networkPrefixes(n int) []netip.Prefix {
 }
 
 // refusePrivatePool fails the tenant's new network when it overlaps the
-// address pool of the tenant's own private site, revoked ones too: a site
-// keeps its octet (PLAN 8.4).
+// address pool of a star site the tenant may use: its own private site, or
+// any lab zone, whose 10.O.0.0/16 every tenant may come to use (#1651).
+// Revoked ones too: a site keeps its octet (PLAN 8.4).
 func (e *Execution) refusePrivatePool(n int, prefix netip.Prefix) {
 	for _, v := range e.S.pairedSites() {
-		if !v.ownerPlaced() || v.Owner != n {
+		if !v.onStar() || v.ownerPlaced() && v.Owner != n {
 			continue
 		}
 		if p, err := netip.ParsePrefix(v.Prefix); err == nil && p.Overlaps(prefix) {
-			fail("invalid", "Private subnet overlaps a private site's address pool", D{"recovery": "revise_request"})
+			fail("invalid", "Private subnet overlaps a site's address pool", D{"recovery": "revise_request"})
 		}
 	}
 }

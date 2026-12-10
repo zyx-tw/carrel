@@ -128,6 +128,7 @@ func (e *Execution) checkNameTarget(a, t D, kind string) D {
 	}
 	m := e.Machine(t, a["machine"])
 	if !e.P.siteOf(m).untrusted() {
+		e.refusePrivateEntry(m)
 		fail("invalid", "machine and target_port are for a private site's machine; a lab machine takes a name with domain_create", D{"recovery": "revise_request"})
 	}
 	port := integer(a["target_port"])
