@@ -14,8 +14,9 @@ import (
 // sealed under a key only the client's token gives. So the token works at
 // Carrel's /oauth/token alone, where the client's secret is checked, and a
 // stolen copy of the table opens nothing. The sign-in itself uses Carrel's
-// own PKCE pair upstream (authorize), so the issuer's code is no use
-// without Carrel either.
+// own PKCE verifier upstream, derived from the browser's sign-in cookie,
+// and the client gets a Carrel code with the issuer's sealed under it, so
+// no row holds the issuer's code beside what redeems it.
 //
 // A refresh token issued before this is the issuer's own, kept as a
 // "refresh" row: it is accepted once and comes back as a Carrel token.
@@ -82,4 +83,12 @@ func (o *OAuth) refreshGrant(token string) (kind string, row D, upstream string)
 		return "refresh", row, token
 	}
 	return "", nil, ""
+}
+
+// upstreamVerifier is the PKCE verifier Carrel sends the issuer for an MCP
+// sign-in: derived from the browser's sign-in cookie, which the database
+// holds only as a digest, so no row both names the issuer's code and
+// redeems it (#1664).
+func upstreamVerifier(cookie string) string {
+	return challenge("carrel upstream pkce v1\x00" + cookie)
 }

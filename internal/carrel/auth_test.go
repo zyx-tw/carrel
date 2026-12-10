@@ -118,7 +118,7 @@ func TestOfflineRefreshRotationAndOutage(t *testing.T) {
 			// The issuer sent a refresh token: the old one went, a Carrel
 			// grant stands for the new (#1664).
 			oldExists := s.OAuthGet("refresh", digest("old")) != nil
-			if oldExists != (mode == "omitted" || mode == "unavailable" || mode == "nonoffline-zero") {
+			if oldExists != (mode == "unavailable" || mode == "nonoffline-zero") {
 				t.Fatalf("old credential lifecycle: %v", oldExists)
 			}
 			if expected == 200 {
@@ -130,8 +130,9 @@ func TestOfflineRefreshRotationAndOutage(t *testing.T) {
 				if (mode == "new" || mode == "same") && (s.OAuthGet(grantKind, digest(issued)) == nil || issued == "new" || issued == "old") {
 					t.Fatal("rotation missing", issued)
 				}
-				if mode == "omitted" && issued != "" {
-					t.Fatal("a refresh token the issuer did not send", issued)
+				// A legacy token the issuer did not replace is wrapped too.
+				if mode == "omitted" && (issued == "" || issued == "old" || s.OAuthGet(grantKind, digest(issued)) == nil) {
+					t.Fatal("the legacy token was not wrapped", issued)
 				}
 			}
 		})

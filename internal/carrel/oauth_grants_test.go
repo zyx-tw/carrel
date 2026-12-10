@@ -113,8 +113,9 @@ func TestARefreshTokenIsCarrelsOwn(t *testing.T) {
 	}
 }
 
-// #1664: the issuer gets Carrel's own PKCE challenge, so the code it sends
-// back is no use without Carrel; the client's challenge is checked here.
+// #1664: the issuer gets Carrel's own PKCE challenge, from the browser's
+// cookie, so its code is no use without Carrel; the client gets a Carrel
+// code, and no row ever holds the issuer's code beside its verifier.
 func TestTheIssuerGetsCarrelsOwnChallenge(t *testing.T) {
 	o, g := grantFixture(t)
 	o.Store.OAuthPut("client", "desktop", D{"client_id": "desktop", "client_name": "Codex", "redirect_uris": []any{"http://localhost:1234/cb"}}, 0)
@@ -125,23 +126,110 @@ func TestTheIssuerGetsCarrelsOwnChallenge(t *testing.T) {
 	if w.Code != 302 || err != nil {
 		t.Fatal(w.Code, w.Body)
 	}
+	cookie := w.Result().Cookies()[0]
 	upstream := location.Query().Get("code_challenge")
-	if upstream == "" || upstream == challenge(verifier) {
-		t.Fatal("the issuer got the client's challenge")
+	if upstream != challenge(upstreamVerifier(cookie.Value)) {
+		t.Fatal("the issuer got another challenge", upstream)
 	}
-	txn := o.Store.OAuthGet("state", location.Query().Get("state"))
-	if challenge(str(txn["verifier"])) != upstream || txn["challenge"] != challenge(verifier) {
-		t.Fatal("state", txn)
-	}
-	// After consent the client redeems the code with its own verifier;
-	// the issuer gets Carrel's.
-	o.Store.OAuthPut("code", digest("code"), txn, 120)
-	r := authRequest(o, "/oauth/token", url.Values{"client_id": {"desktop"}, "grant_type": {"authorization_code"}, "code": {"code"},
-		"code_verifier": {verifier}, "redirect_uri": {"http://localhost:1234/cb"}})
-	refreshOf(t, r)
-	for path, forms := range g.sent {
-		if strings.HasSuffix(path, "/token") && forms[0].Get("code_verifier") != str(txn["verifier"]) {
-			t.Fatal("the issuer got verifier", forms[0].Get("code_verifier"))
+	browser := func(method, path string, form url.Values) *httptest.ResponseRecorder {
+		var body string
+		if form != nil {
+			body = form.Encode()
 		}
+		r := httptest.NewRequest(method, "https://carrel.test"+path, strings.NewReader(body))
+		if form != nil {
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			r.Header.Set("Origin", "https://carrel.test")
+		}
+		r.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		o.ServeHTTP(w, r)
+		return w
+	}
+	page := browser("GET", "/oauth/callback?"+url.Values{"state": {location.Query().Get("state")}, "code": {"ISSUER-CODE"}}.Encode(), nil)
+	nonce := strings.SplitN(strings.SplitN(page.Body.String(), `name="consent" value="`, 2)[1], `"`, 2)[0]
+	rows := func() string {
+		text := ""
+		for _, r := range o.Store.Rows("SELECT data FROM oauth") {
+			text += str(r["data"])
+		}
+		return text
+	}
+	if strings.Contains(rows(), upstreamVerifier(cookie.Value)) {
+		t.Fatal("the verifier is stored")
+	}
+	back := browser("POST", "/oauth/consent", url.Values{"consent": {nonce}, "allow": {"yes"}})
+	to, err := url.Parse(back.Header().Get("Location"))
+	code := to.Query().Get("code")
+	if back.Code != 302 || err != nil || code == "" || code == "ISSUER-CODE" {
+		t.Fatal("consent", back.Code, back.Header().Get("Location"))
+	}
+	if text := rows(); strings.Contains(text, "ISSUER-CODE") || strings.Contains(text, upstreamVerifier(cookie.Value)) {
+		t.Fatal("the code row holds the issuer's code or verifier in the clear")
+	}
+	exchange := func(v string) *httptest.ResponseRecorder {
+		return authRequest(o, "/oauth/token", url.Values{"client_id": {"desktop"}, "grant_type": {"authorization_code"}, "code": {code},
+			"code_verifier": {v}, "redirect_uri": {"http://localhost:1234/cb"}})
+	}
+	if w := exchange(strings.Repeat("z", 43)); w.Code != 400 {
+		t.Fatal("the client's verifier is not checked", w.Code)
+	}
+	refreshOf(t, exchange(verifier))
+	for path, forms := range g.sent {
+		if strings.HasSuffix(path, "/token") {
+			if f := forms[0]; f.Get("code") != "ISSUER-CODE" || f.Get("code_verifier") != upstreamVerifier(cookie.Value) {
+				t.Fatal("the issuer got", f)
+			}
+		}
+	}
+}
+
+// #1664: revoking a token that rotated within the grace window revokes its
+// successor, which a refresh would otherwise still replay.
+func TestRevokingARotatedTokenRevokesItsSuccessor(t *testing.T) {
+	o, g := grantFixture(t)
+	o.Store.OAuthPut("refresh", digest("UPSTREAM-legacy"), D{"client": "desktop", "offline": true}, 0)
+	refresh := func(token string) *httptest.ResponseRecorder {
+		return authRequest(o, "/oauth/token", url.Values{"client_id": {"desktop"}, "grant_type": {"refresh_token"}, "refresh_token": {token}})
+	}
+	first := refreshOf(t, refresh("UPSTREAM-legacy"))
+	second := refreshOf(t, refresh(first))
+	// The client lost the answer and revokes what it holds.
+	if w := authRequest(o, "/oauth/revoke", url.Values{"client_id": {"desktop"}, "token": {first}}); w.Code != 200 {
+		t.Fatal(w.Code, w.Body)
+	}
+	revoked := ""
+	for path, forms := range g.sent {
+		if strings.HasSuffix(path, "/revoke") {
+			revoked = forms[0].Get("token")
+		}
+	}
+	if revoked != "UPSTREAM-C" || o.Store.OAuthGet(grantKind, digest(second)) != nil {
+		t.Fatal("the successor stays", revoked)
+	}
+	if refresh(first).Code != 400 || refresh(second).Code != 400 {
+		t.Fatal("a revoked token still refreshes")
+	}
+}
+
+// #1664: a sign-in the issuer lost, asked again, keeps Carrel's challenge,
+// or the exchange would send a verifier the issuer never saw.
+func TestARetriedSignInKeepsCarrelsChallenge(t *testing.T) {
+	o, _ := grantFixture(t)
+	o.Store.OAuthPut("client", "desktop", D{"client_id": "desktop", "redirect_uris": []any{"http://localhost:1234/cb"}}, 0)
+	w := authRequest(o, "/oauth/authorize?"+url.Values{"client_id": {"desktop"}, "redirect_uri": {"http://localhost:1234/cb"}, "response_type": {"code"},
+		"code_challenge": {challenge(strings.Repeat("v", 43))}, "code_challenge_method": {"S256"}, "state": {"s"}}.Encode(), nil)
+	first, _ := url.Parse(w.Header().Get("Location"))
+	cookie := w.Result().Cookies()[0]
+	r := httptest.NewRequest("GET", "https://carrel.test/oauth/callback?"+url.Values{"state": {first.Query().Get("state")}, "error": {"temporarily_unavailable"}}.Encode(), nil)
+	r.AddCookie(cookie)
+	retry := httptest.NewRecorder()
+	o.ServeHTTP(retry, r)
+	again, err := url.Parse(retry.Header().Get("Location"))
+	if retry.Code != 302 || err != nil || again.Query().Get("prompt") != "login" {
+		t.Fatal("no retry", retry.Code, retry.Header().Get("Location"))
+	}
+	if again.Query().Get("code_challenge") != challenge(upstreamVerifier(cookie.Value)) {
+		t.Fatal("the retry sent another challenge", again.Query().Get("code_challenge"))
 	}
 }
