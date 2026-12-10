@@ -115,8 +115,10 @@ func TestOfflineRefreshRotationAndOutage(t *testing.T) {
 			if w.Code != expected {
 				t.Fatalf("%d %s", w.Code, w.Body)
 			}
+			// The issuer sent a refresh token: the old one went, a Carrel
+			// grant stands for the new (#1664).
 			oldExists := s.OAuthGet("refresh", digest("old")) != nil
-			if oldExists != (mode != "new" && mode != "revoked") {
+			if oldExists != (mode == "unavailable" || mode == "nonoffline-zero") {
 				t.Fatalf("old credential lifecycle: %v", oldExists)
 			}
 			if expected == 200 {
@@ -124,8 +126,13 @@ func TestOfflineRefreshRotationAndOutage(t *testing.T) {
 				if num(rows[0]["expires"]) != 0 {
 					t.Fatal("offline client has fixed expiry")
 				}
-				if mode == "new" && s.OAuthGet("refresh", digest("new")) == nil {
-					t.Fatal("rotation missing")
+				issued := str(decode(w.Body.String())["refresh_token"])
+				if (mode == "new" || mode == "same") && (s.OAuthGet(grantKind, digest(issued)) == nil || issued == "new" || issued == "old") {
+					t.Fatal("rotation missing", issued)
+				}
+				// A legacy token the issuer did not replace is wrapped too.
+				if mode == "omitted" && (issued == "" || issued == "old" || s.OAuthGet(grantKind, digest(issued)) == nil) {
+					t.Fatal("the legacy token was not wrapped", issued)
 				}
 			}
 		})
@@ -147,11 +154,12 @@ func TestRotatedRefreshTokenReplaysWithinGrace(t *testing.T) {
 	refresh := func(cid, token string) *httptest.ResponseRecorder {
 		return authRequest(o, "/oauth/token", url.Values{"client_id": {cid}, "grant_type": {"refresh_token"}, "refresh_token": {token}})
 	}
-	if w := refresh("desktop", "old"); w.Code != 200 {
-		t.Fatal(w.Code, w.Body)
+	first := refresh("desktop", "old")
+	if first.Code != 200 {
+		t.Fatal(first.Code, first.Body)
 	}
 	w := refresh("desktop", "old")
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `"refresh_token":"new"`) || calls != 1 {
+	if w.Code != 200 || w.Body.String() != first.Body.String() || strings.Contains(w.Body.String(), `"refresh_token":"new"`) || calls != 1 {
 		t.Fatal("racing refresh not replayed", w.Code, w.Body, calls)
 	}
 	if w := refresh("other", "old"); w.Code != 400 {
@@ -207,7 +215,7 @@ func TestCodeExchangeIsBoundToClientRedirectAndPKCE(t *testing.T) {
 		t.Fatal("consumed code accepted")
 	}
 	s.PurgeOAuth()
-	if s.OAuthGet("refresh", digest("refresh")) == nil {
+	if issued := str(decode(w.Body.String())["refresh_token"]); s.OAuthGet(grantKind, digest(issued)) == nil {
 		t.Fatal("offline refresh missing")
 	}
 }
