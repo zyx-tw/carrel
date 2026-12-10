@@ -2,6 +2,7 @@ package carrel
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -172,6 +173,10 @@ func (p *Platform) siteNamed(name string) (site, bool) {
 		if s.Name == name {
 			return s, true
 		}
+	}
+	// A former name of the home site is the home site (#1688).
+	if slices.Contains(p.Config.SiteAliases, name) {
+		return p.home(), true
 	}
 	return site{}, false
 }
