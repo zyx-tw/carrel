@@ -972,6 +972,36 @@ row's `own-` ID removes it, and deleting the machine removes it too.
 
 A live test on a real NAT'd Proxmox host stays in #570.
 
+### Add a lab zone
+
+A lab zone is a Proxmox host the lab runs at another place, such as a second machine room (#1648).
+It does not join the home site's cluster. Like a private site, it reaches the lab over 1
+WireGuard tunnel to the exit node, but it is trusted and serves every tenant its access rule
+admits. It takes its own `10.O.0.0/16`, with `O` from 1 to 63, and tenant `N` gets `10.O.N.0/24`
+there. The zones and the private sites draw `O` from the same marks, which are never reused.
+
+1. Install the host as a private site, steps 1 to 3 of "Install a private site": the site file
+   has `"private": true`.
+2. An admin mints the code with `site_pair` and `lab_zone` set to the zone's name. The name
+   starts with a letter and must not be a site name already, in any state.
+3. Pair the node and start its agent, as in step 4 of "Install a private site".
+4. The admin checks the request with `request_approve` and `dry_run: true`, then approves it.
+   The zone gets its octet and starts closed.
+5. The admin opens it with `site_access_update`: `mode: "limited"` with the `tenants` it serves,
+   or `mode: "open"`.
+
+The tunnel comes up over the next maintenance reconciles, as for a private site. The exit node
+gets the zone as 1 peer under `zone_peers`, with the whole `/16`. Each tenant the zone serves
+reaches its own lab `/24` from its `/24` in the zone, and nothing else. An exit node with a
+`node-agent.py` from before #1675 ignores `zone_peers`, so upgrade the exit node first.
+
+`site_revoke` with `confirm` set to the zone's name ends the zone. Its agent's certificate is
+refused at the next request, and the next reconcile drops its peer and routes on the exit node.
+Its machine records are kept.
+
+Not done yet (#1648): a public entry for a zone's machines, and placing a machine by capability
+(such as a GPU).
+
 ## Upgrade and rollback
 
 ### Order
