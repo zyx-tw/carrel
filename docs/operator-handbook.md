@@ -66,7 +66,8 @@ Carrel needs a certificate for its own name. Pick one:
   `/var/lib/carrel/certificates/live/_origin/` in CT 100 (owner `carrel`, mode 0600 for the key;
   the directories above it are `carrel`'s too, mode 0700).
 
-The details are under step 4 of [Install a site](#install-a-site).
+The details are under step 4 of [Install a site](#install-a-site). A placed certificate reaches the
+gateway at the next maintenance reconcile.
 
 Check: `getent hosts carrel.example.org` prints the public address. With Cloudflare, run this
 check after step 4.
@@ -903,6 +904,9 @@ Before the steps, the host needs what any carrel node needs:
 - The CT templates the lab's `templates.json` names, downloaded to `local`, such as
   `pveam download local debian-13-standard_13.6-1_amd64.tar.zst`. Without them a container
   create fails with `storage_unavailable`.
+- Root's `authorized_keys` as the cluster's shared file. `install.sh` refuses a separate one:
+  append its lines to `/etc/pve/priv/authorized_keys`, then
+  `ln -sf /etc/pve/priv/authorized_keys /root/.ssh/authorized_keys`. A dry run does not check this.
 
 1. Write a site file with `"private": true`. It lists `nodes`, `underlay_interface` and `storage`,
    and must not set `exit_nodes`, `public`, `public_entries` or `ipv6`. `uplink_interface` names
@@ -918,8 +922,27 @@ Before the steps, the host needs what any carrel node needs:
 
    A digest that does not match stops it before anything changes. Another node of the same site
    adds `--join <first node>`.
+
+   For VMs, the node also needs the release's minimal VM template. Without it a VM create fails
+   with `prepared Debian minimal template is not installed`. Fetch the 3 image files of the same
+   release, check them, unpack the image, then run `install.sh` again with them and activate the
+   list it writes:
+
+   ```sh
+   p=/var/lib/carrel/prepared/<tag>; install -d -m 700 $p; cd $p
+   for f in debian-13-minimal.SHA256SUMS debian-13-minimal.json debian-13-minimal.qcow2.zst; do
+     curl -fsSLO https://github.com/zyx-tw/carrel/releases/download/<tag>/$f
+   done
+   sha256sum -c --strict debian-13-minimal.SHA256SUMS
+   zstd -d debian-13-minimal.qcow2.zst -o debian-13-minimal.qcow2 && rm debian-13-minimal.qcow2.zst
+   cd -; scripts/install.sh <same arguments as above> --prepared-dir $p --image debian-13-minimal
+   install -m 644 $p/templates.json /etc/carrel/templates.json
+   ```
+
 4. Pair the node, then start its agent. The member gets the token, `pairing_url` and
-   `ca_sha256` from `site_pair`, and an admin approves the request (see "Pairing listener"):
+   `ca_sha256` from `site_pair`. `-pair` files a request, then waits until an admin approves it
+   (see "Pairing listener"), so leave it running; it then writes the certificate and
+   `agent.json` and exits. Stopped before that, it can run again with the same token:
 
    ```sh
    /usr/local/lib/carrel/carrel-agent -pair <pairing_url> -ca-sha256 <ca_sha256> -node <node> < token
@@ -980,13 +1003,15 @@ WireGuard tunnel to the exit node, but it is trusted and serves every tenant its
 admits. It takes its own `10.O.0.0/16`, with `O` from 1 to 63, and tenant `N` gets `10.O.N.0/24`
 there. The zones and the private sites draw `O` from the same marks, which are never reused.
 
-1. Install the host as a private site, steps 1 to 3 of "Install a private site": the site file
-   has `"private": true`.
+1. Install the host as a private site, steps 1 to 3 of "Install a private site", with its
+   prerequisites and the VM template: the site file has `"private": true`.
 2. An admin mints the code with `site_pair` and `lab_zone` set to the zone's name. The name
    starts with a letter and must not be a site name already, in any state.
-3. Pair the node and start its agent, as in step 4 of "Install a private site".
-4. The admin checks the request with `request_approve` and `dry_run: true`, then approves it.
-   The zone gets its octet and starts closed.
+3. Run `-pair` on the node, as in step 4 of "Install a private site". It waits for step 4.
+4. The admin finds the request with `request_list`, checks it with `request_approve` and
+   `dry_run: true`, then approves it. `-pair` then finishes: start the agent with
+   `systemctl start carrel-agent`. The zone gets its octet and node name `s<id>-<node>`, and
+   starts closed. `node_list` shows the node with `"connected": true`.
 5. The admin opens it with `site_access_update`: `mode: "limited"` with the `tenants` it serves,
    or `mode: "open"`.
 
@@ -998,6 +1023,10 @@ reaches its own lab `/24` from its `/24` in the zone, and nothing else. An exit 
 `site_revoke` with `confirm` set to the zone's name ends the zone. Its agent's certificate is
 refused at the next request, and the next reconcile drops its peer and routes on the exit node.
 Its machine records are kept.
+
+A member then places a machine with `machine_create` and `site` set to the zone's name. Its
+address is `10.O.N.10` and up; it has no public SSH port, so the member reaches it from a lab
+machine of the same tenant.
 
 Not done yet (#1648): a public entry for a zone's machines, and placing a machine by capability
 (such as a GPU).

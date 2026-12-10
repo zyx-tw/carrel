@@ -1,0 +1,154 @@
+#!/bin/bash
+# A disposable carrel test site in a nested Proxmox VE VM on anvil (#1648).
+# Run as root on anvil. Phases, each safe to run again:
+#   net   the bridge vmbrt: 10.99.0.0/24 underlay, VLAN 100 198.18.99.0/24 as
+#         the test site's "public" network (install.sh refuses private
+#         ranges; 198.18.0.0/15 is the benchmark range), NAT out of vmbr0
+#   vm    VM 900 carrel-t1, installed by the Proxmox auto-installer
+#   site  carrel <tag> on carrel-t1 by the handbook's Minimal install
+#   site  <tag>: also writes /root/testsite/carrel-root.pw (root account)
+#   down  destroy VM 900 (the bridge stays)
+# Then anvil itself pairs as a lab zone by the handbook's "Add a lab zone",
+# and member.py (beside this script, copied to /root/testsite) signs test
+# members in and calls tools as them. The first run is on #1648.
+set -euo pipefail
+VMID=900 NAME=carrel-t1 IP=10.99.0.11 PUB=198.18.99.10 DIR=/root/testsite
+ISO=/var/lib/vz/template/iso/proxmox-ve_9.3-1.iso AUTO=/var/lib/vz/template/iso/carrel-t1-auto.iso
+mkdir -p $DIR; cd $DIR
+
+net() {
+  cat > /etc/network/interfaces.d/carrel-testsite <<'NET'
+auto vmbrt
+iface vmbrt inet static
+	address 10.99.0.1/24
+	bridge-ports none
+	bridge-stp off
+	bridge-fd 0
+	bridge-vlan-aware yes
+	bridge-vids 2-4094
+	post-up iptables -t nat -C POSTROUTING -s 10.99.0.0/16 -o vmbr0 -j MASQUERADE 2>/dev/null || iptables -t nat -A POSTROUTING -s 10.99.0.0/16 -o vmbr0 -j MASQUERADE
+
+auto vmbrt.100
+iface vmbrt.100 inet static
+	address 198.18.99.1/24
+	post-up iptables -t nat -C POSTROUTING -s 198.18.99.0/24 -o vmbr0 -j MASQUERADE 2>/dev/null || iptables -t nat -A POSTROUTING -s 198.18.99.0/24 -o vmbr0 -j MASQUERADE
+NET
+  ifreload -a
+  sysctl -qw net.ipv4.ip_forward=1
+  ip -br a show vmbrt; ip -br a show vmbrt.100
+}
+
+vm() {
+  [[ -f $ISO ]] || { echo "need $ISO"; exit 1; }
+  [[ -f root.hash ]] || openssl passwd -6 "$(openssl rand -hex 24)" > root.hash
+  cat > answer.toml <<ANS
+[global]
+keyboard = "en-us"
+country = "tw"
+fqdn = "t1.t.carrel.test"
+mailto = "root@localhost"
+timezone = "Asia/Taipei"
+root-password-hashed = "$(cat root.hash)"
+root-ssh-keys = [$(sed 's/.*/"&"/' /root/.ssh/authorized_keys | grep -v '^""$' | paste -sd,)]
+reboot-on-error = false
+
+[network]
+source = "from-answer"
+cidr = "$IP/24"
+dns = "1.1.1.1"
+gateway = "10.99.0.1"
+filter.ID_NET_NAME = "en*"
+
+[disk-setup]
+filesystem = "ext4"
+disk-list = ["sda"]
+lvm.swapsize = 4
+lvm.maxroot = 40
+ANS
+  proxmox-auto-install-assistant validate-answer answer.toml
+  [[ -f $AUTO ]] || proxmox-auto-install-assistant prepare-iso $ISO --fetch-from iso --answer-file answer.toml --output $AUTO
+  qm status $VMID >/dev/null 2>&1 || qm create $VMID --name $NAME --ostype l26 --cpu host --cores 8 --memory 32768 \
+    --scsihw virtio-scsi-single --scsi0 local-lvm:160 --net0 virtio,bridge=vmbrt \
+    --cdrom local:iso/$(basename $AUTO) --boot 'order=scsi0;ide2' --onboot 1 --serial0 socket
+  qm start $VMID 2>/dev/null || true
+  until ssh -o BatchMode=yes -o ConnectTimeout=3 -o StrictHostKeyChecking=accept-new root@$IP pveversion 2>/dev/null; do sleep 15; done
+}
+
+# The handbook's Minimal install, on carrel-t1. Usage: site <tag>.
+# Name carrel.t.carrel.test at the "public" address, a certificate from a
+# CA of this script's own (anvil trusts it), Carrel accounts (no issuer),
+# the agent transport and the pairing listener for star sites.
+site() {
+  tag=${1:?tag}
+  ORIGIN=carrel.t.carrel.test
+  if ! openssl x509 -in ca.pem -noout -ext keyUsage 2>/dev/null | grep -q "Certificate Sign"; then
+    rm -f fullchain.pem
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 \
+      -subj /CN=carrel-test-site-ca -addext basicConstraints=critical,CA:TRUE \
+      -addext keyUsage=critical,keyCertSign,cRLSign -keyout ca.key -out ca.pem 2>/dev/null
+    chmod 600 ca.key
+  fi
+  if ! openssl x509 -in fullchain.pem -noout -ext subjectAltName 2>/dev/null | grep -q "IP Address:$PUB"; then
+    openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=$ORIGIN \
+      -keyout privkey.pem -out origin.csr 2>/dev/null
+    openssl x509 -req -in origin.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 825 \
+      -extfile <(printf 'subjectAltName=DNS:%s,IP:%s\nextendedKeyUsage=serverAuth\n' $ORIGIN $PUB) -out fullchain.pem 2>/dev/null
+    chmod 600 privkey.pem
+  fi
+  cp ca.pem /usr/local/share/ca-certificates/carrel-test-site.crt && update-ca-certificates >/dev/null
+  sed -i "/ $ORIGIN\$/d" /etc/hosts; echo "$PUB $ORIGIN" >> /etc/hosts
+  [[ -f carrel-root.pw ]] || (umask 077; openssl rand -base64 24 | tr -d '\n' > carrel-root.pw)
+  cat > cluster.json <<CL
+{
+  "site": "t",
+  "storage": "local-lvm",
+  "underlay_interface": "vmbr0",
+  "nodes": [{"name": "t1", "address": "$IP"}],
+  "exit_nodes": ["t1"],
+  "agent_nodes": ["t1"],
+  "pairing_listener": true,
+  "public": {"address": "$PUB/24", "gateway": "198.18.99.1", "vlan": 100}
+}
+CL
+  cat > config.json <<CF
+{
+  "origin": "https://$ORIGIN",
+  "domain": "t.carrel.test",
+  "database": "/var/lib/carrel/carrel.db",
+  "site": "t",
+  "public_address": "$PUB",
+  "nodes": [{"name": "t1", "target": "t1"}]
+}
+CF
+  head -1 /root/.ssh/authorized_keys > admin.pub
+  T="ssh -o BatchMode=yes root@$IP"
+  $T "mkdir -p /root/site; sed -i '/ $ORIGIN\$/d' /etc/hosts; echo '$PUB $ORIGIN' >> /etc/hosts"
+  scp -q cluster.json config.json admin.pub fullchain.pem privkey.pem root@$IP:/root/site/
+  $T bash -s "$tag" <<'IN'
+set -euo pipefail
+tag=$1; cd /root/site
+base=https://github.com/zyx-tw/carrel/releases/download/$tag
+[[ -f carrel-$tag-linux-amd64.tar.gz ]] || curl -fsSLO $base/carrel-$tag-linux-amd64.tar.gz
+curl -fsSLO $base/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
+tar xzf carrel-$tag-linux-amd64.tar.gz
+d=carrel-$tag-linux-amd64
+$d/dist/carrel -check-config -config config.json
+CARREL_DRY_RUN=1 $d/scripts/install.sh --site cluster.json --admin-key admin.pub --release $tag --config config.json | tail -1
+$d/scripts/install.sh --site cluster.json --admin-key admin.pub --release $tag --config config.json | tail -3
+live=/var/lib/carrel/certificates/live/_origin
+pct exec 100 -- install -d -o carrel -g carrel -m 0700 /var/lib/carrel/certificates /var/lib/carrel/certificates/live $live
+pct push 100 fullchain.pem $live/fullchain.pem --user carrel --group carrel --perms 0644
+pct push 100 privkey.pem $live/privkey.pem --user carrel --group carrel --perms 0600
+IN
+  $T "pct exec 100 -- /usr/local/bin/carrel -config /etc/carrel/config.json -root-password" < <(cat carrel-root.pw; echo) | grep -o '"state":"[a-z]*"'
+  sleep 5
+  # The gateway takes the placed pair at the next reconcile.
+  $T "carrel tool reconcile_run '{}'" >/dev/null || true
+  for _ in $(seq 40); do curl -sf -m 5 https://$ORIGIN/healthz && break; sleep 15; done; echo
+  curl -s -o /dev/null -w 'mcp %{http_code}\n' -X POST https://$ORIGIN/mcp
+}
+
+down() { qm stop $VMID 2>/dev/null || true; qm destroy $VMID --purge 2>/dev/null || true; rm -f $AUTO; }
+
+"$@"
