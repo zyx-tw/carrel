@@ -234,7 +234,11 @@ func (p *Platform) redeemPairing(ctx context.Context, token, csr, keySHA256, nod
 			// The zone and its name come from the admin's code, never from
 			// the agent; an admin approves it as a separate step.
 			kind = labZoneRequest
-			tx.labZoneNameFree(c.LabZone, "")
+			// A code whose name another zone took since will never pair:
+			// refuse it as a spent token, so the agent stops.
+			if attempt(func() { tx.labZoneNameFree(c.LabZone, "") }) != nil {
+				fail("forbidden", "pairing refused")
+			}
 		}
 		r := D{"id": randomID()[:16], "tenant_n": c.TenantN, "kind": kind, "status": "pending", "actor": c.By,
 			"created_at": time.Now().Unix(), "node": node, "csr": csr, "key_sha256": keySHA256, "pairing_sha256": digest, "redeemed_from": from.String()}

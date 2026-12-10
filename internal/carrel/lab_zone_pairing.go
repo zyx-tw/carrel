@@ -26,8 +26,9 @@ const lastZoneOctet = 63
 // labZoneNameFree fails unless name can be a new lab zone's: a site name
 // no config site and no stored row, in any state, has.
 func (e *Execution) labZoneNameFree(name string, _ string) {
-	if !sitePattern.MatchString(name) {
-		fail("invalid", "A lab zone's name is a site name: lowercase letters, digits and hyphens, at most 32", D{"recovery": "revise_request"})
+	// A letter first, as site_revoke and site_access_update take it.
+	if !sitePattern.MatchString(name) || name[0] < 'a' || name[0] > 'z' {
+		fail("invalid", "A lab zone's name starts with a letter, then lowercase letters, digits and hyphens, at most 32", D{"recovery": "revise_request"})
 	}
 	for _, s := range e.P.configSites() {
 		if s.Name == name {
@@ -105,7 +106,9 @@ func (e *Execution) approveLabZone(dry bool, w, r D) D {
 	// opens may use, holding the key the agent showed.
 	zone := D{"name": name, "kind": "lab_zone", "trust": trustTrusted, "key_sha256": key, "node": nodes[0].Name, "access": siteLimited}
 	if dry {
-		zone["prefix"] = privatePrefix(e.S.peekZoneOctet(e.S.pairedSites(), e.readSiteMarks()))
+		rows, marks := e.S.queryPairedSites(), e.readSiteMarks()
+		zone["prefix"] = privatePrefix(e.S.peekZoneOctet(rows, marks))
+		e.carrelNodeTaken(rows, pairedNodeName(e.S.nextSiteID(rows, marks), nodes[0].Name))
 		r["status"] = "planned_approval"
 		return D{"request": publicRequests([]D{r})[0], "dry_run": true, "site": zone}
 	}
@@ -132,7 +135,7 @@ func (e *Execution) approveLabZone(dry bool, w, r D) D {
 		tx.S.Log(str(w["sub"]), n, "lab_zone_approve", D{"request": r["id"], "site": name, "site_id": id, "prefix": privatePrefix(octet), "key_sha256": key}, "ok")
 		zone["id"], zone["state"], zone["prefix"], zone["node"] = id, siteActive, privatePrefix(octet), carrel
 		out = D{"request": publicRequests([]D{r})[0], "dry_run": false, "site": zone,
-			"next_action": "The zone is closed: open it to tenants with site_access_update."}
+			"next_action": "The zone stays closed until the exit node routes lab zones (#1648); its agent can sign in now."}
 	})
 	e.P.siteMarksChanged()
 	out["site_marks_offsite"] = e.P.siteMarksOffsite()

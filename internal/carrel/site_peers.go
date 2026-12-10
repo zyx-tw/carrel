@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"slices"
 )
 
 // siteKeysKind holds each private site's WireGuard public key, by site id:
@@ -35,6 +36,11 @@ func (p *Platform) recordSiteKey(node, key string) {
 		// A poll never waits for the writer: an operation that holds it may
 		// be waiting for this very agent's job. The next poll tries again.
 		if !p.writer.TryLock() {
+			return
+		}
+		// Under the writer: a revoke may have ended this site since.
+		if !slices.ContainsFunc(p.starSites(siteActive), func(v site) bool { return v.ID == s.ID }) {
+			p.writer.Unlock()
 			return
 		}
 		for _, other := range p.starSites(siteActive) {

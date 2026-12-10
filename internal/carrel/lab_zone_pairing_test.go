@@ -26,6 +26,10 @@ func TestAnAdminPairsALabZone(t *testing.T) {
 	if r := p.Execute(ctx, "site_pair", D{"lab_zone": "anvil"}, person("alice", false)); obj(r["error"])["code"] != "forbidden" {
 		t.Fatal("a member minted a lab zone", r)
 	}
+	// A name site_revoke could not take is refused.
+	if r := p.Execute(ctx, "site_pair", D{"lab_zone": "7anvil"}, root); r["ok"] == true {
+		t.Fatal("a name starting with a digit", r)
+	}
 	// A name a lab site has is refused.
 	if r := p.Execute(ctx, "site_pair", D{"lab_zone": p.configSites()[0].Name}, root); obj(r["error"])["code"] != "conflict" {
 		t.Fatal("a lab site's name", r)
@@ -34,6 +38,8 @@ func TestAnAdminPairsALabZone(t *testing.T) {
 	// each other.
 	private := p.Execute(ctx, "site_pair", D{}, root)
 	minted := p.Execute(ctx, "site_pair", D{"lab_zone": "anvil"}, root)
+	// Another admin's code for the same name.
+	stale := p.Execute(ctx, "site_pair", D{"lab_zone": "anvil"}, person("alice", true))
 	if private["ok"] != true || minted["ok"] != true || minted["replaced_codes"] != 0 {
 		t.Fatal("mint", private, minted)
 	}
@@ -85,6 +91,17 @@ func TestAnAdminPairsALabZone(t *testing.T) {
 	e := p.execution(ctx)
 	if a := e.siteAccessOf("anvil"); a.Mode != siteLimited || len(a.Tenants)+len(a.Groups) != 0 {
 		t.Fatal("not closed", a)
+	}
+	// It stays closed until the exit node routes lab zones.
+	if r := p.Execute(ctx, "site_access_update", D{"site": "anvil", "mode": "open"}, root); obj(r["error"])["code"] != "unavailable" {
+		t.Fatal("opened", r)
+	}
+	if r := p.Execute(ctx, "site_access_update", D{"site": "anvil", "mode": "limited", "tenants": []any{"bob"}}, root); obj(r["error"])["code"] != "unavailable" {
+		t.Fatal("named a tenant", r)
+	}
+	// The other admin's code for that name now pairs nothing, for good.
+	if code, _ := redeem(t, client, srv.URL, D{"token": str(stale["token"]), "csr": testCSR(t, key), "node": "pve3"}); code != 403 {
+		t.Fatalf("a stale zone code: %d", code)
 	}
 	// The name is taken now, in any state.
 	if r := p.Execute(ctx, "site_pair", D{"lab_zone": "anvil"}, root); obj(r["error"])["code"] != "conflict" {

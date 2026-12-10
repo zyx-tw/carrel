@@ -427,9 +427,15 @@ function membersSection(requests, tenants, accounts, reload) {
     const st = h("span.sub.status");
     const approve = h("button.btn.default", {}, "Approve");
     const reject = h("button.btn.outline", {}, "Reject");
-    approve.addEventListener("click", act(approve, st, () => call("request_approve", { request_id: r.id }), reload));
+    const zone = r.kind === "lab_zone";
+    // A lab zone is trusted with every tenant it serves: the admin checks
+    // its name, node and key before approving.
+    approve.addEventListener("click", (e) => {
+      if (zone && !confirm(`Approve lab zone ${r.lab_zone} as trusted? Node ${r.node}, key SHA-256 ${r.key_sha256}.`)) return;
+      act(approve, st, () => call("request_approve", { request_id: r.id }), reload)(e);
+    });
     reject.addEventListener("click", act(reject, st, () => call("request_reject", { request_id: r.id }), reload));
-    const what = r.kind === "quota" ? `${r.dimension} ${r.amount}` : r.name || r.port || r.kind;
+    const what = r.kind === "quota" ? `${r.dimension} ${r.amount}` : zone ? `lab zone ${r.lab_zone} (node ${r.node}, key ${r.key_sha256})` : r.name || r.port || r.kind;
     return h("div.row", h("div.grow", h("div.name", `${slugs[r.tenant_n] || "?"} asks for ${what}`), h("div.sub", r.reason || "")), st, reject, approve);
   });
   if (accounts) return accountsSection(accounts, tenants.tenants || [], pending, reload);
