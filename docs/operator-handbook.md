@@ -1006,7 +1006,10 @@ there. The zones and the private sites draw `O` from the same marks, which are n
 1. Install the host as a private site, steps 1 to 3 of "Install a private site", with its
    prerequisites and the VM template: the site file has `"private": true`.
 2. An admin mints the code with `site_pair` and `lab_zone` set to the zone's name. The name
-   starts with a letter and must not be a site name already, in any state.
+   starts with a letter and must not be a site name already, in any state. Name a zone by its
+   place and the next letter, as cloud zones are: the second cluster in B09 is `b09-b`, the next
+   one `b09-c`, and another place takes its own prefix, such as `ec3-a`. Not a host's nickname:
+   what kind of zone it is lives in its attributes. A zone cannot be renamed later.
 3. Run `-pair` on the node, as in step 4 of "Install a private site". It waits for step 4.
 4. The admin finds the request with `request_list`, checks it with `request_approve` and
    `dry_run: true`, then approves it. `-pair` then finishes: start the agent with
