@@ -106,6 +106,21 @@ func (s *Store) insertPairedSite(kind string, tenant int, state, name, prefix st
 	return int(id), err
 }
 
+// starNodes checks a star site's nodes, a lab zone's or a private site's,
+// and returns them as stored.
+func starNodes(name string, nodes []NodeConfig) ([]NodeConfig, error) {
+	return pairedNodes(siteKindPrivate, name, nodes)
+}
+
+// insertLabZone writes an active lab zone's row (#1648): stored as a star
+// row with the lab zone's attributes. It runs inside the approval's
+// transaction.
+func (s *Store) insertLabZone(id, tenant int, name, prefix string, nodes []NodeConfig) error {
+	_, err := s.q.ExecContext(context.Background(), `INSERT INTO paired_sites(id,kind,tenant,state,name,prefix,nodes,attributes) VALUES(?,?,?,?,?,?,?,?)`,
+		id, siteKindPrivate, tenant, siteActive, name, prefix, string(encoded(nodes)), labZoneAttributes)
+	return err
+}
+
 // pairedNodes checks a site's nodes and returns them as stored.
 func pairedNodes(kind, name string, nodes []NodeConfig) ([]NodeConfig, error) {
 	stored, seen := []NodeConfig{}, map[string]bool{}

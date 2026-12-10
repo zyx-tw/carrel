@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"slices"
 )
 
 // siteKeysKind holds each private site's WireGuard public key, by site id:
@@ -11,21 +12,22 @@ import (
 // own private key; carrel never holds one.
 const siteKeysKind = "site_keys"
 
-// recordSiteKey keeps the key a private site's agent reports. Only an
-// active private site's node may set it, and only a well formed key; a key
-// another site already uses is refused, since 2 peers cannot share one.
+// recordSiteKey keeps the key a star site's agent reports: a private
+// site's or a lab zone's (#1648). Only an active star site's node may set
+// it, and only a well formed key; a key another site already uses is
+// refused, since 2 peers cannot share one.
 func (p *Platform) recordSiteKey(node, key string) {
 	if !wgKey.MatchString(key) {
 		return
 	}
-	for _, s := range p.privateSites(siteActive) {
+	for _, s := range p.starSites(siteActive) {
 		if !s.has(node) {
 			continue
 		}
 		if str(p.Store.SiteGet(siteKeysKind, str(s.ID))["key"]) == key {
 			return
 		}
-		for _, other := range p.privateSites(siteActive) {
+		for _, other := range p.starSites(siteActive) {
 			if other.ID != s.ID && str(p.Store.SiteGet(siteKeysKind, str(other.ID))["key"]) == key {
 				slog.Warn("site_key_taken", "site", s.Name)
 				return
@@ -36,7 +38,12 @@ func (p *Platform) recordSiteKey(node, key string) {
 		if !p.writer.TryLock() {
 			return
 		}
-		for _, other := range p.privateSites(siteActive) {
+		// Under the writer: a revoke may have ended this site since.
+		if !slices.ContainsFunc(p.starSites(siteActive), func(v site) bool { return v.ID == s.ID }) {
+			p.writer.Unlock()
+			return
+		}
+		for _, other := range p.starSites(siteActive) {
 			if other.ID != s.ID && str(p.Store.SiteGet(siteKeysKind, str(other.ID))["key"]) == key {
 				p.writer.Unlock()
 				slog.Warn("site_key_taken", "site", s.Name)

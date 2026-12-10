@@ -33,8 +33,11 @@ type pairingCode struct {
 	By        string  `json:"by"`
 	CreatedAt float64 `json:"created_at"`
 	ExpiresAt float64 `json:"expires_at"`
-	SHA256    string  `json:"sha256"`
-	TenantN   int     `json:"tenant_n"`
+	// LabZone names the lab zone an admin pairs (#1648), set at mint and
+	// never by the agent; "" for a member's private site.
+	LabZone string `json:"lab_zone,omitempty"`
+	SHA256  string `json:"sha256"`
+	TenantN int    `json:"tenant_n"`
 }
 
 // pairingDigest is the stored form of a pairing token.
@@ -72,11 +75,13 @@ func (s *Store) dropExpiredCodes() {
 	}
 }
 
-// dropCodesOf removes tenant n's codes and says how many there were.
-func (s *Store) dropCodesOf(n int) int {
+// dropCodesOf removes tenant n's codes for one target, its private site
+// ("") or a lab zone, and says how many there were: a zone's code and a
+// private site's never replace each other.
+func (s *Store) dropCodesOf(n int, zone string) int {
 	dropped := 0
 	for _, c := range s.pairingCodes() {
-		if c.TenantN == n {
+		if c.TenantN == n && c.LabZone == zone {
 			s.SiteRemove(pairingCodeKind, c.SHA256)
 			dropped++
 		}
@@ -117,7 +122,10 @@ func (s *Store) takePairingCode(token string) (pairingCode, bool) {
 // tenant pairs, and a member has 1 private site (PLAN 8.4, decided
 // 2026-11-30); minting again replaces the code not yet redeemed.
 func (e *Execution) SitePair(tool string, a, w, t D) D {
-	dry, n := boolean(a["dry_run"]), integer(t["n"])
+	dry, n, zone := boolean(a["dry_run"]), integer(t["n"]), str(a["lab_zone"])
+	if zone != "" && !boolean(w["admin"]) {
+		fail("forbidden", "Only an admin pairs a lab zone", D{"recovery": "revise_request"})
+	}
 	if !strings.HasPrefix(str(t["subject"]), "user:") {
 		fail("forbidden", "A private site pairs with your personal tenant only", D{"recovery": "revise_request"})
 	}
@@ -127,18 +135,22 @@ func (e *Execution) SitePair(tool string, a, w, t D) D {
 			// An expired code pairs nothing, so it is not counted.
 			if !dry {
 				tx.S.dropExpiredCodes()
-				count = tx.S.dropCodesOf(n)
+				count = tx.S.dropCodesOf(n, zone)
 				return
 			}
 			for _, c := range tx.S.pairingCodes() {
-				if c.TenantN == n && c.ExpiresAt > now() {
+				if c.TenantN == n && c.LabZone == zone && c.ExpiresAt > now() {
 					count++
 				}
 			}
 		})
 		return D{"dry_run": dry, "cancelled": count}
 	}
-	e.privateSiteAllowance(n)
+	if zone == "" {
+		e.privateSiteAllowance(n)
+	} else {
+		e.labZoneNameFree(zone, "")
+	}
 	if e.P.Config.PairingURL == "" || !e.P.pairingOn.Load() {
 		fail("unavailable", "Pairing is not set up on this control plane", D{"recovery": "contact_administrator"})
 	}
@@ -151,11 +163,11 @@ func (e *Execution) SitePair(tool string, a, w, t D) D {
 		return D{"dry_run": true, "expires_in_seconds": pairingCodeTTL}
 	}
 	token := newPairingToken()
-	c := pairingCode{By: str(w["sub"]), CreatedAt: now(), ExpiresAt: now() + pairingCodeTTL, SHA256: pairingDigest(token), TenantN: n}
+	c := pairingCode{By: str(w["sub"]), CreatedAt: now(), ExpiresAt: now() + pairingCodeTTL, SHA256: pairingDigest(token), TenantN: n, LabZone: zone}
 	var replaced int
 	e.Transaction(func(tx *Execution) {
 		tx.S.dropExpiredCodes()
-		replaced = tx.S.dropCodesOf(n)
+		replaced = tx.S.dropCodesOf(n, zone)
 		var row D
 		must(json.Unmarshal(encoded(c), &row))
 		tx.S.SitePut(pairingCodeKind, c.SHA256, row)
@@ -215,9 +227,24 @@ func (p *Platform) redeemPairing(ctx context.Context, token, csr, keySHA256, nod
 		if t == nil || t["status"] != "active" || !strings.HasPrefix(str(t["subject"]), "user:") {
 			fail("forbidden", "pairing refused")
 		}
-		tx.privateSiteAllowance(c.TenantN)
-		r := D{"id": randomID()[:16], "tenant_n": c.TenantN, "kind": privateSiteRequest, "status": "pending", "actor": c.By,
+		kind := privateSiteRequest
+		if c.LabZone == "" {
+			tx.privateSiteAllowance(c.TenantN)
+		} else {
+			// The zone and its name come from the admin's code, never from
+			// the agent; an admin approves it as a separate step.
+			kind = labZoneRequest
+			// A code whose name another zone took since will never pair:
+			// refuse it as a spent token, so the agent stops.
+			if attempt(func() { tx.labZoneNameFree(c.LabZone, "") }) != nil {
+				fail("forbidden", "pairing refused")
+			}
+		}
+		r := D{"id": randomID()[:16], "tenant_n": c.TenantN, "kind": kind, "status": "pending", "actor": c.By,
 			"created_at": time.Now().Unix(), "node": node, "csr": csr, "key_sha256": keySHA256, "pairing_sha256": digest, "redeemed_from": from.String()}
+		if c.LabZone != "" {
+			r["lab_zone"] = c.LabZone
+		}
 		tx.Put("requests", r["id"], c.TenantN, r)
 		tx.S.Log(c.By, c.TenantN, "site_pair_redeem", D{"request": r["id"], "node": node, "from": from.String()}, "ok")
 		out = redeemAnswer(r, t)
@@ -234,7 +261,7 @@ func redeemAnswer(r, t D) D {
 // key, while its request is pending, or nil.
 func redeemedAs(s *Store, digest, keySHA256 string) D {
 	for _, r := range s.Objects("requests") {
-		if r["kind"] == privateSiteRequest && r["status"] == "pending" && secureEqual(str(r["pairing_sha256"]), digest) && secureEqual(str(r["key_sha256"]), keySHA256) {
+		if pairingRequest(r) && r["status"] == "pending" && secureEqual(str(r["pairing_sha256"]), digest) && secureEqual(str(r["key_sha256"]), keySHA256) {
 			return redeemAnswer(r, s.TenantN(integer(r["tenant_n"])))
 		}
 	}

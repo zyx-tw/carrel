@@ -9,9 +9,6 @@ import (
 	"time"
 )
 
-// labZoneAttributes is the attributes column of a lab zone (#1648).
-const labZoneAttributes = `{"placement":"access","link":"star","trust":"trusted"}`
-
 // labZoneFixture has a lab zone "zone" (a private row with the lab zone's
 // attributes, octet 5, paired by alice) in state, with a machine of alice
 // and one of bob on its node, beside alice's lab machine.
