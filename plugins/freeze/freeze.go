@@ -62,6 +62,9 @@ type server struct {
 	// another site may freeze into the same datastore, and its backups are
 	// not this plugin's to remove.
 	site string
+	// aliases are former names of the site (#1688): backups noted under
+	// them are still this site's.
+	aliases []string
 	// problem says why the plugin cannot run here, or "".
 	problem string
 	// verifyWait is how long to wait for the backup server to verify a backup.
@@ -791,7 +794,7 @@ func NewServer() pluginpb.PluginServer { return newServer() }
 func newServer() *server {
 	s := &server{runs: store{dir: os.Getenv("STATE_DIRECTORY")}, now: time.Now,
 		storage:      strings.TrimSpace(os.Getenv("CARREL_BACKUP_STORAGE")),
-		guestStorage: strings.TrimSpace(os.Getenv("CARREL_GUEST_STORAGE")), site: strings.TrimSpace(os.Getenv("CARREL_SITE")),
+		guestStorage: strings.TrimSpace(os.Getenv("CARREL_GUEST_STORAGE")), site: strings.TrimSpace(os.Getenv("CARREL_SITE")), aliases: siteAliases(os.Getenv("CARREL_SITE_ALIASES")),
 		verifyWait: defaultVerifyWait}
 	for _, f := range strings.Split(os.Getenv("CARREL_FORMER_BACKUP_STORAGES"), ",") {
 		if f = strings.TrimSpace(f); f != "" && f != s.storage {
@@ -857,5 +860,28 @@ var sitePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 
 // notePrefix starts the notes of every backup a freeze of this site makes.
 func (s *server) notePrefix() string { return freezeNote + s.site + " " }
+
+// ownNotes reports whether notes start with this site's freeze prefix,
+// under its name or a former one (#1688).
+func (s *server) ownNotes(notes string) bool {
+	for _, name := range append([]string{s.site}, s.aliases...) {
+		if strings.HasPrefix(notes, freezeNote+name+" ") {
+			return true
+		}
+	}
+	return false
+}
+
+// siteAliases reads CARREL_SITE_ALIASES: former names of this site, comma
+// separated (#1688).
+func siteAliases(v string) []string {
+	out := []string{}
+	for _, a := range strings.Split(v, ",") {
+		if a = strings.TrimSpace(a); a != "" {
+			out = append(out, a)
+		}
+	}
+	return out
+}
 
 var backupVolume = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]*:backup/[A-Za-z0-9_./:+-]+$`)

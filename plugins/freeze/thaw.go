@@ -80,7 +80,7 @@ func (s *server) ownBackup(b *backup, note string) bool {
 	if note != "" {
 		return strings.HasPrefix(notes, freezeNote) && notes == note
 	}
-	return strings.HasPrefix(notes, s.notePrefix())
+	return s.ownNotes(notes)
 }
 
 // volumeOK checks a backup volume and returns the storage it is on: the
@@ -574,6 +574,9 @@ func (s *server) sweep(ctx context.Context, req *pluginpb.StartRequest) (*plugin
 	keep := slices.Clone(p.Keep)
 	for _, k := range p.KeepKeys {
 		keep = append(keep, s.notePrefix()+k)
+		for _, a := range s.aliases {
+			keep = append(keep, freezeNote+a+" "+k)
+		}
 	}
 	orphans, removed, failed, pending := []string{}, []string{}, []string{}, []string{}
 	for i := range list {
@@ -581,7 +584,7 @@ func (s *server) sweep(ctx context.Context, req *pluginpb.StartRequest) (*plugin
 		notes := strings.TrimSpace(b.Notes)
 		// Another site's backups, and those without a site, are never this
 		// sweep's: only the record that names one removes it.
-		if !strings.HasPrefix(notes, s.notePrefix()) || slices.Contains(keep, notes) || slices.Contains(p.KeepVolids, b.Volid) || !backupVolume.MatchString(b.Volid) {
+		if !s.ownNotes(notes) || slices.Contains(keep, notes) || slices.Contains(p.KeepVolids, b.Volid) || !backupVolume.MatchString(b.Volid) {
 			continue
 		}
 		orphans = append(orphans, b.Volid)

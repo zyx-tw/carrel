@@ -144,6 +144,20 @@ def site_name():
     return name
 
 
+def site_aliases():
+    # Former names of this site (#1688): notes written under them stay the
+    # site's own, so a rename keeps its backups.
+    try:
+        names = json.loads(SITE.read_text()).get("site_aliases", [])
+    except (OSError, ValueError, AttributeError):
+        names = []
+    if not isinstance(names, list) or not all(
+        isinstance(n, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,31}", n) for n in names
+    ):
+        raise SystemExit(f'{SITE} has a "site_aliases" that is not a list of lower-case DNS labels')
+    return names
+
+
 def pvesh_storages():
     out = subprocess.run(["pvesh", "get", "/storage", "--output-format", "json"], text=True, capture_output=True,
                          check=True).stdout
@@ -369,6 +383,7 @@ def provision(args):
                 ("CARREL_FORMER_BACKUP_STORAGES", ",".join(former)),
                 ("CARREL_GUEST_STORAGE", guest),
                 ("CARREL_SITE", site),
+                ("CARREL_SITE_ALIASES", ",".join(site_aliases())),
                 ("CARREL_TENANT_POOL", POOL),
             )
         ),
