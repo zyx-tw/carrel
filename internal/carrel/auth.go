@@ -444,9 +444,12 @@ func (o *OAuth) authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	state, cookie := random(32), random(32)
-	txn := D{"client": c["client_id"], "name": c["client_name"], "redirect": q.Get("redirect_uri"), "state": q.Get("state"), "challenge": q.Get("code_challenge"), "cookie": digest(cookie)}
+	// The client's challenge is checked here, at /oauth/token; the issuer
+	// gets Carrel's own, so its code is no use without Carrel (#1664).
+	verifier := random(32)
+	txn := D{"client": c["client_id"], "name": c["client_name"], "redirect": q.Get("redirect_uri"), "state": q.Get("state"), "challenge": q.Get("code_challenge"), "verifier": verifier, "cookie": digest(cookie)}
 	o.Store.OAuthPut("state", state, txn, 600)
-	params := url.Values{"client_id": {o.ClientID}, "redirect_uri": {callback}, "response_type": {"code"}, "scope": {strings.Join(scopes, " ")}, "state": {state}, "code_challenge": {str(txn["challenge"])}, "code_challenge_method": {"S256"}}
+	params := url.Values{"client_id": {o.ClientID}, "redirect_uri": {callback}, "response_type": {"code"}, "scope": {strings.Join(scopes, " ")}, "state": {state}, "code_challenge": {challenge(verifier)}, "code_challenge_method": {"S256"}}
 	http.SetCookie(w, &http.Cookie{Name: oauthCookie, Value: cookie, MaxAge: 600, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, Path: "/"})
 	http.Redirect(w, r, o.authorizeURL(params), 302)
 }
@@ -562,8 +565,10 @@ func (o *OAuth) retrySignIn(w http.ResponseWriter, r *http.Request, txn D) {
 	state := random(32)
 	txn["retried"] = true
 	o.Store.OAuthPut("state", state, txn, 600)
+	// Carrel's own pair when the sign-in has one; a sign-in started before
+	// it (#1664) still sends the client's challenge.
 	pkce := str(txn["challenge"])
-	if pkce == "" {
+	if txn["verifier"] != nil {
 		pkce = challenge(str(txn["verifier"]))
 	}
 	params := url.Values{"client_id": {o.ClientID}, "redirect_uri": {o.Origin + "/oauth/callback"}, "response_type": {"code"}, "scope": {strings.Join(scopes, " ")}, "state": {state}, "code_challenge": {pkce}, "code_challenge_method": {"S256"}, "prompt": {"login"}}
@@ -627,22 +632,23 @@ func (o *OAuth) revoke(w http.ResponseWriter, r *http.Request, client D) {
 	q := r.PostForm
 	cid := q.Get("client_id")
 	token := q.Get("token")
-	txn := o.Store.OAuthGet("refresh", digest(token))
+	kind, txn, upstream := o.refreshGrant(token)
 	if txn != nil && txn["client"] == cid {
 		// A provider that publishes no revocation endpoint has nothing to
 		// revoke upstream; the local record still goes.
 		if _, ok := o.endpoints.lookup(o.Issuer, "revocation_endpoint"); !ok {
-			o.Store.OAuthPop("refresh", digest(token))
+			o.Store.OAuthPop(kind, digest(token))
 			o.forget(token)
 			jsonResponse(w, 200, D{})
 			return
 		}
-		_, status, err := o.upstream(r.Context(), "revocation_endpoint", url.Values{"client_id": {o.ClientID}, "token": {token}, "token_type_hint": {"refresh_token"}})
+		// The issuer's token, never the Carrel one it stands for (#1664).
+		_, status, err := o.upstream(r.Context(), "revocation_endpoint", url.Values{"client_id": {o.ClientID}, "token": {upstream}, "token_type_hint": {"refresh_token"}})
 		if err != nil || status != 200 {
 			oauthError(w, "temporarily_unavailable", 503)
 			return
 		}
-		o.Store.OAuthPop("refresh", digest(token))
+		o.Store.OAuthPop(kind, digest(token))
 	}
 	o.forget(token)
 	jsonResponse(w, 200, D{})
@@ -676,10 +682,9 @@ func (o *OAuth) exchange(w http.ResponseWriter, r *http.Request, client D, resou
 			return
 		}
 		body.Set("code", code)
-		body.Set("code_verifier", verifier)
+		body.Set("code_verifier", fallback(txn, "verifier", verifier).(string))
 		body.Set("redirect_uri", callback)
 	case "refresh_token":
-		kind = "refresh"
 		token := q.Get("refresh_token")
 		key = digest(token)
 		if tokens := o.replayed(key, cid); tokens != nil {
@@ -687,12 +692,13 @@ func (o *OAuth) exchange(w http.ResponseWriter, r *http.Request, client D, resou
 			jsonResponse(w, 200, tokens)
 			return
 		}
-		txn = o.Store.OAuthGet(kind, key)
+		var upstream string
+		kind, txn, upstream = o.refreshGrant(token)
 		if txn == nil || txn["client"] != cid {
 			oauthError(w, "invalid_grant", 400)
 			return
 		}
-		body.Set("refresh_token", token)
+		body.Set("refresh_token", upstream)
 	default:
 		oauthError(w, "unsupported_grant_type", 400)
 		return
@@ -748,11 +754,14 @@ func (o *OAuth) exchange(w http.ResponseWriter, r *http.Request, client D, resou
 		oauthError(w, "temporarily_unavailable", 503)
 		return
 	}
+	// The client gets a Carrel token for the issuer's (#1664), a new one
+	// whenever the issuer sends one; the one it presented then goes.
+	issued := ""
 	o.Store.Transaction(func(tx *Store) {
 		if refresh != "" {
-			tx.OAuthPut("refresh", digest(refresh), D{"client": cid, "offline": offline}, ttl)
+			issued = issueGrant(tx, cid, refresh, offline, ttl)
 		}
-		if grant == "authorization_code" || (refresh != "" && refresh != body.Get("refresh_token")) {
+		if grant == "authorization_code" || refresh != "" {
 			tx.Exec("DELETE FROM oauth WHERE kind=? AND id=?", kind, key)
 		}
 		duration := clientTTL
@@ -761,7 +770,10 @@ func (o *OAuth) exchange(w http.ResponseWriter, r *http.Request, client D, resou
 		}
 		tx.OAuthPut("client", cid, client, duration)
 	})
-	if grant == "refresh_token" && refresh != "" && refresh != body.Get("refresh_token") {
+	if issued != "" {
+		tokens["refresh_token"] = issued
+	}
+	if grant == "refresh_token" && issued != "" {
 		o.remember(key, cid, tokens)
 	}
 	w.Header().Set("Pragma", "no-cache")
