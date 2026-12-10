@@ -652,13 +652,18 @@ func (o *OAuth) revoke(w http.ResponseWriter, r *http.Request, client D) {
 	kind, txn, upstream := o.refreshGrant(token)
 	// A token rotated within the grace window stands for its successor,
 	// which a refresh may still replay: revoke that one (#1664).
-	target := token
-	if txn == nil {
-		if replayed := o.replayed(digest(token), cid); replayed != nil {
-			target = str(replayed["refresh_token"])
-			kind, txn, upstream = o.refreshGrant(target)
+	// It may have rotated again since: follow the chain to the live one.
+	target, seen := token, []string{}
+	for i := 0; txn == nil && i < 8; i++ {
+		replayed := o.replayed(digest(target), cid)
+		if replayed == nil {
+			break
 		}
+		seen = append(seen, target)
+		target = str(replayed["refresh_token"])
+		kind, txn, upstream = o.refreshGrant(target)
 	}
+
 	if txn != nil && txn["client"] == cid {
 		// A provider that publishes no revocation endpoint has nothing to
 		// revoke upstream; the local record still goes.
@@ -666,6 +671,9 @@ func (o *OAuth) revoke(w http.ResponseWriter, r *http.Request, client D) {
 			o.Store.OAuthPop(kind, digest(target))
 			o.forget(token)
 			o.forget(target)
+			for _, t := range seen {
+				o.forget(t)
+			}
 			jsonResponse(w, 200, D{})
 			return
 		}
@@ -679,6 +687,9 @@ func (o *OAuth) revoke(w http.ResponseWriter, r *http.Request, client D) {
 	}
 	o.forget(token)
 	o.forget(target)
+	for _, t := range seen {
+		o.forget(t)
+	}
 	jsonResponse(w, 200, D{})
 	return
 }
@@ -802,9 +813,10 @@ func (o *OAuth) exchange(w http.ResponseWriter, r *http.Request, client D, resou
 		// A legacy token the issuer did not replace is wrapped as it is, so
 		// the raw one stops working here.
 		if refresh == "" && kind == "refresh" {
-			refresh = body.Get("refresh_token")
-			if ttl <= 0 && !offline {
-				ttl = 1800
+			// The same token keeps its own deadline, or none.
+			refresh, ttl = body.Get("refresh_token"), 0
+			if rows := tx.Rows("SELECT expires FROM oauth WHERE kind=? AND id=?", kind, key); len(rows) > 0 && num(rows[0]["expires"]) > 0 {
+				ttl = max(1, int(num(rows[0]["expires"]))-int(time.Now().Unix()))
 			}
 		}
 		if refresh != "" {

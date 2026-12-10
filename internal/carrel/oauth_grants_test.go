@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 // grantIssuer is an issuer that rotates refresh tokens: each refresh gets
@@ -231,5 +232,45 @@ func TestARetriedSignInKeepsCarrelsChallenge(t *testing.T) {
 	}
 	if again.Query().Get("code_challenge") != challenge(upstreamVerifier(cookie.Value)) {
 		t.Fatal("the retry sent another challenge", again.Query().Get("code_challenge"))
+	}
+}
+
+// #1664: after 2 rotations within the grace window, revoking the oldest
+// token still reaches the live one.
+func TestRevokingFollowsRotationsToTheLiveGrant(t *testing.T) {
+	o, _ := grantFixture(t)
+	o.Store.OAuthPut("refresh", digest("UPSTREAM-legacy"), D{"client": "desktop", "offline": true}, 0)
+	refresh := func(token string) *httptest.ResponseRecorder {
+		return authRequest(o, "/oauth/token", url.Values{"client_id": {"desktop"}, "grant_type": {"refresh_token"}, "refresh_token": {token}})
+	}
+	a := refreshOf(t, refresh("UPSTREAM-legacy"))
+	b := refreshOf(t, refresh(a))
+	c := refreshOf(t, refresh(b))
+	if w := authRequest(o, "/oauth/revoke", url.Values{"client_id": {"desktop"}, "token": {a}}); w.Code != 200 {
+		t.Fatal(w.Code, w.Body)
+	}
+	if o.Store.OAuthGet(grantKind, digest(c)) != nil || refresh(c).Code != 400 || refresh(a).Code != 400 {
+		t.Fatal("the live grant survived")
+	}
+}
+
+// #1664: a legacy token the issuer does not replace keeps its deadline,
+// or none, when it is wrapped.
+func TestAWrappedLegacyTokenKeepsItsDeadline(t *testing.T) {
+	for _, ttl := range []int{0, 120} {
+		p, _ := fixture(t)
+		p.Store.OAuthPut("client", "desktop", D{"client_id": "desktop"}, 0)
+		p.Store.OAuthPut("refresh", digest("UPSTREAM-legacy"), D{"client": "desktop", "offline": true}, ttl)
+		issuer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			jsonResponse(w, 200, D{"access_token": "access", "scope": "openid offline_access"})
+		}))
+		o := &OAuth{Store: p.Store, Origin: "https://carrel.test", Issuer: issuer.URL, ClientID: "carrel-mcp", HTTP: issuer.Client(), Verifier: testVerifier{who: person("alice", false)}}
+		token := refreshOf(t, authRequest(o, "/oauth/token", url.Values{"client_id": {"desktop"}, "grant_type": {"refresh_token"}, "refresh_token": {"UPSTREAM-legacy"}}))
+		issuer.Close()
+		rows := p.Store.Rows("SELECT expires FROM oauth WHERE kind=? AND id=?", grantKind, digest(token))
+		exp := int(num(rows[0]["expires"]))
+		if ttl == 0 && exp != 0 || ttl > 0 && (exp == 0 || exp > int(time.Now().Unix())+ttl) {
+			t.Fatal("ttl", ttl, "became expiry", exp)
+		}
 	}
 }
