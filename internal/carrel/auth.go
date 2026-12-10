@@ -182,6 +182,9 @@ type OAuth struct {
 	local    *localIssuer
 	locks    [64]sync.Mutex
 	replayMu sync.Mutex
+	// fetchMu guards the minute's metadata document fetches (oauth_cimd.go).
+	fetchMu                        sync.Mutex
+	fetchMinute, fetchesThisMinute int64
 	replay   map[string]rotated
 }
 
@@ -375,7 +378,7 @@ func (o *OAuth) protectedResource(w http.ResponseWriter, path string) {
 	jsonResponse(w, 200, D{"resource": resource, "authorization_servers": []string{server}, "scopes_supported": scopes, "bearer_methods_supported": []string{"header"}})
 }
 func (o *OAuth) serverMetadata(w http.ResponseWriter) {
-	jsonResponse(w, 200, D{"issuer": o.Origin, "authorization_endpoint": o.Origin + "/oauth/authorize", "token_endpoint": o.Origin + "/oauth/token", "registration_endpoint": o.Origin + "/oauth/register", "revocation_endpoint": o.Origin + "/oauth/revoke", "revocation_endpoint_auth_methods_supported": clientAuthMethods, "response_types_supported": []string{"code"}, "grant_types_supported": []string{"authorization_code", "refresh_token"}, "code_challenge_methods_supported": []string{"S256"}, "token_endpoint_auth_methods_supported": clientAuthMethods, "authorization_response_iss_parameter_supported": true, "scopes_supported": scopes})
+	jsonResponse(w, 200, D{"issuer": o.Origin, "authorization_endpoint": o.Origin + "/oauth/authorize", "token_endpoint": o.Origin + "/oauth/token", "registration_endpoint": o.Origin + "/oauth/register", "revocation_endpoint": o.Origin + "/oauth/revoke", "revocation_endpoint_auth_methods_supported": clientAuthMethods, "response_types_supported": []string{"code"}, "grant_types_supported": []string{"authorization_code", "refresh_token"}, "code_challenge_methods_supported": []string{"S256"}, "token_endpoint_auth_methods_supported": clientAuthMethods, "authorization_response_iss_parameter_supported": true, "client_id_metadata_document_supported": true, "scopes_supported": scopes})
 }
 func (o *OAuth) register(w http.ResponseWriter, r *http.Request) {
 	o.locks[0].Lock()
@@ -433,7 +436,7 @@ func (o *OAuth) authorize(w http.ResponseWriter, r *http.Request) {
 		oauthError(w, "invalid_request", 400)
 		return
 	}
-	c := o.Store.OAuthGet("client", q.Get("client_id"))
+	c := o.oauthClient(r.Context(), q.Get("client_id"), true)
 	if c == nil || !contains(c["redirect_uris"], q.Get("redirect_uri")) {
 		oauthError(w, "invalid_client", 400)
 		return
@@ -615,7 +618,7 @@ func (o *OAuth) withClient(w http.ResponseWriter, r *http.Request, next func(cli
 	hash := sha256.Sum256([]byte(cid))
 	o.locks[int(hash[0])%len(o.locks)].Lock()
 	defer o.locks[int(hash[0])%len(o.locks)].Unlock()
-	client := o.Store.OAuthGet("client", cid)
+	client := o.oauthClient(r.Context(), cid, false)
 	if client == nil || !clientAuthenticated(client, secret, basic) {
 		// RFC 6749 5.2: a client that tried Basic gets 401 and a challenge.
 		if basic {
@@ -829,7 +832,13 @@ func (o *OAuth) exchange(w http.ResponseWriter, r *http.Request, client D, resou
 		if offline {
 			duration = 0
 		}
-		tx.OAuthPut("client", cid, client, duration)
+		// A metadata document's client stays its document's, kept in its
+		// cache, not as a registration.
+		if client["metadata_document"] == true {
+			keepMetadataClient(tx, client, offline)
+		} else {
+			tx.OAuthPut("client", cid, client, duration)
+		}
 	})
 	if issued != "" {
 		tokens["refresh_token"] = issued
