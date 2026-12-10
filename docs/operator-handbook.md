@@ -1045,6 +1045,11 @@ Not done yet (#1648): a public entry for a zone's machines, and placing a machin
 1. Upgrade the control plane first, with `deploy-go.py --host <first exit node> --release vX.Y.Z`.
 2. Then upgrade each site's node programs, agents and plugins, one site at a time. Check
    `node_list` for `stale_nodes` before the next site.
+   - A private site or a lab zone node: on the node, run `install.sh` again with its site file
+     and the new release, as when it was installed:
+     `install.sh --site /etc/carrel/site.json --agent-archive carrel-vX.Y.Z-linux-amd64.tar.gz
+     --agent-sha256 <hex>`. On a paired node it restarts the agent (#1692). Then check that
+     `node_list` shows the node's agent on the new release.
 
 A control plane serves its own agent protocol version and the one before it (#561). So an agent
 one release behind keeps working while its site waits, and a site must not skip a release of the
