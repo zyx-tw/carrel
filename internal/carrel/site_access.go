@@ -126,11 +126,6 @@ func (e *Execution) SiteAccessSet(a D) D {
 		}
 		r.Groups = []string{}
 	}
-	// A lab zone takes no tenant until the exit node routes its subnet: a
-	// machine placed there now would be unreachable (#1648).
-	if e.P.labZoneNamed(name) && (r.Mode != siteLimited || len(r.Tenants) > 0) {
-		fail("unavailable", "A lab zone stays closed until the exit node routes lab zones", D{"issue": "zyx-tw/carrel#1648", "recovery": "wait"})
-	}
 	if !dry {
 		e.putSiteAccess(r)
 	}

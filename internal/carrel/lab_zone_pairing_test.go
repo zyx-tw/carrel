@@ -67,9 +67,12 @@ func TestAnAdminPairsALabZone(t *testing.T) {
 	}
 	// The admin's private code still pairs: a zone request is not a private
 	// site's.
-	if code, out := redeem(t, client, srv.URL, D{"token": str(private["token"]), "csr": testCSR(t, key), "node": "pve2"}); code != 202 {
+	code, out = redeem(t, client, srv.URL, D{"token": str(private["token"]), "csr": testCSR(t, key), "node": "pve2"})
+	if code != 202 {
 		t.Fatalf("the admin's private redeem: %d %s", code, out)
 	}
+	var privateFiled D
+	must(json.Unmarshal(out, &privateFiled))
 
 	// A rule left from an earlier site of that name must not open the zone.
 	p.Store.SitePut(siteAccessKind, "anvil", D{"site": "anvil", "mode": siteOpen, "tenants": []any{bob}})
@@ -100,11 +103,13 @@ func TestAnAdminPairsALabZone(t *testing.T) {
 	if marks.NextSiteID != zone.ID+1 || marks.NextOctet != want+1 || integer(p.Store.SiteGet(privatePoolKind, privatePoolID)["next"]) != want+1 {
 		t.Fatal("marks", marks, p.Store.SiteGet(privatePoolKind, privatePoolID))
 	}
-	// It stays closed until the exit node routes lab zones.
-	if r := p.Execute(ctx, "site_access_update", D{"site": "anvil", "mode": "open"}, root); obj(r["error"])["code"] != "unavailable" {
-		t.Fatal("opened", r)
+	// The admin's own private site, approved too, for the exit node below.
+	ps := p.Execute(ctx, "request_approve", D{"request_id": privateFiled["request"]}, root)
+	if ps["ok"] != true {
+		t.Fatal("the admin's private site", ps)
 	}
-	if r := p.Execute(ctx, "site_access_update", D{"site": "anvil", "mode": "limited", "tenants": []any{"bob"}}, root); obj(r["error"])["code"] != "unavailable" {
+	// An admin opens it to a tenant.
+	if r := p.Execute(ctx, "site_access_update", D{"site": "anvil", "mode": "limited", "tenants": []any{"bob"}}, root); r["ok"] != true {
 		t.Fatal("named a tenant", r)
 	}
 	// The other admin's code for that name now pairs nothing, for good.
@@ -144,6 +149,23 @@ func TestAnAdminPairsALabZone(t *testing.T) {
 	for i, n := range []int{alice, bob} {
 		p.Store.Put("machines", 10300+i, n, D{"vmid": 10300 + i, "tenant_n": n, "node": node})
 	}
+	// The exit node gets the zone's peer under zone_peers, with the
+	// tenants it serves, and site_peers stays the private sites'.
+	privateKey := "QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI="
+	p.recordSiteKey(str(obj(ps["site"])["node"]), privateKey)
+	state := D{}
+	p.execution(ctx).addStarPeers(state)
+	zp := dicts(state["zone_peers"])
+	if len(zp) != 1 || zp[0]["public_key"] != wg || zp[0]["prefix"] != zone.Prefix || !equal(zp[0]["tenants"], []int{min(alice, bob), max(alice, bob)}) {
+		t.Fatal("zone_peers", state["zone_peers"])
+	}
+	// The private site's owner is suspended above, so it has no peer at
+	// all; it must not turn up as a zone either (len(zp) above).
+	for _, sp := range dicts(state["site_peers"]) {
+		if sp["public_key"] == wg {
+			t.Fatal("the zone in site_peers", sp)
+		}
+	}
 	r := p.Execute(ctx, "site_revoke", D{"site": "anvil", "confirm": "anvil"}, root)
 	if r["state"] != siteRevoked || r["machines_kept"] != 2 {
 		t.Fatal("revoke", r)
@@ -153,6 +175,9 @@ func TestAnAdminPairsALabZone(t *testing.T) {
 	}
 	if p.Store.SiteGet(siteKeysKind, strconv.Itoa(zone.ID)) != nil {
 		t.Fatal("the key stayed")
+	}
+	if state := (D{}); attempt(func() { p.execution(ctx).addStarPeers(state) }) != nil || state["zone_peers"] != nil {
+		t.Fatal("a revoked zone kept its peer", state["zone_peers"])
 	}
 }
 

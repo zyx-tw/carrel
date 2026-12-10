@@ -456,17 +456,30 @@ func (p *Platform) reconcileKey(s site) string {
 	return "sent:" + s.Name
 }
 
+// addStarPeers puts the exit node's star peers in the lab state: the
+// private sites' under site_peers, the lab zones' under zone_peers. Each is
+// left out when empty: node-agent reads a missing list as none, and a lab
+// with neither sends what it sent before.
+func (e *Execution) addStarPeers(state D) {
+	peers, keys := e.sitePeers(), map[string]bool{}
+	if len(peers) > 0 {
+		state["site_peers"] = peers
+	}
+	for _, p := range peers {
+		keys[str(p["public_key"])] = true
+	}
+	if zones := e.zonePeers(keys); len(zones) > 0 {
+		state["zone_peers"] = zones
+	}
+}
+
 func (e *Execution) Reconcile() D {
 	// No nodes, nothing to send: a control plane with no machines.
 	if e.P.Config.NoMachines {
 		return D{}
 	}
 	state := e.withoutPrivateMachines(e.S.Desired())
-	// Left out when empty: node-agent reads a missing list as none, and
-	// a lab with no private site sends what it sent before.
-	if peers := e.sitePeers(); len(peers) > 0 {
-		state["site_peers"] = peers
-	}
+	e.addStarPeers(state)
 	state["ports"] = e.labPorts(dicts(state["ports"]))
 	domains := e.labDomains(withFrozenDomains(dicts(state["domains"]), e.S.Objects("domains"), frozenRows(e.S)))
 	for _, d := range domains {
