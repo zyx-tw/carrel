@@ -185,7 +185,7 @@ type OAuth struct {
 	// fetchMu guards the minute's metadata document fetches (oauth_cimd.go).
 	fetchMu                        sync.Mutex
 	fetchMinute, fetchesThisMinute int64
-	replay   map[string]rotated
+	replay                         map[string]rotated
 }
 
 // replayed returns the response already issued for a refresh token rotated
@@ -436,14 +436,16 @@ func (o *OAuth) authorize(w http.ResponseWriter, r *http.Request) {
 		oauthError(w, "invalid_request", 400)
 		return
 	}
-	c := o.oauthClient(r.Context(), q.Get("client_id"), true)
-	if c == nil || !contains(c["redirect_uris"], q.Get("redirect_uri")) {
-		oauthError(w, "invalid_client", 400)
-		return
-	}
+	// The request is checked before its client: a malformed one must not
+	// spend a metadata document fetch (#1663).
 	res := q.Get("resource")
 	if len(q["resource"]) > 1 || q.Get("response_type") != "code" || q.Get("code_challenge_method") != "S256" || !matches(`^[A-Za-z0-9_-]{43}$`, q.Get("code_challenge")) || (res != "" && res != resource && res != resource+"/read-only") || len(q.Get("state")) > 4096 {
 		oauthError(w, "invalid_request", 400)
+		return
+	}
+	c := o.oauthClient(r.Context(), q.Get("client_id"), true)
+	if c == nil || !documentRedirect(c, q.Get("redirect_uri")) {
+		oauthError(w, "invalid_client", 400)
 		return
 	}
 	state, cookie := random(32), random(32)

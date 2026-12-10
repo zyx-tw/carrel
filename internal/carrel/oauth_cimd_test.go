@@ -57,8 +57,11 @@ func TestOAuthReadsClientMetadataDocuments(t *testing.T) {
 	if w := authorize(doc("/hosted", hosted), hosted); w.Code != 302 {
 		t.Fatal("a hosted client's exact address was refused", w.Code, w.Body)
 	}
-	// A redirect the document does not list is refused.
-	if w := authorize(loopback, "http://127.0.0.1:6666/cb"); w.Code != 400 {
+	// A loopback redirect may take another port, not another path.
+	if w := authorize(loopback, "http://127.0.0.1:6666/cb"); w.Code != 302 {
+		t.Fatal("another port", w.Code)
+	}
+	if w := authorize(loopback, "http://127.0.0.1:5555/other"); w.Code != 400 {
 		t.Fatal("an unlisted redirect", w.Code)
 	}
 	// The token endpoint reads the cache and fetches nothing.
@@ -69,5 +72,42 @@ func TestOAuthReadsClientMetadataDocuments(t *testing.T) {
 	}
 	if o.Store.OAuthGet("client", loopback) != nil {
 		t.Fatal("a document's client became a registration")
+	}
+	// Claude Code's own document lists loopback redirects with no port; a
+	// native client takes whichever port is free (RFC 8252 section 7.3).
+	claude := doc("/claude-code", "http://localhost/callback", "http://127.0.0.1/callback")
+	if w := authorize(claude, "http://localhost:54321/callback"); w.Code != 302 {
+		t.Fatal("Claude Code's document was refused", w.Code, w.Body)
+	}
+	for _, bad := range []string{"http://localhost:54321/other", "http://127.0.0.1:54321/callback?x=1", "http://localhost/callback/../x", "https://localhost:54321/callback"} {
+		if w := authorize(claude, bad); w.Code != 400 {
+			t.Fatal("accepted", bad, w.Code)
+		}
+	}
+	// A client that signs its requests is not a public one.
+	docs["/signed"] = string(encoded(D{"client_id": srv.URL + "/signed", "redirect_uris": []any{"http://127.0.0.1:5555/cb"},
+		"token_endpoint_auth_methods_supported": []any{"private_key_jwt"}}))
+	if w := authorize(srv.URL+"/signed", "http://127.0.0.1:5555/cb"); w.Code != 400 {
+		t.Fatal("a private_key_jwt client was taken as public", w.Code)
+	}
+	// A stale document still serves the token endpoint, for codes and
+	// grants already issued; authorize loads it again and sees its new
+	// callbacks.
+	row := o.Store.OAuthGet(oauthMetaKind, digest(loopback))
+	o.Store.OAuthPut(oauthMetaKind, digest(loopback), merge(row, D{"fetched_at": 0}), 600)
+	if o.oauthClient(t.Context(), loopback, false) == nil {
+		t.Fatal("a stale document left the token endpoint")
+	}
+	docs["/loopback"] = string(encoded(D{"client_id": loopback, "client_name": "Agent", "redirect_uris": []any{"http://127.0.0.1:7777/cb2"}}))
+	if w := authorize(loopback, "http://127.0.0.1:5555/cb"); w.Code != 400 {
+		t.Fatal("an old callback outlived its document", w.Code)
+	}
+	if w := authorize(loopback, "http://127.0.0.1:7777/cb2"); w.Code != 302 {
+		t.Fatal("the new callback was refused", w.Code)
+	}
+	// A client kept for an offline grant stays with no end.
+	keepMetadataClient(o.Store, o.Store.OAuthGet(oauthMetaKind, digest(loopback)), true)
+	if rows := o.Store.Rows("SELECT expires FROM oauth WHERE kind=? AND id=?", oauthMetaKind, digest(loopback)); num(rows[0]["expires"]) != 0 {
+		t.Fatal("an offline grant's client expires")
 	}
 }
