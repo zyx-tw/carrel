@@ -49,9 +49,9 @@ tokens, tenant isolation and firewall rules, quota and admission, database schem
 cleanup, DNS and certificates, public ports and addresses, anything the node programs run as root.
 
 - Label the issue and the pull request `risk:high`.
-- A high risk pull request needs a second reviewer before it merges (label `needs-review`).
+- A high risk pull request merges on green CI plus one real run, like any other; the nightly review reads it first and hardest, and files what it finds as `nightly-review` issues.
 - Rate a review finding against today's real tenants and data. A path production cannot reach is
-  noted in the pull request, not filed as a new issue.
+  noted, not filed as a new issue.
 
 ## Labels and milestones
 
