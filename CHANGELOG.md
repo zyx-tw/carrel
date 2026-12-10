@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.63.0](https://github.com/zyx-tw/carrel/compare/v0.62.0...v0.63.0) (2026-12-10)
+
+
+### Features
+
+* **oauth:** accept Client ID Metadata Documents at /oauth ([#1663](https://github.com/zyx-tw/carrel/issues/1663)) ([#1671](https://github.com/zyx-tw/carrel/issues/1671)) ([7aec88a](https://github.com/zyx-tw/carrel/commit/7aec88a7625e460e2f15a7bd3da2669341e7fb47))
+* **sites:** an admin pairs a lab zone ([#1648](https://github.com/zyx-tw/carrel/issues/1648)) ([#1673](https://github.com/zyx-tw/carrel/issues/1673)) ([aa9c606](https://github.com/zyx-tw/carrel/commit/aa9c6063a766086335511b6459d9764609a5d2ae))
+* **sites:** the exit node routes lab zones ([#1648](https://github.com/zyx-tw/carrel/issues/1648)) ([#1675](https://github.com/zyx-tw/carrel/issues/1675)) ([76e0421](https://github.com/zyx-tw/carrel/commit/76e0421b925e5171ff7701b19c2285eb43dd994a))
+* **site:** store a paired site's own attributes (schema 8) ([#1666](https://github.com/zyx-tw/carrel/issues/1666)) ([8c28c2d](https://github.com/zyx-tw/carrel/commit/8c28c2d33eb6cec9da5f3176cbb2b5f47335f239))
+
+
+### Bug fixes
+
+* **oauth:** hand MCP clients Carrel's own refresh tokens ([#1664](https://github.com/zyx-tw/carrel/issues/1664)) ([#1669](https://github.com/zyx-tw/carrel/issues/1669)) ([1029245](https://github.com/zyx-tw/carrel/commit/102924531727ac98cd3860d3a3e3baea747575b7))
+* **site:** give a lab zone the right answers before one exists ([#1651](https://github.com/zyx-tw/carrel/issues/1651)) ([#1668](https://github.com/zyx-tw/carrel/issues/1668)) ([8e06e3f](https://github.com/zyx-tw/carrel/commit/8e06e3ff46aea44ea845627d9f59d53fbb73cc75))
+
 ## [0.62.0](https://github.com/zyx-tw/carrel/compare/v0.61.0...v0.62.0) (2026-12-09)
 
 
