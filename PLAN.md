@@ -101,6 +101,8 @@ Ask your agent for a machine, get an SSH line back, and never touch Proxmox.
 | 2026-12-09 | A lab zone (a second lab-run cluster, such as anvil or a cluster in another building) joins over the same WireGuard star as a private site, with its own `10.<site>.<tenant>.0/24`; no EVPN runs between zones, and zones reach each other by routing. It stays trusted, and any tenant its access rule allows places machines there. This replaces the stretched `10.200.N.0/24` between lab sites of 2026-11-27 (section 8.4) |
 | 2026-12-09 | A site is described by attributes, not by a kind: its organization, who places machines (an access rule or the owner), its link (the cluster's own EVPN or the WireGuard star), trust in both directions, its role (home or member) and its capabilities (CPU, GPU, DPU). A private site, a lab zone and a GPU zone are combinations of them. This folds in the organization and two-way trust of 2026-12-05 (section 8.4, issue #1648, replacing pull request #1477) |
 | 2026-12-10 | Every organization is autonomous for identity: its own issuer or its own Carrel Auth. The main site is a register (name, origin, health and capacity reports, version) and holds no member accounts and no groups for organizations. A claim only proves that a box belongs to a register entry, by binding its report key, and never touches the site's issuer, client or groups. Decided by Loki; the open questions are in #1680 |
+| 2026-12-10 | A zone is named by its place and a letter, as cloud zones are: `b09-a` is the B09 main cluster, `b09-b` the next cluster there (anvil), `b09-c` the one after; another place takes its own prefix, such as `ec3-a`. A nickname is never a zone name, and what kind of zone it is (placement, link, trust) lives in its attributes, not its name. Machine names stay fleet-wide numbers, independent of the zone (anvil is `carrel05`). Decided by Loki; renaming B09's main cluster from `b09` to `b09-a` is its own change |
+| 2026-12-10 | Organizations, decided by Loki on the questions of #1680: the main site signs its own operators in with Carrel Auth and its `root` account, and the carrel-auth Keycloak retires; an operator's `org_create` and a claim code create an entry, with no self-registration; lending (Federation step 4) leaves the plan for now |
 
 ### 1.6 Current core and deferred work
 
@@ -2243,7 +2245,7 @@ of #567 was settled on 2026-11-30:
      members that have none (the sign-in superseded 2026-12-10, #1680).
   3. Joining: a member control plane pairs with the main site. WinLab is the first member.
   4. Lending: an agent at the main site sees the sites of every member that admits it, and a
-     call is passed to the member that owns the site.
+     call is passed to the member that owns the site (left out of the plan 2026-12-10, #1680).
   5. Admin work through MCP: the features of "Turn a feature on" in the operator handbook, which
      need a root shell today.
 
