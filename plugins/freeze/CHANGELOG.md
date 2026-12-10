@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/zyx-tw/carrel/compare/freeze-v0.4.1...freeze-v0.5.0) (2026-12-10)
+
+
+### Features
+
+* **plugins:** backups noted under a former site name stay the site's ([#1688](https://github.com/zyx-tw/carrel/issues/1688)) ([#1691](https://github.com/zyx-tw/carrel/issues/1691)) ([55335b8](https://github.com/zyx-tw/carrel/commit/55335b8c0b560be7584682b3ae22b0d2e8557e84))
+
 ## [0.4.1](https://github.com/NYCU-WinLab/carrel/compare/freeze-v0.4.0...freeze-v0.4.1) (2026-12-04)
 
 
