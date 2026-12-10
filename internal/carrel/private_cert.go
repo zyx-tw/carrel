@@ -185,7 +185,7 @@ func (ca *privateCA) issue(csr string, site int, node string, now time.Time) (st
 // filed, or nil.
 func approvedRequest(s *Store, digest, keySHA256 string) D {
 	for _, r := range s.Objects("requests") {
-		if r["kind"] == privateSiteRequest && r["status"] == "approved" && secureEqual(str(r["pairing_sha256"]), digest) && secureEqual(str(r["key_sha256"]), keySHA256) {
+		if pairingRequest(r) && r["status"] == "approved" && secureEqual(str(r["pairing_sha256"]), digest) && secureEqual(str(r["key_sha256"]), keySHA256) {
 			return r
 		}
 	}
@@ -273,13 +273,15 @@ func (p *Platform) privateCertificate(ctx context.Context, state *tls.Connection
 	// The usable sites only: storedSites drops a row whose carrel node name
 	// a lab node already uses, and the hub knows agents by that name, so a
 	// dropped row signing in would take the lab node's jobs.
-	v, ok := privateSiteOf(p.privateSites(siteActive), id)
+	v, ok := privateSiteOf(p.starSites(siteActive), id)
 	if !ok || len(v.Nodes) != 1 || v.Nodes[0].Name != node {
 		return time.Time{}, false
 	}
 	key := pairingPin(leaf.RawSubjectPublicKeyInfo)
+	// A lab zone's approval sits in the tenant of the admin who paired it,
+	// whose state does not matter here: only the request is read.
 	for _, r := range p.Store.ObjectsContext(ctx, "requests", v.Owner) {
-		if r["kind"] == privateSiteRequest && r["status"] == "approved" && integer(r["site_id"]) == id && secureEqual(str(r["key_sha256"]), key) {
+		if pairingRequest(r) && r["status"] == "approved" && integer(r["site_id"]) == id && secureEqual(str(r["key_sha256"]), key) {
 			return leaf.NotAfter, true
 		}
 	}

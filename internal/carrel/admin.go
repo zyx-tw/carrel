@@ -292,7 +292,10 @@ func (e *Execution) Admin(tool string, a, w D) D {
 		if r["kind"] == siteRequestKind {
 			return e.approveSiteRequest(tool, dry, w, r, t)
 		}
-		if r["kind"] == privateSiteRequest {
+		if r["kind"] == privateSiteRequest || r["kind"] == labZoneRequest {
+			if tool == "request_approve" && r["kind"] == labZoneRequest {
+				return e.approveLabZone(dry, w, r)
+			}
 			if tool == "request_approve" {
 				return e.approvePrivateSite(dry, w, r, t)
 			}

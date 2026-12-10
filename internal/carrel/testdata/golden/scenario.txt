@@ -290,7 +290,7 @@ forget mcp {"error":{"code":"not_found","message":"No plugin record of that name
 forget mcp {"error":{"code":"forbidden","message":"admin membership required","site":"b09"},"ok":false}
 drain mcp {"error":{"code":"unsupported","feature":"machine_migrate","message":"This site does not support machine_migrate: The site has one node, so there is nowhere to move a machine","recovery":"revise_request","site":"b09","sites_with_feature":[]},"ok":false}
 drain mcp {"drained":false,"dry_run":false,"node":"carrel01","ok":true}
-drain mcp {"error":{"code":"not_found","message":"No private site has that name","recovery":"revise_request","site":"b09","sites":[]},"ok":false}
+drain mcp {"error":{"code":"not_found","message":"No private site or lab zone has that name","recovery":"revise_request","site":"b09","sites":[]},"ok":false}
 sites mcp {"error":{"code":"invalid","message":"Unknown site nobody; the sites are b09","recovery":"revise_request","site":"b09","sites":["b09"]},"ok":false}
 sites mcp {"error":{"code":"forbidden","message":"admin membership required","site":"b09"},"ok":false}
 sites mcp {"error":{"code":"invalid","message":"Unknown site nobody; the sites are b09","recovery":"revise_request","site":"b09","sites":["b09"]},"ok":false}

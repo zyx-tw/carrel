@@ -109,6 +109,18 @@ func (e *Execution) writeSiteMarks(m siteMarks) {
 // marks file nor an octet a private row already holds, so no octet is
 // handed out twice.
 func (s *Store) peekPrivateOctet(rows []site, m siteMarks, owner int) int {
+	taken := s.networkPrefixes(owner)
+	next := s.peekOctet(rows, m, lastPrivateOctet, func(o int) bool { return octetOverlaps(o, owner, taken) })
+	if next > lastPrivateOctet {
+		fail("capacity_exhausted", "The private site address pool is used up", D{"pool": "private_site_octets",
+			"limit": maxPrivateSites, "recovery": "contact_administrator"})
+	}
+	return next
+}
+
+// peekOctet is the first octet at or past every mark and stored row that
+// is not 10 and that overlaps says is free, or last+1 when none is.
+func (s *Store) peekOctet(rows []site, m siteMarks, last int, overlaps func(int) bool) int {
 	next := max(firstPrivateOctet, m.NextOctet)
 	if r := s.SiteGet(privatePoolKind, privatePoolID); r != nil {
 		next = max(next, integer(r["next"]))
@@ -118,13 +130,8 @@ func (s *Store) peekPrivateOctet(rows []site, m siteMarks, owner int) int {
 			next = max(next, o+1)
 		}
 	}
-	taken := s.networkPrefixes(owner)
-	for next == skippedOctet || octetOverlaps(next, owner, taken) {
+	for next <= last && (next == skippedOctet || overlaps(next)) {
 		next++
-	}
-	if next > lastPrivateOctet {
-		fail("capacity_exhausted", "The private site address pool is used up", D{"pool": "private_site_octets",
-			"limit": maxPrivateSites, "recovery": "contact_administrator"})
 	}
 	return next
 }
@@ -231,26 +238,7 @@ func (e *Execution) approvePrivateSite(dry bool, w, r, t D) D {
 		// storedSites leaves out a row whose carrel node name a config
 		// node or a stored lab node uses as its name or target; refuse
 		// that here instead.
-		carrel := pairedNodeName(id, nodes[0].Name)
-		taken := []NodeConfig{}
-		for _, c := range tx.P.configSites() {
-			taken = append(taken, c.Nodes...)
-		}
-		for _, v := range rows {
-			// As in storedSites, an active row takes precedence over a
-			// pending or revoked one, so only an active row blocks.
-			if v.State != siteActive {
-				continue
-			}
-			for _, vn := range v.Nodes {
-				taken = append(taken, NodeConfig{Name: pairedNodeName(v.ID, vn.Name), Target: vn.Target})
-			}
-		}
-		for _, cn := range taken {
-			if cn.Name == carrel || cn.Target == carrel {
-				fail("conflict", "A lab node already uses the node name "+carrel+"; rename that node or reject the request", D{"recovery": "revise_request"})
-			}
-		}
+		tx.carrelNodeTaken(rows, pairedNodeName(id, nodes[0].Name))
 		// Last before the commit: a later failure only skips the marks.
 		tx.writeSiteMarks(siteMarks{NextSiteID: id + 1, NextOctet: octet + 1})
 		r["status"], r["decided_by"] = "approved", w["sub"]
@@ -258,7 +246,7 @@ func (e *Execution) approvePrivateSite(dry bool, w, r, t D) D {
 		tx.Put("requests", r["id"], n, r)
 		tx.S.Log(str(w["sub"]), n, "private_site_approve", D{"request": r["id"], "site": name, "site_id": id, "prefix": privatePrefix(octet)}, "ok")
 		out = D{"request": publicRequests([]D{r})[0], "dry_run": false,
-			"site": D{"id": id, "name": name, "kind": siteKindPrivate, "state": siteActive, "prefix": privatePrefix(octet), "node": carrel}}
+			"site": D{"id": id, "name": name, "kind": siteKindPrivate, "state": siteActive, "prefix": privatePrefix(octet), "node": pairedNodeName(id, nodes[0].Name)}}
 	})
 	e.P.siteMarksChanged()
 	// The copy runs in the background, so this is the result of the last
