@@ -177,11 +177,11 @@ func (e *Execution) recordOfOwn(r D) bool {
 	if comment == originOwner {
 		return name == e.P.Config.OriginHost()
 	}
-	if id, ok := strings.CutPrefix(comment, e.P.dnsOwner("grant", "")); ok {
+	if id, ok := e.P.ownedID(comment, "grant"); ok {
 		g, held := rowOf[domainGrant](e.S, "domain_grants", id)
 		return held && g.Name == name
 	}
-	if id, ok := strings.CutPrefix(comment, e.P.dnsOwner("tenant", "")); ok {
+	if id, ok := e.P.ownedID(comment, "tenant"); ok {
 		n, err := strconv.Atoi(id)
 		t := e.S.TenantN(n)
 		return err == nil && t != nil && name == "*."+str(t["slug"])+"."+specialZone
@@ -467,7 +467,7 @@ func (e *Execution) GrantRecord(g domainGrant, remove bool) {
 	records := dicts(e.cfIn(z, "GET", "?name="+url.QueryEscape(g.Name), nil)["result"])
 	ours, foreign := []D{}, []D{}
 	for _, r := range records {
-		if r["comment"] == owner {
+		if e.P.owns(r["comment"], "grant", g.ID) {
 			ours = append(ours, r)
 		} else if addressRecord(r) {
 			foreign = append(foreign, r)
@@ -774,7 +774,7 @@ func (e *Execution) srvRecord(g domainGrant, remove bool) {
 	records := dicts(e.cfIn(z, "GET", "?name="+url.QueryEscape(g.Name), nil)["result"])
 	ours, foreign := []D{}, []D{}
 	for _, r := range records {
-		if r["comment"] == owner {
+		if e.P.owns(r["comment"], "grant", g.ID) {
 			ours = append(ours, r)
 		} else if r["type"] == "SRV" {
 			foreign = append(foreign, r)

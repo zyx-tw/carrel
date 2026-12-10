@@ -231,6 +231,14 @@ func main() {
 		slog.Error("invalid configuration", "error", problem)
 		fatal()
 	}
+	// Before any operation is recovered: records under a former name of
+	// the home site take its name (#1688).
+	if n, err := carrel.MigrateSiteAliases(store, cfg); err != nil {
+		slog.Error("site_alias_migration_failed", "error", err)
+		fatal()
+	} else if n > 0 {
+		slog.Info("site_alias_migration", "rewritten", n, "site", cfg.HomeSite())
+	}
 	// Before any operation is recovered: the snapshot tools are the
 	// snapshot plugin's from this release on (#663).
 	if migrated, err := carrel.MigrateSnapshots(store, cfg.HomeSite()); err != nil {

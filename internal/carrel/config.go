@@ -36,6 +36,10 @@ type Config struct {
 	// Site names this control plane's site in catalog_get and in the owner
 	// tag of its DNS records, such as b09.
 	Site string `json:"site,omitempty"`
+	// SiteAliases are names the home site had before (#1688), such as b09
+	// for b09-a. A record or DNS tag with one of them is the home site's;
+	// at start carrel rewrites the stored ones to the home site's name.
+	SiteAliases []string `json:"site_aliases,omitempty"`
 	// Domain is the site's own DNS zone: tenants get *.<slug>.<domain>.
 	// Required (#1251).
 	Domain string `json:"domain,omitempty"`
@@ -503,6 +507,9 @@ func (c Config) Validate() error {
 	if c.Site != "" && !sitePattern.MatchString(c.Site) {
 		return errors.New("site must be a lower-case DNS label of up to 32 characters, such as b09")
 	}
+	if err := validSiteAliases(c); err != nil {
+		return err
+	}
 	// The gateway builds the origin site in the site's own zone, where its
 	// certificate is issued, and refuses any other host (#794).
 	if zone := c.Domain; !under(c.OriginHost(), zone) || c.OriginHost() == zone {
@@ -741,3 +748,19 @@ func (c Config) registeredDomain(name string) string {
 // OrgsConfig turns on the register of organizations (#1547). It holds no
 // sign-in: every organization signs its own people in (#1680).
 type OrgsConfig struct{}
+
+// validSiteAliases checks config site_aliases (#1688): DNS labels that name
+// no configured site.
+func validSiteAliases(c Config) error {
+	for _, a := range c.SiteAliases {
+		if !sitePattern.MatchString(a) {
+			return errors.New("site_aliases must be lower-case DNS labels, as site is")
+		}
+		for _, s := range (&Platform{Config: c}).configSites() {
+			if s.Name == a {
+				return errors.New("site_aliases must not name a configured site: " + a)
+			}
+		}
+	}
+	return nil
+}

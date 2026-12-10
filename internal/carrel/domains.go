@@ -81,7 +81,7 @@ func (e *Execution) DomainRecord(t D, remove bool) {
 	id := strconv.Itoa(integer(t["n"]))
 	owner := e.P.dnsOwner("tenant", id)
 	records := dicts(e.CF("GET", "?name="+url.QueryEscape(name), nil)["result"])
-	if len(records) > 0 && (len(records) != 1 || records[0]["comment"] != owner) {
+	if len(records) > 0 && (len(records) != 1 || !e.P.owns(records[0]["comment"], "tenant", id)) {
 		fail("conflict", "Refusing DNS record owned outside carrel")
 	}
 	address := e.P.home().PublicAddress
@@ -102,6 +102,24 @@ func (e *Execution) DomainRecord(t D, remove bool) {
 // they are. Another site's tag is someone else's, even in a shared zone.
 func (p *Platform) dnsOwner(kind, id string) string {
 	return "carrel:" + p.home().Name + ":" + kind + ":" + id
+}
+
+// ownedID is the id in a DNS comment carrel wrote for kind: under the home
+// site's name, or under a name it had before (#1688), so records tagged
+// before a rename stay carrel's.
+func (p *Platform) ownedID(comment, kind string) (string, bool) {
+	for _, name := range append([]string{p.home().Name}, p.Config.SiteAliases...) {
+		if id, ok := strings.CutPrefix(comment, "carrel:"+name+":"+kind+":"); ok {
+			return id, true
+		}
+	}
+	return "", false
+}
+
+// owns reports whether comment is carrel's tag for kind and id.
+func (p *Platform) owns(comment any, kind, id string) bool {
+	got, ok := p.ownedID(str(comment), kind)
+	return ok && got == id
 }
 
 func (e *Execution) tenantCertificateHeld(t D) bool {
