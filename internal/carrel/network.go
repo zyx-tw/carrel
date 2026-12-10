@@ -503,7 +503,7 @@ func (e *Execution) Reconcile() D {
 	}
 	machines := []D{}
 	for _, m := range dicts(state["machines"]) {
-		machines = append(machines, without(m, "ssh_keys", "runcmd", "user_data"))
+		machines = append(machines, without(m, labMachineDrops...))
 	}
 	state["machines"] = machines
 	// Every node reconciles: SDN and guest firewalls are cluster-wide, while

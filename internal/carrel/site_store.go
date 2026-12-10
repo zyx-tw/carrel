@@ -249,33 +249,51 @@ func boolOrder(a, b bool) int {
 	return -1
 }
 
-// privateSites are the usable private sites in one of the given states.
-// They are never in Sites: a member's host gets no other tenant's state,
-// no plugin, backup or quota sweep and no agent route until a caller that
-// is scoped to its owner asks for it (PLAN 8.4, #1090).
-func (p *Platform) privateSites(states ...string) []site {
-	// A restore holds every private site (#1237): the archive may show one
-	// active that was revoked after it, so none gets a peer, a route, an
-	// agent sign-in or a certificate until an admin lifts the hold. A caller
-	// that also asks for other states (site_revoke, site listings) still
-	// sees them.
+// starSites are the usable stored sites on the WireGuard star in one of the
+// given states: private sites and lab zones. A restore holds every one
+// (#1237, #1651): the archive may show one active that was revoked
+// after it, so none gets a peer, a route, an agent sign-in or a certificate
+// until an admin lifts the hold. A caller that also asks for other states
+// (site_revoke, site listings) still sees them.
+func (p *Platform) starSites(states ...string) []site {
 	if len(states) == 1 && states[0] == siteActive && p.privateSitesHeld.Load() {
 		return []site{}
 	}
 	out := []site{}
 	for _, s := range p.storedSites() {
-		if s.ownerPlaced() && slices.Contains(states, s.State) {
+		if s.onStar() && slices.Contains(states, s.State) {
 			out = append(out, s)
 		}
 	}
 	return out
 }
 
+// privateSites are the usable private sites in one of the given states.
+// They are never in Sites: a member's host gets no other tenant's state,
+// no plugin, backup or quota sweep and no agent route until a caller that
+// is scoped to its owner asks for it (PLAN 8.4, #1090).
+func (p *Platform) privateSites(states ...string) []site {
+	out := []site{}
+	for _, s := range p.starSites(states...) {
+		if s.ownerPlaced() {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// admits is whether machine record m may sit on one of the site's nodes:
+// any tenant's on a site its access rule opens, the owner's alone on a
+// site its owner placed.
+func (s site) admits(m D) bool {
+	return s.has(str(m["node"])) && (!s.ownerPlaced() || s.Owner == integer(m["tenant_n"]))
+}
+
 // siteHeld is how an active private site shows while the restore hold is
 // set (#1246): its row says active, but it has no route or peer.
 const siteHeld = "held"
 
-// privateSiteState is a private site's state as members and admins see it.
+// privateSiteState is a star site's state as members and admins see it.
 func (p *Platform) privateSiteState(s site) string {
 	if s.State == siteActive && p.privateSitesHeld.Load() {
 		return siteHeld

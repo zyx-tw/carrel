@@ -61,17 +61,21 @@ func (p *Platform) Nodes() []nodeRef {
 func (p *Platform) nodeOf(m D) nodeRef {
 	n, ok := p.lookupNode(m)
 	if !ok {
-		// A machine kept on a revoked or pending private site is not an
-		// infrastructure fault: name the site (#1198).
-		for _, s := range p.privateSites(sitePending, siteActive, siteRevoked) {
-			if s.Owner == integer(m["tenant_n"]) && s.has(str(m["node"])) {
+		// A machine kept on a revoked or pending star site is not an
+		// infrastructure fault: name the site (#1198, #1651).
+		for _, s := range p.starSites(sitePending, siteActive, siteRevoked) {
+			if s.admits(m) {
 				state := p.privateSiteState(s)
-				msg := "The private site of this machine is revoked; its machine records are kept (machines_kept)"
+				what := "private site"
+				if !s.ownerPlaced() {
+					what = "lab zone"
+				}
+				msg := "The " + what + " of this machine is revoked; its machine records are kept (machines_kept)"
 				switch state {
 				case sitePending:
-					msg = "The private site of this machine is not active yet"
+					msg = "The " + what + " of this machine is not active yet"
 				case siteHeld:
-					msg = "The private site of this machine is held after a control plane restore; an administrator lifts the hold"
+					msg = "The " + what + " of this machine is held after a control plane restore; an administrator lifts the hold"
 				case siteActive:
 					continue
 				}
@@ -83,14 +87,14 @@ func (p *Platform) nodeOf(m D) nodeRef {
 	return n
 }
 
-// revokedSiteOf finds the revoked private site that keeps a machine record,
+// revokedSiteOf finds the revoked star site that keeps a machine record,
 // when the machine's node no longer resolves (#1201).
 func (p *Platform) revokedSiteOf(m D) (site, bool) {
 	if _, ok := p.lookupNode(m); ok {
 		return site{}, false
 	}
-	for _, s := range p.privateSites(siteRevoked) {
-		if s.Owner == integer(m["tenant_n"]) && s.has(str(m["node"])) {
+	for _, s := range p.starSites(siteRevoked) {
+		if s.admits(m) {
 			return s, true
 		}
 	}

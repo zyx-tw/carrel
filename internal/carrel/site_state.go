@@ -4,8 +4,13 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"slices"
 	"strings"
 )
+
+// labMachineDrops are the machine fields no node's state carries: a guest's
+// bootstrap, which create already sent and a node would keep on disk.
+var labMachineDrops = []string{"ssh_keys", "runcmd", "user_data"}
 
 // privateMachineDrops are the machine fields a private site never gets, on
 // top of the ones no node gets (#1119): its owner has root there, so a
@@ -15,38 +20,49 @@ var privateMachineDrops = []string{"ssh_keys", "runcmd", "user_data", "readiness
 	"resize_from", "access_operation"}
 
 // siteState is the state a site's nodes get. A lab site gets the lab
-// state as it is. A private site gets its owner's rows only (PLAN 8.4,
-// #1119, #1120): the owner's tenant entry, the owner's machines on that
-// site's nodes, and the owner's networks, ports, peers, domains, virtual
-// addresses, public addresses and VPN clients. It never gets the fetch
-// network, certificates, domain grants or delegated names.
+// state as it is. A star site gets the rows of the tenants it serves only
+// (PLAN 8.4, #1119, #1120, #1651): their tenant entries, their machines on
+// that site's nodes, and their networks, ports, peers, domains, virtual
+// addresses, public addresses and VPN clients, with the site's prefix and
+// its peer at the exit node. A private site serves its owner; a lab zone
+// every tenant with a machine on it. It never gets the fetch network,
+// certificates, domain grants or delegated names, and an untrusted site
+// never gets a machine's credentials.
 func (e *Execution) siteState(lab D, st site) D {
-	if !st.untrusted() {
+	if !st.onStar() {
 		return lab
 	}
-	owner := st.Owner
-	out := e.S.Desired(owner)
+	tenants := e.siteTenants(st)
+	serves := func(n int) bool { return slices.Contains(tenants, n) }
+	out := e.desiredOf(tenants)
 	// Lab public addresses bind lab machines only, on the lab's uplink.
 	delete(out, "public_ips")
-	tenants := []D{}
+	slim := []D{}
 	for _, t := range dicts(out["tenants"]) {
-		if integer(t["n"]) == owner {
-			tenants = append(tenants, D{"n": t["n"], "slug": t["slug"], "status": t["status"]})
+		if serves(integer(t["n"])) {
+			slim = append(slim, D{"n": t["n"], "slug": t["slug"], "status": t["status"]})
 		}
 	}
-	out["tenants"] = tenants
+	out["tenants"] = slim
 	machines := []D{}
 	for _, m := range dicts(out["machines"]) {
-		if integer(m["tenant_n"]) == owner && st.has(str(m["node"])) {
-			machines = append(machines, without(m, privateMachineDrops...))
+		if !st.admits(m) {
+			continue
 		}
+		m = without(m, labMachineDrops...)
+		if st.untrusted() {
+			m = without(m, privateMachineDrops...)
+		}
+		machines = append(machines, m)
 	}
 	out["machines"] = machines
-	// A peer admits another tenant's address into the owner's network:
-	// that address would point the site at the other tenant, so it stays off.
+	// A peer admits another tenant's address into a served tenant's
+	// network: that address would point the site at the other tenant, so it
+	// stays off. On a lab zone a peer between 2 tenants it serves goes, as
+	// on a lab site: the zone is trusted and holds both tenants' machines.
 	peers := []D{}
 	for _, g := range dicts(out["peers"]) {
-		if ownsSource(str(g["source"]), owner, st) {
+		if slices.ContainsFunc(tenants, func(n int) bool { return ownsSource(str(g["source"]), n, st) }) {
 			peers = append(peers, g)
 			continue
 		}
@@ -54,15 +70,15 @@ func (e *Execution) siteState(lab D, st site) D {
 	}
 	out["peers"] = peers
 	// The lab list already holds the frozen machines' names and the ready
-	// state; only the owner's rows go.
+	// state; only the served tenants' rows go.
 	domains := []D{}
 	for _, d := range dicts(lab["domains"]) {
-		if integer(d["tenant_n"]) == owner {
+		if serves(integer(d["tenant_n"])) {
 			domains = append(domains, d)
 		}
 	}
 	out["domains"] = domains
-	// The node's tenant range, 10.O.N.0/24 (#1185).
+	// The node's tenant ranges, 10.O.N.0/24 (#1185).
 	out["site_prefix"] = st.Prefix
 	if peer := e.labPeer(st); peer != nil {
 		out["lab_peer"] = peer
@@ -70,8 +86,41 @@ func (e *Execution) siteState(lab D, st site) D {
 	return out
 }
 
-// ownsSource reports whether a peer source is inside the owner's own
-// addresses: its lab /24 or its /24 on the private site.
+// siteTenants are the tenants a star site serves, in order: a private
+// site's owner, or each tenant with a machine on a lab zone's nodes.
+func (e *Execution) siteTenants(st site) []int {
+	if st.ownerPlaced() {
+		return []int{st.Owner}
+	}
+	out := []int{}
+	for _, m := range e.S.Objects("machines") {
+		if n := integer(m["tenant_n"]); st.admits(m) && !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// desiredOf is the desired state of the given tenants: Desired for one,
+// their rows together for more, and no rows for none.
+func (e *Execution) desiredOf(tenants []int) D {
+	if len(tenants) == 1 {
+		return e.S.Desired(tenants[0])
+	}
+	out := D{"tenants": e.S.Tenants(), "machines": []D{}, "networks": []D{}, "ports": []D{}, "peers": []D{}, "domains": []D{}}
+	for _, n := range tenants {
+		for k, v := range e.S.Desired(n) {
+			if k != "tenants" {
+				out[k] = append(dicts(out[k]), dicts(v)...)
+			}
+		}
+	}
+	return out
+}
+
+// ownsSource reports whether a peer source is inside tenant n's own
+// addresses: its lab /24 or its /24 on the star site.
 func ownsSource(source string, owner int, st site) bool {
 	if !strings.Contains(source, "/") {
 		source += "/32"

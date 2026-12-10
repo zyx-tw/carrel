@@ -97,19 +97,28 @@ func (e *Execution) recordSiteHub(node any) {
 	}
 }
 
-// labPeer is a private site's end of its tunnel (#1182): the exit node's key
-// and address, and the lab addresses the site may reach through it, its
-// owner's lab /24 and the jump host. nil until the exit node has reported.
+// labPeer is a star site's end of its tunnel (#1182): the exit node's key
+// and address, and the lab addresses the site may reach through it, the lab
+// /24 of each tenant it serves (siteTenants) and the jump host. nil until
+// the exit node has reported.
 func (e *Execution) labPeer(st site) D {
 	hub := e.S.SiteGet("site_hub", "exit")
 	address := e.P.home().PublicAddress
 	if !wgKey.MatchString(str(hub["public_key"])) || address == "" {
 		return nil
 	}
-	allowed := []string{fmt.Sprintf("10.200.%d.0/24", st.Owner), siteJumpAddress + "/32"}
+	allowed := []string{}
+	for _, n := range e.siteTenants(st) {
+		allowed = append(allowed, fmt.Sprintf("10.200.%d.0/24", n))
+	}
+	allowed = append(allowed, siteJumpAddress+"/32")
 	// Public flows to the site's machines come from these (#1102). Only
-	// then: a site agent older than that refuses the addresses.
-	port, name := e.siteEntries(st)
+	// then: a site agent older than that refuses the addresses. A lab zone
+	// has no public entry yet (#1648).
+	port, name := false, false
+	if st.ownerPlaced() {
+		port, name = e.siteEntries(st)
+	}
 	if port {
 		allowed = append(allowed, siteEntryAddress+"/32")
 	}

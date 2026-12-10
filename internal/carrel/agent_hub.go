@@ -144,6 +144,14 @@ func (h *AgentHub) CallPrivate(ctx context.Context, request D, node, target stri
 	return h.call(ctx, request, node, target, min(callTimeout(request, target), ceiling), privateClaimWithin)
 }
 
+// CallZone is Call for a lab zone's node: its jobs fail when nobody takes
+// them within privateClaimWithin, as a private site's do, but a taken job
+// has a lab node's timeout, as a lab zone runs lab features (backup,
+// freeze, branch copies) that outlast privateCallCeiling.
+func (h *AgentHub) CallZone(ctx context.Context, request D, node, target string) (any, error) {
+	return h.call(ctx, request, node, target, callTimeout(request, target), privateClaimWithin)
+}
+
 // errAgentDidNotClaim fails a private site's job nobody took in time.
 var errAgentDidNotClaim = errors.New("the site's agent did not take the job")
 
@@ -552,6 +560,10 @@ func (b *RoutedBackend) Call(ctx context.Context, request D, target string) (any
 	n, ok := b.route(target)
 	stored, isStored := b.storedSite(target)
 	switch {
+	case ok && n.Transport == "agent" && isStored && stored.onStar() && !stored.untrusted():
+		// A lab zone's host may be off, so a job nobody takes fails soon
+		// (#1651); a taken one runs as long as on a lab node.
+		return b.Hub.CallZone(ctx, request, n.Name, target)
 	case ok && n.Transport == "agent" && isStored && stored.untrusted():
 		out, err := b.Hub.CallPrivate(ctx, request, n.Name, target)
 		if err != nil {

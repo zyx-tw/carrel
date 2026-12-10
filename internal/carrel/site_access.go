@@ -8,8 +8,8 @@ import (
 
 // Site access (PLAN 6.10, #1409): who may use a lab site. The rule is a
 // site-table row of kind siteAccessKind keyed by site name, like a zone, so
-// it works for config and stored sites alike. No row means open. usableSites
-// applies it.
+// it works for config and stored sites alike. No row means open, on a lab
+// zone closed. usableSites applies it.
 
 const siteAccessKind = "site_access"
 
@@ -30,17 +30,23 @@ type siteAccess struct {
 }
 
 // siteAccessOf reads the rule of a site. A missing row, or a row with no
-// known mode, is open.
+// known mode, is open, except on a lab zone: a stored site its access rule
+// opens is closed until an admin names who may use it (#1648), so the
+// config sites, B09's, keep their open default.
 func (e *Execution) siteAccessOf(site string) siteAccess {
-	r := siteAccess{Site: site, Mode: siteOpen}
+	fallback := siteOpen
+	if e.P.labZoneNamed(site) {
+		fallback = siteLimited
+	}
+	r := siteAccess{Site: site, Mode: fallback}
 	row := e.S.SiteGet(siteAccessKind, site)
 	if row == nil {
 		return r
 	}
 	must(json.Unmarshal(encoded(row), &r))
 	r.Site = site
-	if r.Mode != siteLimited && r.Mode != siteRequest {
-		r.Mode = siteOpen
+	if r.Mode != siteOpen && r.Mode != siteLimited && r.Mode != siteRequest {
+		r.Mode = fallback
 	}
 	return r
 }

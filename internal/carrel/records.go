@@ -227,7 +227,9 @@ func (e *Execution) publishTarget(t, a D, private ...bool) (vmid int, ip string,
 	}
 	if a["machine"] != nil {
 		m := e.Machine(t, a["machine"])
-		if len(private) == 0 || !private[0] {
+		// A caller that checks a private site's grant itself still refuses
+		// every other site without automatic entry: a lab zone (#1651).
+		if len(private) == 0 || !private[0] || !e.P.siteOf(m).untrusted() {
 			e.refusePrivateEntry(m)
 		}
 		return integer(m["vmid"]), str(m["ip"]), vip
