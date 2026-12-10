@@ -146,6 +146,11 @@ func fetchClientMetadata(ctx context.Context, id string) (D, error) {
 	if m := str(doc["token_endpoint_auth_method"]); m != "" && m != "none" {
 		return nil, errors.New("token_endpoint_auth_method is not none")
 	}
+	// A client that lists the methods it supports must list none: one that
+	// signs its requests is not a public client (CIMD draft, section 5).
+	if methods, ok := doc["token_endpoint_auth_methods_supported"]; ok && !contains(methods, "none") {
+		return nil, errors.New("token_endpoint_auth_methods_supported does not include none")
+	}
 	host := mustParse(id).Hostname()
 	uris := stringList(doc["redirect_uris"])
 	if len(uris) == 0 || len(uris) > 10 {
