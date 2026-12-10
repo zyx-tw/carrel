@@ -27,9 +27,9 @@ func TestOnlyTheOwnerCanUseItsPrivateSite(t *testing.T) {
 	if got := names(e.usableSites(nil)); got != lab {
 		t.Fatal("no tenant", got)
 	}
-	// With 2 sites, alice names one; bob cannot name hers.
-	if f := attempt(func() { e.siteFor(tenant(alice), D{}) }); f == nil {
-		t.Fatal("alice placed without naming a site")
+	// With 2 sites, naming none is the lab (#1648); bob cannot name hers.
+	if got := e.siteFor(tenant(alice), D{}); got.Name != lab {
+		t.Fatal("alice naming no site placed on", got.Name)
 	}
 	if got := e.siteFor(tenant(alice), D{"site": st.Name}); got.Name != st.Name {
 		t.Fatal(got.Name)

@@ -275,10 +275,12 @@ func TestPlacingCallsChooseASite(t *testing.T) {
 		}
 		return obj(failureResult(err)["error"])
 	}
-	for _, a := range []D{{}, {"site": "nowhere"}} {
-		if r := refusal(a); r["code"] != "invalid" || !equal(r["sites"], []any{"b09", "gpu"}) {
-			t.Fatal(r)
-		}
+	// Naming no site stays on the home site once a second one opens.
+	if got := e.siteFor(tenant, D{}).Name; got != "b09" {
+		t.Fatalf("no site named: %s", got)
+	}
+	if r := refusal(D{"site": "nowhere"}); r["code"] != "invalid" || !equal(r["sites"], []any{"b09", "gpu"}) {
+		t.Fatal(r)
 	}
 	if got := e.siteFor(tenant, D{"site": "gpu"}).Name; got != "gpu" {
 		t.Fatal(got)

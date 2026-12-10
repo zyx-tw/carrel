@@ -30,17 +30,16 @@ func TestSitesAcceptance(t *testing.T) {
 	runQueue(p)
 	keys := []any{"ssh-ed25519 AAAA test"}
 
-	t.Run("a create with no site is refused and lists both sites", func(t *testing.T) {
-		r := member(p, "machine_create", D{"name": "nosite", "ssh_keys": keys})
-		f := obj(r["error"])
-		if f["code"] == nil {
-			f = failure(r)
+	t.Run("a create with no site goes to the home site", func(t *testing.T) {
+		r := member(p, "machine_create", D{"name": "nosite", "ssh_keys": keys, "dry_run": true})
+		if f := failure(r); f["code"] != nil {
+			t.Fatal(string(encoded(r)))
 		}
-		if f["code"] != "invalid" || !equal(f["sites"], []any{"b09", "gpu"}) {
-			t.Fatal(string(encoded(f)))
+		if !strings.Contains(string(encoded(r)), `"site":"b09"`) {
+			t.Fatal("a create naming no site did not pick b09:", string(encoded(r)))
 		}
 		if len(p.Store.Objects("machines", 1)) != 0 {
-			t.Fatal("a refused create left a machine")
+			t.Fatal("a dry run left a machine")
 		}
 	})
 
