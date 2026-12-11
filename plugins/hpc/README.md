@@ -9,8 +9,9 @@ It follows the [plugin guide](../../docs/plugins.md) and plugin contract 2 in
 
 ## How a job goes
 
-1. An admin binds one of the member's machines to their Keycloak account (`hpc_bind`). The member's
-   tools take that machine: plugin operations do not see the caller.
+1. A member's tools take one of their machines, and use the scratch area of the member who called:
+   carrel names the caller's Keycloak username in each start (`StartRequest.caller`). An admin can
+   bind a machine to another account (`hpc_bind`), which then wins.
 2. The member makes a scratch area once (`hpc_scratch-create`). It is the S3 bucket
    `carrel-<account>` (lowercase, other characters as `-`).
 3. They put input files in it through URLs from `hpc_upload`, and run `hpc_job-submit`.
@@ -25,7 +26,7 @@ It follows the [plugin guide](../../docs/plugins.md) and plugin contract 2 in
 
 | Tool | Who | Does |
 |---|---|---|
-| `hpc_bind`, `hpc_unbind` | admin | Bind a machine to a member's account, or undo it |
+| `hpc_bind`, `hpc_unbind` | admin | Bind a machine to another account than its caller's, or undo it |
 | `hpc_scratch-create`, `hpc_scratch-delete` | member | Make the scratch area, or empty and drop it |
 | `hpc_upload` | member | A URL to PUT one file into the scratch area, for an hour |
 | `hpc_files` | member | The scratch area's files, each with a download URL for an hour |
@@ -105,7 +106,9 @@ Make the account's shell `/usr/sbin/nologin`.
 
 - A job's state lives on the node of its machine, so a machine with a running job cannot freeze or
   migrate.
-- A member with no carrel machine cannot use it: an operation needs a machine to bind.
+- A member with no carrel machine cannot use it: every operation names a machine.
+- Each node's plugin keeps its own state. A bucket names the area that owns it in `.carrel/owner`,
+  so a member has one scratch area across nodes, made and deleted from the same machine.
 - A private repository needs a token an admin puts in the settings.
 
 ## Build

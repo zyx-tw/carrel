@@ -696,7 +696,13 @@ type StartRequest struct {
 	// operation whose schema requires "machine": vmid, kind ("vm" or "ct"),
 	// node, cpu, memory_mb, disk_gb, power_state and configuration, a digest
 	// of what a disk rewind must find unchanged (resources, NICs and ISO).
-	Machine       string `protobuf:"bytes,6,opt,name=machine,proto3" json:"machine,omitempty"`
+	Machine string `protobuf:"bytes,6,opt,name=machine,proto3" json:"machine,omitempty"`
+	// caller: the username of the member who started the operation, as the
+	// site's login gives it (a-z, 0-9, ".", "_" and "-"). Empty when carrel
+	// starts it itself or the name has another shape. A plugin may name what
+	// it keeps for a member by it; who may act on a machine is carrel's
+	// check, already made.
+	Caller        string `protobuf:"bytes,7,opt,name=caller,proto3" json:"caller,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -769,6 +775,13 @@ func (x *StartRequest) GetReservation() string {
 func (x *StartRequest) GetMachine() string {
 	if x != nil {
 		return x.Machine
+	}
+	return ""
+}
+
+func (x *StartRequest) GetCaller() string {
+	if x != nil {
+		return x.Caller
 	}
 	return ""
 }
@@ -1273,14 +1286,15 @@ const file_plugin_proto_rawDesc = "" +
 	"\fProbeRequest\"E\n" +
 	"\rProbeResponse\x12\x1c\n" +
 	"\tsupported\x18\x01 \x01(\bR\tsupported\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xc2\x01\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xda\x01\n" +
 	"\fStartRequest\x12'\n" +
 	"\x0fidempotency_key\x18\x01 \x01(\tR\x0eidempotencyKey\x12\x1c\n" +
 	"\toperation\x18\x02 \x01(\tR\toperation\x12\x16\n" +
 	"\x06params\x18\x03 \x01(\tR\x06params\x12\x17\n" +
 	"\adry_run\x18\x04 \x01(\bR\x06dryRun\x12 \n" +
 	"\vreservation\x18\x05 \x01(\tR\vreservation\x12\x18\n" +
-	"\amachine\x18\x06 \x01(\tR\amachine\"5\n" +
+	"\amachine\x18\x06 \x01(\tR\amachine\x12\x16\n" +
+	"\x06caller\x18\a \x01(\tR\x06caller\"5\n" +
 	"\n" +
 	"GetRequest\x12'\n" +
 	"\x0fidempotency_key\x18\x01 \x01(\tR\x0eidempotencyKey\"8\n" +

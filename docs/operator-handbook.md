@@ -1690,7 +1690,8 @@ event when its results are back in the member's scratch area, an S3 bucket (#170
 2. When the cluster does not allow the node's address, set `HPC_JUMP` to a host it allows, with a
    key limited to `permitopen` the login node's port.
 3. List the release's `hpc.tar.gz` in the site file with `network: true` and `env_file: true`.
-4. Bind each member's machine to their Keycloak account with `hpc_bind`.
+4. A member's scratch area is named by their Keycloak username, which carrel passes to the plugin.
+   `hpc_bind` points a machine at another account when you need to.
 
 - A job's state lives on its machine's node: a machine with a job cannot freeze or migrate.
 - The plugin writes on the cluster only under `HPC_ROOT` in the account's home.

@@ -92,6 +92,20 @@ func (f *fakeS3) file(bucket, key string) (string, bool) {
 	return string(raw), ok
 }
 
+func (f *fakeS3) put(bucket, key string, body []byte) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.buckets[bucket][key] = body
+}
+
+// refused checks an operation failed with code, having made nothing.
+func refused(t *testing.T, o *pluginpb.Operation, code string) {
+	t.Helper()
+	if o.State != "failed" || o.ErrorCode != code {
+		t.Fatalf("want refused %s: %v", code, o)
+	}
+}
+
 // fakeGitHub serves one repository's tarball, private: the token must match.
 func fakeGitHub(t *testing.T, token string) *httptest.Server {
 	var buf bytes.Buffer
@@ -121,6 +135,9 @@ type rig struct {
 	s3  *fakeS3
 	n   int
 	ctx context.Context
+	// caller is the member every start names (StartRequest.caller).
+	caller string
+	url    string
 }
 
 func newRig(t *testing.T) *rig {
@@ -128,6 +145,13 @@ func newRig(t *testing.T) *rig {
 	f := &fakeS3{buckets: map[string]map[string][]byte{}}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
+	return newNode(t, f, srv.URL)
+}
+
+// newNode is one node's plugin, with its own state, on a shared S3.
+func newNode(t *testing.T, f *fakeS3, url string) *rig {
+	t.Helper()
+	srv := struct{ URL string }{url}
 	gh := fakeGitHub(t, "tok")
 	t.Cleanup(gh.Close)
 	host, err := NewLocal(t.TempDir())
@@ -144,7 +168,7 @@ func newRig(t *testing.T) *rig {
 	if err := s.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	return &rig{s: s, s3: f, ctx: ctx}
+	return &rig{s: s, s3: f, ctx: ctx, url: url}
 }
 
 // run starts an operation and waits until it is done.
@@ -153,7 +177,7 @@ func (r *rig) run(t *testing.T, op, reservation string, p map[string]any) *plugi
 	r.n++
 	raw, _ := json.Marshal(p)
 	key := fmt.Sprintf("k%d", r.n)
-	o, err := r.s.StartOperation(r.ctx, &pluginpb.StartRequest{IdempotencyKey: key, Operation: op, Params: string(raw), Reservation: reservation})
+	o, err := r.s.StartOperation(r.ctx, &pluginpb.StartRequest{IdempotencyKey: key, Operation: op, Params: string(raw), Reservation: reservation, Caller: r.caller})
 	if err != nil {
 		t.Fatalf("%s: %v", op, err)
 	}
@@ -439,4 +463,36 @@ func TestSubmitAnswerLost(t *testing.T) {
 		t.Fatalf("submit: %v", v)
 	}
 	r.usage(t, res, func(u *pluginpb.ObjectUsage) bool { return u.Final && u.Outcome == "succeeded" })
+}
+
+// With no binding, a member's tools use the account carrel says called
+// (#1704); with none either, they are refused.
+func TestCallerAccount(t *testing.T) {
+	r := newRig(t)
+	refused(t, r.run(t, "scratch-create", "hpc/scratch/10100/s", map[string]any{"machine": "10100", "name": "s"}), "conflict")
+	r.caller = "Frank_L"
+	succeeded(t, r.run(t, "scratch-create", "hpc/scratch/10100/s", map[string]any{"machine": "10100", "name": "s"}))
+	if owner, ok := r.s3.file("carrel-frank-l", ".carrel/owner"); !ok || owner != "hpc/scratch/10100/s" {
+		t.Fatalf("owner %q %v", owner, ok)
+	}
+	// A binding wins over the caller.
+	r.caller = "root"
+	succeeded(t, r.run(t, "bind", "", map[string]any{"machine": "10101", "account": "frank_l"}))
+	v := succeeded(t, r.run(t, "files", "", map[string]any{"machine": "10101"}))
+	if len(v["files"].([]any)) != 0 {
+		t.Fatalf("the owner marker is listed: %v", v)
+	}
+}
+
+// Each node keeps its own state: the bucket's owner marker stops a second
+// node from making a second area for the same member, or emptying the first.
+func TestScratchOwnerAcrossNodes(t *testing.T) {
+	a := newRig(t)
+	b := newNode(t, a.s3, a.url)
+	a.caller, b.caller = "gina", "gina"
+	succeeded(t, a.run(t, "scratch-create", "hpc/scratch/10100/s", map[string]any{"machine": "10100", "name": "s"}))
+	a.s3.put("carrel-gina", "data/x.txt", []byte("x"))
+	refused(t, b.run(t, "scratch-create", "hpc/scratch/10200/s", map[string]any{"machine": "10200", "name": "s"}), "conflict")
+	succeeded(t, a.run(t, "scratch-delete", "hpc/scratch/10100/s", map[string]any{"machine": "10100", "name": "s"}))
+	succeeded(t, b.run(t, "scratch-create", "hpc/scratch/10200/s", map[string]any{"machine": "10200", "name": "s"}))
 }
