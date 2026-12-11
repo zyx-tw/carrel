@@ -1678,6 +1678,23 @@ newest 7 kept, and a restore over the machine (#572). See
   `CarrelBackupNode` role. An older plugin still asks for `Sys.Audit` in its Probe, so upgrade it
   first.
 
+#### The HPC plugin
+
+`plugins/hpc` runs a member's job on a GPU cluster (Slurm) and sends a `plugin.object.final`
+event when its results are back in the member's scratch area, an S3 bucket (#1701). See
+[`plugins/hpc/README.md`](../plugins/hpc/README.md) for the tools and every setting.
+
+1. Write `/etc/carrel/plugins/hpc.env` (root's, mode 0600) on every node that runs the plugin: the
+   cluster account, the login node's host key, the queues and the S3 service. A node without it
+   reports the plugin unsupported, with the missing settings as the reason.
+2. When the cluster does not allow the node's address, set `HPC_JUMP` to a host it allows, with a
+   key limited to `permitopen` the login node's port.
+3. List the release's `hpc.tar.gz` in the site file with `network: true` and `env_file: true`.
+4. Bind each member's machine to their Keycloak account with `hpc_bind`.
+
+- A job's state lives on its machine's node: a machine with a job cannot freeze or migrate.
+- The plugin writes on the cluster only under `HPC_ROOT` in the account's home.
+
 #### The freeze plugin
 
 `plugins/freeze` backs a stopped machine up to the backup storage, waits for a Proxmox Backup Server
