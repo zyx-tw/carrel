@@ -42,6 +42,12 @@ func (u *usagePlugin) set(reservation string, amount D, final bool) {
 	u.answer[reservation] = D{"amount": amount, "final": final}
 }
 
+func (u *usagePlugin) setOutcome(reservation, outcome string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.answer[reservation]["outcome"] = outcome
+}
+
 func (u *usagePlugin) call(r D) any {
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -293,5 +299,64 @@ func TestAnObjectOperationRefreshesUsage(t *testing.T) {
 	succeeded(t, member(p, "jobs_finish", D{"machine": "web", "name": "a", "wait_seconds": 5}))
 	if used := num(quotaUsed(p, "gpu_hours")); used != 2 {
 		t.Fatalf("after finish: %v", used)
+	}
+}
+
+// finalEvents are the plugin.object.final events written so far.
+func finalEvents(p *Platform) []D {
+	out := []D{}
+	for _, r := range p.Store.Rows("SELECT data FROM events WHERE type='plugin.object.final' ORDER BY id") {
+		var d D
+		_ = json.Unmarshal([]byte(str(r["data"])), &d)
+		out = append(out, d)
+	}
+	return out
+}
+
+// An object's first final report tells its tenant once (#1700); a report
+// that is not final, a repeat and a deleted object tell nothing.
+func TestFinalReportEmitsOneEvent(t *testing.T) {
+	setPeriodClock(t, "2026-12-15T04:00:00Z")
+	p, _, u := withJobsPlugin(t, 2)
+	succeeded(t, member(p, "jobs_submit", D{"machine": "web", "name": "a", "wait_seconds": 5}))
+	u.set("jobs/job/10100/a", D{"gpu_hours": 1}, false)
+	refreshUsage(p)
+	if ev := finalEvents(p); len(ev) != 0 {
+		t.Fatalf("a running job told the tenant: %v", ev)
+	}
+	u.set("jobs/job/10100/a", D{"gpu_hours": 1.5}, true)
+	u.setOutcome("jobs/job/10100/a", "failed")
+	refreshUsage(p)
+	refreshUsage(p)
+	ev := finalEvents(p)
+	if len(ev) != 1 {
+		t.Fatalf("want 1 event, got %v", ev)
+	}
+	want := D{"plugin": "jobs", "kind": "job", "name": "a", "machine": "web", "outcome": "failed", "usage": D{"gpu_hours": 1.5}}
+	if string(encoded(ev[0])) != string(encoded(want)) {
+		t.Fatalf("event %s, want %s", encoded(ev[0]), encoded(want))
+	}
+
+	// A job deleted before it ended tells nothing when it ends.
+	succeeded(t, member(p, "jobs_submit", D{"machine": "web", "name": "b", "wait_seconds": 5}))
+	succeeded(t, member(p, "jobs_cancel", D{"machine": "web", "name": "b", "wait_seconds": 5}))
+	u.set("jobs/job/10100/b", D{"gpu_hours": 2}, true)
+	refreshUsage(p)
+	if ev := finalEvents(p); len(ev) != 1 {
+		t.Fatalf("a deleted job told the tenant: %v", ev)
+	}
+}
+
+// An outcome outside the list fails the report; one without final is dropped.
+func TestCheckObjectUsageOutcome(t *testing.T) {
+	q := UsageQuery{Reservation: "r", IdempotencyKey: "k"}
+	if _, ok := CheckObjectUsage(q, nil, true, "exploded"); ok {
+		t.Fatal("an unknown outcome was kept")
+	}
+	if u, ok := CheckObjectUsage(q, nil, false, "succeeded"); !ok || u.Outcome != "" {
+		t.Fatalf("an outcome without final: %+v %v", u, ok)
+	}
+	if u, ok := CheckObjectUsage(q, nil, true, "cancelled"); !ok || u.Outcome != "cancelled" {
+		t.Fatalf("final outcome: %+v %v", u, ok)
 	}
 }

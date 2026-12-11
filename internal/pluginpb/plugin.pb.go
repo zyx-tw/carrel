@@ -1142,7 +1142,12 @@ type ObjectUsage struct {
 	// the tenant, more charges the rest. A dimension left out keeps its charge.
 	Amount map[string]float64 `protobuf:"bytes,3,rep,name=amount,proto3" json:"amount,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"fixed64,2,opt,name=value"`
 	// final: the object will use no more; carrel stops asking about it.
-	Final         bool `protobuf:"varint,4,opt,name=final,proto3" json:"final,omitempty"`
+	Final bool `protobuf:"varint,4,opt,name=final,proto3" json:"final,omitempty"`
+	// outcome, with final: how the object's work ended, succeeded, failed or
+	// cancelled, as a job's does. carrel writes a plugin.object.final event to
+	// the tenant when an object first reports final, and puts outcome in it.
+	// Empty is fine for an object that has no work to end.
+	Outcome       string `protobuf:"bytes,5,opt,name=outcome,proto3" json:"outcome,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1203,6 +1208,13 @@ func (x *ObjectUsage) GetFinal() bool {
 		return x.Final
 	}
 	return false
+}
+
+func (x *ObjectUsage) GetOutcome() string {
+	if x != nil {
+		return x.Outcome
+	}
+	return ""
 }
 
 var File_plugin_proto protoreflect.FileDescriptor
@@ -1294,12 +1306,13 @@ const file_plugin_proto_rawDesc = "" +
 	"\vreservation\x18\x01 \x01(\tR\vreservation\x12'\n" +
 	"\x0fidempotency_key\x18\x02 \x01(\tR\x0eidempotencyKey\"H\n" +
 	"\rUsageResponse\x127\n" +
-	"\aobjects\x18\x01 \x03(\v2\x1d.carrel.plugin.v1.ObjectUsageR\aobjects\"\xec\x01\n" +
+	"\aobjects\x18\x01 \x03(\v2\x1d.carrel.plugin.v1.ObjectUsageR\aobjects\"\x86\x02\n" +
 	"\vObjectUsage\x12 \n" +
 	"\vreservation\x18\x01 \x01(\tR\vreservation\x12'\n" +
 	"\x0fidempotency_key\x18\x02 \x01(\tR\x0eidempotencyKey\x12A\n" +
 	"\x06amount\x18\x03 \x03(\v2).carrel.plugin.v1.ObjectUsage.AmountEntryR\x06amount\x12\x14\n" +
-	"\x05final\x18\x04 \x01(\bR\x05final\x1a9\n" +
+	"\x05final\x18\x04 \x01(\bR\x05final\x12\x18\n" +
+	"\aoutcome\x18\x05 \x01(\tR\aoutcome\x1a9\n" +
 	"\vAmountEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x01R\x05value:\x028\x012\xd7\x03\n" +

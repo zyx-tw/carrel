@@ -40,6 +40,8 @@ type object struct {
 	Key    string             `json:"key"`
 	Amount map[string]float64 `json:"amount,omitempty"`
 	Final  bool               `json:"final,omitempty"`
+	// Outcome is how a finished job ended.
+	Outcome string `json:"outcome,omitempty"`
 }
 
 type state struct {
@@ -158,7 +160,7 @@ func (s *Server) StartOperation(_ context.Context, r *pluginpb.StartRequest) (*p
 			break
 		}
 		if r.Operation == "job-finish" {
-			o.Amount, o.Final = map[string]float64{"gpu_hours": *p.UsedHours}, true
+			o.Amount, o.Final, o.Outcome = map[string]float64{"gpu_hours": *p.UsedHours}, true, "succeeded"
 		} else {
 			o.Amount = map[string]float64{"scratch_gb": *p.GB}
 		}
@@ -211,7 +213,7 @@ func (s *Server) ReportUsage(_ context.Context, r *pluginpb.UsageRequest) (*plug
 		if o == nil || o.Key != q.IdempotencyKey || o.Amount == nil {
 			continue
 		}
-		out.Objects = append(out.Objects, &pluginpb.ObjectUsage{Reservation: q.Reservation, IdempotencyKey: q.IdempotencyKey, Amount: o.Amount, Final: o.Final})
+		out.Objects = append(out.Objects, &pluginpb.ObjectUsage{Reservation: q.Reservation, IdempotencyKey: q.IdempotencyKey, Amount: o.Amount, Final: o.Final, Outcome: o.Outcome})
 	}
 	return out, nil
 }

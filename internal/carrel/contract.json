@@ -4672,6 +4672,7 @@
                 "service.version.failed",
                 "machine.operation.succeeded",
                 "machine.operation.failed",
+                "plugin.object.final",
                 "quota.warning",
                 "webhook.test"
               ]

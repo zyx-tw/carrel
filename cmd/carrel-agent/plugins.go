@@ -487,7 +487,7 @@ func pluginUsage(ctx context.Context, c pluginpb.PluginClient, info carrel.Plugi
 			continue
 		}
 		delete(asked, q)
-		if usage, ok := carrel.CheckObjectUsage(q, u.Amount, u.Final); ok {
+		if usage, ok := carrel.CheckObjectUsage(q, u.Amount, u.Final, u.Outcome); ok {
 			out = append(out, usage)
 		}
 	}
