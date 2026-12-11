@@ -83,6 +83,10 @@ type pluginObject struct {
 	// Site is the site of the machine the record was made for (#1037). A
 	// record from before it has none and reads as the first site.
 	Site string `json:"site,omitempty"`
+	// Reported: the plugin reported what the object uses, and Charge holds
+	// it; Final: it will report no more (#1698).
+	Reported bool `json:"reported,omitempty"`
+	Final    bool `json:"final,omitempty"`
 }
 
 // goneRecords are the records of tenant n that stand for a machine that has
@@ -167,6 +171,11 @@ func pluginObjectView(o pluginObject) D {
 	}
 	if o.State != "" {
 		v["state"] = o.State
+	}
+	// Only a reported record shows its charge: a record charged as declared
+	// reads as it always did.
+	if o.Reported {
+		v["charge"], v["usage"] = anyMap(o.Charge), usageView(o)
 	}
 	return v
 }
@@ -316,7 +325,7 @@ func (p *Platform) pluginInfo(node, plugin string) (PluginInfo, bool) {
 func (e *Execution) pluginDims() map[string]PluginQuota {
 	out := map[string]PluginQuota{}
 	for _, r := range e.S.SiteRows(pluginQuotaRows) {
-		out[str(r["name"])] = PluginQuota{Name: str(r["name"]), DefaultLimit: num(r["default_limit"]), Unit: str(r["unit"]), Measured: boolean(r["measured"])}
+		out[str(r["name"])] = quotaOfRow(r)
 	}
 	now := time.Now()
 	for _, n := range e.P.nodeConfigs() {
@@ -462,7 +471,7 @@ func (e *Execution) reservePluginObject(pl PluginInfo, op PluginOperation, a, t,
 	switch {
 	case op.ObjectEffect == "create" && row == nil:
 		for _, q := range pl.Quota {
-			e.S.SitePut(pluginQuotaRows, q.Name, D{"name": q.Name, "default_limit": q.DefaultLimit, "unit": q.Unit, "measured": q.Measured, "plugin": pl.Name})
+			e.S.SitePut(pluginQuotaRows, q.Name, quotaRow(q, pl.Name))
 		}
 		rec := pluginObject{ID: id, Plugin: pl.Name, Kind: op.ObjectKind, Name: str(a[op.ObjectParam]), VMID: integer(m["vmid"]),
 			State: "creating", Holds: k.Holds, Gone: k.Gone, Run: str(plug["key"]), Spec: PluginOperationSpec(pl, op), Site: e.P.siteOf(m).Name}
@@ -481,6 +490,7 @@ func (e *Execution) reservePluginObject(pl PluginInfo, op PluginOperation, a, t,
 			rec.DiskGB, rec.Configuration = int(diskGB(m)), diskConfiguration(m)
 		}
 		e.Put(pluginObjectRows, id, n, rec)
+		e.chargePeriod(rec, n, str(plug["node"]))
 	case op.ObjectEffect == "delete":
 		// What a member saw last, for the result once the record is gone.
 		plug["object_view"] = pluginObjectView(*row)
@@ -534,6 +544,7 @@ func (e *Execution) settlePluginObject(succeeded bool) (refusal string) {
 			// A later run refused proves nothing of the run that made the
 			// record, which may have left the object.
 			e.S.Remove(pluginObjectRows, id)
+			e.dropPeriod(row.Run)
 		}
 	case "delete":
 		if row.DeletingBy != self {
@@ -649,9 +660,14 @@ func (e *Execution) pluginUsage(n int, site string, used D) {
 			}
 		}
 	}
+	// A periodic dimension counts its period rows, not the live records.
+	periodic := e.periodic()
 	holders := map[string]bool{}
 	for _, o := range rowsOf[pluginObject](e.S, pluginObjectRows, n) {
 		for d, v := range o.Charge {
+			if _, ok := periodic[d]; ok {
+				continue
+			}
 			if site != "" && SiteQuotaDimensions[d] && !sameQuotaSite(e.P.privateNamed, recordSite(o, e.P.home().Name), site) {
 				continue
 			}
@@ -665,6 +681,7 @@ func (e *Execution) pluginUsage(n int, site string, used D) {
 	for d := range holders {
 		used[d] = held
 	}
+	e.periodUsage(n, site, periodic, used)
 }
 
 // heldSample is what a fresh storage sample of one site says the tenant's
@@ -736,10 +753,12 @@ func (e *Execution) pluginFreed(n int, leaving []pluginObject) D {
 	for _, o := range leaving {
 		gone[o.ID] = true
 	}
+	// A periodic dimension keeps what was charged in its period.
+	periodic := e.periodic()
 	out := D{}
 	for _, o := range leaving {
 		for _, d := range slices.Sorted(maps.Keys(o.Charge)) {
-			if !measured[d] {
+			if _, ok := periodic[d]; !ok && !measured[d] {
 				out[d] = math.Round((num(out[d])-o.Charge[d])*100) / 100
 			}
 		}

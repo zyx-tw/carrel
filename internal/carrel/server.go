@@ -494,6 +494,7 @@ func (p *Platform) Start() {
 				slog.Log(p.ctx, levelUnlessStopping(p.ctx, slog.LevelError), "origin_maintenance_failed", "type", "maintenance", "code", failure["code"], "backend_code", failure["backend_code"])
 			}
 			p.execution(p.ctx).RefreshStorage()
+			p.execution(p.ctx).RefreshPluginUsage()
 			select {
 			case <-p.ctx.Done():
 				return

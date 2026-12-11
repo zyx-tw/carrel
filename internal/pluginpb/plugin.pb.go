@@ -269,9 +269,17 @@ type QuotaDimension struct {
 	// dimension counts what the tenant's disk objects hold on it, not what
 	// they were charged. A create then adds nothing yet, and a tenant already
 	// over the limit gets no more.
-	Measured      bool `protobuf:"varint,4,opt,name=measured,proto3" json:"measured,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Measured bool `protobuf:"varint,4,opt,name=measured,proto3" json:"measured,omitempty"`
+	// period (contract 2): "" or "month". A periodic dimension counts what the
+	// tenant's objects were charged in the current period, deleted ones too,
+	// and starts again from zero when a new period begins. An object counts in
+	// the period its create was admitted in.
+	Period string `protobuf:"bytes,5,opt,name=period,proto3" json:"period,omitempty"`
+	// period_time_zone: the IANA zone a period starts in at midnight, such as
+	// Asia/Taipei. Empty means UTC.
+	PeriodTimeZone string `protobuf:"bytes,6,opt,name=period_time_zone,json=periodTimeZone,proto3" json:"period_time_zone,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *QuotaDimension) Reset() {
@@ -330,6 +338,20 @@ func (x *QuotaDimension) GetMeasured() bool {
 		return x.Measured
 	}
 	return false
+}
+
+func (x *QuotaDimension) GetPeriod() string {
+	if x != nil {
+		return x.Period
+	}
+	return ""
+}
+
+func (x *QuotaDimension) GetPeriodTimeZone() string {
+	if x != nil {
+		return x.PeriodTimeZone
+	}
+	return ""
 }
 
 // What one object charges: amount of a dimension the plugin declares, per
@@ -968,6 +990,221 @@ func (x *Operation) GetErrorDetails() string {
 	return ""
 }
 
+type UsageRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Objects       []*UsageQuery          `protobuf:"bytes,1,rep,name=objects,proto3" json:"objects,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UsageRequest) Reset() {
+	*x = UsageRequest{}
+	mi := &file_plugin_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UsageRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UsageRequest) ProtoMessage() {}
+
+func (x *UsageRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UsageRequest.ProtoReflect.Descriptor instead.
+func (*UsageRequest) Descriptor() ([]byte, []int) {
+	return file_plugin_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *UsageRequest) GetObjects() []*UsageQuery {
+	if x != nil {
+		return x.Objects
+	}
+	return nil
+}
+
+// One object carrel asks about: the reservation the create carried and the
+// idempotency key of that create, which together name one object even when
+// a later create reuses the name.
+type UsageQuery struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Reservation    string                 `protobuf:"bytes,1,opt,name=reservation,proto3" json:"reservation,omitempty"`
+	IdempotencyKey string                 `protobuf:"bytes,2,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *UsageQuery) Reset() {
+	*x = UsageQuery{}
+	mi := &file_plugin_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UsageQuery) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UsageQuery) ProtoMessage() {}
+
+func (x *UsageQuery) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UsageQuery.ProtoReflect.Descriptor instead.
+func (*UsageQuery) Descriptor() ([]byte, []int) {
+	return file_plugin_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *UsageQuery) GetReservation() string {
+	if x != nil {
+		return x.Reservation
+	}
+	return ""
+}
+
+func (x *UsageQuery) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+type UsageResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Objects       []*ObjectUsage         `protobuf:"bytes,1,rep,name=objects,proto3" json:"objects,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UsageResponse) Reset() {
+	*x = UsageResponse{}
+	mi := &file_plugin_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UsageResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UsageResponse) ProtoMessage() {}
+
+func (x *UsageResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UsageResponse.ProtoReflect.Descriptor instead.
+func (*UsageResponse) Descriptor() ([]byte, []int) {
+	return file_plugin_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *UsageResponse) GetObjects() []*ObjectUsage {
+	if x != nil {
+		return x.Objects
+	}
+	return nil
+}
+
+type ObjectUsage struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Reservation    string                 `protobuf:"bytes,1,opt,name=reservation,proto3" json:"reservation,omitempty"`
+	IdempotencyKey string                 `protobuf:"bytes,2,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	// amount: what the object counts now per dimension its kind charges, in
+	// the dimension's unit. It replaces the charge of the create: less refunds
+	// the tenant, more charges the rest. A dimension left out keeps its charge.
+	Amount map[string]float64 `protobuf:"bytes,3,rep,name=amount,proto3" json:"amount,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"fixed64,2,opt,name=value"`
+	// final: the object will use no more; carrel stops asking about it.
+	Final         bool `protobuf:"varint,4,opt,name=final,proto3" json:"final,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ObjectUsage) Reset() {
+	*x = ObjectUsage{}
+	mi := &file_plugin_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ObjectUsage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ObjectUsage) ProtoMessage() {}
+
+func (x *ObjectUsage) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ObjectUsage.ProtoReflect.Descriptor instead.
+func (*ObjectUsage) Descriptor() ([]byte, []int) {
+	return file_plugin_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *ObjectUsage) GetReservation() string {
+	if x != nil {
+		return x.Reservation
+	}
+	return ""
+}
+
+func (x *ObjectUsage) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+func (x *ObjectUsage) GetAmount() map[string]float64 {
+	if x != nil {
+		return x.Amount
+	}
+	return nil
+}
+
+func (x *ObjectUsage) GetFinal() bool {
+	if x != nil {
+		return x.Final
+	}
+	return false
+}
+
 var File_plugin_proto protoreflect.FileDescriptor
 
 const file_plugin_proto_rawDesc = "" +
@@ -993,12 +1230,14 @@ const file_plugin_proto_rawDesc = "" +
 	"\fobject_param\x18\f \x01(\tR\vobjectParam\x12\x18\n" +
 	"\astopped\x18\r \x01(\bR\astopped\x12\x18\n" +
 	"\arewinds\x18\x0e \x01(\bR\arewinds\x12\x18\n" +
-	"\aconfirm\x18\x0f \x01(\bR\aconfirm\"y\n" +
+	"\aconfirm\x18\x0f \x01(\bR\aconfirm\"\xbb\x01\n" +
 	"\x0eQuotaDimension\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12#\n" +
 	"\rdefault_limit\x18\x02 \x01(\x01R\fdefaultLimit\x12\x12\n" +
 	"\x04unit\x18\x03 \x01(\tR\x04unit\x12\x1a\n" +
-	"\bmeasured\x18\x04 \x01(\bR\bmeasured\"P\n" +
+	"\bmeasured\x18\x04 \x01(\bR\bmeasured\x12\x16\n" +
+	"\x06period\x18\x05 \x01(\tR\x06period\x12(\n" +
+	"\x10period_time_zone\x18\x06 \x01(\tR\x0eperiodTimeZone\"P\n" +
 	"\x06Charge\x12\x1c\n" +
 	"\tdimension\x18\x01 \x01(\tR\tdimension\x12\x16\n" +
 	"\x06amount\x18\x02 \x01(\x01R\x06amount\x12\x10\n" +
@@ -1047,13 +1286,30 @@ const file_plugin_proto_rawDesc = "" +
 	"\n" +
 	"error_code\x18\t \x01(\tR\terrorCode\x12#\n" +
 	"\rerror_details\x18\n" +
-	" \x01(\tR\ferrorDetails2\x87\x03\n" +
+	" \x01(\tR\ferrorDetails\"F\n" +
+	"\fUsageRequest\x126\n" +
+	"\aobjects\x18\x01 \x03(\v2\x1c.carrel.plugin.v1.UsageQueryR\aobjects\"W\n" +
+	"\n" +
+	"UsageQuery\x12 \n" +
+	"\vreservation\x18\x01 \x01(\tR\vreservation\x12'\n" +
+	"\x0fidempotency_key\x18\x02 \x01(\tR\x0eidempotencyKey\"H\n" +
+	"\rUsageResponse\x127\n" +
+	"\aobjects\x18\x01 \x03(\v2\x1d.carrel.plugin.v1.ObjectUsageR\aobjects\"\xec\x01\n" +
+	"\vObjectUsage\x12 \n" +
+	"\vreservation\x18\x01 \x01(\tR\vreservation\x12'\n" +
+	"\x0fidempotency_key\x18\x02 \x01(\tR\x0eidempotencyKey\x12A\n" +
+	"\x06amount\x18\x03 \x03(\v2).carrel.plugin.v1.ObjectUsage.AmountEntryR\x06amount\x12\x14\n" +
+	"\x05final\x18\x04 \x01(\bR\x05final\x1a9\n" +
+	"\vAmountEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x01R\x05value:\x028\x012\xd7\x03\n" +
 	"\x06Plugin\x12Q\n" +
 	"\bDescribe\x12!.carrel.plugin.v1.DescribeRequest\x1a\".carrel.plugin.v1.DescribeResponse\x12H\n" +
 	"\x05Probe\x12\x1e.carrel.plugin.v1.ProbeRequest\x1a\x1f.carrel.plugin.v1.ProbeResponse\x12M\n" +
 	"\x0eStartOperation\x12\x1e.carrel.plugin.v1.StartRequest\x1a\x1b.carrel.plugin.v1.Operation\x12I\n" +
 	"\fGetOperation\x12\x1c.carrel.plugin.v1.GetRequest\x1a\x1b.carrel.plugin.v1.Operation\x12F\n" +
-	"\x06Cancel\x12\x1f.carrel.plugin.v1.CancelRequest\x1a\x1b.carrel.plugin.v1.OperationB,Z*github.com/zyx-tw/carrel/internal/pluginpbb\x06proto3"
+	"\x06Cancel\x12\x1f.carrel.plugin.v1.CancelRequest\x1a\x1b.carrel.plugin.v1.Operation\x12N\n" +
+	"\vReportUsage\x12\x1e.carrel.plugin.v1.UsageRequest\x1a\x1f.carrel.plugin.v1.UsageResponseB,Z*github.com/zyx-tw/carrel/internal/pluginpbb\x06proto3"
 
 var (
 	file_plugin_proto_rawDescOnce sync.Once
@@ -1067,7 +1323,7 @@ func file_plugin_proto_rawDescGZIP() []byte {
 	return file_plugin_proto_rawDescData
 }
 
-var file_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_plugin_proto_goTypes = []any{
 	(*DescribeRequest)(nil),  // 0: carrel.plugin.v1.DescribeRequest
 	(*OperationType)(nil),    // 1: carrel.plugin.v1.OperationType
@@ -1081,27 +1337,37 @@ var file_plugin_proto_goTypes = []any{
 	(*GetRequest)(nil),       // 9: carrel.plugin.v1.GetRequest
 	(*CancelRequest)(nil),    // 10: carrel.plugin.v1.CancelRequest
 	(*Operation)(nil),        // 11: carrel.plugin.v1.Operation
+	(*UsageRequest)(nil),     // 12: carrel.plugin.v1.UsageRequest
+	(*UsageQuery)(nil),       // 13: carrel.plugin.v1.UsageQuery
+	(*UsageResponse)(nil),    // 14: carrel.plugin.v1.UsageResponse
+	(*ObjectUsage)(nil),      // 15: carrel.plugin.v1.ObjectUsage
+	nil,                      // 16: carrel.plugin.v1.ObjectUsage.AmountEntry
 }
 var file_plugin_proto_depIdxs = []int32{
 	3,  // 0: carrel.plugin.v1.ObjectKind.charges:type_name -> carrel.plugin.v1.Charge
 	1,  // 1: carrel.plugin.v1.DescribeResponse.operations:type_name -> carrel.plugin.v1.OperationType
 	2,  // 2: carrel.plugin.v1.DescribeResponse.quota:type_name -> carrel.plugin.v1.QuotaDimension
 	4,  // 3: carrel.plugin.v1.DescribeResponse.objects:type_name -> carrel.plugin.v1.ObjectKind
-	0,  // 4: carrel.plugin.v1.Plugin.Describe:input_type -> carrel.plugin.v1.DescribeRequest
-	6,  // 5: carrel.plugin.v1.Plugin.Probe:input_type -> carrel.plugin.v1.ProbeRequest
-	8,  // 6: carrel.plugin.v1.Plugin.StartOperation:input_type -> carrel.plugin.v1.StartRequest
-	9,  // 7: carrel.plugin.v1.Plugin.GetOperation:input_type -> carrel.plugin.v1.GetRequest
-	10, // 8: carrel.plugin.v1.Plugin.Cancel:input_type -> carrel.plugin.v1.CancelRequest
-	5,  // 9: carrel.plugin.v1.Plugin.Describe:output_type -> carrel.plugin.v1.DescribeResponse
-	7,  // 10: carrel.plugin.v1.Plugin.Probe:output_type -> carrel.plugin.v1.ProbeResponse
-	11, // 11: carrel.plugin.v1.Plugin.StartOperation:output_type -> carrel.plugin.v1.Operation
-	11, // 12: carrel.plugin.v1.Plugin.GetOperation:output_type -> carrel.plugin.v1.Operation
-	11, // 13: carrel.plugin.v1.Plugin.Cancel:output_type -> carrel.plugin.v1.Operation
-	9,  // [9:14] is the sub-list for method output_type
-	4,  // [4:9] is the sub-list for method input_type
-	4,  // [4:4] is the sub-list for extension type_name
-	4,  // [4:4] is the sub-list for extension extendee
-	0,  // [0:4] is the sub-list for field type_name
+	13, // 4: carrel.plugin.v1.UsageRequest.objects:type_name -> carrel.plugin.v1.UsageQuery
+	15, // 5: carrel.plugin.v1.UsageResponse.objects:type_name -> carrel.plugin.v1.ObjectUsage
+	16, // 6: carrel.plugin.v1.ObjectUsage.amount:type_name -> carrel.plugin.v1.ObjectUsage.AmountEntry
+	0,  // 7: carrel.plugin.v1.Plugin.Describe:input_type -> carrel.plugin.v1.DescribeRequest
+	6,  // 8: carrel.plugin.v1.Plugin.Probe:input_type -> carrel.plugin.v1.ProbeRequest
+	8,  // 9: carrel.plugin.v1.Plugin.StartOperation:input_type -> carrel.plugin.v1.StartRequest
+	9,  // 10: carrel.plugin.v1.Plugin.GetOperation:input_type -> carrel.plugin.v1.GetRequest
+	10, // 11: carrel.plugin.v1.Plugin.Cancel:input_type -> carrel.plugin.v1.CancelRequest
+	12, // 12: carrel.plugin.v1.Plugin.ReportUsage:input_type -> carrel.plugin.v1.UsageRequest
+	5,  // 13: carrel.plugin.v1.Plugin.Describe:output_type -> carrel.plugin.v1.DescribeResponse
+	7,  // 14: carrel.plugin.v1.Plugin.Probe:output_type -> carrel.plugin.v1.ProbeResponse
+	11, // 15: carrel.plugin.v1.Plugin.StartOperation:output_type -> carrel.plugin.v1.Operation
+	11, // 16: carrel.plugin.v1.Plugin.GetOperation:output_type -> carrel.plugin.v1.Operation
+	11, // 17: carrel.plugin.v1.Plugin.Cancel:output_type -> carrel.plugin.v1.Operation
+	14, // 18: carrel.plugin.v1.Plugin.ReportUsage:output_type -> carrel.plugin.v1.UsageResponse
+	13, // [13:19] is the sub-list for method output_type
+	7,  // [7:13] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_plugin_proto_init() }
@@ -1115,7 +1381,7 @@ func file_plugin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_plugin_proto_rawDesc), len(file_plugin_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

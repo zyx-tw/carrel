@@ -45,6 +45,8 @@ type fakePlugin struct {
 	reservations []string
 	brokenProbe  bool
 	hang         bool
+	// usage is what ReportUsage answers, whatever it is asked.
+	usage []*pluginpb.ObjectUsage
 }
 
 func newFake(name string, contract uint32) *fakePlugin {
@@ -106,6 +108,10 @@ func (f *fakePlugin) Cancel(_ context.Context, r *pluginpb.CancelRequest) (*plug
 	}
 	op.State, op.Done = "cancelled", true
 	return op, nil
+}
+
+func (f *fakePlugin) ReportUsage(context.Context, *pluginpb.UsageRequest) (*pluginpb.UsageResponse, error) {
+	return &pluginpb.UsageResponse{Objects: f.usage}, nil
 }
 
 // serve runs f on dir/<name>.sock until the returned stop is called.
@@ -579,5 +585,36 @@ func TestCheckPluginDirParents(t *testing.T) {
 	}
 	if err := checkPluginDir(filepath.Join(link, "plugins")); err == nil || !strings.Contains(err.Error(), "symlink") {
 		t.Fatalf("symlinked parent: %v", err)
+	}
+}
+
+// A usage call reaches only a contract 2 plugin, and its answer keeps only
+// the objects asked about, once each, with amounts carrel can count (#1698).
+func TestAUsageCallKeepsOnlyWhatWasAsked(t *testing.T) {
+	dir := pluginDir(t)
+	f := newFake("jobs", 2)
+	f.usage = []*pluginpb.ObjectUsage{
+		{Reservation: "r1", IdempotencyKey: "k1", Amount: map[string]float64{"gpu_hours": 1.234}, Final: true},
+		{Reservation: "r1", IdempotencyKey: "k1", Amount: map[string]float64{"gpu_hours": 99}},
+		{Reservation: "r2", IdempotencyKey: "other", Amount: map[string]float64{"gpu_hours": 0}},
+		{Reservation: "r3", IdempotencyKey: "k3", Amount: map[string]float64{"gpu_hours": -1}},
+		{Reservation: "r4", IdempotencyKey: "k4", Amount: map[string]float64{"Bad-Name": 1}},
+	}
+	serve(t, dir, f)
+	a := &agent{cfg: config{PluginDir: dir}}
+	job := `{"op":"plugin","plugin":"jobs","call":"usage","objects":[{"reservation":"r1","idempotency_key":"k1"},{"reservation":"r2","idempotency_key":"k2"},{"reservation":"r3","idempotency_key":"k3"},{"reservation":"r4","idempotency_key":"k4"}]}`
+	r := call(t, a, job)
+	objects, _ := r["result"].(map[string]any)["objects"].([]any)
+	if r["ok"] != true || len(objects) != 1 {
+		t.Fatalf("usage: %v", r)
+	}
+	if o := objects[0].(map[string]any); o["reservation"] != "r1" || o["final"] != true || o["amount"].(map[string]any)["gpu_hours"] != 1.23 {
+		t.Fatalf("kept: %v", o)
+	}
+	dir1 := pluginDir(t)
+	serve(t, dir1, newFake("jobs", 1))
+	b := &agent{cfg: config{PluginDir: dir1}}
+	if r := call(t, b, job); r["ok"] != false || r["error_code"] != "unsupported" {
+		t.Fatalf("contract 1: %v", r)
 	}
 }

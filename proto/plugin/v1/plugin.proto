@@ -32,6 +32,13 @@ service Plugin {
   rpc GetOperation(GetRequest) returns (Operation);
   // Cancel stops an operation that is not done; a done one is returned as is.
   rpc Cancel(CancelRequest) returns (Operation);
+  // ReportUsage (contract 2) says what objects use now, so carrel charges
+  // what they used instead of what their create asked for. carrel asks a
+  // plugin that declares contract 2 every few minutes, about the objects of
+  // its machines on this node, and about objects already deleted whose
+  // usage was not final. An object the plugin does not know is left out of
+  // the answer, and keeps its charge.
+  rpc ReportUsage(UsageRequest) returns (UsageResponse);
 }
 
 message DescribeRequest {}
@@ -101,6 +108,14 @@ message QuotaDimension {
   // they were charged. A create then adds nothing yet, and a tenant already
   // over the limit gets no more.
   bool measured = 4;
+  // period (contract 2): "" or "month". A periodic dimension counts what the
+  // tenant's objects were charged in the current period, deleted ones too,
+  // and starts again from zero when a new period begins. An object counts in
+  // the period its create was admitted in.
+  string period = 5;
+  // period_time_zone: the IANA zone a period starts in at midnight, such as
+  // Asia/Taipei. Empty means UTC.
+  string period_time_zone = 6;
 }
 
 // What one object charges: amount of a dimension the plugin declares, per
@@ -201,4 +216,31 @@ message Operation {
   // made_nothing: true on a failed create or delete says the plugin checked and
   // changed nothing, so carrel drops the object record.
   string error_details = 10;
+}
+
+message UsageRequest {
+  repeated UsageQuery objects = 1;
+}
+
+// One object carrel asks about: the reservation the create carried and the
+// idempotency key of that create, which together name one object even when
+// a later create reuses the name.
+message UsageQuery {
+  string reservation = 1;
+  string idempotency_key = 2;
+}
+
+message UsageResponse {
+  repeated ObjectUsage objects = 1;
+}
+
+message ObjectUsage {
+  string reservation = 1;
+  string idempotency_key = 2;
+  // amount: what the object counts now per dimension its kind charges, in
+  // the dimension's unit. It replaces the charge of the create: less refunds
+  // the tenant, more charges the rest. A dimension left out keeps its charge.
+  map<string, double> amount = 3;
+  // final: the object will use no more; carrel stops asking about it.
+  bool final = 4;
 }
