@@ -1,6 +1,8 @@
 package hpc
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"regexp"
 	"strings"
@@ -109,8 +111,21 @@ func (s Spec) GPUHours() float64 {
 	return float64(s.GPU.Count) * float64(s.MaxMinutes) / 60
 }
 
+// plainAccount: the account, in lower case as Keycloak keeps it, is
+// letters, digits and -, so it maps to a bucket, a token and a directory as
+// it is.
+func plainAccount(account string) bool {
+	for _, r := range strings.ToLower(account) {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
+			return false
+		}
+	}
+	return true
+}
+
 // Bucket is the scratch bucket of a Keycloak account: carrel-<account>,
-// lowercase, with _ and other characters as -.
+// lowercase, with _ and other characters as -. Any other account than a
+// plain one gets a hash of its lower case after, so two accounts never share a bucket.
 func Bucket(account string) (string, error) {
 	var b strings.Builder
 	for _, r := range strings.ToLower(account) {
@@ -122,6 +137,10 @@ func Bucket(account string) (string, error) {
 		}
 	}
 	name := "carrel-" + strings.Trim(b.String(), "-")
+	if len(name) > len("carrel-") && !plainAccount(account) {
+		h := sha256.Sum256([]byte(strings.ToLower(account)))
+		name += "-" + hex.EncodeToString(h[:4])
+	}
 	if len(name) <= len("carrel-") || len(name) > 63 {
 		return "", refuse("invalid", "account %q does not make a bucket name", account)
 	}

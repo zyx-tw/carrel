@@ -13,7 +13,8 @@ It follows the [plugin guide](../../docs/plugins.md) and plugin contract 2 in
    carrel names the caller's Keycloak username in each start (`StartRequest.caller`). An admin can
    bind a machine to another account (`hpc_bind`), which then wins.
 2. The member makes a scratch area once (`hpc_scratch-create`). It is the S3 bucket
-   `carrel-<account>` (lowercase, other characters as `-`).
+   `carrel-<account>` (lowercase, other characters as `-`, and a short hash after for an account that is
+   not plain lower case letters, digits and `-`).
 3. They put input files in it through URLs from `hpc_upload`, and run `hpc_job-submit`.
 4. The plugin copies the code and inputs to the cluster, queues the job and returns.
 5. When the job ends, the plugin copies its outputs and logs to `results/<job>/` in the scratch
@@ -56,7 +57,14 @@ A job is the same on every backend:
 | `hpc_scratch_gb` | GiB | What the scratch area holds, measured every 5 minutes |
 
 A job's GPU hours stay charged for the month after it is deleted. Admission charges 1 GPU hour; the
-full estimate follows at once, so a tenant near the limit can start one job that takes it over.
+full estimate follows once the job is queued. A member's next job waits until the one before is
+queued, so a tenant near the limit can start one job that takes it over.
+
+A job's name is the member's, on every machine of a node: its results go to `results/<name>/`, and a
+submit is refused while another live job of theirs has that name.
+
+A member whose account is not plain (lower case letters, digits and `-`) gets a short hash of it after
+the scratch bucket's name and the `GITHUB_TOKEN_` suffix (`TokenKey`).
 
 ## Settings
 
@@ -78,7 +86,7 @@ The plugin reads `/etc/carrel/plugins/hpc.env` (site file entry with `network: t
 | `HPC_TIME_ZONE` | IANA zone the month starts in, such as `Asia/Taipei` |
 | `HPC_GPU_HOURS`, `HPC_SCRATCH_GB` | Default limits; 10 and 50 |
 | `AWS_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` | The S3 service of the scratch areas, path-style |
-| `GITHUB_TOKEN_<ACCOUNT>` | A member's GitHub token for private code: the account in upper case, other characters as `_` |
+| `GITHUB_TOKEN_<ACCOUNT>` | A member's GitHub token for private code: the account in upper case with `-` as `_`; an account that is not plain adds `_` and a hash (`TokenKey`) |
 | `HPC_FAKE=1` | A stand-in cluster on the node, for a test site |
 
 The NYCU HPC wants the GPU type named: `HPC_QUEUES=h100:trialq:30:1:gpu,...` makes
