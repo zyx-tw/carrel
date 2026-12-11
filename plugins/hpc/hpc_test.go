@@ -160,7 +160,7 @@ func newNode(t *testing.T, f *fakeS3, url string) *rig {
 	}
 	queues, _ := ParseQueues("h100:trialq:30:1:gpu,h100:defq:600:8")
 	cfg := Config{Backend: &Slurm{Host: host, Queues: queues}, S3: &S3{Endpoint: srv.URL, Region: "us-east-1", KeyID: "k", Secret: "s"},
-		GPUHours: 10, ScratchGB: 50, TimeZone: "Asia/Taipei", Tokens: map[string]string{"LOKI_X": "tok"}, GitHub: gh.URL,
+		GPUHours: 10, ScratchGB: 50, TimeZone: "Asia/Taipei", Tokens: map[string]string{TokenKey("Loki_X"): "tok"}, GitHub: gh.URL,
 		Poll: 50 * time.Millisecond, Measure: 50 * time.Millisecond}
 	s := NewServer(t.TempDir(), cfg)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -242,7 +242,8 @@ func TestJobEndToEnd(t *testing.T) {
 	succeeded(t, r.run(t, "bind", "", map[string]any{"machine": "10100", "account": "Loki_X"}))
 	succeeded(t, r.run(t, "scratch-create", "hpc/scratch/10100/s", map[string]any{"machine": "10100", "name": "s"}))
 	up := succeeded(t, r.run(t, "upload", "", map[string]any{"machine": "10100", "path": "data/in.txt"}))
-	if !strings.Contains(up["url"].(string), "/carrel-loki-x/data/in.txt?") {
+	lokiX, _ := Bucket("Loki_X")
+	if !strings.Contains(up["url"].(string), "/"+lokiX+"/data/in.txt?") {
 		t.Fatalf("upload url: %v", up["url"])
 	}
 	req, _ := http.NewRequest(http.MethodPut, up["url"].(string), strings.NewReader("hello\n"))
@@ -264,7 +265,7 @@ func TestJobEndToEnd(t *testing.T) {
 		t.Fatalf("final: %v", u)
 	}
 	for key, want := range map[string]string{"results/run1/model.txt": "trained\n", "results/run1/out/copy.txt": "hello\n", "results/run1/logs/stdout.log": "done\n"} {
-		if got, ok := r.s3.file("carrel-loki-x", key); !ok || got != want {
+		if got, ok := r.s3.file(lokiX, key); !ok || got != want {
 			t.Fatalf("%s: %q %v", key, got, ok)
 		}
 	}
@@ -377,10 +378,30 @@ func TestSacctGPUHours(t *testing.T) {
 }
 
 func TestBucket(t *testing.T) {
-	for in, want := range map[string]string{"Loki_X": "carrel-loki-x", "zyx1121": "carrel-zyx1121", "a.b": "carrel-a-b"} {
+	for in, want := range map[string]string{"zyx1121": "carrel-zyx1121", "a-b": "carrel-a-b"} {
 		if got, err := Bucket(in); err != nil || got != want {
 			t.Fatalf("%s: %s %v", in, got, err)
 		}
+	}
+	// Accounts that spell alike never share a bucket, a token or a directory.
+	seen := map[string]string{}
+	for _, in := range []string{"a-b", "a_b", "a.b", "Loki_X", "loki-x", "loki.x"} {
+		b, err := Bucket(in)
+		if err != nil || !strings.HasPrefix(b, "carrel-") || len(b) > 63 {
+			t.Fatalf("%s: %s %v", in, b, err)
+		}
+		for _, k := range []string{"bucket " + b, "token " + TokenKey(in), "dir " + safeAccount(in)} {
+			if other, ok := seen[k]; ok {
+				t.Fatalf("%s and %s share %s", in, other, k)
+			}
+			seen[k] = in
+		}
+	}
+	if a, b := TokenKey("Loki_X"), TokenKey("loki_x"); a != b {
+		t.Fatalf("Keycloak accounts ignore case: %s %s", a, b)
+	}
+	if TokenKey("zyx1121") != "ZYX1121" || TokenKey("a-b") != "A_B" {
+		t.Fatalf("plain accounts keep their token names: %s %s", TokenKey("zyx1121"), TokenKey("a-b"))
 	}
 	if _, err := Bucket("__"); err == nil {
 		t.Fatal("an empty name made a bucket")
@@ -472,7 +493,8 @@ func TestCallerAccount(t *testing.T) {
 	refused(t, r.run(t, "scratch-create", "hpc/scratch/10100/s", map[string]any{"machine": "10100", "name": "s"}), "conflict")
 	r.caller = "Frank_L"
 	succeeded(t, r.run(t, "scratch-create", "hpc/scratch/10100/s", map[string]any{"machine": "10100", "name": "s"}))
-	if owner, ok := r.s3.file("carrel-frank-l", ".carrel/owner"); !ok || owner != "hpc/scratch/10100/s" {
+	frank, _ := Bucket("frank_l")
+	if owner, ok := r.s3.file(frank, ".carrel/owner"); !ok || owner != "hpc/scratch/10100/s" {
 		t.Fatalf("owner %q %v", owner, ok)
 	}
 	// A binding wins over the caller.
@@ -565,4 +587,33 @@ func TestParseQueuesSize(t *testing.T) {
 	if _, err := ParseQueues("a:b:1:1:gpu:4"); err == nil {
 		t.Fatal("half a size")
 	}
+}
+
+// A job name is the member's across machines, and a member's next job waits
+// until the one being staged is queued (nightly review, #1721 and #1722).
+func TestSubmitNameAndStaging(t *testing.T) {
+	r := newRig(t)
+	r.caller = "erin"
+	succeeded(t, r.run(t, "scratch-create", "hpc/scratch/10100/s", map[string]any{"machine": "10100", "name": "s"}))
+	spec := func(machine, name string) map[string]any {
+		return map[string]any{"machine": machine, "name": name, "command": "true",
+			"gpu": map[string]any{"type": "h100", "count": 1}, "max_minutes": 5}
+	}
+	succeeded(t, r.run(t, "job-submit", "hpc/job/10100/dup", spec("10100", "dup")))
+	o := r.run(t, "job-submit", "hpc/job/10101/dup", spec("10101", "dup"))
+	if o.State != "failed" || o.ErrorCode != "conflict" || !strings.Contains(o.ErrorDetails, "made_nothing") {
+		t.Fatalf("same name on another machine: %v", o)
+	}
+	r.s.mu.Lock()
+	r.s.st.Jobs["staged"] = &job{Key: "staged", Reservation: "hpc/job/10101/big", Name: "big", VMID: "10101", Account: "erin",
+		Phase: "staging", Created: time.Now().UTC()}
+	r.s.mu.Unlock()
+	o = r.run(t, "job-submit", "hpc/job/10100/next", spec("10100", "next"))
+	if o.State != "failed" || o.ErrorCode != "conflict" || !strings.Contains(o.Error, "big") {
+		t.Fatalf("submit while another is staged: %v", o)
+	}
+	// Another member is not held up.
+	r.caller = "frank"
+	succeeded(t, r.run(t, "scratch-create", "hpc/scratch/10102/s", map[string]any{"machine": "10102", "name": "s"}))
+	succeeded(t, r.run(t, "job-submit", "hpc/job/10102/next", spec("10102", "next")))
 }

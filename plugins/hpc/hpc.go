@@ -562,6 +562,21 @@ func (s *Server) start(ctx context.Context, st *state, r *pluginpb.StartRequest,
 		if _, j := st.jobNamed(p.Machine, p.Name); j != nil {
 			return failed(madeNothing(op), refuse("conflict", "a job named %q exists on this machine; pick another name or delete it", p.Name))
 		}
+		// Results go to results/<name>/ of the account's bucket: a name is the
+		// account's, on every machine of this node.
+		for _, j := range st.Jobs {
+			if j.Account == acct && j.Name == p.Name && !j.Deleted {
+				return failed(madeNothing(op), refuse("conflict", "you have a job named %q on machine %s; pick another name or delete it", p.Name, j.VMID))
+			}
+		}
+		// A job counts 1 GPU hour at admission and its whole estimate once it is
+		// queued: one job of an account is staged at a time, so the next one is
+		// admitted against the full estimate. Staging gives up after 90 minutes.
+		for _, j := range st.Jobs {
+			if j.Account == acct && j.Phase == "staging" && !j.Deleted && time.Since(j.Created) < 2*time.Hour {
+				return failed(madeNothing(op), refuse("conflict", "your job %q is still being copied to the cluster; submit again once it is queued", j.Name))
+			}
+		}
 		pl, err := s.Cfg.Backend.Place(spec)
 		if err != nil {
 			return failed(madeNothing(op), err)
@@ -1319,7 +1334,9 @@ func TokensFromEnv(environ []string) map[string]string {
 	return out
 }
 
-// TokenKey is the variable suffix of an account's token.
+// TokenKey is the variable suffix of an account's token: the account in
+// upper case with - as _, and for any other account (another character, or
+// upper case) a hash of it after, so two accounts never share a token.
 func TokenKey(account string) string {
 	var b strings.Builder
 	for _, r := range strings.ToUpper(account) {
@@ -1328,6 +1345,9 @@ func TokenKey(account string) string {
 		} else {
 			b.WriteByte('_')
 		}
+	}
+	if !plainAccount(account) {
+		b.WriteString("_" + strings.ToUpper(shortHash(strings.ToLower(account))[:8]))
 	}
 	return b.String()
 }
