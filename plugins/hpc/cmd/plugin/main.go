@@ -107,7 +107,8 @@ func config(dir string) hpc.Config {
 		prelude = "source /etc/profile.d/modules.sh 2>/dev/null || true\nmodule load slurm 2>/dev/null || true"
 	}
 	cfg.Backend = &hpc.Slurm{Host: host, Queues: queues, Prelude: prelude,
-		CPUsPerGPU: int(number("HPC_CPUS_PER_GPU", 8)), MemGBPerGPU: int(number("HPC_MEM_GB_PER_GPU", 64))}
+		CPUsPerGPU: int(number("HPC_CPUS_PER_GPU", 8)), MemGBPerGPU: int(number("HPC_MEM_GB_PER_GPU", 64)),
+		StatusURL: os.Getenv("HPC_STATUS_URL")}
 	return cfg
 }
 

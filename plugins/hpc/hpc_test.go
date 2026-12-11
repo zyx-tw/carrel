@@ -496,3 +496,52 @@ func TestScratchOwnerAcrossNodes(t *testing.T) {
 	succeeded(t, a.run(t, "scratch-delete", "hpc/scratch/10100/s", map[string]any{"machine": "10100", "name": "s"}))
 	succeeded(t, b.run(t, "scratch-create", "hpc/scratch/10200/s", map[string]any{"machine": "10200", "name": "s"}))
 }
+
+// hpc_cluster reads each queue's GPUs and jobs from the status service,
+// counting only the partition's nodes, and estimates a start (#1706).
+func TestClusterTool(t *testing.T) {
+	r := newRig(t)
+	r.s.Cfg.Backend.(*Slurm).StatusURL = "http://status.test:8050"
+	v := succeeded(t, r.run(t, "cluster", "", map[string]any{"machine": "10100", "gpu": map[string]any{"type": "h100", "count": 1}, "max_minutes": 20}))
+	qs := v["queues"].([]any)
+	first := qs[0].(map[string]any)
+	if first["queue"] != "trialq" || first["gpus_total"] != 16.0 || first["gpus_in_use"] != 10.0 || first["jobs_pending"] != 3.0 || first["jobs_running"] != 1.0 {
+		t.Fatalf("trialq: %v", first)
+	}
+	est := v["estimate"].(map[string]any)
+	if est["queue"] != "trialq" || est["starts_at"] != "2030-01-02T03:04:05" {
+		t.Fatalf("estimate: %v", est)
+	}
+	refused(t, r.run(t, "cluster", "", map[string]any{"machine": "10100", "gpu": map[string]any{"type": "a100", "count": 1}}), "unsupported")
+}
+
+// A waiting job's estimated start comes from squeue --start.
+func TestStarts(t *testing.T) {
+	host, err := NewLocal(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &Slurm{Host: host}
+	ctx := context.Background()
+	if err := host.Run(ctx, `mkdir -p .slurm/7 .slurm/8; echo PENDING > .slurm/7/state; echo RUNNING > .slurm/8/state`, nil, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	got, err := b.Starts(ctx, []string{"7", "8", "x"})
+	if err != nil || len(got) != 1 || got["7"] != "2030-01-02T03:04:05" {
+		t.Fatalf("%v %v", got, err)
+	}
+}
+
+func TestParseQueuesSize(t *testing.T) {
+	qs, err := ParseQueues("trial:trialq:30:1:gpu,h200-mig:h200-mig:2880:2:gpu:4:32")
+	if err != nil || qs[1].CPUsPerGPU != 4 || qs[1].MemGBPerGPU != 32 || qs[1].GPU != "h200-mig" {
+		t.Fatalf("%v %v", qs, err)
+	}
+	b := &Slurm{Queues: qs}
+	if got := b.size("h200-mig", "gpu", 2, 60); got != "-p 'h200-mig' --gres=gpu:gpu:2 -c 8 --mem=64G -t 60" {
+		t.Fatalf("size %q", got)
+	}
+	if _, err := ParseQueues("a:b:1:1:gpu:4"); err == nil {
+		t.Fatal("half a size")
+	}
+}

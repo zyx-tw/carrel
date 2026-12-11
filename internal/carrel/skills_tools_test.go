@@ -1,6 +1,7 @@
 package carrel
 
 import (
+	"github.com/zyx-tw/carrel/skills"
 	"context"
 	"strings"
 	"testing"
@@ -39,7 +40,7 @@ func TestSkillToolsOverMCP(t *testing.T) {
 	p, _ := fixture(t)
 	for _, sel := range []selection{{}, {readOnly: true}} {
 		cs := skillSession(t, p, sel)
-		if out, bad := callText(t, cs, "skill_list", nil); bad || !strings.Contains(out, "rescue") {
+		if out, bad := callText(t, cs, "skill_list", nil); bad || !strings.Contains(out, "rescue") || strings.Contains(out, `"plugin-only"`) {
 			t.Fatalf("skill_list %+v: %s", sel, out)
 		}
 		if out, bad := callText(t, cs, "skill_get", map[string]any{"skill": "rescue"}); bad || !strings.Contains(out, "rescue") || !strings.Contains(out, "machine_get") {
@@ -60,5 +61,16 @@ func TestHiddenSkillIsAbsent(t *testing.T) {
 	}
 	if out, bad := callText(t, cs, "skill_get", map[string]any{"skill": "rescue"}); !bad || strings.Contains(out, "machine_get") || strings.Contains(out, "Valid names: rescue") {
 		t.Fatalf("hidden skill served: %s", out)
+	}
+}
+
+// A skill needs every tool it names, a plugin's too, on this site.
+func TestSkillToolsHere(t *testing.T) {
+	s := skills.Skill{Name: "plugin-only", RequiresTools: []string{"machine_get", "demo_run"}}
+	if skillToolsHere(s, map[string]*pluginTool{}) {
+		t.Fatal("offered without the plugin's tool")
+	}
+	if !skillToolsHere(s, map[string]*pluginTool{"demo_run": {}}) {
+		t.Fatal("not offered with every tool")
 	}
 }
