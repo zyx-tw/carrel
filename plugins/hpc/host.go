@@ -307,9 +307,24 @@ func (l *Local) Run(ctx context.Context, script string, stdin io.Reader, stdout 
 // $FAKE_SLURM/<id>: enough of sbatch, squeue, scancel and sacct for the
 // plugin's calls. A job's GPU count comes from --gres=gpu:...:N.
 var fakeSlurm = map[string]string{
+	// scontrol show partition P -o, and scontrol show hostnames n[1-2].
+	"scontrol": `#!/bin/bash
+case "$1 $2" in
+"show partition") echo "PartitionName=$3 Nodes=n[1-2]";;
+"show hostnames") echo n1; echo n2;;
+esac
+`,
+	// The cluster's status service.
+	"curl": `#!/bin/bash
+for a in "$@"; do case "$a" in
+*/queue) echo '{"pending_by_partition":{"trialq":3},"running_by_partition":{"trialq":1}}';;
+*/nodes) echo '[{"name":"n1","gpu_total":8,"gpu_used":8},{"name":"n2","gpu_total":8,"gpu_used":2},{"name":"x9","gpu_total":8,"gpu_used":0}]';;
+esac; done
+`,
 	"sbatch": `#!/bin/bash
 set -eu
 mkdir -p "$FAKE_SLURM"
+for a in "$@"; do [ "$a" = --test-only ] && { echo "sbatch: Job 99 to start at 2030-01-02T03:04:05 using 8 processors on nodes n1 in partition p" >&2; exit 0; }; done
 id=$(( $(cat "$FAKE_SLURM/next" 2>/dev/null || echo 1000) + 1 )); echo $id > "$FAKE_SLURM/next"
 dir=. out=/dev/null err=/dev/null gpus=0 comment=
 while [ $# -gt 1 ]; do case "$1" in
@@ -326,7 +341,9 @@ echo $id
 `,
 	"squeue": `#!/bin/bash
 # squeue -h -j <id> -o %T, or squeue -h -u <user> -o '%i|%k'
-id=; while [ $# -gt 0 ]; do case "$1" in -j) id=$2; shift 2;; *) shift;; esac; done
+id=; start=; while [ $# -gt 0 ]; do case "$1" in -j) id=$2; shift 2;; --start) start=1; shift;; *) shift;; esac; done
+# squeue --start -t PD -j a,b -o '%i|%S': a job marked PENDING starts in 2030.
+if [ -n "$start" ]; then for i in ${id//,/ }; do [ "$(cat "$FAKE_SLURM/$i/state" 2>/dev/null)" = PENDING ] && echo "$i|2030-01-02T03:04:05"; done; exit 0; fi
 if [ -z "$id" ]; then for j in "$FAKE_SLURM"/[0-9]*; do [ -d "$j" ] && [ "$(cat "$j/state")" = RUNNING ] && echo "${j##*/}|$(cat "$j/comment")"; done; exit 0; fi
 s=$(cat "$FAKE_SLURM/$id/state" 2>/dev/null) || exit 0
 [ "$s" = RUNNING ] && echo RUNNING

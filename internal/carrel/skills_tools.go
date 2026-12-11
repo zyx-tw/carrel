@@ -22,13 +22,25 @@ func (e *Execution) visibleSkills() []skills.Skill {
 	for _, n := range e.P.Config.SkillsHidden {
 		hidden[n] = true
 	}
+	plugins := e.P.pluginTools()
 	out := []skills.Skill{}
 	for _, s := range all {
-		if !hidden[s.Name] {
+		if !hidden[s.Name] && skillToolsHere(s, plugins) {
 			out = append(out, s)
 		}
 	}
 	return out
+}
+
+// skillToolsHere: a skill whose tools this site does not have, such as one
+// for a plugin it does not run, is not offered.
+func skillToolsHere(s skills.Skill, plugins map[string]*pluginTool) bool {
+	for _, t := range s.RequiresTools {
+		if !coreTools[t] && plugins[t] == nil {
+			return false
+		}
+	}
+	return true
 }
 
 func (e *Execution) skillsList() D {

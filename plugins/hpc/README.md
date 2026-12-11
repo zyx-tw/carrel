@@ -31,7 +31,8 @@ It follows the [plugin guide](../../docs/plugins.md) and plugin contract 2 in
 | `hpc_upload` | member | A URL to PUT one file into the scratch area, for an hour |
 | `hpc_files` | member | The scratch area's files, each with a download URL for an hour |
 | `hpc_job-submit` | member | Queue a job |
-| `hpc_job-get`, `hpc_job-list` | member | Read jobs: status, outcome, GPU hours, result files |
+| `hpc_job-get`, `hpc_job-list` | member | Read jobs: status, outcome, GPU hours, result files; a waiting job's `estimated_start` in the listing |
+| `hpc_cluster` | member | Each queue's limits, GPUs in use and jobs waiting; with `gpu` and `max_minutes`, when such a job would start (`sbatch --test-only`) |
 | `hpc_job-cancel` | member | Stop a job; its outputs so far still come back |
 | `hpc_job-delete` | member | Forget a job and remove its work files on the cluster |
 
@@ -69,7 +70,8 @@ The plugin reads `/etc/carrel/plugins/hpc.env` (site file entry with `network: t
 | `HPC_JUMP` | `user@host:port` of a jump host, when the cluster does not allow this node's address |
 | `HPC_JUMP_KEY` | The jump host's private key, base64 |
 | `HPC_JUMP_HOST_KEY` | The jump host's key, as one `authorized_keys` line |
-| `HPC_QUEUES` | `type:partition:max_minutes:max_gpus[:gres]`, comma separated, in order of preference |
+| `HPC_QUEUES` | `type:partition:max_minutes:max_gpus[:gres[:cpus_per_gpu:mem_gb_per_gpu]]`, comma separated, in order of preference |
+| `HPC_STATUS_URL` | The cluster's status service, read with curl from the login node (`GET /queue`, `/nodes`): NYCU's is `http://10.141.255.254:8050`. Without it `hpc_cluster` shows limits only, as Slurm hides other members' jobs |
 | `HPC_CPUS_PER_GPU`, `HPC_MEM_GB_PER_GPU` | What a job asks for per GPU; 8 and 64. Slurm may otherwise ask for the whole node's memory, and a queue limit keeps the job waiting for ever |
 | `HPC_ROOT` | Directory under the account's home the plugin writes in; default `carrel` |
 | `HPC_PRELUDE` | Shell run first; default loads the `slurm` module |
@@ -108,7 +110,8 @@ Make the account's shell `/usr/sbin/nologin`.
   migrate.
 - A member with no carrel machine cannot use it: every operation names a machine.
 - Each node's plugin keeps its own state. A bucket names the area that owns it in `.carrel/owner`,
-  so a member has one scratch area across nodes, made and deleted from the same machine.
+  so a member's tools work from any of their machines. A new area takes the bucket over, files and all;
+  the old one stops counting it, and deleting it leaves the files.
 - A private repository needs a token an admin puts in the settings.
 
 ## Build

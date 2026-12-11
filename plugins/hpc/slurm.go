@@ -3,9 +3,11 @@ package hpc
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -70,6 +72,9 @@ type Queue struct {
 	// Gres is the cluster's name of the GPU in --gres=gpu:<gres>:N; empty
 	// asks for --gres=gpu:N.
 	Gres string
+	// CPUsPerGPU and MemGBPerGPU size a job of this queue; 0 takes the
+	// backend's.
+	CPUsPerGPU, MemGBPerGPU int
 }
 
 // ParseQueues reads "type:partition:max_minutes:max_gpus[:gres],..." in
@@ -82,11 +87,23 @@ func ParseQueues(s string) ([]Queue, error) {
 			continue
 		}
 		f := strings.Split(part, ":")
-		if len(f) != 4 && len(f) != 5 {
-			return nil, fmt.Errorf("queue %q is not type:partition:max_minutes:max_gpus[:gres]", part)
+		if len(f) < 4 || len(f) > 7 {
+			return nil, fmt.Errorf("queue %q is not type:partition:max_minutes:max_gpus[:gres[:cpus_per_gpu:mem_gb_per_gpu]]", part)
 		}
 		gres := ""
-		if len(f) == 5 {
+		size := [2]int{}
+		if len(f) == 7 {
+			for i, v := range f[5:] {
+				n, err := strconv.Atoi(v)
+				if err != nil || n < 1 {
+					return nil, fmt.Errorf("queue %q: cpus_per_gpu and mem_gb_per_gpu are whole numbers", part)
+				}
+				size[i] = n
+			}
+		} else if len(f) == 6 {
+			return nil, fmt.Errorf("queue %q: give both cpus_per_gpu and mem_gb_per_gpu", part)
+		}
+		if len(f) >= 5 && f[4] != "" {
 			if !safeWord.MatchString(f[4]) {
 				return nil, fmt.Errorf("queue %q: gres %q", part, f[4])
 			}
@@ -97,7 +114,7 @@ func ParseQueues(s string) ([]Queue, error) {
 		if err1 != nil || err2 != nil || mins < 1 || gpus < 1 || !safeWord.MatchString(f[0]) || !safeWord.MatchString(f[1]) {
 			return nil, fmt.Errorf("queue %q is not type:partition:max_minutes:max_gpus", part)
 		}
-		out = append(out, Queue{GPU: f[0], Partition: f[1], MaxMinutes: mins, MaxGPUs: gpus, Gres: gres})
+		out = append(out, Queue{GPU: f[0], Partition: f[1], MaxMinutes: mins, MaxGPUs: gpus, Gres: gres, CPUsPerGPU: size[0], MemGBPerGPU: size[1]})
 	}
 	if len(out) == 0 {
 		return nil, errors.New("no queues")
@@ -112,6 +129,10 @@ type Slurm struct {
 	Queues []Queue
 	// Prelude runs first in every script, such as "module load slurm".
 	Prelude string
+	// StatusURL is the cluster's status service, read with curl from the
+	// login node: GET /queue and /nodes (NYCU's). Empty: hpc_cluster shows
+	// the queues' limits only.
+	StatusURL string
 	// CPUsPerGPU and MemGBPerGPU size a job by its GPUs; 0 means 8 and 64.
 	// Without them Slurm may ask for a whole node's memory, which a
 	// queue's limit then never lets run.
@@ -119,8 +140,13 @@ type Slurm struct {
 	MemGBPerGPU int
 }
 
-func (b *Slurm) perGPU() (int, int) {
+func (b *Slurm) perGPU(partition string) (int, int) {
 	c, m := b.CPUsPerGPU, b.MemGBPerGPU
+	for _, q := range b.Queues {
+		if q.Partition == partition && q.CPUsPerGPU > 0 {
+			c, m = q.CPUsPerGPU, q.MemGBPerGPU
+		}
+	}
 	if c <= 0 {
 		c = 8
 	}
@@ -164,11 +190,10 @@ func (b *Slurm) Prepare(ctx context.Context, dir string, in io.Reader) error {
 
 func (b *Slurm) Submit(ctx context.Context, j Submission) (string, error) {
 	job := "#!/bin/bash\n" + j.Command + "\n"
-	cpus, mem := b.perGPU()
 	var out bytes.Buffer
 	err := b.Host.Run(ctx, b.script(fmt.Sprintf(`cat > %[1]s/.carrel/job.sh
-sbatch --parsable -J %[2]s -p %[3]s --gres=gpu:%[7]s%[4]d -c %[8]d --mem=%[9]dG -t %[5]d --comment=%[6]s -D %[1]s/work -o "$HOME"/%[1]s/.carrel/stdout.log -e "$HOME"/%[1]s/.carrel/stderr.log %[1]s/.carrel/job.sh
-`, q(j.Dir), q(j.Name), q(j.Queue), j.GPUs, j.Minutes, q(j.Tag), gresPrefix(j.Gres), cpus*j.GPUs, mem*j.GPUs)), strings.NewReader(job), &out)
+sbatch --parsable -J %[2]s %[4]s --comment=%[3]s -D %[1]s/work -o "$HOME"/%[1]s/.carrel/stdout.log -e "$HOME"/%[1]s/.carrel/stderr.log %[1]s/.carrel/job.sh
+`, q(j.Dir), q(j.Name), q(j.Tag), b.size(j.Queue, j.Gres, j.GPUs, j.Minutes))), strings.NewReader(job), &out)
 	if err != nil {
 		return "", err
 	}
@@ -177,6 +202,147 @@ sbatch --parsable -J %[2]s -p %[3]s --gres=gpu:%[7]s%[4]d -c %[8]d --mem=%[9]dG 
 		return "", fmt.Errorf("sbatch answered %q", strings.TrimSpace(out.String()))
 	}
 	return id, nil
+}
+
+// size is what a job asks of the cluster: queue, GPUs, CPUs, memory, time.
+func (b *Slurm) size(partition, gres string, gpus, minutes int) string {
+	cpus, mem := b.perGPU(partition)
+	return fmt.Sprintf("-p %s --gres=gpu:%s%d -c %d --mem=%dG -t %d", q(partition), gresPrefix(gres), gpus, cpus*gpus, mem*gpus, minutes)
+}
+
+// startAt reads sbatch --test-only's answer: "... to start at <time> using ...".
+var startAt = regexp.MustCompile(`to start at (\S+)`)
+
+// Estimate asks the cluster when a job of this size would start now,
+// without queueing it (sbatch --test-only). The time is the cluster's local
+// time, as Slurm prints it.
+func (b *Slurm) Estimate(ctx context.Context, s Spec) (string, string, error) {
+	pl, err := b.Place(s)
+	if err != nil {
+		return "", "", err
+	}
+	var out bytes.Buffer
+	err = b.Host.Run(ctx, b.script(fmt.Sprintf("sbatch --test-only -J carrel-estimate %s --wrap true 2>&1 || true\n", b.size(pl.Queue, pl.Gres, s.GPU.Count, s.MaxMinutes))), nil, &out)
+	if err != nil {
+		return pl.Queue, "", err
+	}
+	m := startAt.FindStringSubmatch(out.String())
+	if m == nil {
+		return pl.Queue, "", fmt.Errorf("the cluster did not estimate: %s", strings.TrimSpace(lastLine(out.String())))
+	}
+	return pl.Queue, m[1], nil
+}
+
+func lastLine(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.LastIndexByte(s, '\n'); i >= 0 {
+		return s[i+1:]
+	}
+	return s
+}
+
+// Starts are the cluster's estimated start times of pending jobs, by id;
+// a job it has no estimate for is left out.
+func (b *Slurm) Starts(ctx context.Context, ids []string) (map[string]string, error) {
+	out := map[string]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	list := []string{}
+	for _, id := range ids {
+		if _, err := strconv.Atoi(id); err == nil {
+			list = append(list, id)
+		}
+	}
+	var buf bytes.Buffer
+	err := b.Host.Run(ctx, b.script(fmt.Sprintf("squeue -h --start -t PD -j %s -o '%%i|%%S' 2>/dev/null || true\n", strings.Join(list, ","))), nil, &buf)
+	if err != nil {
+		return nil, err
+	}
+	for _, line := range strings.Split(buf.String(), "\n") {
+		id, at, ok := strings.Cut(strings.TrimSpace(line), "|")
+		if ok && at != "" && at != "N/A" {
+			out[id] = at
+		}
+	}
+	return out, nil
+}
+
+// QueueLoad is one queue now: its limits, its GPUs and its jobs.
+type QueueLoad struct {
+	GPU        string `json:"gpu"`
+	Queue      string `json:"queue"`
+	MaxMinutes int    `json:"max_minutes"`
+	MaxGPUs    int    `json:"max_gpus_per_job"`
+	GPUsTotal  int    `json:"gpus_total"`
+	GPUsUsed   int    `json:"gpus_in_use"`
+	Pending    int    `json:"jobs_pending"`
+	Running    int    `json:"jobs_running"`
+}
+
+// Cluster reads every queue's load. GPUs and job counts come from the
+// cluster's status service (StatusURL), read from the login node, since
+// Slurm hides other members' jobs and nodes; without it they are -1.
+func (b *Slurm) Cluster(ctx context.Context) ([]QueueLoad, error) {
+	out := []QueueLoad{}
+	for _, qu := range b.Queues {
+		out = append(out, QueueLoad{GPU: qu.GPU, Queue: qu.Partition, MaxMinutes: qu.MaxMinutes, MaxGPUs: qu.MaxGPUs, GPUsTotal: -1, GPUsUsed: -1, Pending: -1, Running: -1})
+	}
+	if b.StatusURL == "" {
+		return out, nil
+	}
+	var s strings.Builder
+	parts := []string{}
+	for _, qu := range b.Queues {
+		if !contains(parts, qu.Partition) {
+			parts = append(parts, qu.Partition)
+		}
+	}
+	for _, p := range parts {
+		fmt.Fprintf(&s, "echo \"P %s $(scontrol show hostnames \"$(scontrol show partition %s -o 2>/dev/null | grep -o 'Nodes=[^ ]*' | cut -d= -f2)\" 2>/dev/null | tr '\\n' ' ')\"\n", p, q(p))
+	}
+	fmt.Fprintf(&s, "echo ---\ncurl -s --max-time 10 %s/queue; echo\necho ---\ncurl -s --max-time 10 %s/nodes; echo\n", q(b.StatusURL), q(b.StatusURL))
+	var buf bytes.Buffer
+	if err := b.Host.Run(ctx, b.script(s.String()), nil, &buf); err != nil {
+		return nil, err
+	}
+	sec := strings.SplitN(buf.String(), "---", 3)
+	if len(sec) != 3 {
+		return nil, errors.New("the cluster's status was cut short")
+	}
+	nodesOf := map[string][]string{}
+	for _, line := range strings.Split(sec[0], "\n") {
+		f := strings.Fields(line)
+		if len(f) >= 2 && f[0] == "P" {
+			nodesOf[f[1]] = f[2:]
+		}
+	}
+	var qs struct {
+		Pending map[string]int `json:"pending_by_partition"`
+		Running map[string]int `json:"running_by_partition"`
+	}
+	var nodes []struct {
+		Name  string `json:"name"`
+		Total int    `json:"gpu_total"`
+		Used  int    `json:"gpu_used"`
+	}
+	if err := json.Unmarshal([]byte(strings.TrimSpace(sec[1])), &qs); err != nil {
+		return nil, fmt.Errorf("reading the queue status: %w", err)
+	}
+	if err := json.Unmarshal([]byte(strings.TrimSpace(sec[2])), &nodes); err != nil {
+		return nil, fmt.Errorf("reading the node status: %w", err)
+	}
+	for i := range out {
+		out[i].Pending, out[i].Running = qs.Pending[out[i].Queue], qs.Running[out[i].Queue]
+		out[i].GPUsTotal, out[i].GPUsUsed = 0, 0
+		for _, n := range nodes {
+			if contains(nodesOf[out[i].Queue], n.Name) {
+				out[i].GPUsTotal += n.Total
+				out[i].GPUsUsed += n.Used
+			}
+		}
+	}
+	return out, nil
 }
 
 func (b *Slurm) Status(ctx context.Context, id string) (Status, error) {
