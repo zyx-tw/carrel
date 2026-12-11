@@ -266,8 +266,18 @@ func NewLocal(dir string) (*Local, error) {
 
 func (l *Local) Close() error { return nil }
 
+// shims call the fake Slurm through bash: a plugin's state directory may
+// not allow running files from it.
+func (l *Local) shims() string {
+	var b strings.Builder
+	for name := range fakeSlurm {
+		fmt.Fprintf(&b, "%s() { bash %q \"$@\"; }\n", name, filepath.Join(l.Dir, "bin", name))
+	}
+	return b.String()
+}
+
 func (l *Local) Run(ctx context.Context, script string, stdin io.Reader, stdout io.Writer) error {
-	return runScript(ctx, script, stdin, stdout, func(cmd string, in io.Reader, out, errw io.Writer) (func() error, func()) {
+	return runScript(ctx, l.shims()+script, stdin, stdout, func(cmd string, in io.Reader, out, errw io.Writer) (func() error, func()) {
 		c := exec.Command("bash", "-c", cmd)
 		c.Dir = l.Dir
 		c.Env = []string{"HOME=" + l.Dir, "PATH=" + filepath.Join(l.Dir, "bin") + ":/usr/local/bin:/usr/bin:/bin", "FAKE_SLURM=" + filepath.Join(l.Dir, ".slurm")}
