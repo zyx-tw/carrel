@@ -349,6 +349,8 @@ type pluginJob struct {
 	// operation's machine.
 	OperationSpec string          `json:"operation_spec"`
 	Machine       json.RawMessage `json:"machine"`
+	// Caller is the member who started the operation (StartRequest.caller).
+	Caller string `json:"caller"`
 	// Objects are what a usage call asks about (#1698).
 	Objects []carrel.UsageQuery `json:"objects"`
 }
@@ -416,7 +418,7 @@ func (a *agent) pluginCall(ctx context.Context, request []byte) ([]byte, bool) {
 			params = "{}"
 		}
 		op, err = c.StartOperation(ctx, &pluginpb.StartRequest{IdempotencyKey: j.IdempotencyKey, Operation: j.Operation, Params: params,
-			DryRun: j.DryRun, Reservation: j.Reservation, Machine: string(j.Machine)})
+			DryRun: j.DryRun, Reservation: j.Reservation, Machine: string(j.Machine), Caller: j.Caller})
 	case "get":
 		op, err = c.GetOperation(ctx, &pluginpb.GetRequest{IdempotencyKey: j.IdempotencyKey})
 	case "cancel":

@@ -369,13 +369,16 @@ func clone(op *pluginpb.Operation) *pluginpb.Operation {
 	return proto.Clone(op).(*pluginpb.Operation)
 }
 
-// account is the member bound to the machine.
-func (st *state) account(vmid string) (string, error) {
-	a := st.Bindings[vmid]
-	if a == "" {
-		return "", refuse("conflict", "this machine is not bound to HPC; ask an admin to bind it to your account")
+// account is whose scratch area a machine's HPC tools use: the account an
+// admin bound the machine to, else the member who called (#1704).
+func (st *state) account(vmid, caller string) (string, error) {
+	if a := st.Bindings[vmid]; a != "" {
+		return a, nil
 	}
-	return a, nil
+	if caller != "" {
+		return caller, nil
+	}
+	return "", refuse("conflict", "carrel did not say who called, and this machine is not bound; ask an admin to bind it to your account")
 }
 
 func (st *state) jobNamed(vmid, name string) (string, *job) {
@@ -426,7 +429,7 @@ func (s *Server) start(ctx context.Context, st *state, r *pluginpb.StartRequest,
 		}
 		return done(op, map[string]any{"machine": p.Machine})
 	}
-	acct, err := st.account(p.Machine)
+	acct, err := st.account(p.Machine, r.Caller)
 	if err != nil {
 		if objectOps[r.Operation] {
 			madeNothing(op)
@@ -450,6 +453,16 @@ func (s *Server) start(ctx context.Context, st *state, r *pluginpb.StartRequest,
 			if err := s.Cfg.S3.EnsureBucket(ctx, bucket); err != nil {
 				return nil, err
 			}
+			// Each node's plugin keeps its own state, so the bucket says
+			// which area owns it: a second node must not make a second one.
+			if owner, err := s.owner(ctx, bucket); err != nil {
+				return nil, err
+			} else if owner != "" && owner != r.Reservation {
+				return nil, refuse("conflict", "you have a scratch area already, made from another machine (%s)", owner)
+			}
+			if err := s.Cfg.S3.Put(ctx, bucket, ownerKey, strings.NewReader(r.Reservation), int64(len(r.Reservation))); err != nil {
+				return nil, err
+			}
 			return map[string]any{"name": p.Name}, nil
 		}, func() { delete(st.Scratch, r.Reservation) })
 		return op
@@ -458,6 +471,17 @@ func (s *Server) start(ctx context.Context, st *state, r *pluginpb.StartRequest,
 			return done(op, map[string]any{"name": p.Name})
 		}
 		go s.finish(r.IdempotencyKey, func(ctx context.Context) (any, error) {
+			// An area another machine made is not this one's to empty.
+			if owner, err := s.owner(ctx, bucket); err != nil {
+				return nil, err
+			} else if owner != "" && owner != r.Reservation {
+				s.mu.Lock()
+				if sc := st.Scratch[r.Reservation]; sc != nil {
+					sc.GiB, sc.Known, sc.Final = 0, true, true
+				}
+				s.mu.Unlock()
+				return map[string]any{"name": p.Name, "deleted_files": 0}, nil
+			}
 			objs, _, err := s.Cfg.S3.List(ctx, bucket, "", 0)
 			if err != nil && !NotFound(err) {
 				return nil, err
@@ -508,6 +532,9 @@ func (s *Server) start(ctx context.Context, st *state, r *pluginpb.StartRequest,
 		}
 		files := []map[string]any{}
 		for _, o := range objs {
+			if strings.HasPrefix(o.Key, ".carrel/") {
+				continue
+			}
 			files = append(files, map[string]any{"path": o.Key, "bytes": o.Size, "url": s.Cfg.S3.Presign(http.MethodGet, bucket, o.Key, s.Cfg.URLLife)})
 		}
 		return done(op, map[string]any{"files": files, "truncated": more})
@@ -605,6 +632,24 @@ func jobView(j *job) map[string]any {
 func safeAccount(a string) string {
 	b, _ := Bucket(a)
 	return strings.TrimPrefix(b, "carrel-")
+}
+
+// ownerKey is where a bucket names the scratch area that owns it.
+const ownerKey = ".carrel/owner"
+
+// owner is the reservation of the scratch area that owns a bucket: "" when
+// the bucket or its marker is missing.
+func (s *Server) owner(ctx context.Context, bucket string) (string, error) {
+	r, _, err := s.Cfg.S3.Get(ctx, bucket, ownerKey)
+	if NotFound(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	defer r.Close()
+	b, err := io.ReadAll(io.LimitReader(r, 512))
+	return string(b), err
 }
 
 // shortHash names a create run in a directory: 12 hex digits of its key.

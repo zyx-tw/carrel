@@ -182,6 +182,12 @@ message StartRequest {
   // node, cpu, memory_mb, disk_gb, power_state and configuration, a digest
   // of what a disk rewind must find unchanged (resources, NICs and ISO).
   string machine = 6;
+  // caller: the username of the member who started the operation, as the
+  // site's login gives it (a-z, 0-9, ".", "_" and "-"). Empty when carrel
+  // starts it itself or the name has another shape. A plugin may name what
+  // it keeps for a member by it; who may act on a machine is carrel's
+  // check, already made.
+  string caller = 7;
 }
 
 message GetRequest {

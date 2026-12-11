@@ -81,6 +81,15 @@ type pluginTool struct {
 
 func pluginToolName(plugin, operation string) string { return plugin + "_" + operation }
 
+// pluginCaller is the username a plugin start carries (StartRequest.caller):
+// the member's login name when it has the shape the site allows, else "".
+func pluginCaller(w D) string {
+	if u := str(w["username"]); portalUsername.MatchString(u) {
+		return u
+	}
+	return ""
+}
+
 var coreTools = func() map[string]bool {
 	out := map[string]bool{}
 	for _, d := range dicts(Contract["tools"]) {
@@ -477,6 +486,7 @@ func (e *Execution) pluginInline(pt *pluginTool, a, w, t D) D {
 	if m != nil {
 		job["machine"] = pluginMachineFacts(m)
 	}
+	job["caller"] = pluginCaller(w)
 	if pl, ok := e.P.pluginInfo(node, pt.Plugin); ok {
 		job["operation_spec"] = PluginOperationSpec(pl, op)
 	}
@@ -745,6 +755,7 @@ func (e *Execution) runPlugin() {
 					params["machine"] = str(id)
 				}
 				r["params"] = params
+				r["caller"] = pluginCaller(obj(e.Op["who"]))
 				r["operation_spec"] = plug["operation_spec"]
 				if plug["object"] != nil {
 					r["reservation"] = plug["object"]
