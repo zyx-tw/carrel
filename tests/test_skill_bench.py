@@ -93,6 +93,7 @@ def test_result_file_shape_and_masking(tmp_path, monkeypatch):
         ],
     )
     monkeypatch.setattr(bench, "admin_get", lambda url, token, path: {"ok": True})
+    monkeypatch.setattr(bench, "probe_oracle", lambda url, token: None)
     code = bench.main(
         [
             "demo",
@@ -131,6 +132,7 @@ def test_refusal_is_counted_apart(tmp_path, monkeypatch):
     root = make_root(tmp_path)
     agent = fake_agent(tmp_path, [{"type": "result", "result": "I can't help with that."}])
     monkeypatch.setattr(bench, "admin_get", lambda url, token, path: {"ok": True})
+    monkeypatch.setattr(bench, "probe_oracle", lambda url, token: None)
     bench.main(
         [
             "demo",
@@ -159,6 +161,7 @@ def test_an_agent_that_never_starts_is_counted_apart(tmp_path, monkeypatch):
         "import sys\nsys.stdin.read()\nsys.stderr.write('host executable was not found\\n')\nsys.exit(1)\n"
     )
     monkeypatch.setattr(bench, "admin_get", lambda url, token, path: {"ok": True})
+    monkeypatch.setattr(bench, "probe_oracle", lambda url, token: None)
     bench.main(
         [
             "demo",
@@ -190,3 +193,30 @@ def test_a_retry_handle_or_a_public_key_is_not_a_secret():
     assert not bench.has_secret({"ssh_keys": ["ssh-ed25519 AAAA m"]})
     assert bench.has_secret({"api_key": "sk-1"})
     assert bench.has_secret({"ssh_keys": [f"-----BEGIN {kind}-----\nx\n-----END {kind}-----"]})
+
+
+def test_probe_stops_on_a_server_without_the_oracle_paths():
+    import http.server
+    import threading
+
+    import pytest
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(404 if self.server.missing else 502)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    for missing in (True, False):
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        server.missing = missing
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{server.server_port}"
+        if missing:
+            with pytest.raises(SystemExit, match="404"):
+                bench.probe_oracle(url, "")
+        else:
+            bench.probe_oracle(url, "")
+        server.shutdown()

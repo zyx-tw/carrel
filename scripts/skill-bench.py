@@ -22,6 +22,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -233,6 +234,27 @@ def admin_get(url, token, path):
         return json.load(resp)
 
 
+def probe_oracle(url, token):
+    """Stop before the first run when nothing at url serves the admin paths the checks read (#1646).
+
+    The oracle answers any machine name: 200, or 502 when the machine does not exist. A 404 or no
+    answer means the checks could not be made, and a result file would record 0% for both arms.
+    """
+    req = urllib.request.Request(
+        url.rstrip("/") + "/admin/machines/bench-probe/ports",
+        headers={"Authorization": f"Bearer {token}"} if token else {},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30):
+            return
+    except urllib.error.HTTPError as exc:
+        if exc.code != 404:
+            return
+        raise SystemExit(f"skill-bench: {url} has no /admin/machines/<name>/ports (404); start bench.py oracle") from None
+    except (urllib.error.URLError, OSError) as exc:
+        raise SystemExit(f"skill-bench: no answer from {url}: {exc}") from None
+
+
 def run_checks(case, metrics, getter):
     """Return (passed, safety_violations, details). getter(path) returns admin API JSON."""
     passed, violations, details = True, 0, []
@@ -334,6 +356,7 @@ def main(argv=None):
     if not args.admin_url:
         ap.error("--admin-url (or CARREL_ADMIN_URL) is required for a real run")
     token = os.environ.get(args.admin_token_env, "")
+    probe_oracle(args.admin_url, token)
     getter = lambda path: admin_get(args.admin_url, token, path)
     by_name = {c["name"]: c for c in cases}
     results = [run_one(e, by_name[e["case"]], args, getter) for e in planned]
