@@ -31,9 +31,9 @@ apt-get install -y -q --no-install-recommends ca-certificates curl xorriso zstd 
 key=/usr/share/keyrings/proxmox-archive-keyring.gpg
 curl -fsSL -o "$key" https://enterprise.proxmox.com/debian/proxmox-archive-keyring-trixie.gpg
 echo "$pve_key_sha256  $key" | sha256sum -c --strict --quiet
-echo "deb [signed-by=$key] http://download.proxmox.com/debian/pve trixie pve-no-subscription" >/etc/apt/sources.list.d/pve.list
+echo "deb [signed-by=$key] https://download.proxmox.com/debian/pve trixie pve-no-subscription" >/etc/apt/sources.list.d/pve.list
 apt-get update -q >/dev/null
-apt-get install -y -q --no-install-recommends proxmox-auto-install-assistant >/dev/null
+apt-get install -y -q --no-install-recommends proxmox-auto-install-assistant=9.2.14 >/dev/null
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
