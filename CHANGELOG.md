@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.65.0](https://github.com/zyx-tw/carrel/compare/v0.64.0...v0.65.0) (2026-12-11)
+
+
+### Features
+
+* **plugins:** hpc plugin, GPU jobs on a Slurm cluster with an event when done ([#1703](https://github.com/zyx-tw/carrel/issues/1703)) ([284a614](https://github.com/zyx-tw/carrel/commit/284a614959bef280cbf886d9c27cdf5ce902c60c))
+* **plugins:** plugin.object.final event when an object reports final ([#1700](https://github.com/zyx-tw/carrel/issues/1700)) ([#1702](https://github.com/zyx-tw/carrel/issues/1702)) ([801d740](https://github.com/zyx-tw/carrel/commit/801d74072bcf5fbd0815ee0bff6eda2b537ce4c9))
+* **plugins:** plugins learn the calling member; hpc uses it for the scratch area ([#1704](https://github.com/zyx-tw/carrel/issues/1704)) ([#1705](https://github.com/zyx-tw/carrel/issues/1705)) ([d6a3154](https://github.com/zyx-tw/carrel/commit/d6a3154a13d441888e2e8034f69c54c9160cd8d3))
+* **plugins:** reported usage and monthly periods for plugin quota (contract 2) ([#1699](https://github.com/zyx-tw/carrel/issues/1699)) ([f286ab2](https://github.com/zyx-tw/carrel/commit/f286ab20dbc5aa6523766a29fade4f440cbe7ec9))
+
+
+### Bug fixes
+
+* **install:** a paired private node restarts its agent on the new programs ([#1692](https://github.com/zyx-tw/carrel/issues/1692)) ([#1693](https://github.com/zyx-tw/carrel/issues/1693)) ([35bb418](https://github.com/zyx-tw/carrel/commit/35bb418dbf3eb1941d834ab0118a6dc6ac99f9de))
+
 ## [0.64.0](https://github.com/zyx-tw/carrel/compare/v0.63.0...v0.64.0) (2026-12-10)
 
 
