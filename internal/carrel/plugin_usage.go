@@ -269,7 +269,7 @@ func (e *Execution) refreshUsageOf(n NodeConfig, pl PluginInfo) {
 			amount[d] = num(v)
 		}
 		q := UsageQuery{Reservation: str(u["reservation"]), IdempotencyKey: str(u["idempotency_key"])}
-		if r, ok := CheckObjectUsage(q, amount, boolean(u["final"])); ok {
+		if r, ok := CheckObjectUsage(q, amount, boolean(u["final"]), str(u["outcome"])); ok {
 			reports = append(reports, r)
 		}
 	}
@@ -300,11 +300,15 @@ func (e *Execution) applyUsage(plugin, node string, reports []ObjectUsage) {
 					rec.Charge[d], changed = u.Amount[d], true
 				}
 			}
+			finished := u.Final && !rec.Final
 			if !rec.Reported || u.Final {
 				rec.Reported, rec.Final, changed = true, u.Final, true
 			}
 			if changed {
 				e.Put(pluginObjectRows, rec.ID, integer(m["tenant_n"]), rec)
+			}
+			if finished {
+				e.emitObjectFinal(rec, m, u.Outcome)
 			}
 		}
 		pr, ok := rowOf[pluginPeriod](e.S, pluginPeriodRows, u.IdempotencyKey)
@@ -319,6 +323,16 @@ func (e *Execution) applyUsage(plugin, node string, reports []ObjectUsage) {
 		pr.Final, pr.Node = u.Final, periodNode
 		e.Put(pluginPeriodRows, pr.ID, pr.TenantN, pr)
 	}
+}
+
+// emitObjectFinal tells the tenant an object reported final (#1700): a job
+// that ended, with its outcome and what it was charged.
+func (e *Execution) emitObjectFinal(rec pluginObject, m D, outcome string) {
+	data := D{"plugin": rec.Plugin, "kind": rec.Kind, "name": rec.Name, "machine": m["name"], "usage": rec.Charge}
+	if outcome != "" {
+		data["outcome"] = outcome
+	}
+	e.emit(integer(m["tenant_n"]), "plugin.object.final", data)
 }
 
 // usageView says how a record's charge stands, for a member: "reported"

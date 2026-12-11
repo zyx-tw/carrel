@@ -241,16 +241,26 @@ type ObjectUsage struct {
 	UsageQuery
 	Amount map[string]float64 `json:"amount,omitempty"`
 	Final  bool               `json:"final,omitempty"`
+	// Outcome is how a final object's work ended: one of usageOutcomes, or
+	// empty.
+	Outcome string `json:"outcome,omitempty"`
 }
+
+// usageOutcomes are the outcomes a final report may carry.
+var usageOutcomes = []string{"succeeded", "failed", "cancelled"}
 
 // CheckObjectUsage keeps a plugin's report of one object when every amount
 // is finite and 0 or more under a dimension name carrel accepts, and there
-// are at most MaxPluginKinds of them.
-func CheckObjectUsage(q UsageQuery, amount map[string]float64, final bool) (ObjectUsage, bool) {
-	if len(amount) > MaxPluginKinds {
+// are at most MaxPluginKinds of them. An outcome counts only with final,
+// and only one of usageOutcomes: another fails the report.
+func CheckObjectUsage(q UsageQuery, amount map[string]float64, final bool, outcome string) (ObjectUsage, bool) {
+	if len(amount) > MaxPluginKinds || (outcome != "" && !contains(usageOutcomes, outcome)) {
 		return ObjectUsage{}, false
 	}
 	out := ObjectUsage{UsageQuery: q, Final: final}
+	if final {
+		out.Outcome = outcome
+	}
 	for d, v := range amount {
 		if !pluginDimension.MatchString(d) || !finite(v) {
 			return ObjectUsage{}, false

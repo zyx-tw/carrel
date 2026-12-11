@@ -243,4 +243,9 @@ message ObjectUsage {
   map<string, double> amount = 3;
   // final: the object will use no more; carrel stops asking about it.
   bool final = 4;
+  // outcome, with final: how the object's work ended, succeeded, failed or
+  // cancelled, as a job's does. carrel writes a plugin.object.final event to
+  // the tenant when an object first reports final, and puts outcome in it.
+  // Empty is fine for an object that has no work to end.
+  string outcome = 5;
 }

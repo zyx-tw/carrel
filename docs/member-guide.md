@@ -569,6 +569,7 @@ The events are:
 | `service.version.failed` | A service version failed to build or pull. |
 | `machine.operation.succeeded` | A machine or snapshot operation finished; `tool` and `machine` say which. |
 | `machine.operation.failed` | A machine or snapshot operation failed; `error` says why. |
+| `plugin.object.final` | A plugin object will change no more, as a job that ended; `plugin`, `kind`, `name`, `machine`, `outcome` and `usage` say which and what it was charged. |
 | `quota.warning` | A quota dimension reached 90% of its limit; it warns again only after falling below 80%. |
 
 To get them as HTTP POSTs, add a webhook:
