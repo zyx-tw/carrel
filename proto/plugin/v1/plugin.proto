@@ -254,4 +254,11 @@ message ObjectUsage {
   // the tenant when an object first reports final, and puts outcome in it.
   // Empty is fine for an object that has no work to end.
   string outcome = 5;
+  // fields: at most 8 short facts for the object's owner to read, such as a
+  // job's status or where its results are. Keys are lower snake case, at most
+  // 32 characters; values are text of at most 200 bytes. carrel keeps the
+  // last ones it was sent and shows them with the object, so never put a
+  // credential or a signed URL here. A report whose fields break these rules
+  // keeps its amount and drops the fields.
+  map<string, string> fields = 6;
 }

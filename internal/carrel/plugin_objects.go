@@ -87,6 +87,12 @@ type pluginObject struct {
 	// it; Final: it will report no more (#1698).
 	Reported bool `json:"reported,omitempty"`
 	Final    bool `json:"final,omitempty"`
+	// Outcome is how a final object's work ended, and Fields the facts its
+	// plugin last reported for the owner. CreatedAt is when the record was
+	// made; records from before it have none.
+	Outcome   string            `json:"outcome,omitempty"`
+	Fields    map[string]string `json:"fields,omitempty"`
+	CreatedAt string            `json:"created_at,omitempty"`
 }
 
 // goneRecords are the records of tenant n that stand for a machine that has
@@ -474,7 +480,8 @@ func (e *Execution) reservePluginObject(pl PluginInfo, op PluginOperation, a, t,
 			e.S.SitePut(pluginQuotaRows, q.Name, quotaRow(q, pl.Name))
 		}
 		rec := pluginObject{ID: id, Plugin: pl.Name, Kind: op.ObjectKind, Name: str(a[op.ObjectParam]), VMID: integer(m["vmid"]),
-			State: "creating", Holds: k.Holds, Gone: k.Gone, Run: str(plug["key"]), Spec: PluginOperationSpec(pl, op), Site: e.P.siteOf(m).Name}
+			State: "creating", Holds: k.Holds, Gone: k.Gone, Run: str(plug["key"]), Spec: PluginOperationSpec(pl, op), Site: e.P.siteOf(m).Name,
+			CreatedAt: time.Now().UTC().Format(time.RFC3339)}
 		if k.Gone {
 			// Only a gone record names its tenant: the gateway reads it
 			// without the row's tenant key. Other records stay as they were.

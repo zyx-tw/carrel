@@ -109,6 +109,11 @@ Contract 2 (#1698) lets an object be charged what it used, not only what its cre
   have no number for yet; it keeps its charge.
 - Set `final` once the object will use no more, such as a job that ended. carrel stops asking.
   An object that holds space outside the node, such as an S3 scratch area, never sets it.
+- Add `fields` for what the object's owner should see beside its usage, such as a job's status,
+  its queue, when it should start and where its results are: at most 8, keys in lower snake case,
+  values short text. carrel keeps the last ones it was sent and shows them in
+  `plugin_object_list` and on the overview page. It stores them, so never send a credential or a
+  signed URL. Fields that break these rules drop; the usage stays.
 - A dimension with `period: "month"` counts what the tenant was charged this month, deleted
   objects too, and starts again from zero at midnight on the 1st in `period_time_zone` (UTC when
   empty). An object counts in the month its create was admitted in. carrel keeps asking about a
