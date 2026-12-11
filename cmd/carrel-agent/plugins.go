@@ -193,7 +193,7 @@ func describeRaw(ctx context.Context, dir, name string) carrel.PluginInfo {
 	}
 	for _, q := range d.Quota {
 		info.Quota = append(info.Quota, carrel.PluginQuota{Name: clip(q.Name), DefaultLimit: q.DefaultLimit, Unit: clip(q.Unit), Measured: q.Measured,
-			Period: clip(q.Period), PeriodTimeZone: clip(q.PeriodTimeZone)})
+			Period: clip(q.Period), PeriodTimeZone: clip(q.PeriodTimeZone), Title: carrel.CheckQuotaTitle(q.Title)})
 	}
 	for _, k := range d.Objects {
 		kind := carrel.PluginObjectKind{Name: clip(k.Name), Disk: k.Disk, Gone: k.Gone}

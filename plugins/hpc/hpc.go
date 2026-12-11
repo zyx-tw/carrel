@@ -226,8 +226,8 @@ func (s *Server) Describe(context.Context, *pluginpb.DescribeRequest) (*pluginpb
 	holds := []string{"freeze", "migrate"}
 	return &pluginpb.DescribeResponse{Name: "hpc", Version: Version, Contract: Contract,
 		Quota: []*pluginpb.QuotaDimension{
-			{Name: "hpc_gpu_hours", DefaultLimit: s.Cfg.GPUHours, Unit: "h", Period: "month", PeriodTimeZone: s.Cfg.TimeZone},
-			{Name: "hpc_scratch_gb", DefaultLimit: s.Cfg.ScratchGB, Unit: "GiB"},
+			{Name: "hpc_gpu_hours", DefaultLimit: s.Cfg.GPUHours, Unit: "h", Period: "month", PeriodTimeZone: s.Cfg.TimeZone, Title: "GPU 時數"},
+			{Name: "hpc_scratch_gb", DefaultLimit: s.Cfg.ScratchGB, Unit: "GiB", Title: "暫存空間"},
 		},
 		Objects: []*pluginpb.ObjectKind{
 			{Name: "job", Charges: []*pluginpb.Charge{{Dimension: "hpc_gpu_hours", Amount: 1}}, Holds: holds},

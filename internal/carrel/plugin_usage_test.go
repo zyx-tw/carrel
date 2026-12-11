@@ -15,7 +15,7 @@ const jobSchema = `{"type":"object","properties":{"machine":{"type":"string"},"n
 // scratch area 10 GiB of storage it reports from outside the node.
 func jobsPlugin(contract uint32) []PluginInfo {
 	return []PluginInfo{{Name: "jobs", Version: "1.0.0", Contract: contract, Supported: true,
-		Quota: []PluginQuota{{Name: "gpu_hours", DefaultLimit: 10, Unit: "h", Period: "month", PeriodTimeZone: "Asia/Taipei"},
+		Quota: []PluginQuota{{Name: "gpu_hours", DefaultLimit: 10, Unit: "h", Period: "month", PeriodTimeZone: "Asia/Taipei", Title: "GPU hours"},
 			{Name: "scratch_gb", DefaultLimit: 50, Unit: "GiB"}},
 		Objects: []PluginObjectKind{
 			{Name: "job", Charges: []PluginCharge{{Dimension: "gpu_hours", Amount: 4}}},
@@ -406,5 +406,17 @@ func TestCheckObjectFields(t *testing.T) {
 	}
 	if f := CheckObjectFields(map[string]string{"status": "queued", "results": "results/a/"}); len(f) != 2 {
 		t.Errorf("dropped good fields: %v", f)
+	}
+}
+
+// quota_get gives the titles plugins declare for their dimensions.
+func TestQuotaTitles(t *testing.T) {
+	p, _, _ := withJobsPlugin(t, 2)
+	q := member(p, "quota_get", D{})
+	if titles := obj(q["titles"]); titles["gpu_hours"] != "GPU hours" || titles["scratch_gb"] != nil {
+		t.Fatalf("titles %v", q["titles"])
+	}
+	if CheckQuotaTitle(" 暫存空間 ") != "暫存空間" || CheckQuotaTitle(strings.Repeat("x", 41)) != "" || CheckQuotaTitle("a\nb") != "" {
+		t.Fatal("CheckQuotaTitle")
 	}
 }
