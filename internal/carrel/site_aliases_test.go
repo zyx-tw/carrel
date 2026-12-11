@@ -43,7 +43,9 @@ func TestStoredNamesTakeTheHomeSitesNewName(t *testing.T) {
 	s.Put("operations", "op1", n, D{"id": "op1", "state": "queued", "site": "b09"})
 	s.Put("networks", "net1", n, D{"name": "lan", "site": "gpu"})
 	s.SitePut(siteAccessKind, "b09", D{"mode": "open"})
-	s.SitePut(SiteQuotaKind, "1/b09", D{"vcpu": 4})
+	// Overrides are written to objects, as quota_update writes them.
+	s.Put(SiteQuotaKind, siteQuotaID(n, "b09"), n, D{"vcpu": 4})
+	s.Put(SiteQuotaKind, siteQuotaID(n, "xb09"), n, D{"vcpu": 9})
 	c := Config{Site: "b09-a", SiteAliases: []string{"b09"}}
 	got, err := MigrateSiteAliases(s, c)
 	if err != nil || got != 4 {
@@ -58,11 +60,32 @@ func TestStoredNamesTakeTheHomeSitesNewName(t *testing.T) {
 	if s.SiteGet(siteAccessKind, "b09") != nil || s.SiteGet(siteAccessKind, "b09-a")["mode"] != "open" {
 		t.Fatal("the access rule did not move")
 	}
-	if s.SiteGet(SiteQuotaKind, "1/b09-a")["vcpu"] != 4.0 {
+	if s.Get(SiteQuotaKind, siteQuotaID(n, "b09-a"))["vcpu"] != 4.0 || s.Get(SiteQuotaKind, siteQuotaID(n, "b09")) != nil {
 		t.Fatal("the quota row did not move")
+	}
+	if s.Get(SiteQuotaKind, siteQuotaID(n, "xb09"))["vcpu"] != 9.0 {
+		t.Fatal("another site's quota row moved")
 	}
 	// Again: nothing left to rewrite.
 	if again, err := MigrateSiteAliases(s, c); err != nil || again != 0 {
 		t.Fatalf("second run rewrote %d: %v", again, err)
+	}
+}
+
+func TestAQuotaRowUnderBothNamesMerges(t *testing.T) {
+	s, err := OpenStore(filepath.Join(t.TempDir(), "state.db"))
+	must(err)
+	defer s.DB.Close()
+	s.Exec("INSERT INTO tenants(subject,slug,quota,status) VALUES('user:a','alice','{}','active')")
+	n := integer(s.Tenant("user:a")["n"])
+	s.Put(SiteQuotaKind, siteQuotaID(n, "b09"), n, D{"vcpu": 4, "memory_mb": 1024})
+	s.Put(SiteQuotaKind, siteQuotaID(n, "b09-a"), n, D{"vcpu": 8})
+	got, err := MigrateSiteAliases(s, Config{Site: "b09-a", SiteAliases: []string{"b09"}})
+	if err != nil || got != 1 {
+		t.Fatalf("rewrote %d: %v", got, err)
+	}
+	row := s.Get(SiteQuotaKind, siteQuotaID(n, "b09-a"))
+	if row["vcpu"] != 8.0 || row["memory_mb"] != 1024.0 || s.Get(SiteQuotaKind, siteQuotaID(n, "b09")) != nil {
+		t.Fatalf("merged row %v", row)
 	}
 }
