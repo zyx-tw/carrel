@@ -2,15 +2,15 @@ package carrel
 
 import (
 	"encoding/json"
-	"maps"
-	"strings"
-	"unicode"
-	"unicode/utf8"
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Plugins (#564): services on unix sockets on each node, speaking the
