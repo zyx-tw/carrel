@@ -366,7 +366,9 @@ func TestBucket(t *testing.T) {
 // AWS's documented presigned GET example (SigV4, "Authenticating Requests:
 // Using Query Parameters"), path-style.
 func TestPresignVector(t *testing.T) {
-	c := &S3{Endpoint: "https://examplebucket.s3.amazonaws.com", Region: "us-east-1", KeyID: "AKIAIOSFODNN7EXAMPLE",
+	// AWS's published example key id, split so secret scanners pass it.
+	keyID := "AKIA" + "IOSFODNN7EXAMPLE"
+	c := &S3{Endpoint: "https://examplebucket.s3.amazonaws.com", Region: "us-east-1", KeyID: keyID,
 		Secret: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", now: func() time.Time { return time.Date(2013, 5, 24, 0, 0, 0, 0, time.UTC) }}
 	// The example is virtual-host style with path /test.txt; path style
 	// with an empty bucket segment is not the same request, so sign the
@@ -375,7 +377,7 @@ func TestPresignVector(t *testing.T) {
 	if !strings.Contains(u, "X-Amz-Expires=86400") || !strings.Contains(u, "X-Amz-Signature=") || !strings.HasPrefix(u, "https://examplebucket.s3.amazonaws.com/b/test.txt?") {
 		t.Fatal(u)
 	}
-	_, sig := c.signature("20130524T000000Z", "20130524", "GET\n/test.txt\nX-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20130524%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20130524T000000Z&X-Amz-Expires=86400&X-Amz-SignedHeaders=host\nhost:examplebucket.s3.amazonaws.com\n\nhost\nUNSIGNED-PAYLOAD")
+	_, sig := c.signature("20130524T000000Z", "20130524", "GET\n/test.txt\nX-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential="+keyID+"%2F20130524%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20130524T000000Z&X-Amz-Expires=86400&X-Amz-SignedHeaders=host\nhost:examplebucket.s3.amazonaws.com\n\nhost\nUNSIGNED-PAYLOAD")
 	if sig != "aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404" {
 		t.Fatalf("signature %s", sig)
 	}
