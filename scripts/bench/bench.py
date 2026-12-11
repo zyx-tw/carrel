@@ -37,10 +37,15 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 skill_bench = __import__("skill-bench") if (ROOT / "scripts" / "skill-bench.py").exists() else None
 
-URL = os.environ["CARREL_URL"].rstrip("/") + "/mcp"
-STG_ROOT = os.environ["STG_ROOT"]
+# Read here, checked in main() for the mode that needs them, so a missing one is a message, not a KeyError.
+URL = os.environ.get("CARREL_URL", "").rstrip("/") + "/mcp"
+STG_ROOT = os.environ.get("STG_ROOT", "")
 STG_CT = os.environ.get("STG_CT", "100")
-SSH_HOST = os.environ["BENCH_SSH_HOST"]
+SSH_HOST = os.environ.get("BENCH_SSH_HOST", "")
+NEEDS = {
+    "arm": ("CARREL_URL", "STG_ROOT", "BENCH_SSH_HOST"),
+    "oracle": ("CARREL_URL", "BENCH_SSH_HOST", "BENCH_KEY", "CARREL_TOKEN_FILE"),
+}
 SSH_WAIT = 120
 CONFIG = "/etc/carrel/config.json"
 
@@ -244,6 +249,10 @@ class Oracle(BaseHTTPRequestHandler):
 
 
 def main(argv):
+    mode = argv[1] if len(argv) == 2 else ""
+    missing = [name for name in NEEDS.get(mode, ()) if not os.environ.get(name)]
+    if missing:
+        sys.exit(f"bench {mode}: set {', '.join(missing)}")
     if argv[1:] == ["arm"]:
         arm()
     elif argv[1:] == ["oracle"]:
