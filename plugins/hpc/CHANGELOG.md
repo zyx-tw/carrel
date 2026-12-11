@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/zyx-tw/carrel/compare/hpc-v0.2.0...hpc-v0.3.0) (2026-12-11)
+
+
+### Features
+
+* plugins title their quota dimensions ([#1713](https://github.com/zyx-tw/carrel/issues/1713)) ([#1714](https://github.com/zyx-tw/carrel/issues/1714)) ([e2d505b](https://github.com/zyx-tw/carrel/commit/e2d505bdb5b761c5e469711ca57097f9e90491eb))
+
 ## [0.2.0](https://github.com/zyx-tw/carrel/compare/hpc-v0.1.0...hpc-v0.2.0) (2026-12-11)
 
 
