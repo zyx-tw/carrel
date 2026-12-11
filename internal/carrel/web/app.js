@@ -236,7 +236,8 @@ function quota(tenant) {
     const units = r.quota?.units || {};
     box.append(...(r.plugin_dimensions || []).map((d) => {
       const period = r.periods?.[d];
-      const label = period ? `${capital(d)}, resets ${new Date(period.resets_at).toLocaleDateString(undefined, { dateStyle: "medium", timeZone: period.time_zone })}` : capital(d);
+      const name = r.titles?.[d] || capital(d);
+      const label = period ? `${name}, resets ${new Date(period.resets_at).toLocaleDateString(undefined, { dateStyle: "medium", timeZone: period.time_zone })}` : name;
       return meter(label, r.quota?.used?.[d] || 0, r.quota?.limit?.[d] || 0, units[d] ? ` ${units[d]}` : "");
     }));
   }, () => {});

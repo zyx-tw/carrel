@@ -52,13 +52,16 @@ func quotaRow(q PluginQuota, plugin string) D {
 	if q.Period != "" {
 		r["period"], r["period_time_zone"] = q.Period, q.PeriodTimeZone
 	}
+	if q.Title != "" {
+		r["title"] = q.Title
+	}
 	return r
 }
 
 // quotaOfRow reads a dimension back from its site row.
 func quotaOfRow(r D) PluginQuota {
 	return PluginQuota{Name: str(r["name"]), DefaultLimit: num(r["default_limit"]), Unit: str(r["unit"]), Measured: boolean(r["measured"]),
-		Period: str(r["period"]), PeriodTimeZone: str(r["period_time_zone"])}
+		Period: str(r["period"]), PeriodTimeZone: str(r["period_time_zone"]), Title: str(r["title"])}
 }
 
 // periodBounds are the start and the end of the period of q that holds t.

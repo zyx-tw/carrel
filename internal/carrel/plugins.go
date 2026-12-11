@@ -86,6 +86,21 @@ type PluginQuota struct {
 	// PeriodTimeZone is the IANA zone the period starts in; "" is UTC.
 	Period         string `json:"period,omitempty"`
 	PeriodTimeZone string `json:"period_time_zone,omitempty"`
+	// Title is the name people read (CheckQuotaTitle); "" shows Name.
+	Title string `json:"title,omitempty"`
+}
+
+// MaxQuotaTitle bounds a dimension's title, in characters.
+const MaxQuotaTitle = 40
+
+// CheckQuotaTitle returns a dimension's title, or "" when it is too long or
+// not printable text.
+func CheckQuotaTitle(s string) string {
+	s = strings.TrimSpace(s)
+	if !utf8.ValidString(s) || utf8.RuneCountInString(s) > MaxQuotaTitle || strings.ContainsFunc(s, unicode.IsControl) {
+		return ""
+	}
+	return s
 }
 
 // PluginCharge is what one object charges to a dimension: Amount, or

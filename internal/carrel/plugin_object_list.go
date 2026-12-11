@@ -48,10 +48,21 @@ func (e *Execution) pluginObjectList(n int) []D {
 }
 
 // quotaPlugins names, in a quota_get answer, the dimensions plugins declare,
-// so a page can show them without a list of its own.
+// and the titles they give them, so a page can show them without a list of
+// its own.
 func (e *Execution) quotaPlugins(out D) D {
-	if dims := slices.Sorted(maps.Keys(e.pluginDims())); len(dims) > 0 {
+	all := e.pluginDims()
+	if dims := slices.Sorted(maps.Keys(all)); len(dims) > 0 {
 		out["plugin_dimensions"] = dims
+	}
+	titles := D{}
+	for d, q := range all {
+		if q.Title != "" {
+			titles[d] = q.Title
+		}
+	}
+	if len(titles) > 0 {
+		out["titles"] = titles
 	}
 	return out
 }

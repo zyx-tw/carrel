@@ -116,6 +116,9 @@ message QuotaDimension {
   // period_time_zone: the IANA zone a period starts in at midnight, such as
   // Asia/Taipei. Empty means UTC.
   string period_time_zone = 6;
+  // title: the dimension's name as people read it, such as "GPU hours"; at
+  // most 40 characters of printable text. Empty shows the name.
+  string title = 7;
 }
 
 // What one object charges: amount of a dimension the plugin declares, per

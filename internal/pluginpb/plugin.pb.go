@@ -278,8 +278,11 @@ type QuotaDimension struct {
 	// period_time_zone: the IANA zone a period starts in at midnight, such as
 	// Asia/Taipei. Empty means UTC.
 	PeriodTimeZone string `protobuf:"bytes,6,opt,name=period_time_zone,json=periodTimeZone,proto3" json:"period_time_zone,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// title: the dimension's name as people read it, such as "GPU hours"; at
+	// most 40 characters of printable text. Empty shows the name.
+	Title         string `protobuf:"bytes,7,opt,name=title,proto3" json:"title,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *QuotaDimension) Reset() {
@@ -350,6 +353,13 @@ func (x *QuotaDimension) GetPeriod() string {
 func (x *QuotaDimension) GetPeriodTimeZone() string {
 	if x != nil {
 		return x.PeriodTimeZone
+	}
+	return ""
+}
+
+func (x *QuotaDimension) GetTitle() string {
+	if x != nil {
+		return x.Title
 	}
 	return ""
 }
@@ -1269,14 +1279,15 @@ const file_plugin_proto_rawDesc = "" +
 	"\fobject_param\x18\f \x01(\tR\vobjectParam\x12\x18\n" +
 	"\astopped\x18\r \x01(\bR\astopped\x12\x18\n" +
 	"\arewinds\x18\x0e \x01(\bR\arewinds\x12\x18\n" +
-	"\aconfirm\x18\x0f \x01(\bR\aconfirm\"\xbb\x01\n" +
+	"\aconfirm\x18\x0f \x01(\bR\aconfirm\"\xd1\x01\n" +
 	"\x0eQuotaDimension\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12#\n" +
 	"\rdefault_limit\x18\x02 \x01(\x01R\fdefaultLimit\x12\x12\n" +
 	"\x04unit\x18\x03 \x01(\tR\x04unit\x12\x1a\n" +
 	"\bmeasured\x18\x04 \x01(\bR\bmeasured\x12\x16\n" +
 	"\x06period\x18\x05 \x01(\tR\x06period\x12(\n" +
-	"\x10period_time_zone\x18\x06 \x01(\tR\x0eperiodTimeZone\"P\n" +
+	"\x10period_time_zone\x18\x06 \x01(\tR\x0eperiodTimeZone\x12\x14\n" +
+	"\x05title\x18\a \x01(\tR\x05title\"P\n" +
 	"\x06Charge\x12\x1c\n" +
 	"\tdimension\x18\x01 \x01(\tR\tdimension\x12\x16\n" +
 	"\x06amount\x18\x02 \x01(\x01R\x06amount\x12\x10\n" +
