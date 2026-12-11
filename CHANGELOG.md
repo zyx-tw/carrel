@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.67.0](https://github.com/zyx-tw/carrel/compare/v0.66.0...v0.67.0) (2026-12-11)
+
+
+### Features
+
+* plugins title their quota dimensions ([#1713](https://github.com/zyx-tw/carrel/issues/1713)) ([#1714](https://github.com/zyx-tw/carrel/issues/1714)) ([e2d505b](https://github.com/zyx-tw/carrel/commit/e2d505bdb5b761c5e469711ca57097f9e90491eb))
+
+
+### Bug fixes
+
+* **site:** move per-site quota overrides from objects when a site is renamed ([#1716](https://github.com/zyx-tw/carrel/issues/1716)) ([b0405b7](https://github.com/zyx-tw/carrel/commit/b0405b73b0da727f6383250b9738cdfda39c9ada)), closes [#1696](https://github.com/zyx-tw/carrel/issues/1696)
+
 ## [0.66.0](https://github.com/zyx-tw/carrel/compare/v0.65.0...v0.66.0) (2026-12-11)
 
 
