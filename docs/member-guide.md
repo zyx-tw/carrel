@@ -187,6 +187,9 @@ Use `whoami` for the running `service.version`, your default tenant, capabilitie
 used, limit and remaining. `catalog_get` also returns the version, images, size presets and VM/CT restrictions; `capacity_get` reports
 shared physical capacity and admission headroom without exposing other tenants' machines.
 `quota_get` refreshes one tenant. `memory_mb` and `swap_mb` mean **MiB**; `disk_gb` means **GiB**.
+`plugin_dimensions` names the dimensions plugins add, and `periods` when a monthly one starts again.
+`plugin_object_list` lists what plugins keep for your machines (jobs, storage), newest first, with
+state, usage, outcome and the facts each plugin reports; the overview page shows the same.
 `machine_get` returns readiness, access rules, SSH and timestamped `runtime` power state/uptime;
 it does not return the raw hypervisor payload. Use `machine_metrics_get` for detailed usage.
 

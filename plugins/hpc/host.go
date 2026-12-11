@@ -340,13 +340,13 @@ echo $! > "$j/pid"
 echo $id
 `,
 	"squeue": `#!/bin/bash
-# squeue -h -j <id> -o %T, or squeue -h -u <user> -o '%i|%k'
+# squeue -h -j <id> -o '%T|%S', or squeue -h -u <user> -o '%i|%k'
 id=; start=; while [ $# -gt 0 ]; do case "$1" in -j) id=$2; shift 2;; --start) start=1; shift;; *) shift;; esac; done
 # squeue --start -t PD -j a,b -o '%i|%S': a job marked PENDING starts in 2030.
 if [ -n "$start" ]; then for i in ${id//,/ }; do [ "$(cat "$FAKE_SLURM/$i/state" 2>/dev/null)" = PENDING ] && echo "$i|2030-01-02T03:04:05"; done; exit 0; fi
 if [ -z "$id" ]; then for j in "$FAKE_SLURM"/[0-9]*; do [ -d "$j" ] && [ "$(cat "$j/state")" = RUNNING ] && echo "${j##*/}|$(cat "$j/comment")"; done; exit 0; fi
 s=$(cat "$FAKE_SLURM/$id/state" 2>/dev/null) || exit 0
-[ "$s" = RUNNING ] && echo RUNNING
+case "$s" in RUNNING) echo "RUNNING|2020-01-02T03:04:05";; PENDING) echo "PENDING|2030-01-02T03:04:05";; esac
 exit 0
 `,
 	"scancel": `#!/bin/bash

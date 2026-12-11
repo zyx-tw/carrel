@@ -270,6 +270,16 @@ func (e *Execution) refreshUsageOf(n NodeConfig, pl PluginInfo) {
 		}
 		q := UsageQuery{Reservation: str(u["reservation"]), IdempotencyKey: str(u["idempotency_key"])}
 		if r, ok := CheckObjectUsage(q, amount, boolean(u["final"]), str(u["outcome"])); ok {
+			fields := map[string]string{}
+			for k, v := range obj(u["fields"]) {
+				s, isText := v.(string)
+				if !isText {
+					fields = nil
+					break
+				}
+				fields[k] = s
+			}
+			r.Fields = CheckObjectFields(fields)
 			reports = append(reports, r)
 		}
 	}
@@ -300,7 +310,13 @@ func (e *Execution) applyUsage(plugin, node string, reports []ObjectUsage) {
 					rec.Charge[d], changed = u.Amount[d], true
 				}
 			}
+			if u.Fields != nil && !maps.Equal(u.Fields, rec.Fields) {
+				rec.Fields, changed = u.Fields, true
+			}
 			finished := u.Final && !rec.Final
+			if finished && u.Outcome != "" {
+				rec.Outcome = u.Outcome
+			}
 			if !rec.Reported || u.Final {
 				rec.Reported, rec.Final, changed = true, u.Final, true
 			}

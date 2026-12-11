@@ -540,6 +540,17 @@ func TestStarts(t *testing.T) {
 	if err != nil || len(got) != 1 || got["7"] != "2030-01-02T03:04:05" {
 		t.Fatalf("%v %v", got, err)
 	}
+	// A waiting job's start rides on the status read, and so into the
+	// fields carrel shows.
+	st, err := b.Status(ctx, "7")
+	if err != nil || st.State != "PENDING" || st.Start != "2030-01-02T03:04:05" {
+		t.Fatalf("status %+v %v", st, err)
+	}
+	j := &job{Name: "a", Phase: "queued", Queue: "trialq", State: st.State, Start: st.Start, Error: "copying\nfailed"}
+	f := jobFields(j)
+	if f["estimated_start"] != st.Start || f["status"] != "queued" || f["results"] != "results/a/" || f["error"] != "copying failed" {
+		t.Fatalf("fields %v", f)
+	}
 }
 
 func TestParseQueuesSize(t *testing.T) {

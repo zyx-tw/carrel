@@ -60,6 +60,9 @@ type Status struct {
 	Outcome string
 	// GPUHours is what the job used, once done.
 	GPUHours float64
+	// Start is when a waiting job is expected to start, or when a running
+	// one started, in the cluster's local time; empty when unknown.
+	Start string
 }
 
 // Queue is one Slurm partition the plugin may use for a GPU type, up to
@@ -213,6 +216,9 @@ func (b *Slurm) size(partition, gres string, gpus, minutes int) string {
 // startAt reads sbatch --test-only's answer: "... to start at <time> using ...".
 var startAt = regexp.MustCompile(`to start at (\S+)`)
 
+// clockTime is a time as Slurm prints one, 2030-01-02T03:04:05.
+var clockTime = regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$`)
+
 // Estimate asks the cluster when a job of this size would start now,
 // without queueing it (sbatch --test-only). The time is the cluster's local
 // time, as Slurm prints it.
@@ -347,13 +353,17 @@ func (b *Slurm) Cluster(ctx context.Context) ([]QueueLoad, error) {
 
 func (b *Slurm) Status(ctx context.Context, id string) (Status, error) {
 	var out bytes.Buffer
-	err := b.Host.Run(ctx, b.script(fmt.Sprintf("squeue -h -j %s -o %%T 2>/dev/null || true\necho ---\nsacct -X -n -P -j %s -o State,ElapsedRaw,AllocTRES\n", q(id), q(id))), nil, &out)
+	err := b.Host.Run(ctx, b.script(fmt.Sprintf("squeue -h -j %s -o '%%T|%%S' 2>/dev/null || true\necho ---\nsacct -X -n -P -j %s -o State,ElapsedRaw,AllocTRES\n", q(id), q(id))), nil, &out)
 	if err != nil {
 		return Status{}, err
 	}
 	queue, acct, _ := strings.Cut(out.String(), "---")
 	if s := strings.TrimSpace(queue); s != "" {
-		return Status{State: strings.Fields(s)[0]}, nil
+		state, start, _ := strings.Cut(strings.Fields(s)[0], "|")
+		if !clockTime.MatchString(start) {
+			start = "" // N/A, Unknown
+		}
+		return Status{State: state, Start: start}, nil
 	}
 	line := strings.TrimSpace(acct)
 	if i := strings.IndexByte(line, '\n'); i >= 0 {

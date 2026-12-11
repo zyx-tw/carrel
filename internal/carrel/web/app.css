@@ -189,6 +189,7 @@ a.row:hover { color: var(--muted-foreground); }
 .badge.default { background: var(--primary); color: var(--primary-foreground); }
 .meter { padding-block: .75rem; border-bottom: 1px solid var(--border); }
 .meter .line { display: flex; justify-content: space-between; gap: 1rem; }
+.meter .line .num { white-space: nowrap; }
 .bar { height: .375rem; border-radius: 9999px; background: var(--muted); margin-top: .5rem; overflow: hidden; }
 .bar i { display: block; height: 100%; border-radius: 9999px; background: var(--foreground); }
 .bar.mid i { background: var(--data-mid); }

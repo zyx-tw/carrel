@@ -17,7 +17,27 @@
     },
     {
       "name": "quota_get",
-      "description": "Refresh one tenant's used/limit/remaining quota, and images_gb with the imported images and ISOs that use it; whoami already includes all visible tenants. With one site the answer names it in site. With several sites, quota holds the tenant totals and sites holds each site's used/limit/remaining for the per-site dimensions (vcpu, memory_mb, disk_gb, frozen_gb, snapshots, snapshot_gb, backups_gb).",
+      "description": "Refresh one tenant's used/limit/remaining quota, and images_gb with the imported images and ISOs that use it; whoami already includes all visible tenants. With one site the answer names it in site. With several sites, quota holds the tenant totals and sites holds each site's used/limit/remaining for the per-site dimensions (vcpu, memory_mb, disk_gb, frozen_gb, snapshots, snapshot_gb, backups_gb). plugin_dimensions names the dimensions plugins declare; periods gives when each monthly one starts again.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "plugin_object_list",
+      "description": "List the objects plugins keep for your machines, such as jobs and storage, newest first: each with its plugin, kind, name, machine, state, created_at, usage per quota dimension, outcome once it ended, and fields, the facts its plugin reports (a job's status or where its results are). quota_get has the limits, and plugin_dimensions names the dimensions plugins declare.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7394,6 +7414,7 @@
     "core": [
       "whoami",
       "quota_get",
+      "plugin_object_list",
       "catalog_get",
       "capacity_get",
       "skill_list",

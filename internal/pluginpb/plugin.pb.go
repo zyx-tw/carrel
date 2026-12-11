@@ -1160,7 +1160,14 @@ type ObjectUsage struct {
 	// cancelled, as a job's does. carrel writes a plugin.object.final event to
 	// the tenant when an object first reports final, and puts outcome in it.
 	// Empty is fine for an object that has no work to end.
-	Outcome       string `protobuf:"bytes,5,opt,name=outcome,proto3" json:"outcome,omitempty"`
+	Outcome string `protobuf:"bytes,5,opt,name=outcome,proto3" json:"outcome,omitempty"`
+	// fields: at most 8 short facts for the object's owner to read, such as a
+	// job's status or where its results are. Keys are lower snake case, at most
+	// 32 characters; values are text of at most 200 bytes. carrel keeps the
+	// last ones it was sent and shows them with the object, so never put a
+	// credential or a signed URL here. A report whose fields break these rules
+	// keeps its amount and drops the fields.
+	Fields        map[string]string `protobuf:"bytes,6,rep,name=fields,proto3" json:"fields,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1228,6 +1235,13 @@ func (x *ObjectUsage) GetOutcome() string {
 		return x.Outcome
 	}
 	return ""
+}
+
+func (x *ObjectUsage) GetFields() map[string]string {
+	if x != nil {
+		return x.Fields
+	}
+	return nil
 }
 
 var File_plugin_proto protoreflect.FileDescriptor
@@ -1320,16 +1334,20 @@ const file_plugin_proto_rawDesc = "" +
 	"\vreservation\x18\x01 \x01(\tR\vreservation\x12'\n" +
 	"\x0fidempotency_key\x18\x02 \x01(\tR\x0eidempotencyKey\"H\n" +
 	"\rUsageResponse\x127\n" +
-	"\aobjects\x18\x01 \x03(\v2\x1d.carrel.plugin.v1.ObjectUsageR\aobjects\"\x86\x02\n" +
+	"\aobjects\x18\x01 \x03(\v2\x1d.carrel.plugin.v1.ObjectUsageR\aobjects\"\x84\x03\n" +
 	"\vObjectUsage\x12 \n" +
 	"\vreservation\x18\x01 \x01(\tR\vreservation\x12'\n" +
 	"\x0fidempotency_key\x18\x02 \x01(\tR\x0eidempotencyKey\x12A\n" +
 	"\x06amount\x18\x03 \x03(\v2).carrel.plugin.v1.ObjectUsage.AmountEntryR\x06amount\x12\x14\n" +
 	"\x05final\x18\x04 \x01(\bR\x05final\x12\x18\n" +
-	"\aoutcome\x18\x05 \x01(\tR\aoutcome\x1a9\n" +
+	"\aoutcome\x18\x05 \x01(\tR\aoutcome\x12A\n" +
+	"\x06fields\x18\x06 \x03(\v2).carrel.plugin.v1.ObjectUsage.FieldsEntryR\x06fields\x1a9\n" +
 	"\vAmountEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x01R\x05value:\x028\x012\xd7\x03\n" +
+	"\x05value\x18\x02 \x01(\x01R\x05value:\x028\x01\x1a9\n" +
+	"\vFieldsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x012\xd7\x03\n" +
 	"\x06Plugin\x12Q\n" +
 	"\bDescribe\x12!.carrel.plugin.v1.DescribeRequest\x1a\".carrel.plugin.v1.DescribeResponse\x12H\n" +
 	"\x05Probe\x12\x1e.carrel.plugin.v1.ProbeRequest\x1a\x1f.carrel.plugin.v1.ProbeResponse\x12M\n" +
@@ -1350,7 +1368,7 @@ func file_plugin_proto_rawDescGZIP() []byte {
 	return file_plugin_proto_rawDescData
 }
 
-var file_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_plugin_proto_goTypes = []any{
 	(*DescribeRequest)(nil),  // 0: carrel.plugin.v1.DescribeRequest
 	(*OperationType)(nil),    // 1: carrel.plugin.v1.OperationType
@@ -1369,6 +1387,7 @@ var file_plugin_proto_goTypes = []any{
 	(*UsageResponse)(nil),    // 14: carrel.plugin.v1.UsageResponse
 	(*ObjectUsage)(nil),      // 15: carrel.plugin.v1.ObjectUsage
 	nil,                      // 16: carrel.plugin.v1.ObjectUsage.AmountEntry
+	nil,                      // 17: carrel.plugin.v1.ObjectUsage.FieldsEntry
 }
 var file_plugin_proto_depIdxs = []int32{
 	3,  // 0: carrel.plugin.v1.ObjectKind.charges:type_name -> carrel.plugin.v1.Charge
@@ -1378,23 +1397,24 @@ var file_plugin_proto_depIdxs = []int32{
 	13, // 4: carrel.plugin.v1.UsageRequest.objects:type_name -> carrel.plugin.v1.UsageQuery
 	15, // 5: carrel.plugin.v1.UsageResponse.objects:type_name -> carrel.plugin.v1.ObjectUsage
 	16, // 6: carrel.plugin.v1.ObjectUsage.amount:type_name -> carrel.plugin.v1.ObjectUsage.AmountEntry
-	0,  // 7: carrel.plugin.v1.Plugin.Describe:input_type -> carrel.plugin.v1.DescribeRequest
-	6,  // 8: carrel.plugin.v1.Plugin.Probe:input_type -> carrel.plugin.v1.ProbeRequest
-	8,  // 9: carrel.plugin.v1.Plugin.StartOperation:input_type -> carrel.plugin.v1.StartRequest
-	9,  // 10: carrel.plugin.v1.Plugin.GetOperation:input_type -> carrel.plugin.v1.GetRequest
-	10, // 11: carrel.plugin.v1.Plugin.Cancel:input_type -> carrel.plugin.v1.CancelRequest
-	12, // 12: carrel.plugin.v1.Plugin.ReportUsage:input_type -> carrel.plugin.v1.UsageRequest
-	5,  // 13: carrel.plugin.v1.Plugin.Describe:output_type -> carrel.plugin.v1.DescribeResponse
-	7,  // 14: carrel.plugin.v1.Plugin.Probe:output_type -> carrel.plugin.v1.ProbeResponse
-	11, // 15: carrel.plugin.v1.Plugin.StartOperation:output_type -> carrel.plugin.v1.Operation
-	11, // 16: carrel.plugin.v1.Plugin.GetOperation:output_type -> carrel.plugin.v1.Operation
-	11, // 17: carrel.plugin.v1.Plugin.Cancel:output_type -> carrel.plugin.v1.Operation
-	14, // 18: carrel.plugin.v1.Plugin.ReportUsage:output_type -> carrel.plugin.v1.UsageResponse
-	13, // [13:19] is the sub-list for method output_type
-	7,  // [7:13] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	17, // 7: carrel.plugin.v1.ObjectUsage.fields:type_name -> carrel.plugin.v1.ObjectUsage.FieldsEntry
+	0,  // 8: carrel.plugin.v1.Plugin.Describe:input_type -> carrel.plugin.v1.DescribeRequest
+	6,  // 9: carrel.plugin.v1.Plugin.Probe:input_type -> carrel.plugin.v1.ProbeRequest
+	8,  // 10: carrel.plugin.v1.Plugin.StartOperation:input_type -> carrel.plugin.v1.StartRequest
+	9,  // 11: carrel.plugin.v1.Plugin.GetOperation:input_type -> carrel.plugin.v1.GetRequest
+	10, // 12: carrel.plugin.v1.Plugin.Cancel:input_type -> carrel.plugin.v1.CancelRequest
+	12, // 13: carrel.plugin.v1.Plugin.ReportUsage:input_type -> carrel.plugin.v1.UsageRequest
+	5,  // 14: carrel.plugin.v1.Plugin.Describe:output_type -> carrel.plugin.v1.DescribeResponse
+	7,  // 15: carrel.plugin.v1.Plugin.Probe:output_type -> carrel.plugin.v1.ProbeResponse
+	11, // 16: carrel.plugin.v1.Plugin.StartOperation:output_type -> carrel.plugin.v1.Operation
+	11, // 17: carrel.plugin.v1.Plugin.GetOperation:output_type -> carrel.plugin.v1.Operation
+	11, // 18: carrel.plugin.v1.Plugin.Cancel:output_type -> carrel.plugin.v1.Operation
+	14, // 19: carrel.plugin.v1.Plugin.ReportUsage:output_type -> carrel.plugin.v1.UsageResponse
+	14, // [14:20] is the sub-list for method output_type
+	8,  // [8:14] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_plugin_proto_init() }
@@ -1408,7 +1428,7 @@ func file_plugin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_plugin_proto_rawDesc), len(file_plugin_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   17,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

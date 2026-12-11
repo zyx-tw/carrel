@@ -2,6 +2,10 @@ package carrel
 
 import (
 	"encoding/json"
+	"maps"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 	"fmt"
 	"math"
 	"regexp"
@@ -244,6 +248,33 @@ type ObjectUsage struct {
 	// Outcome is how a final object's work ended: one of usageOutcomes, or
 	// empty.
 	Outcome string `json:"outcome,omitempty"`
+	// Fields are short facts for the object's owner (CheckObjectFields).
+	Fields map[string]string `json:"fields,omitempty"`
+}
+
+// MaxObjectFields and maxFieldValue bound what a usage report may show of an
+// object.
+const (
+	MaxObjectFields = 8
+	maxFieldValue   = 200
+)
+
+var objectFieldKey = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+
+// CheckObjectFields returns the fields a plugin reported, or nil when there
+// are none or they break the contract: at most MaxObjectFields, lower snake
+// case keys and short printable values. Bad fields drop, the report stays.
+func CheckObjectFields(fields map[string]string) map[string]string {
+	if len(fields) == 0 || len(fields) > MaxObjectFields {
+		return nil
+	}
+	for k, v := range fields {
+		if !objectFieldKey.MatchString(k) || len(v) > maxFieldValue || !utf8.ValidString(v) ||
+			strings.ContainsFunc(v, unicode.IsControl) {
+			return nil
+		}
+	}
+	return maps.Clone(fields)
 }
 
 // usageOutcomes are the outcomes a final report may carry.

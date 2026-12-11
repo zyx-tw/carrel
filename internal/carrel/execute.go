@@ -248,7 +248,9 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 	case "quota_get":
 		// Images and ISOs count in bytes against images_gb, outside Quota's
 		// admission dimensions, so they are listed here on their own (PLAN 7.8).
-		return e.quotaPeriods(e.quotaStorage(t, e.quotaSites(t, D{"quota": e.Quota(t, ""), "images_gb": e.imageQuota(t)})))
+		return e.quotaPlugins(e.quotaPeriods(e.quotaStorage(t, e.quotaSites(t, D{"quota": e.Quota(t, ""), "images_gb": e.imageQuota(t)}))))
+	case "plugin_object_list":
+		return D{"objects": e.pluginObjectList(n)}
 	case "audit_list":
 		return D{"entries": e.S.Rows("SELECT * FROM audit WHERE tenant=? OR (tenant IS NULL AND actor=?) ORDER BY id DESC LIMIT 100", n, w["sub"])}
 	case "ssh_key_list":

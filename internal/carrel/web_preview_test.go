@@ -17,6 +17,12 @@ func TestWebPreview(t *testing.T) {
 	if addr == "" {
 		t.Skip("set CARREL_PREVIEW to serve the pages")
 	}
+	// CARREL_PREVIEW_PLUGIN serves a site with a plugin that keeps jobs and
+	// scratch areas, to look at plugin objects and quota.
+	if os.Getenv("CARREL_PREVIEW_PLUGIN") != "" {
+		previewPlugin(t, addr)
+		return
+	}
 	p, b := fixture(t)
 	p.sshProbe = func(context.Context, D) bool { return true }
 	// CARREL_PREVIEW_SLOW makes inventories slow, to look at the skeletons.
@@ -43,6 +49,10 @@ func TestWebPreview(t *testing.T) {
 		}
 	}
 	app.Call(ctx, "machine_power", D{"machine": "scratch", "action": "stop", "wait_seconds": 30}, alice)
+	servePreview(t, p, app, addr)
+}
+
+func servePreview(t *testing.T, p *Platform, app *App, addr string) {
 	p.Store.OAuthPut("web", digest("preview"), D{"access": "preview", "expires": time.Now().Unix() + 3600, "created": time.Now().Unix()}, webSessionTTL)
 	origin := p.Config.Origin
 	srv := &http.Server{Addr: addr, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -56,6 +66,27 @@ func TestWebPreview(t *testing.T) {
 	go func() { time.Sleep(10 * time.Minute); _ = srv.Close() }()
 	t.Logf("serving %s", addr)
 	_ = srv.ListenAndServe()
+}
+
+func previewPlugin(t *testing.T, addr string) {
+	p, _, u := withJobsPlugin(t, 2)
+	alice := person("alice", true)
+	app := NewApp(p, testVerifier{who: alice})
+	ctx := context.Background()
+	for _, n := range []string{"eval-1", "train-a"} {
+		app.Call(ctx, "jobs_submit", D{"machine": "web", "name": n, "wait_seconds": 5}, alice)
+	}
+	app.Call(ctx, "jobs_scratch-make", D{"machine": "web", "name": "scratch", "wait_seconds": 5}, alice)
+	u.set("jobs/job/10100/train-a", D{"gpu_hours": 4}, false)
+	u.set("jobs/job/10100/eval-1", D{"gpu_hours": 0.03}, true)
+	u.setOutcome("jobs/job/10100/eval-1", "succeeded")
+	u.set("jobs/scratch/10100/scratch", D{"scratch_gb": 1.25}, false)
+	u.mu.Lock()
+	u.answer["jobs/job/10100/train-a"]["fields"] = D{"status": "queued", "queue": "h200q", "cluster_state": "PENDING", "estimated_start": "2026-12-12T09:30:00Z", "results": "results/train-a/"}
+	u.answer["jobs/job/10100/eval-1"]["fields"] = D{"status": "done", "queue": "trialq", "results": "results/eval-1/"}
+	u.mu.Unlock()
+	refreshUsage(p)
+	servePreview(t, p, app, addr)
 }
 
 // TestAccountsPreview serves a site with no issuer, for a browser with a
