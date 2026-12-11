@@ -1,15 +1,17 @@
-```
- ██████╗ █████╗ ██████╗ ██████╗ ███████╗██╗
-██╔════╝██╔══██╗██╔══██╗██╔══██╗██╔════╝██║
-██║     ███████║██████╔╝██████╔╝█████╗  ██║
-██║     ██╔══██║██╔══██╗██╔══██╗██╔══╝  ██║
-╚██████╗██║  ██║██║  ██║██║  ██║███████╗███████╗
- ╚═════╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝╚══════╝
-```
+<div align="center">
 
-# carrel
+<h1>carrel</h1>
 
-> Describe the machines and connections you need. Get SSH commands and service URLs back.
+<p><strong>Describe the machines and connections you need. Get SSH commands and service URLs back.</strong></p>
+
+[![CI](https://img.shields.io/github/actions/workflow/status/zyx-tw/carrel/check.yml?branch=main&style=flat-square&label=CI)](https://github.com/zyx-tw/carrel/actions)
+[![Release](https://img.shields.io/github/v/release/zyx-tw/carrel?style=flat-square&sort=semver)](https://github.com/zyx-tw/carrel/releases)
+[![MCP](https://img.shields.io/badge/MCP-server-000000?style=flat-square)](https://modelcontextprotocol.io)
+[![License](https://img.shields.io/github/license/zyx-tw/carrel?style=flat-square)](LICENSE)
+
+**English** | [繁體中文](README.zh-TW.md) | [简体中文](README.zh-CN.md)
+
+</div>
 
 A carrel is the desk a library sets aside for one graduate student. This is the lab's version: every
 WinLab member gets their own corner of a Proxmox VE cluster, with a quota, a private network, public
@@ -23,7 +25,14 @@ endpoint, signs in with the lab Keycloak account, and the platform does the rest
   ssh sdn-hw.<you>  # after installing the returned SSH config once
 ```
 
-## Connect
+## Features
+
+- **Open machines by asking**: an agent creates VMs and containers over MCP, with SSH and cloud-init checked before it answers.
+- **Keep tenants apart**: each member gets a quota, a private network, public ports and `*.<you>.winlab.tw` domains.
+- **Sign in with the lab account**: the MCP endpoint uses the lab Keycloak account, so members never touch Proxmox.
+- **Recover lost keys**: `machine_access_reset` puts your SSH keys back on a VM through cloud-init.
+
+## Quick start
 
 The B09 site runs at **https://carrel.winlab.tw/mcp**. In Claude Code:
 
@@ -52,6 +61,30 @@ section 7.10.
 | Admins who run a site | [docs/operator-handbook.md](docs/operator-handbook.md) |
 | People changing carrel | [docs/developer-guide.md](docs/developer-guide.md) and [AGENTS.md](AGENTS.md) |
 | Design and decisions | [PLAN.md](PLAN.md) |
+
+## For AI agents
+
+Facts for coding agents and LLM tools. The rules for changing the code are in [AGENTS.md](AGENTS.md), and the design is in [PLAN.md](PLAN.md).
+
+- **Summary**: Go control plane that turns a Proxmox VE cluster into per-member tenants, with an MCP server for agents.
+- **Type**: service
+- **Interfaces**: MCP `https://carrel.winlab.tw/mcp` (streamable HTTP, OAuth), binaries `carrel`, `carrel-deployd`, `carrel-fetch` and `carrel-svcd`
+- **Install**: `CGO_ENABLED=0 go build -trimpath -o dist/carrel ./cmd/carrel`
+- **Run**: a site host runs `carrel` with its config, as [docs/operator-handbook.md](docs/operator-handbook.md) shows
+- **Verify**: `go test ./... -count=1`
+- **Config**: one JSON config per site (`-config`). The operator handbook lists its keys.
+- **Secrets**: the site's keys, tokens and database, on the site host. Never in the repo.
+- **Limits**: one Proxmox VE cluster per site. A release does not deploy: operators upgrade each site.
+
+## Development
+
+```sh
+git clone https://github.com/zyx-tw/carrel && cd carrel
+go vet ./... && go test ./... -count=1
+uv sync --locked && uv run pytest -q
+```
+
+CI runs gofmt, go vet, the Go tests with the race detector, ruff, pytest and the builds.
 
 ## License
 
