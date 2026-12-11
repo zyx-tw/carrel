@@ -315,9 +315,10 @@ dir=. out=/dev/null err=/dev/null gpus=0 comment=
 while [ $# -gt 1 ]; do case "$1" in
   -D) dir=$2; shift 2;; -o) out=$2; shift 2;; -e) err=$2; shift 2;;
   --gres=*) gpus=${1##*:}; shift;; --comment=*) comment=${1#--comment=}; shift;;
+  -c) cpus=$2; shift 2;; --mem=*) mem=${1#--mem=}; shift;;
   --parsable) shift;; *) shift;; esac; done
 script=$(realpath "$1"); dir=$(realpath "$dir")
-j="$FAKE_SLURM/$id"; mkdir -p "$j"; echo "$gpus" > "$j/gpus"; echo "$comment" > "$j/comment"; date +%s > "$j/start"; echo RUNNING > "$j/state"
+j="$FAKE_SLURM/$id"; mkdir -p "$j"; echo "$gpus" > "$j/gpus"; echo "$comment" > "$j/comment"; echo "${cpus:-} ${mem:-}" > "$j/size"; date +%s > "$j/start"; echo RUNNING > "$j/state"
 ( cd "$dir" && bash "$script" >"$out" 2>"$err"; rc=$?; date +%s > "$j/end"
   if [ "$(cat "$j/state")" = RUNNING ]; then if [ $rc = 0 ]; then echo COMPLETED > "$j/state"; else echo FAILED > "$j/state"; fi; fi ) </dev/null >/dev/null 2>&1 &
 echo $! > "$j/pid"

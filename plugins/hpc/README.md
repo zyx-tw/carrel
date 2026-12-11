@@ -69,6 +69,7 @@ The plugin reads `/etc/carrel/plugins/hpc.env` (site file entry with `network: t
 | `HPC_JUMP_KEY` | The jump host's private key, base64 |
 | `HPC_JUMP_HOST_KEY` | The jump host's key, as one `authorized_keys` line |
 | `HPC_QUEUES` | `type:partition:max_minutes:max_gpus[:gres]`, comma separated, in order of preference |
+| `HPC_CPUS_PER_GPU`, `HPC_MEM_GB_PER_GPU` | What a job asks for per GPU; 8 and 64. Slurm may otherwise ask for the whole node's memory, and a queue limit keeps the job waiting for ever |
 | `HPC_ROOT` | Directory under the account's home the plugin writes in; default `carrel` |
 | `HPC_PRELUDE` | Shell run first; default loads the `slurm` module |
 | `HPC_TIME_ZONE` | IANA zone the month starts in, such as `Asia/Taipei` |

@@ -332,6 +332,10 @@ func TestFindAfterRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var size bytes.Buffer
+	if err := host.Run(ctx, "cat .slurm/"+id+"/size", nil, &size); err != nil || size.String() != "8 64G\n" {
+		t.Fatalf("sbatch got -c and --mem %q %v, want 8 64G", size.String(), err)
+	}
 	found, err := b.Find(ctx, "carrel:hpc/job/1/a")
 	if err != nil || found != id {
 		t.Fatalf("find: %q %v, want %q", found, err, id)

@@ -112,6 +112,22 @@ type Slurm struct {
 	Queues []Queue
 	// Prelude runs first in every script, such as "module load slurm".
 	Prelude string
+	// CPUsPerGPU and MemGBPerGPU size a job by its GPUs; 0 means 8 and 64.
+	// Without them Slurm may ask for a whole node's memory, which a
+	// queue's limit then never lets run.
+	CPUsPerGPU  int
+	MemGBPerGPU int
+}
+
+func (b *Slurm) perGPU() (int, int) {
+	c, m := b.CPUsPerGPU, b.MemGBPerGPU
+	if c <= 0 {
+		c = 8
+	}
+	if m <= 0 {
+		m = 64
+	}
+	return c, m
 }
 
 func (b *Slurm) Place(s Spec) (Placement, error) {
@@ -148,10 +164,11 @@ func (b *Slurm) Prepare(ctx context.Context, dir string, in io.Reader) error {
 
 func (b *Slurm) Submit(ctx context.Context, j Submission) (string, error) {
 	job := "#!/bin/bash\n" + j.Command + "\n"
+	cpus, mem := b.perGPU()
 	var out bytes.Buffer
 	err := b.Host.Run(ctx, b.script(fmt.Sprintf(`cat > %[1]s/.carrel/job.sh
-sbatch --parsable -J %[2]s -p %[3]s --gres=gpu:%[7]s%[4]d -t %[5]d --comment=%[6]s -D %[1]s/work -o "$HOME"/%[1]s/.carrel/stdout.log -e "$HOME"/%[1]s/.carrel/stderr.log %[1]s/.carrel/job.sh
-`, q(j.Dir), q(j.Name), q(j.Queue), j.GPUs, j.Minutes, q(j.Tag), gresPrefix(j.Gres))), strings.NewReader(job), &out)
+sbatch --parsable -J %[2]s -p %[3]s --gres=gpu:%[7]s%[4]d -c %[8]d --mem=%[9]dG -t %[5]d --comment=%[6]s -D %[1]s/work -o "$HOME"/%[1]s/.carrel/stdout.log -e "$HOME"/%[1]s/.carrel/stderr.log %[1]s/.carrel/job.sh
+`, q(j.Dir), q(j.Name), q(j.Queue), j.GPUs, j.Minutes, q(j.Tag), gresPrefix(j.Gres), cpus*j.GPUs, mem*j.GPUs)), strings.NewReader(job), &out)
 	if err != nil {
 		return "", err
 	}
