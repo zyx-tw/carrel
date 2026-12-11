@@ -169,7 +169,7 @@ func (r *rig) run(t *testing.T, op, reservation string, p map[string]any) *plugi
 func (r *rig) key(reservation string) string {
 	r.s.mu.Lock()
 	defer r.s.mu.Unlock()
-	if j := r.s.st.Jobs[reservation]; j != nil {
+	if j := r.s.st.jobOf(reservation); j != nil {
 		return j.Key
 	}
 	if sc := r.s.st.Scratch[reservation]; sc != nil {
@@ -375,4 +375,62 @@ func TestPresignVector(t *testing.T) {
 	if sig != "aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404" {
 		t.Fatalf("signature %s", sig)
 	}
+}
+
+// A job deleted and made again under the same name is a new run: its own
+// directory, its own tag, the new command (advisor review on #1703).
+func TestResubmitSameName(t *testing.T) {
+	r := newRig(t)
+	succeeded(t, r.run(t, "bind", "", map[string]any{"machine": "10100", "account": "dave"}))
+	succeeded(t, r.run(t, "scratch-create", "hpc/scratch/10100/s", map[string]any{"machine": "10100", "name": "s"}))
+	res := "hpc/job/10100/again"
+	spec := func(word string) map[string]any {
+		return map[string]any{"machine": "10100", "name": "again", "command": "echo " + word + " > out.txt",
+			"gpu": map[string]any{"type": "h100", "count": 1}, "max_minutes": 5, "outputs": []string{"out.txt"}}
+	}
+	succeeded(t, r.run(t, "job-submit", res, spec("first")))
+	first := r.key(res)
+	r.usage(t, res, func(u *pluginpb.ObjectUsage) bool { return u.Final })
+	succeeded(t, r.run(t, "job-delete", res, map[string]any{"machine": "10100", "name": "again"}))
+	succeeded(t, r.run(t, "job-submit", res, spec("second")))
+	second := r.key(res)
+	if first == second || second == "" {
+		t.Fatalf("keys %q %q", first, second)
+	}
+	r.usage(t, res, func(u *pluginpb.ObjectUsage) bool { return u.Final && u.Outcome == "succeeded" })
+	if got, _ := r.s3.file("carrel-dave", "results/again/out.txt"); got != "second\n" {
+		t.Fatalf("the second run did not run its own command: %q", got)
+	}
+	// The first run still answers under its own key.
+	out, _ := r.s.ReportUsage(r.ctx, &pluginpb.UsageRequest{Objects: []*pluginpb.UsageQuery{{Reservation: res, IdempotencyKey: first}}})
+	if len(out.Objects) != 1 || !out.Objects[0].Final {
+		t.Fatalf("first run: %v", out)
+	}
+}
+
+// lostReply queues the job, then loses sbatch's answer, as a dropped
+// connection would.
+type lostReply struct{ *Slurm }
+
+func (l lostReply) Submit(ctx context.Context, j Submission) (string, error) {
+	if _, err := l.Slurm.Submit(ctx, j); err != nil {
+		return "", err
+	}
+	return "", fmt.Errorf("connection lost")
+}
+
+// A submit whose answer was lost finds the job by its tag and keeps it:
+// a paid job must never run untracked.
+func TestSubmitAnswerLost(t *testing.T) {
+	r := newRig(t)
+	r.s.Cfg.Backend = lostReply{r.s.Cfg.Backend.(*Slurm)}
+	succeeded(t, r.run(t, "bind", "", map[string]any{"machine": "10100", "account": "erin"}))
+	succeeded(t, r.run(t, "scratch-create", "hpc/scratch/10100/s", map[string]any{"machine": "10100", "name": "s"}))
+	res := "hpc/job/10100/lost"
+	v := succeeded(t, r.run(t, "job-submit", res, map[string]any{"machine": "10100", "name": "lost", "command": "true",
+		"gpu": map[string]any{"type": "h100", "count": 1}, "max_minutes": 5}))
+	if v["status"] != "queued" {
+		t.Fatalf("submit: %v", v)
+	}
+	r.usage(t, res, func(u *pluginpb.ObjectUsage) bool { return u.Final && u.Outcome == "succeeded" })
 }

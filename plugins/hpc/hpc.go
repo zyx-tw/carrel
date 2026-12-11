@@ -19,6 +19,8 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -71,15 +73,18 @@ type Config struct {
 	Reason string
 }
 
+// job is one create run of a job, under its idempotency key: a later create
+// may reuse the reservation (the same name), never the key.
 type job struct {
-	Key     string `json:"key"`
-	Name    string `json:"name"`
-	VMID    string `json:"vmid"`
-	Account string `json:"account"`
-	Spec    Spec   `json:"spec"`
-	Queue   string `json:"queue,omitempty"`
-	Gres    string `json:"gres,omitempty"`
-	Dir     string `json:"dir"`
+	Key         string `json:"key"`
+	Reservation string `json:"reservation"`
+	Name        string `json:"name"`
+	VMID        string `json:"vmid"`
+	Account     string `json:"account"`
+	Spec        Spec   `json:"spec"`
+	Queue       string `json:"queue,omitempty"`
+	Gres        string `json:"gres,omitempty"`
+	Dir         string `json:"dir"`
 	// Phase: staging, queued (the cluster has it), collecting, done.
 	Phase    string    `json:"phase"`
 	ID       string    `json:"id,omitempty"`
@@ -93,6 +98,9 @@ type job struct {
 	// Deleted: the member deleted the job; it is watched only until its
 	// usage is final, and its directory goes then.
 	Deleted bool `json:"deleted,omitempty"`
+	// Submitting: sbatch was called, so the job may exist even when the
+	// answer was lost. It is looked for by its tag before anything else.
+	Submitting bool `json:"submitting,omitempty"`
 	// CancelAsked: a cancel was asked for, and it is sent until it takes.
 	CancelAsked bool `json:"cancel_asked,omitempty"`
 	// Removed: a deleted job's directory is gone. The record stays a while,
@@ -112,6 +120,8 @@ type scratch struct {
 
 type state struct {
 	Runs map[string]*pluginpb.Operation `json:"runs"`
+	// RunsAt is when each run started; old ones are dropped.
+	RunsAt map[string]time.Time `json:"runs_at"`
 	// Bindings: machine VMID to the member's account.
 	Bindings map[string]string   `json:"bindings"`
 	Jobs     map[string]*job     `json:"jobs"`
@@ -238,7 +248,7 @@ func (s *Server) load() (*state, error) {
 	if s.st != nil {
 		return s.st, nil
 	}
-	st := &state{Runs: map[string]*pluginpb.Operation{}, Bindings: map[string]string{}, Jobs: map[string]*job{}, Scratch: map[string]*scratch{}}
+	st := &state{Runs: map[string]*pluginpb.Operation{}, RunsAt: map[string]time.Time{}, Bindings: map[string]string{}, Jobs: map[string]*job{}, Scratch: map[string]*scratch{}}
 	raw, err := os.ReadFile(s.path())
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
@@ -246,6 +256,9 @@ func (s *Server) load() (*state, error) {
 	if err == nil {
 		if err := json.Unmarshal(raw, st); err != nil {
 			return nil, err
+		}
+		if st.RunsAt == nil {
+			st.RunsAt = map[string]time.Time{}
 		}
 	}
 	s.st = st
@@ -265,20 +278,14 @@ func (s *Server) save() error {
 }
 
 // Start loads the state and runs the watchers until ctx ends. A submit that
-// was running when the plugin stopped goes on.
+// was running when the plugin stopped goes on at the watcher's first pass.
 func (s *Server) Start(ctx context.Context) error {
 	s.mu.Lock()
-	st, err := s.load()
+	_, err := s.load()
+	s.mu.Unlock()
 	if err != nil {
-		s.mu.Unlock()
 		return err
 	}
-	for res, j := range st.Jobs {
-		if j.Phase == "staging" {
-			go s.submit(ctx, res)
-		}
-	}
-	s.mu.Unlock()
 	go s.watch(ctx)
 	return nil
 }
@@ -339,13 +346,15 @@ func (s *Server) StartOperation(ctx context.Context, r *pluginpb.StartRequest) (
 		return nil, status.Error(codes.InvalidArgument, "params are not a JSON object")
 	}
 	op := &pluginpb.Operation{IdempotencyKey: r.IdempotencyKey, State: "running"}
-	keep := !r.DryRun && r.Operation != "files" && r.Operation != "job-get" && r.Operation != "job-list"
+	// Reads and upload URLs are answered once and not kept: a URL is a
+	// credential for an hour, and the state file should not collect them.
+	keep := !r.DryRun && r.Operation != "files" && r.Operation != "job-get" && r.Operation != "job-list" && r.Operation != "upload"
 	out := s.start(ctx, st, r, p, op)
 	if out == nil {
 		return nil, status.Error(codes.InvalidArgument, fmt.Sprintf("no operation %q", r.Operation))
 	}
 	if keep {
-		st.Runs[r.IdempotencyKey] = out
+		st.Runs[r.IdempotencyKey], st.RunsAt[r.IdempotencyKey] = out, time.Now().UTC()
 		if err := s.save(); err != nil {
 			delete(st.Runs, r.IdempotencyKey)
 			return nil, status.Error(codes.Unavailable, err.Error())
@@ -370,12 +379,22 @@ func (st *state) account(vmid string) (string, error) {
 }
 
 func (st *state) jobNamed(vmid, name string) (string, *job) {
-	for res, j := range st.Jobs {
+	for id, j := range st.Jobs {
 		if j.VMID == vmid && j.Name == name && !j.Deleted {
-			return res, j
+			return id, j
 		}
 	}
 	return "", nil
+}
+
+// jobOf is the live job of a reservation: the one not deleted yet.
+func (st *state) jobOf(res string) *job {
+	for _, j := range st.Jobs {
+		if j.Reservation == res && !j.Deleted {
+			return j
+		}
+	}
+	return nil
 }
 
 func (st *state) scratchOf(account string) (string, *scratch) {
@@ -448,6 +467,9 @@ func (s *Server) start(ctx context.Context, st *state, r *pluginpb.StartRequest,
 					return nil, err
 				}
 			}
+			if err := s.Cfg.S3.DeleteBucket(ctx, bucket); err != nil {
+				return nil, err
+			}
 			s.mu.Lock()
 			if sc := st.Scratch[r.Reservation]; sc != nil {
 				sc.GiB, sc.Known, sc.Final = 0, true, true
@@ -471,8 +493,13 @@ func (s *Server) start(ctx context.Context, st *state, r *pluginpb.StartRequest,
 		if p.Prefix != nil {
 			prefix = *p.Prefix
 		}
-		// A listing is quick; it runs under the lock to answer at once.
-		objs, more, err := s.Cfg.S3.List(ctx, bucket, prefix, 200)
+		// A read answers in its first reply, so it lists now, with the lock
+		// let go: a slow S3 must not hold up the other tools and usage.
+		lctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		s.mu.Unlock()
+		objs, more, err := s.Cfg.S3.List(lctx, bucket, prefix, 200)
+		s.mu.Lock()
+		cancel()
 		if NotFound(err) {
 			objs, err = nil, nil
 		}
@@ -496,17 +523,23 @@ func (s *Server) start(ctx context.Context, st *state, r *pluginpb.StartRequest,
 		if err != nil {
 			return failed(madeNothing(op), err)
 		}
-		if _, sc := st.scratchOf(acct); sc == nil && len(spec.Inputs)+len(spec.Outputs) > 0 {
+		// Results and logs always go to the scratch area.
+		if _, sc := st.scratchOf(acct); sc == nil {
 			return failed(madeNothing(op), refuse("conflict", "make your scratch area first, with scratch-create"))
 		}
 		view := map[string]any{"name": p.Name, "queue": pl.Queue, "max_gpu_hours": round(spec.GPUHours()), "results": "results/" + p.Name + "/"}
 		if r.DryRun {
 			return done(op, view)
 		}
-		st.Jobs[r.Reservation] = &job{Key: r.IdempotencyKey, Name: p.Name, VMID: p.Machine, Account: acct, Spec: spec, Queue: pl.Queue, Gres: pl.Gres,
-			Dir: s.Cfg.Root + "/" + safeAccount(acct) + "/" + safeRes(r.Reservation), Phase: "staging", Created: time.Now().UTC()}
+		id := r.IdempotencyKey
+		st.Jobs[id] = &job{Key: id, Reservation: r.Reservation, Name: p.Name, VMID: p.Machine, Account: acct, Spec: spec, Queue: pl.Queue, Gres: pl.Gres,
+			Dir: s.Cfg.Root + "/" + safeAccount(acct) + "/" + p.Name + "-" + shortHash(id), Phase: "staging", Created: time.Now().UTC()}
 		op.Message = "copying inputs to the cluster"
-		go s.submit(context.WithoutCancel(ctx), r.Reservation)
+		s.active[id] = true
+		go func() {
+			defer s.idle(id)
+			s.submit(context.WithoutCancel(ctx), id)
+		}()
 		return op
 	case "job-get":
 		_, j := st.jobNamed(p.Machine, p.Name)
@@ -524,7 +557,7 @@ func (s *Server) start(ctx context.Context, st *state, r *pluginpb.StartRequest,
 		sort.Slice(jobs, func(a, b int) bool { return jobs[a]["created"].(string) < jobs[b]["created"].(string) })
 		return done(op, map[string]any{"jobs": jobs})
 	case "job-cancel", "job-delete":
-		j := st.Jobs[r.Reservation]
+		j := st.jobOf(r.Reservation)
 		if j == nil {
 			if r.Operation == "job-delete" {
 				return done(op, map[string]any{"name": p.Name})
@@ -574,8 +607,16 @@ func safeAccount(a string) string {
 	return strings.TrimPrefix(b, "carrel-")
 }
 
-func safeRes(res string) string {
-	return strings.NewReplacer("/", "-", ":", "-").Replace(res)
+// shortHash names a create run in a directory: 12 hex digits of its key.
+func shortHash(key string) string {
+	h := sha256.Sum256([]byte(key))
+	return hex.EncodeToString(h[:6])
+}
+
+func (s *Server) idle(id string) {
+	s.mu.Lock()
+	delete(s.active, id)
+	s.mu.Unlock()
 }
 
 func (s *Server) token(account string) string { return s.Cfg.Tokens[TokenKey(account)] }
@@ -636,7 +677,7 @@ func (s *Server) ReportUsage(_ context.Context, r *pluginpb.UsageRequest) (*plug
 	out := &pluginpb.UsageResponse{}
 	for _, q := range r.Objects {
 		u := &pluginpb.ObjectUsage{Reservation: q.Reservation, IdempotencyKey: q.IdempotencyKey}
-		if j := st.Jobs[q.Reservation]; j != nil && j.Key == q.IdempotencyKey {
+		if j := st.Jobs[q.IdempotencyKey]; j != nil && j.Reservation == q.Reservation {
 			switch j.Phase {
 			case "staging":
 				continue
@@ -689,64 +730,86 @@ func (s *Server) snapshot(res string) (job, bool) {
 
 // submit stages a job's code and inputs and queues it. It ends the submit
 // operation: succeeded once queued; failed, having made nothing that costs,
-// when anything before the queue fails.
-func (s *Server) submit(ctx context.Context, res string) {
-	j, ok := s.snapshot(res)
-	if !ok {
+// only when the job is proved not queued. When that cannot be told, as when
+// the connection drops after sbatch, the job stays and the watcher asks
+// again.
+func (s *Server) submit(ctx context.Context, id string) {
+	j, ok := s.snapshot(id)
+	if !ok || j.Phase != "staging" {
 		return
 	}
-	tag := "carrel:" + res
+	tag := "carrel:" + id
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Minute)
 	defer cancel()
 	fail := func(err error) {
 		_ = s.Cfg.Backend.Remove(ctx, j.Dir)
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		delete(s.st.Jobs, res)
+		delete(s.st.Jobs, id)
 		if op := s.st.Runs[j.Key]; op != nil {
 			failed(madeNothing(op), err)
 		}
 		_ = s.save()
 	}
-	if j.ID == "" {
-		if id, err := s.find(ctx, tag); err == nil && id != "" {
-			j.ID = id
+	// settle decides a run that may have reached sbatch: adopt the job if
+	// the cluster has it, fail it if the cluster says it has none, and
+	// otherwise leave it for the next pass.
+	settle := func(cause error) {
+		found, err := s.find(ctx, tag)
+		switch {
+		case err != nil:
+			s.update(id, func(x *job) { x.Error = "queueing, not yet known if queued: " + err.Error() })
+		case found != "":
+			s.queued(id, found)
+		case cause != nil:
+			fail(fmt.Errorf("queueing: %w", cause))
+		default:
+			fail(errors.New("the plugin stopped before queueing; submit again"))
 		}
 	}
-	if j.ID == "" {
-		pr, pw := io.Pipe()
-		staged := make(chan error, 1)
-		go func() {
-			err := s.stage(ctx, j, pw)
-			pw.CloseWithError(err)
-			staged <- err
-		}()
-		err := s.Cfg.Backend.Prepare(ctx, j.Dir, pr)
-		pr.CloseWithError(errors.New("the cluster stopped reading"))
-		// The stage's own error says more than tar's about a cut stream.
-		if serr := <-staged; serr != nil {
-			fail(serr)
-			return
-		}
-		if err != nil {
-			fail(fmt.Errorf("copying inputs: %w", err))
-			return
-		}
-		if cur, ok := s.snapshot(res); !ok || cur.CancelAsked {
-			fail(refuse("conflict", "cancelled before it was queued"))
-			return
-		}
-		id, err := s.Cfg.Backend.Submit(ctx, Submission{Dir: j.Dir, Name: "carrel-" + j.Name, Command: j.Spec.Command, GPUs: j.Spec.GPU.Count,
-			Minutes: j.Spec.MaxMinutes, Queue: j.Queue, Gres: j.Gres, Tag: tag})
-		if err != nil {
-			fail(fmt.Errorf("queueing: %w", err))
-			return
-		}
-		j.ID = id
+	if j.Submitting {
+		settle(nil)
+		return
 	}
+	pr, pw := io.Pipe()
+	staged := make(chan error, 1)
+	go func() {
+		err := s.stage(ctx, j, pw)
+		pw.CloseWithError(err)
+		staged <- err
+	}()
+	err := s.Cfg.Backend.Prepare(ctx, j.Dir, pr)
+	pr.CloseWithError(errors.New("the cluster stopped reading"))
+	// The stage's own error says more than tar's about a cut stream.
+	if serr := <-staged; serr != nil {
+		fail(serr)
+		return
+	}
+	if err != nil {
+		fail(fmt.Errorf("copying inputs: %w", err))
+		return
+	}
+	if cur, ok := s.snapshot(id); !ok || cur.CancelAsked {
+		fail(refuse("conflict", "cancelled before it was queued"))
+		return
+	}
+	if !s.update(id, func(x *job) { x.Submitting = true }) {
+		return
+	}
+	jobID, err := s.Cfg.Backend.Submit(ctx, Submission{Dir: j.Dir, Name: "carrel-" + j.Name, Command: j.Spec.Command, GPUs: j.Spec.GPU.Count,
+		Minutes: j.Spec.MaxMinutes, Queue: j.Queue, Gres: j.Gres, Tag: tag})
+	if err != nil {
+		settle(err)
+		return
+	}
+	s.queued(id, jobID)
+}
+
+// queued records the cluster's id of a job and ends its submit.
+func (s *Server) queued(id, jobID string) {
 	s.mu.Lock()
-	if x := s.st.Jobs[res]; x != nil {
-		x.ID, x.Phase = j.ID, "queued"
+	if x := s.st.Jobs[id]; x != nil {
+		x.ID, x.Phase, x.Submitting, x.Error = jobID, "queued", false, ""
 		if op := s.st.Runs[x.Key]; op != nil {
 			done(op, jobView(x))
 		}
@@ -898,7 +961,7 @@ func (s *Server) pass(ctx context.Context) {
 	s.mu.Lock()
 	res := []string{}
 	for r, j := range s.st.Jobs {
-		if (j.Phase == "queued" || j.Phase == "collecting" || (j.Phase == "done" && j.Deleted && !j.Removed)) && !s.active[r] {
+		if (j.Phase == "staging" || j.Phase == "queued" || j.Phase == "collecting" || (j.Phase == "done" && j.Deleted && !j.Removed)) && !s.active[r] {
 			res = append(res, r)
 			s.active[r] = true
 		}
@@ -906,9 +969,13 @@ func (s *Server) pass(ctx context.Context) {
 	s.mu.Unlock()
 	for _, r := range res {
 		go func(r string) {
-			defer func() { s.mu.Lock(); delete(s.active, r); s.mu.Unlock() }()
+			defer s.idle(r)
 			c, cancel := context.WithTimeout(ctx, 2*time.Hour)
 			defer cancel()
+			if j, ok := s.snapshot(r); ok && j.Phase == "staging" {
+				s.submit(c, r)
+				return
+			}
 			s.step(c, r)
 		}(r)
 	}
@@ -959,6 +1026,11 @@ func (s *Server) step(ctx context.Context, res string) {
 // scratch area and returns their paths.
 func (s *Server) collect(ctx context.Context, j job) ([]string, error) {
 	bucket, _ := Bucket(j.Account)
+	// The member may have deleted the area while the job ran: its results
+	// still need a place, or the job would never end.
+	if err := s.Cfg.S3.EnsureBucket(ctx, bucket); err != nil {
+		return nil, err
+	}
 	prefix := "results/" + j.Name + "/"
 	pr, pw := io.Pipe()
 	errc := make(chan error, 1)
@@ -1021,6 +1093,12 @@ func (s *Server) measure(ctx context.Context) {
 	for res, j := range s.st.Jobs {
 		if j.Removed && time.Since(j.Ended) > recordLife {
 			delete(s.st.Jobs, res)
+		}
+	}
+	for key, at := range s.st.RunsAt {
+		if op := s.st.Runs[key]; op != nil && op.Done && time.Since(at) > recordLife {
+			delete(s.st.Runs, key)
+			delete(s.st.RunsAt, key)
 		}
 	}
 	areas := map[string]string{}

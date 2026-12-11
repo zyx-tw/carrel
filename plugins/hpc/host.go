@@ -211,7 +211,8 @@ func runScript(ctx context.Context, script string, stdin io.Reader, stdout io.Wr
 	var stderr bytes.Buffer
 	head := base64.StdEncoding.EncodeToString([]byte(script)) + "\n"
 	// read -r takes the first line; the script then reads the rest of fd 0.
-	cmd := `IFS= read -r s && exec bash -c "$(printf %s "$s" | base64 -d)" carrel-hpc`
+	// eval keeps the script off every command line, where ps would show it.
+	cmd := `IFS= read -r s && eval "$(printf %s "$s" | base64 -d)"`
 	run, kill := start(cmd, io.MultiReader(strings.NewReader(head), stdin), stdout, &limited{w: &stderr, n: 16 << 10})
 	done := make(chan error, 1)
 	go func() { done <- run() }()

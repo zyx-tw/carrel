@@ -263,6 +263,11 @@ func (c *S3) Delete(ctx context.Context, bucket, key string) error {
 	return nil
 }
 
+// DeleteBucket removes an empty bucket; a missing one is fine.
+func (c *S3) DeleteBucket(ctx context.Context, bucket string) error {
+	return c.Delete(ctx, bucket, "")
+}
+
 // List returns every object under prefix, at most limit of them (0: no
 // limit), and whether more were left out.
 func (c *S3) List(ctx context.Context, bucket, prefix string, limit int) ([]S3Object, bool, error) {
