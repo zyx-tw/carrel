@@ -20,7 +20,7 @@
   ],
   "packages": {
     ".": {
-      "exclude-paths": ["plugins/snapshot", "plugins/freeze", "plugins/backup", "plugins/tag"],
+      "exclude-paths": ["plugins/snapshot", "plugins/freeze", "plugins/backup", "plugins/tag", "plugins/hpc"],
       "extra-files": [
         { "type": "generic", "path": "internal/carrel/version.go" }
       ]
@@ -39,6 +39,12 @@
     },
     "plugins/backup": {
       "component": "backup",
+      "include-component-in-tag": true,
+      "initial-version": "0.1.0",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "plugins/hpc": {
+      "component": "hpc",
       "include-component-in-tag": true,
       "initial-version": "0.1.0",
       "changelog-path": "CHANGELOG.md"

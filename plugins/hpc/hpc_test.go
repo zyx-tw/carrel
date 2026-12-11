@@ -231,7 +231,7 @@ func TestJobEndToEnd(t *testing.T) {
 		"code": map[string]any{"repo": "owner/repo", "ref": "main"}, "outputs": []string{"model.txt", "out"}}
 	res := "hpc/job/10100/run1"
 	v := succeeded(t, r.run(t, "job-submit", res, spec))
-	if v["state"] != "queued" || v["max_gpu_hours"] != 0.5 {
+	if v["status"] != "queued" || v["max_gpu_hours"] != 0.5 {
 		t.Fatalf("submit: %v", v)
 	}
 	r.usage(t, res, func(u *pluginpb.ObjectUsage) bool { return !u.Final && u.Amount["hpc_gpu_hours"] == 0.5 })
@@ -245,7 +245,7 @@ func TestJobEndToEnd(t *testing.T) {
 		}
 	}
 	got := succeeded(t, r.run(t, "job-get", "", map[string]any{"machine": "10100", "name": "run1"}))
-	if got["state"] != "done" || got["outcome"] != "succeeded" {
+	if got["status"] != "done" || got["outcome"] != "succeeded" {
 		t.Fatalf("job-get: %v", got)
 	}
 	files := succeeded(t, r.run(t, "files", "", map[string]any{"machine": "10100", "prefix": "results/"}))

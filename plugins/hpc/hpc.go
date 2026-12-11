@@ -549,13 +549,13 @@ func (s *Server) start(ctx context.Context, st *state, r *pluginpb.StartRequest,
 func round(v float64) float64 { return float64(int64(v*100+0.5)) / 100 }
 
 func jobView(j *job) map[string]any {
-	v := map[string]any{"name": j.Name, "state": j.Phase, "created": j.Created.Format(time.RFC3339), "max_gpu_hours": round(j.Spec.GPUHours()),
+	v := map[string]any{"name": j.Name, "status": j.Phase, "created": j.Created.Format(time.RFC3339), "max_gpu_hours": round(j.Spec.GPUHours()),
 		"results": "results/" + j.Name + "/"}
 	if j.State != "" {
 		v["cluster_state"] = j.State
 	}
 	if j.Outcome != "" {
-		v["outcome"], v["hpc_gpu_hours"] = j.Outcome, round(j.GPUHours)
+		v["outcome"], v["gpu_hours"] = j.Outcome, round(j.GPUHours)
 	}
 	if j.Error != "" {
 		v["error"] = j.Error
