@@ -26,15 +26,16 @@ the first reply.
 
 ## The contract
 
-The service has 5 calls.
+The service has 6 calls. A contract 1 plugin serves the first 5.
 
 | Call | What it must do |
 |---|---|
-| `Describe` | Name the plugin, its version, the contract revision (`contract: 1`), its operations, quota dimensions and object kinds. Answer from constants: no network, no state. |
+| `Describe` | Name the plugin, its version, the contract revision (`contract: 2`, or 1 for a plugin without `ReportUsage`), its operations, quota dimensions and object kinds. Answer from constants: no network, no state. |
 | `Probe` | Say whether this node can run the plugin. Check the API answers and the token holds every privilege the operations need. Put the fix in `reason`, such as the script to run. A supported plugin may use `reason` to say how it runs on this node; `node_list` shows it. |
 | `StartOperation` | Start the operation once per key. The same key again returns the same operation. |
 | `GetOperation` | Read the operation of a key. `NOT_FOUND` only when the plugin never had the key. |
 | `Cancel` | Stop an operation that is not done. A done one is returned as it is. |
+| `ReportUsage` | Contract 2 only. Say what each object asked about uses now (see "Reported usage and periods"). Answer from state, within the 5 second call limit. |
 
 The agent refuses a plugin built against a contract revision it does not serve
 (`PluginContracts`, the current and the previous one). Build against the current revision.
@@ -94,6 +95,30 @@ carrel then counts it in the tenant's quota and in the core actions it blocks.
   run that made it, a delete that fails with `not_found`, or a failed `create` or `delete` that
   answers `error_details` with `{"made_nothing": true}` (see Errors). Any other failure keeps it
   charged.
+
+### Reported usage and periods
+
+Contract 2 (#1698) lets an object be charged what it used, not only what its create declared.
+
+- carrel asks a contract 2 plugin `ReportUsage` in each maintenance pass, every 5 minutes, and on
+  its node when one of its object operations ends. It lists the objects it wants by
+  `reservation` and the `idempotency_key` of the create that made them. Keep that key with the
+  object: a later create of the same name gets the same reservation and another key.
+- Answer each object you know with `amount` per dimension its kind charges. The amount replaces
+  the create's charge: less refunds the tenant, more charges the rest. Leave out an object you
+  have no number for yet; it keeps its charge.
+- Set `final` once the object will use no more, such as a job that ended. carrel stops asking.
+  An object that holds space outside the node, such as an S3 scratch area, never sets it.
+- A dimension with `period: "month"` counts what the tenant was charged this month, deleted
+  objects too, and starts again from zero at midnight on the 1st in `period_time_zone` (UTC when
+  empty). An object counts in the month its create was admitted in. carrel keeps asking about a
+  deleted object until it reports `final` or the month after its own ends, so keep a deleted
+  job's usage until then.
+- A report never refuses anything by itself. Once a tenant is over a limit, the next create that
+  charges that dimension is refused, so charge a positive estimate at create.
+- A dimension cannot be both `measured` and periodic.
+
+`plugins/meter` is a test plugin that shows all of it on a test site.
 
 ### Errors
 
@@ -249,7 +274,7 @@ carrel writes the units, not the artifact. The plugin cannot change them.
 
 ## Checklist
 
-- [ ] `Describe` answers from constants, with `contract: 1`.
+- [ ] `Describe` answers from constants, with `contract: 2` (or 1 without `ReportUsage`).
 - [ ] `Probe` names every missing privilege and the script that fixes it.
 - [ ] Every start answers a known key first, and saves the run before it changes anything.
 - [ ] Work on a guest runs as a Proxmox task through the API, found again after a restart.

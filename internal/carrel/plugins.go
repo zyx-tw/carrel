@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
+	"time"
 )
 
 // Plugins (#564): services on unix sockets on each node, speaking the
@@ -13,8 +15,16 @@ import (
 // per node and relays operations to them as jobs with op "plugin" (#660).
 
 // PluginContracts are the contract revisions agents serve: the current one
-// and the previous one, as agentProtocols are for agents.
-var PluginContracts = []uint32{1}
+// and the previous one, as agentProtocols are for agents. Contract 2 adds
+// ReportUsage and periodic dimensions (#1698); a contract 1 plugin is never
+// asked for usage.
+var PluginContracts = []uint32{1, 2}
+
+// PluginUsageContract is the first contract a plugin answers ReportUsage in.
+const PluginUsageContract = 2
+
+// PluginPeriods are the periods a plugin dimension may count in.
+var PluginPeriods = []string{"", "month"}
 
 // Bounds on what an agent may report, so a bad plugin cannot grow a claim.
 const (
@@ -67,6 +77,11 @@ type PluginQuota struct {
 	// Measured: a fresh storage sample counts what the tenant's disk
 	// objects hold, not what they were charged.
 	Measured bool `json:"measured,omitempty"`
+	// Period: "" or "month" (#1698). A periodic dimension counts what the
+	// tenant was charged in the current period, deleted objects too.
+	// PeriodTimeZone is the IANA zone the period starts in; "" is UTC.
+	Period         string `json:"period,omitempty"`
+	PeriodTimeZone string `json:"period_time_zone,omitempty"`
 }
 
 // PluginCharge is what one object charges to a dimension: Amount, or
@@ -111,6 +126,29 @@ var pluginDimension = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 
 func finite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) && v >= 0 }
 
+// checkPeriod says what is wrong with a dimension's period, or "".
+func checkPeriod(q PluginQuota) string {
+	if !slices.Contains(PluginPeriods, q.Period) {
+		return fmt.Sprintf("period must be empty or month, not %q", q.Period)
+	}
+	if q.Period != "" && q.Measured {
+		return "a measured dimension counts what disks hold now and has no period"
+	}
+	if q.PeriodTimeZone == "" {
+		return ""
+	}
+	if q.Period == "" {
+		return "period_time_zone needs a period"
+	}
+	if WireLen(q.PeriodTimeZone) > 64 || q.PeriodTimeZone == "Local" {
+		return fmt.Sprintf("period_time_zone %q is not an IANA zone such as UTC or Asia/Taipei", q.PeriodTimeZone)
+	}
+	if _, err := time.LoadLocation(q.PeriodTimeZone); err != nil {
+		return fmt.Sprintf("period_time_zone %q is not an IANA zone such as UTC or Asia/Taipei", q.PeriodTimeZone)
+	}
+	return ""
+}
+
 // PluginName reports whether s is a valid plugin name.
 func PluginName(s string) bool { return pluginName.MatchString(s) }
 
@@ -145,6 +183,9 @@ func CheckPlugins(plugins []PluginInfo) string {
 		for _, q := range pl.Quota {
 			if !pluginDimension.MatchString(q.Name) || !finite(q.DefaultLimit) || WireLen(q.Unit) > 16 {
 				return fmt.Sprintf("Plugin %s quota dimension %q needs a name of a-z, 0-9 and _, a finite limit of 0 or more and a short unit", pl.Name, q.Name)
+			}
+			if msg := checkPeriod(q); msg != "" {
+				return fmt.Sprintf("Plugin %s quota dimension %s: %s", pl.Name, q.Name, msg)
 			}
 		}
 		for _, k := range pl.Objects {
@@ -183,4 +224,41 @@ func CheckPlugins(plugins []PluginInfo) string {
 		return fmt.Sprintf("The plugin report is over %d bytes", MaxPluginReport)
 	}
 	return ""
+}
+
+// MaxUsageQueries bounds the objects one usage call asks a plugin about.
+const MaxUsageQueries = 1024
+
+// UsageQuery names one object a usage call asks about: the record the
+// create reserved and the idempotency key of that create (#1698).
+type UsageQuery struct {
+	Reservation    string `json:"reservation"`
+	IdempotencyKey string `json:"idempotency_key"`
+}
+
+// ObjectUsage is what a plugin reports one object uses now.
+type ObjectUsage struct {
+	UsageQuery
+	Amount map[string]float64 `json:"amount,omitempty"`
+	Final  bool               `json:"final,omitempty"`
+}
+
+// CheckObjectUsage keeps a plugin's report of one object when every amount
+// is finite and 0 or more under a dimension name carrel accepts, and there
+// are at most MaxPluginKinds of them.
+func CheckObjectUsage(q UsageQuery, amount map[string]float64, final bool) (ObjectUsage, bool) {
+	if len(amount) > MaxPluginKinds {
+		return ObjectUsage{}, false
+	}
+	out := ObjectUsage{UsageQuery: q, Final: final}
+	for d, v := range amount {
+		if !pluginDimension.MatchString(d) || !finite(v) {
+			return ObjectUsage{}, false
+		}
+		if out.Amount == nil {
+			out.Amount = map[string]float64{}
+		}
+		out.Amount[d] = math.Round(v*100) / 100
+	}
+	return out, true
 }

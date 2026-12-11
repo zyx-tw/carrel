@@ -697,6 +697,7 @@ func (e *Execution) PerformPlugin() {
 			// What the tenant's objects hold changed: the result counts it.
 			e.P.invalidateInventory()
 			e.RefreshStorage()
+			e.refreshPluginUsageAfter(str(plug["node"]), str(plug["plugin"]))
 		}
 	}
 	// Only once the run has succeeded: a failed one restores in runPlugin.

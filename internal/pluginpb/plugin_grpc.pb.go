@@ -33,6 +33,7 @@ const (
 	Plugin_StartOperation_FullMethodName = "/carrel.plugin.v1.Plugin/StartOperation"
 	Plugin_GetOperation_FullMethodName   = "/carrel.plugin.v1.Plugin/GetOperation"
 	Plugin_Cancel_FullMethodName         = "/carrel.plugin.v1.Plugin/Cancel"
+	Plugin_ReportUsage_FullMethodName    = "/carrel.plugin.v1.Plugin/ReportUsage"
 )
 
 // PluginClient is the client API for Plugin service.
@@ -58,6 +59,13 @@ type PluginClient interface {
 	GetOperation(ctx context.Context, in *GetRequest, opts ...grpc.CallOption) (*Operation, error)
 	// Cancel stops an operation that is not done; a done one is returned as is.
 	Cancel(ctx context.Context, in *CancelRequest, opts ...grpc.CallOption) (*Operation, error)
+	// ReportUsage (contract 2) says what objects use now, so carrel charges
+	// what they used instead of what their create asked for. carrel asks a
+	// plugin that declares contract 2 every few minutes, about the objects of
+	// its machines on this node, and about objects already deleted whose
+	// usage was not final. An object the plugin does not know is left out of
+	// the answer, and keeps its charge.
+	ReportUsage(ctx context.Context, in *UsageRequest, opts ...grpc.CallOption) (*UsageResponse, error)
 }
 
 type pluginClient struct {
@@ -118,6 +126,16 @@ func (c *pluginClient) Cancel(ctx context.Context, in *CancelRequest, opts ...gr
 	return out, nil
 }
 
+func (c *pluginClient) ReportUsage(ctx context.Context, in *UsageRequest, opts ...grpc.CallOption) (*UsageResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UsageResponse)
+	err := c.cc.Invoke(ctx, Plugin_ReportUsage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PluginServer is the server API for Plugin service.
 // All implementations must embed UnimplementedPluginServer
 // for forward compatibility.
@@ -141,6 +159,13 @@ type PluginServer interface {
 	GetOperation(context.Context, *GetRequest) (*Operation, error)
 	// Cancel stops an operation that is not done; a done one is returned as is.
 	Cancel(context.Context, *CancelRequest) (*Operation, error)
+	// ReportUsage (contract 2) says what objects use now, so carrel charges
+	// what they used instead of what their create asked for. carrel asks a
+	// plugin that declares contract 2 every few minutes, about the objects of
+	// its machines on this node, and about objects already deleted whose
+	// usage was not final. An object the plugin does not know is left out of
+	// the answer, and keeps its charge.
+	ReportUsage(context.Context, *UsageRequest) (*UsageResponse, error)
 	mustEmbedUnimplementedPluginServer()
 }
 
@@ -165,6 +190,9 @@ func (UnimplementedPluginServer) GetOperation(context.Context, *GetRequest) (*Op
 }
 func (UnimplementedPluginServer) Cancel(context.Context, *CancelRequest) (*Operation, error) {
 	return nil, status.Error(codes.Unimplemented, "method Cancel not implemented")
+}
+func (UnimplementedPluginServer) ReportUsage(context.Context, *UsageRequest) (*UsageResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReportUsage not implemented")
 }
 func (UnimplementedPluginServer) mustEmbedUnimplementedPluginServer() {}
 func (UnimplementedPluginServer) testEmbeddedByValue()                {}
@@ -277,6 +305,24 @@ func _Plugin_Cancel_Handler(srv interface{}, ctx context.Context, dec func(inter
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Plugin_ReportUsage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UsageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServer).ReportUsage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Plugin_ReportUsage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServer).ReportUsage(ctx, req.(*UsageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Plugin_ServiceDesc is the grpc.ServiceDesc for Plugin service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -303,6 +349,10 @@ var Plugin_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Cancel",
 			Handler:    _Plugin_Cancel_Handler,
+		},
+		{
+			MethodName: "ReportUsage",
+			Handler:    _Plugin_ReportUsage_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

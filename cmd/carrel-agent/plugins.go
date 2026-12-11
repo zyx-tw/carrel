@@ -192,7 +192,8 @@ func describeRaw(ctx context.Context, dir, name string) carrel.PluginInfo {
 			Stopped: op.Stopped, Rewinds: op.Rewinds, Confirm: op.Confirm})
 	}
 	for _, q := range d.Quota {
-		info.Quota = append(info.Quota, carrel.PluginQuota{Name: clip(q.Name), DefaultLimit: q.DefaultLimit, Unit: clip(q.Unit), Measured: q.Measured})
+		info.Quota = append(info.Quota, carrel.PluginQuota{Name: clip(q.Name), DefaultLimit: q.DefaultLimit, Unit: clip(q.Unit), Measured: q.Measured,
+			Period: clip(q.Period), PeriodTimeZone: clip(q.PeriodTimeZone)})
 	}
 	for _, k := range d.Objects {
 		kind := carrel.PluginObjectKind{Name: clip(k.Name), Disk: k.Disk, Gone: k.Gone}
@@ -348,6 +349,8 @@ type pluginJob struct {
 	// operation's machine.
 	OperationSpec string          `json:"operation_spec"`
 	Machine       json.RawMessage `json:"machine"`
+	// Objects are what a usage call asks about (#1698).
+	Objects []carrel.UsageQuery `json:"objects"`
 }
 
 func reply(v any) ([]byte, bool) {
@@ -364,7 +367,7 @@ func refuse(code, message string) ([]byte, bool) {
 // with a result, or an error_code. plugin_unavailable means ask again.
 func (a *agent) pluginCall(ctx context.Context, request []byte) ([]byte, bool) {
 	var j pluginJob
-	if json.Unmarshal(request, &j) != nil || !carrel.PluginName(j.Plugin) || j.IdempotencyKey == "" {
+	if json.Unmarshal(request, &j) != nil || !carrel.PluginName(j.Plugin) || (j.IdempotencyKey == "" && j.Call != "usage") {
 		return refuse("invalid", "a plugin job needs plugin, call and idempotency_key")
 	}
 	// The contract is checked on every call: the socket may now hold a
@@ -418,8 +421,10 @@ func (a *agent) pluginCall(ctx context.Context, request []byte) ([]byte, bool) {
 		op, err = c.GetOperation(ctx, &pluginpb.GetRequest{IdempotencyKey: j.IdempotencyKey})
 	case "cancel":
 		op, err = c.Cancel(ctx, &pluginpb.CancelRequest{IdempotencyKey: j.IdempotencyKey})
+	case "usage":
+		return pluginUsage(ctx, c, info, j)
 	default:
-		return refuse("invalid", fmt.Sprintf("call must be start, get or cancel, not %q", j.Call))
+		return refuse("invalid", fmt.Sprintf("call must be start, get, cancel or usage, not %q", j.Call))
 	}
 	if err != nil {
 		s := status.Convert(err)
@@ -447,6 +452,46 @@ func (a *agent) pluginCall(ctx context.Context, request []byte) ([]byte, bool) {
 	return reply(map[string]any{"ok": true, "result": map[string]any{"idempotency_key": op.IdempotencyKey,
 		"state": op.State, "done": op.Done, "progress": op.Progress, "result": result, "error": clip(op.Error),
 		"error_code": clip(op.ErrorCode), "error_details": details, "task": op.Task, "message": op.Message}})
+}
+
+// pluginUsage asks a contract 2 plugin what the objects in j use (#1698).
+// The answer keeps only the objects asked about, each once, with finite
+// amounts of 0 or more under dimension names carrel accepts; the control
+// plane checks each against its records again.
+func pluginUsage(ctx context.Context, c pluginpb.PluginClient, info carrel.PluginInfo, j pluginJob) ([]byte, bool) {
+	if info.Contract < carrel.PluginUsageContract {
+		return refuse("unsupported", fmt.Sprintf("plugin %s speaks contract %d, which reports no usage", j.Plugin, info.Contract))
+	}
+	if len(j.Objects) > carrel.MaxUsageQueries {
+		return refuse("invalid", fmt.Sprintf("a usage call asks about at most %d objects", carrel.MaxUsageQueries))
+	}
+	req := &pluginpb.UsageRequest{}
+	asked := map[carrel.UsageQuery]bool{}
+	for _, q := range j.Objects {
+		asked[q] = true
+		req.Objects = append(req.Objects, &pluginpb.UsageQuery{Reservation: q.Reservation, IdempotencyKey: q.IdempotencyKey})
+	}
+	r, err := c.ReportUsage(ctx, req)
+	if err != nil {
+		s := status.Convert(err)
+		code := "plugin_error"
+		if s.Code() == codes.Unavailable || s.Code() == codes.DeadlineExceeded {
+			code = "plugin_unavailable"
+		}
+		return refuse(code, fmt.Sprintf("plugin %s: %s", j.Plugin, s.Message()))
+	}
+	out := []carrel.ObjectUsage{}
+	for _, u := range r.Objects {
+		q := carrel.UsageQuery{Reservation: u.Reservation, IdempotencyKey: u.IdempotencyKey}
+		if !asked[q] {
+			continue
+		}
+		delete(asked, q)
+		if usage, ok := carrel.CheckObjectUsage(q, u.Amount, u.Final); ok {
+			out = append(out, usage)
+		}
+	}
+	return reply(map[string]any{"ok": true, "result": map[string]any{"objects": out}})
 }
 
 // dispatch runs a job: plugin jobs here, everything else in node-agent.py.

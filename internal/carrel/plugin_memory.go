@@ -82,7 +82,7 @@ func (p *Platform) reportedQuota(now time.Time) []D {
 			}
 			for _, q := range pl.Quota {
 				if _, core := DefaultQuota[q.Name]; !core && pluginDimension.MatchString(q.Name) && seen[q.Name] == nil {
-					seen[q.Name] = D{"name": q.Name, "default_limit": q.DefaultLimit, "unit": q.Unit, "measured": q.Measured, "plugin": pl.Name}
+					seen[q.Name] = quotaRow(q, pl.Name)
 				}
 			}
 		}

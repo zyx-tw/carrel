@@ -1,0 +1,297 @@
+package carrel
+
+import (
+	"context"
+	"encoding/json"
+	"sync"
+	"testing"
+	"time"
+)
+
+const jobSchema = `{"type":"object","properties":{"machine":{"type":"string"},"name":{"type":"string"}},"required":["machine","name"],"additionalProperties":false}`
+
+// jobsPlugin is a contract 2 plugin: a job charges 4 GPU hours a month, a
+// scratch area 10 GiB of storage it reports from outside the node.
+func jobsPlugin(contract uint32) []PluginInfo {
+	return []PluginInfo{{Name: "jobs", Version: "1.0.0", Contract: contract, Supported: true,
+		Quota: []PluginQuota{{Name: "gpu_hours", DefaultLimit: 10, Unit: "h", Period: "month", PeriodTimeZone: "Asia/Taipei"},
+			{Name: "scratch_gb", DefaultLimit: 50, Unit: "GiB"}},
+		Objects: []PluginObjectKind{
+			{Name: "job", Charges: []PluginCharge{{Dimension: "gpu_hours", Amount: 4}}},
+			{Name: "scratch", Charges: []PluginCharge{{Dimension: "scratch_gb", Amount: 10}}}},
+		Operations: []PluginOperation{
+			{Name: "submit", Member: true, ObjectKind: "job", ObjectEffect: "create", ObjectParam: "name", Params: json.RawMessage(jobSchema)},
+			{Name: "cancel", Member: true, ObjectKind: "job", ObjectEffect: "delete", ObjectParam: "name", Params: json.RawMessage(jobSchema)},
+			{Name: "finish", Member: true, ObjectKind: "job", ObjectEffect: "use", ObjectParam: "name", Params: json.RawMessage(jobSchema)},
+			{Name: "scratch-make", Member: true, ObjectKind: "scratch", ObjectEffect: "create", ObjectParam: "name", Params: json.RawMessage(jobSchema)},
+		}}}
+}
+
+// usagePlugin answers usage calls from what the test set per reservation,
+// echoing the key it was asked with unless key overrides it.
+type usagePlugin struct {
+	mu     sync.Mutex
+	answer map[string]D
+	key    map[string]string
+	asked  [][]UsageQuery
+}
+
+func (u *usagePlugin) set(reservation string, amount D, final bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.answer[reservation] = D{"amount": amount, "final": final}
+}
+
+func (u *usagePlugin) call(r D) any {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	var qs []UsageQuery
+	_ = json.Unmarshal(encoded(r["objects"]), &qs)
+	u.asked = append(u.asked, qs)
+	out := []any{}
+	for _, q := range qs {
+		a, ok := u.answer[q.Reservation]
+		if !ok {
+			continue
+		}
+		key := q.IdempotencyKey
+		if k, ok := u.key[q.Reservation]; ok {
+			key = k
+		}
+		out = append(out, merge(a, D{"reservation": q.Reservation, "idempotency_key": key}))
+	}
+	return D{"objects": out}
+}
+
+func withJobsPlugin(t *testing.T, contract uint32) (*Platform, *fakePlugins, *usagePlugin) {
+	t.Helper()
+	p, b := fixture(t)
+	f := withPlugin(t, p, b)
+	u := &usagePlugin{answer: map[string]D{}, key: map[string]string{}}
+	b.call = func(r D, target string) (any, error) {
+		if r["op"] == "inventory" {
+			return baseInventory(), nil
+		}
+		if r["op"] == "plugin" && r["call"] == "usage" {
+			return u.call(r), nil
+		}
+		return f.call(r, target)
+	}
+	reportPlugins(p, jobsPlugin(contract))
+	runQueue(p)
+	seedMachine(p, "web", 10100)
+	return p, f, u
+}
+
+func setPeriodClock(t *testing.T, at string) {
+	t.Helper()
+	at0, err := time.Parse(time.RFC3339, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	periodClock = func() time.Time { return at0 }
+	t.Cleanup(func() { periodClock = time.Now })
+}
+
+func refreshUsage(p *Platform) { p.execution(context.Background()).RefreshPluginUsage() }
+
+func jobRow(p *Platform, kind, name string) (pluginObject, bool) {
+	return rowOf[pluginObject](p.Store, pluginObjectRows, "jobs/"+kind+"/10100/"+name)
+}
+
+func succeeded(t *testing.T, r D) {
+	t.Helper()
+	if obj(r["operation"])["state"] != "succeeded" {
+		t.Fatalf("not succeeded: %s", encoded(r))
+	}
+}
+
+// A job is charged what it asked for, then what it reports: less gives the
+// rest back, more charges it. A final report is the last one asked for.
+func TestReportedUsageRefundsAndTopsUp(t *testing.T) {
+	setPeriodClock(t, "2026-12-15T04:00:00Z")
+	p, _, u := withJobsPlugin(t, 2)
+	succeeded(t, member(p, "jobs_submit", D{"machine": "web", "name": "a", "wait_seconds": 5}))
+	if used := num(quotaUsed(p, "gpu_hours")); used != 4 {
+		t.Fatalf("admitted charge: %v", used)
+	}
+	u.set("jobs/job/10100/a", D{"gpu_hours": 1.5}, true)
+	refreshUsage(p)
+	if used := num(quotaUsed(p, "gpu_hours")); used != 1.5 {
+		t.Fatalf("refund: %v", used)
+	}
+	row, _ := jobRow(p, "job", "a")
+	if !row.Final || row.Charge["gpu_hours"] != 1.5 {
+		t.Fatalf("record: %+v", row)
+	}
+	// Final: never asked again, and a later answer changes nothing.
+	u.set("jobs/job/10100/a", D{"gpu_hours": 9}, true)
+	asked := len(u.asked)
+	refreshUsage(p)
+	if len(u.asked) != asked || num(quotaUsed(p, "gpu_hours")) != 1.5 {
+		t.Fatalf("a final job was asked again: %v", u.asked)
+	}
+
+	succeeded(t, member(p, "jobs_submit", D{"machine": "web", "name": "b", "wait_seconds": 5}))
+	u.set("jobs/job/10100/b", D{"gpu_hours": 7, "scratch_gb": 99}, false)
+	refreshUsage(p)
+	if g, s := num(quotaUsed(p, "gpu_hours")), num(quotaUsed(p, "scratch_gb")); g != 8.5 || s != 0 {
+		t.Fatalf("top-up: gpu %v, a dimension the kind does not charge %v", g, s)
+	}
+	// Over the limit now: the next job is refused.
+	if r := member(p, "jobs_submit", D{"machine": "web", "name": "c", "wait_seconds": 5}); failure(r)["code"] != "quota_exceeded" {
+		t.Fatalf("over the limit: %s", encoded(r))
+	}
+}
+
+// A periodic charge stays after its job is deleted, and a new month starts
+// from zero in the dimension's zone. A deleted job's late report still lands.
+func TestPeriodicChargeOutlivesDeleteAndResets(t *testing.T) {
+	setPeriodClock(t, "2026-12-15T04:00:00Z")
+	p, _, u := withJobsPlugin(t, 2)
+	succeeded(t, member(p, "jobs_submit", D{"machine": "web", "name": "a", "wait_seconds": 5}))
+	succeeded(t, member(p, "jobs_cancel", D{"machine": "web", "name": "a", "wait_seconds": 5}))
+	if _, ok := jobRow(p, "job", "a"); ok {
+		t.Fatal("the record outlived the delete")
+	}
+	if used := num(quotaUsed(p, "gpu_hours")); used != 4 {
+		t.Fatalf("a delete gave the period charge back: %v", used)
+	}
+	q := member(p, "quota_get", D{})
+	period := obj(obj(q["periods"])["gpu_hours"])
+	if period["resets_at"] != "2026-12-31T16:00:00Z" || period["time_zone"] != "Asia/Taipei" {
+		t.Fatalf("periods: %s", encoded(q["periods"]))
+	}
+	// The cancelled job ran 0.5 hours: its report reaches the period row.
+	u.set("jobs/job/10100/a", D{"gpu_hours": 0.5}, true)
+	refreshUsage(p)
+	if used := num(quotaUsed(p, "gpu_hours")); used != 0.5 {
+		t.Fatalf("late report: %v", used)
+	}
+	// 00:30 on 1 January in Taipei is still December in UTC.
+	setPeriodClock(t, "2026-12-31T16:30:00Z")
+	if used := num(quotaUsed(p, "gpu_hours")); used != 0 {
+		t.Fatalf("a new month kept the old charge: %v", used)
+	}
+	succeeded(t, member(p, "jobs_submit", D{"machine": "web", "name": "b", "wait_seconds": 5}))
+	if used := num(quotaUsed(p, "gpu_hours")); used != 4 {
+		t.Fatalf("new month: %v", used)
+	}
+}
+
+// A create proved to have made nothing drops its period charge.
+func TestRefusedCreateDropsPeriodCharge(t *testing.T) {
+	setPeriodClock(t, "2026-12-15T04:00:00Z")
+	p, f, _ := withJobsPlugin(t, 2)
+	f.mu.Lock()
+	f.fail = "plugin_refused"
+	f.mu.Unlock()
+	if r := member(p, "jobs_submit", D{"machine": "web", "name": "a", "wait_seconds": 5}); obj(r["operation"])["state"] != "failed" {
+		t.Fatalf("refused: %s", encoded(r))
+	}
+	if n := len(p.Store.Objects(pluginPeriodRows)); n != 0 || num(quotaUsed(p, "gpu_hours")) != 0 {
+		t.Fatalf("a refused create kept %d period rows", n)
+	}
+}
+
+// An external report over the limit refuses the next create of that
+// dimension, and only of that one.
+func TestExternalUsageOverLimitBlocksCreate(t *testing.T) {
+	setPeriodClock(t, "2026-12-15T04:00:00Z")
+	p, _, u := withJobsPlugin(t, 2)
+	succeeded(t, member(p, "jobs_scratch-make", D{"machine": "web", "name": "s1", "wait_seconds": 5}))
+	u.set("jobs/scratch/10100/s1", D{"scratch_gb": 60}, false)
+	refreshUsage(p)
+	if used := num(quotaUsed(p, "scratch_gb")); used != 60 {
+		t.Fatalf("report: %v", used)
+	}
+	if r := member(p, "jobs_scratch-make", D{"machine": "web", "name": "s2", "wait_seconds": 5}); failure(r)["code"] != "quota_exceeded" {
+		t.Fatalf("over the limit: %s", encoded(r))
+	}
+	succeeded(t, member(p, "jobs_submit", D{"machine": "web", "name": "a", "wait_seconds": 5}))
+	// A plugin that stops answering leaves the last report.
+	u.mu.Lock()
+	u.answer = map[string]D{}
+	u.mu.Unlock()
+	refreshUsage(p)
+	if used := num(quotaUsed(p, "scratch_gb")); used != 60 {
+		t.Fatalf("a silent plugin dropped the report: %v", used)
+	}
+}
+
+// A report counts only under the key of the create that made the object,
+// and only from the node of its machine.
+func TestUsageReportsAreBoundToKeyAndNode(t *testing.T) {
+	setPeriodClock(t, "2026-12-15T04:00:00Z")
+	p, _, u := withJobsPlugin(t, 2)
+	succeeded(t, member(p, "jobs_submit", D{"machine": "web", "name": "a", "wait_seconds": 5}))
+	u.set("jobs/job/10100/a", D{"gpu_hours": 0}, true)
+	u.key["jobs/job/10100/a"] = "another-run"
+	refreshUsage(p)
+	if used := num(quotaUsed(p, "gpu_hours")); used != 4 {
+		t.Fatalf("a report under another key landed: %v", used)
+	}
+	row, _ := jobRow(p, "job", "a")
+	e := p.execution(context.Background())
+	e.applyUsage("jobs", "carrel02", []ObjectUsage{{UsageQuery: UsageQuery{Reservation: row.ID, IdempotencyKey: row.Run}, Amount: map[string]float64{"gpu_hours": 0}, Final: true}})
+	if used := num(quotaUsed(p, "gpu_hours")); used != 4 {
+		t.Fatalf("a report from another node landed: %v", used)
+	}
+	e.applyUsage("jobs", "carrel01", []ObjectUsage{{UsageQuery: UsageQuery{Reservation: row.ID, IdempotencyKey: row.Run}, Amount: map[string]float64{"gpu_hours": 2}, Final: true}})
+	if used := num(quotaUsed(p, "gpu_hours")); used != 2 {
+		t.Fatalf("the machine's node: %v", used)
+	}
+}
+
+// A contract 1 plugin is never asked for usage, and its charges stay as
+// declared.
+func TestContractOnePluginIsNotAskedForUsage(t *testing.T) {
+	p, _, u := withJobsPlugin(t, 1)
+	succeeded(t, member(p, "jobs_scratch-make", D{"machine": "web", "name": "s1", "wait_seconds": 5}))
+	refreshUsage(p)
+	if len(u.asked) != 0 {
+		t.Fatalf("asked a contract 1 plugin: %v", u.asked)
+	}
+}
+
+func TestCheckPluginsPeriods(t *testing.T) {
+	for _, c := range []struct {
+		q  PluginQuota
+		ok bool
+	}{
+		{PluginQuota{Name: "h", Period: "month"}, true},
+		{PluginQuota{Name: "h", Period: "month", PeriodTimeZone: "Asia/Taipei"}, true},
+		{PluginQuota{Name: "h", Period: "week"}, false},
+		{PluginQuota{Name: "h", Period: "month", PeriodTimeZone: "Mars/Base"}, false},
+		{PluginQuota{Name: "h", Period: "month", PeriodTimeZone: "Local"}, false},
+		{PluginQuota{Name: "h", PeriodTimeZone: "UTC"}, false},
+		{PluginQuota{Name: "h", Period: "month", Measured: true}, false},
+	} {
+		msg := CheckPlugins([]PluginInfo{{Name: "p", Contract: 2, Quota: []PluginQuota{c.q}}})
+		if (msg == "") != c.ok {
+			t.Errorf("%+v: %q", c.q, msg)
+		}
+	}
+}
+
+// A dimension without a period keeps the operation spec a contract 1 agent
+// computes: the new fields are left out of the digest's JSON.
+func TestPeriodFieldsKeepTheContractOneSpec(t *testing.T) {
+	pl := copyPlugin()[0]
+	if b := string(encoded(pl.Quota)); b != `[{"default_limit":2,"name":"copies"},{"default_limit":100,"name":"copy_gb","unit":"GiB"}]` {
+		t.Fatalf("contract 1 quota encodes as %s", b)
+	}
+}
+
+// An object operation of a contract 2 plugin asks its node for usage when it
+// ends, so a finished job is charged what it used at once.
+func TestAnObjectOperationRefreshesUsage(t *testing.T) {
+	setPeriodClock(t, "2026-12-15T04:00:00Z")
+	p, _, u := withJobsPlugin(t, 2)
+	succeeded(t, member(p, "jobs_submit", D{"machine": "web", "name": "a", "wait_seconds": 5}))
+	u.set("jobs/job/10100/a", D{"gpu_hours": 2}, true)
+	succeeded(t, member(p, "jobs_finish", D{"machine": "web", "name": "a", "wait_seconds": 5}))
+	if used := num(quotaUsed(p, "gpu_hours")); used != 2 {
+		t.Fatalf("after finish: %v", used)
+	}
+}
