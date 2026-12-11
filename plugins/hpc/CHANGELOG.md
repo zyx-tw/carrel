@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.0](https://github.com/zyx-tw/carrel/compare/hpc-v0.1.0...hpc-v0.2.0) (2026-12-11)
+
+
+### Features
+
+* **hpc:** per-queue sizes, hpc_cluster with start estimates, and an hpc skill ([#1708](https://github.com/zyx-tw/carrel/issues/1708)) ([1bd6f8e](https://github.com/zyx-tw/carrel/commit/1bd6f8e24dee0d4877ca98ba0ef705c07861939b))
+* show plugin objects and plugin quota to members ([#1711](https://github.com/zyx-tw/carrel/issues/1711)) ([708c329](https://github.com/zyx-tw/carrel/commit/708c329486c40289d4e0c923f0c98731b3ff3035))
+
 ## 0.1.0 (2026-12-11)
 
 
