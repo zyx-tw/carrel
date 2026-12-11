@@ -488,6 +488,7 @@ func goldenScenario(g *goldenRun) {
 
 	call("snapshots", "snapshot_create", D{"machine": "web", "name": "s1"}, alice)
 	call("snapshots", "snapshot_list", D{"machine": "web"}, alice)
+	call("snapshots", "plugin_object_list", D{}, alice)
 	call("snapshots", "snapshot_rollback", D{"machine": "web", "name": "s1", "confirm": "s1"}, alice)
 	call("snapshots", "snapshot_delete", D{"machine": "web", "name": "s1"}, alice)
 

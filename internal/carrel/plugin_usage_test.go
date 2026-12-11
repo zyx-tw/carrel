@@ -3,6 +3,7 @@ package carrel
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -358,5 +359,52 @@ func TestCheckObjectUsageOutcome(t *testing.T) {
 	}
 	if u, ok := CheckObjectUsage(q, nil, true, "cancelled"); !ok || u.Outcome != "cancelled" {
 		t.Fatalf("final outcome: %+v %v", u, ok)
+	}
+}
+
+// plugin_object_list shows a member each object with the fields its plugin
+// last reported and, once final, its outcome. Bad fields drop, the usage stays.
+func TestPluginObjectListShowsReportedFields(t *testing.T) {
+	setPeriodClock(t, "2026-12-15T04:00:00Z")
+	p, _, u := withJobsPlugin(t, 2)
+	succeeded(t, member(p, "jobs_submit", D{"machine": "web", "name": "a", "wait_seconds": 5}))
+	u.set("jobs/job/10100/a", D{"gpu_hours": 1}, false)
+	u.mu.Lock()
+	u.answer["jobs/job/10100/a"]["fields"] = D{"status": "queued", "estimated_start": "2030-01-02T03:04:05"}
+	u.mu.Unlock()
+	refreshUsage(p)
+	list := func() D {
+		objs := dicts(member(p, "plugin_object_list", D{})["objects"])
+		if len(objs) != 1 {
+			t.Fatalf("objects: %v", objs)
+		}
+		return objs[0]
+	}
+	o := list()
+	if f := obj(o["fields"]); f["status"] != "queued" || f["estimated_start"] != "2030-01-02T03:04:05" || o["machine"] != "web" || o["created_at"] == nil {
+		t.Fatalf("object %v", o)
+	}
+	u.set("jobs/job/10100/a", D{"gpu_hours": 0.5}, true)
+	u.setOutcome("jobs/job/10100/a", "succeeded")
+	u.mu.Lock()
+	u.answer["jobs/job/10100/a"]["fields"] = D{"status": "done", "Bad Key": "x"}
+	u.mu.Unlock()
+	refreshUsage(p)
+	o = list()
+	if o["outcome"] != "succeeded" || num(obj(o["usage"])["gpu_hours"]) != 0.5 || obj(o["fields"])["status"] != "queued" {
+		t.Fatalf("final object %v", o)
+	}
+}
+
+func TestCheckObjectFields(t *testing.T) {
+	long := strings.Repeat("x", 201)
+	for _, bad := range []map[string]string{{"Status": "a"}, {"a": long}, {"a": "line\nbreak"}, {"a": "\xff"},
+		{"a": "", "b": "", "c": "", "d": "", "e": "", "f": "", "g": "", "h": "", "i": ""}} {
+		if CheckObjectFields(bad) != nil {
+			t.Errorf("kept %v", bad)
+		}
+	}
+	if f := CheckObjectFields(map[string]string{"status": "queued", "results": "results/a/"}); len(f) != 2 {
+		t.Errorf("dropped good fields: %v", f)
 	}
 }

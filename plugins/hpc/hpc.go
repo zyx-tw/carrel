@@ -32,6 +32,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -89,6 +90,7 @@ type job struct {
 	Phase    string    `json:"phase"`
 	ID       string    `json:"id,omitempty"`
 	State    string    `json:"state,omitempty"`
+	Start    string    `json:"start,omitempty"`
 	Outcome  string    `json:"outcome,omitempty"`
 	GPUHours float64   `json:"gpu_hours,omitempty"`
 	Error    string    `json:"error,omitempty"`
@@ -624,6 +626,31 @@ func (s *Server) start(ctx context.Context, st *state, r *pluginpb.StartRequest,
 
 func round(v float64) float64 { return float64(int64(v*100+0.5)) / 100 }
 
+// jobFields are what carrel shows of a job beside its usage (contract
+// ObjectUsage.fields): text only, no URL, as carrel keeps them.
+func jobFields(j *job) map[string]string {
+	f := map[string]string{"status": j.Phase, "queue": j.Queue, "results": "results/" + j.Name + "/"}
+	if j.State != "" {
+		f["cluster_state"] = j.State
+	}
+	if j.State == "PENDING" && j.Start != "" {
+		f["estimated_start"] = j.Start
+	}
+	if j.Error != "" {
+		e := strings.Map(func(r rune) rune {
+			if unicode.IsControl(r) {
+				return ' '
+			}
+			return r
+		}, j.Error)
+		if len(e) > 200 {
+			e = strings.ToValidUTF8(e[:197], "") + "..."
+		}
+		f["error"] = e
+	}
+	return f
+}
+
 func jobView(j *job) map[string]any {
 	v := map[string]any{"name": j.Name, "status": j.Phase, "created": j.Created.Format(time.RFC3339), "max_gpu_hours": round(j.Spec.GPUHours()),
 		"results": "results/" + j.Name + "/", "queue": j.Queue}
@@ -824,6 +851,7 @@ func (s *Server) ReportUsage(_ context.Context, r *pluginpb.UsageRequest) (*plug
 			default:
 				u.Amount = map[string]float64{"hpc_gpu_hours": round(j.Spec.GPUHours())}
 			}
+			u.Fields = jobFields(j)
 			out.Objects = append(out.Objects, u)
 			continue
 		}
@@ -1141,7 +1169,7 @@ func (s *Server) step(ctx context.Context, res string) {
 			return
 		}
 		if !st.Done {
-			s.update(res, func(x *job) { x.State = st.State })
+			s.update(res, func(x *job) { x.State, x.Start = st.State, st.Start })
 			return
 		}
 		s.update(res, func(x *job) {

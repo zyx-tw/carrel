@@ -140,7 +140,8 @@ async function overview() {
   const list = h("div", skeleton(4));
   const side = h("div.stack", section("Quota", null, skeleton(3)), section("Site", null, skeleton(3)));
   const banners = h("div");
-  app.replaceChildren(head, form, banners, h("div.grid", h("section", list), side));
+  const objects = h("div");
+  app.replaceChildren(head, form, banners, h("div.grid", h("div.stack", h("section", list), objects), side));
   app.removeAttribute("aria-busy");
   // capacity_get reads the nodes: the site part fills in when it answers.
   const capacity = call("capacity_get").then((r) => r.capacity).catch(() => null);
@@ -164,6 +165,30 @@ async function overview() {
       }))
     : empty("No machines yet."));
   side.replaceChildren(quota(tenant), later(capacity, site, 3, "Site"));
+  call("plugin_object_list", { tenant: tenant?.slug }).then((r) => objects.replaceChildren(pluginObjects(r.objects || [], tenant)), () => {});
+}
+
+// num shows an amount with at most 2 decimals: 0.03 hours stays 0.03.
+const num = (v) => String(Math.round((v || 0) * 100) / 100);
+const day = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "");
+
+// pluginObjects lists what plugins keep for the member's machines, one
+// section per kind: state, when it was made, what it used and the facts its
+// plugin reports. Nothing here knows a plugin: the kinds and fields come
+// from plugin_object_list.
+function pluginObjects(objects, tenant) {
+  const units = tenant?.quota?.units || {};
+  const kinds = [...new Set(objects.map((o) => o.kind))];
+  return h("div.stack", kinds.map((kind) => section(capital(kind), null, h("div.rows", objects.filter((o) => o.kind === kind).map((o) => {
+    const word = o.outcome ? capital(o.outcome) : capital(o.fields?.status || o.state);
+    // Work that has not ended (a reported status, no outcome yet) is busy.
+    const dot = o.outcome === "failed" ? "dot.bad" : o.outcome ? "dot" : o.state === "ready" && !o.fields?.status ? "dot" : "dot.busy";
+    const used = Object.entries(o.usage || {}).map(([d, v]) => `${num(v)} ${units[d] || capital(d)}`).join(", ");
+    const facts = Object.entries(o.fields || {}).filter(([k]) => k !== "status").map(([k, v]) => `${capital(k)} ${k.endsWith("_start") || k.endsWith("_at") ? day(v) : v}`);
+    return h("div.row", h(`span.${dot}`),
+      h("div.grow", h("div.name", o.name), h("div.sub", [o.machine, day(o.created_at)].filter(Boolean).join(", ")), facts.length ? h("div.sub", facts.join(", ")) : null),
+      h("div.end", h("span.sub", word), used ? h("span.sub.num", used) : null));
+  })))));
 }
 
 function createForm(slot) {
@@ -197,7 +222,7 @@ function meter(label, used, limit, unit = "") {
   const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
   const level = pct > 90 ? "div.bar.high" : pct > 75 ? "div.bar.mid" : "div.bar";
   return h("div.meter",
-    h("div.line", h("span", label), h("span.num.muted", `${Math.round(used)} of ${Math.round(limit)}${unit}`)),
+    h("div.line", h("span", label), h("span.num.muted", `${num(used)} of ${num(limit)}${unit}`)),
     h(level, { role: "meter", "aria-label": label, "aria-valuenow": Math.round(used), "aria-valuemax": Math.round(limit) }, h("i", { style: { width: `${pct}%` } })));
 }
 
@@ -205,6 +230,16 @@ function quota(tenant) {
   const q = tenant?.quota || {};
   const slot = h("div");
   const box = h("div", dimensions.map(([k, label, div]) => meter(label, (q.used?.[k] || 0) / div, (q.limit?.[k] || 0) / div, div > 1 ? " GiB" : k === "disk_gb" ? " GiB" : "")));
+  // Plugins declare dimensions of their own: quota_get names them, with the
+  // day a monthly one starts again from zero.
+  call("quota_get", { tenant: tenant?.slug }).then((r) => {
+    const units = r.quota?.units || {};
+    box.append(...(r.plugin_dimensions || []).map((d) => {
+      const period = r.periods?.[d];
+      const label = period ? `${capital(d)}, resets ${new Date(period.resets_at).toLocaleDateString(undefined, { dateStyle: "medium", timeZone: period.time_zone })}` : capital(d);
+      return meter(label, r.quota?.used?.[d] || 0, r.quota?.limit?.[d] || 0, units[d] ? ` ${units[d]}` : "");
+    }));
+  }, () => {});
   return section("Quota", h("button.btn.ghost", { onclick: () => modal(slot, "Request more quota", requestForm(slot, tenant)) }, "Request more"), slot, box);
 }
 

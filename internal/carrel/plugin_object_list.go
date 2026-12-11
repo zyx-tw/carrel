@@ -1,0 +1,57 @@
+package carrel
+
+import (
+	"cmp"
+	"maps"
+	"slices"
+)
+
+// pluginObjectList is what plugin_object_list shows a member: every object
+// a plugin keeps for the tenant's machines, newest first, with its state,
+// what it uses and the facts its plugin reported (ObjectUsage.fields).
+// Machine records of other kinds (gone and frozen machines) are left out:
+// machine_list shows them.
+func (e *Execution) pluginObjectList(n int) []D {
+	names := map[int]string{}
+	for _, m := range e.S.Objects("machines", n) {
+		names[integer(m["vmid"])] = str(m["name"])
+	}
+	recs := []pluginObject{}
+	for _, o := range rowsOf[pluginObject](e.S, pluginObjectRows, n) {
+		if !o.Gone && !isFrozenRecord(o) {
+			recs = append(recs, o)
+		}
+	}
+	slices.SortStableFunc(recs, func(a, b pluginObject) int {
+		return cmp.Or(cmp.Compare(b.CreatedAt, a.CreatedAt), cmp.Compare(a.ID, b.ID))
+	})
+	out := []D{}
+	for _, o := range recs {
+		v := D{"plugin": o.Plugin, "kind": o.Kind, "name": o.Name, "machine": names[o.VMID], "state": o.State,
+			"usage": anyMap(o.Charge), "reported": usageView(o)}
+		if o.CreatedAt != "" {
+			v["created_at"] = o.CreatedAt
+		}
+		if o.Outcome != "" {
+			v["outcome"] = o.Outcome
+		}
+		if len(o.Fields) > 0 {
+			f := D{}
+			for k, s := range o.Fields {
+				f[k] = s
+			}
+			v["fields"] = f
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// quotaPlugins names, in a quota_get answer, the dimensions plugins declare,
+// so a page can show them without a list of its own.
+func (e *Execution) quotaPlugins(out D) D {
+	if dims := slices.Sorted(maps.Keys(e.pluginDims())); len(dims) > 0 {
+		out["plugin_dimensions"] = dims
+	}
+	return out
+}
