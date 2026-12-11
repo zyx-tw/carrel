@@ -211,12 +211,12 @@ func (s *Server) Describe(context.Context, *pluginpb.DescribeRequest) (*pluginpb
 	holds := []string{"freeze", "migrate"}
 	return &pluginpb.DescribeResponse{Name: "hpc", Version: Version, Contract: Contract,
 		Quota: []*pluginpb.QuotaDimension{
-			{Name: "gpu_hours", DefaultLimit: s.Cfg.GPUHours, Unit: "h", Period: "month", PeriodTimeZone: s.Cfg.TimeZone},
-			{Name: "scratch_gb", DefaultLimit: s.Cfg.ScratchGB, Unit: "GiB"},
+			{Name: "hpc_gpu_hours", DefaultLimit: s.Cfg.GPUHours, Unit: "h", Period: "month", PeriodTimeZone: s.Cfg.TimeZone},
+			{Name: "hpc_scratch_gb", DefaultLimit: s.Cfg.ScratchGB, Unit: "GiB"},
 		},
 		Objects: []*pluginpb.ObjectKind{
-			{Name: "job", Charges: []*pluginpb.Charge{{Dimension: "gpu_hours", Amount: 1}}, Holds: holds},
-			{Name: "scratch", Charges: []*pluginpb.Charge{{Dimension: "scratch_gb", Amount: 1}}, Holds: holds},
+			{Name: "job", Charges: []*pluginpb.Charge{{Dimension: "hpc_gpu_hours", Amount: 1}}, Holds: holds},
+			{Name: "scratch", Charges: []*pluginpb.Charge{{Dimension: "hpc_scratch_gb", Amount: 1}}, Holds: holds},
 		},
 		Operations: ops}, nil
 }
@@ -555,7 +555,7 @@ func jobView(j *job) map[string]any {
 		v["cluster_state"] = j.State
 	}
 	if j.Outcome != "" {
-		v["outcome"], v["gpu_hours"] = j.Outcome, round(j.GPUHours)
+		v["outcome"], v["hpc_gpu_hours"] = j.Outcome, round(j.GPUHours)
 	}
 	if j.Error != "" {
 		v["error"] = j.Error
@@ -641,15 +641,15 @@ func (s *Server) ReportUsage(_ context.Context, r *pluginpb.UsageRequest) (*plug
 			case "staging":
 				continue
 			case "done":
-				u.Amount, u.Final, u.Outcome = map[string]float64{"gpu_hours": round(j.GPUHours)}, true, j.Outcome
+				u.Amount, u.Final, u.Outcome = map[string]float64{"hpc_gpu_hours": round(j.GPUHours)}, true, j.Outcome
 			default:
-				u.Amount = map[string]float64{"gpu_hours": round(j.Spec.GPUHours())}
+				u.Amount = map[string]float64{"hpc_gpu_hours": round(j.Spec.GPUHours())}
 			}
 			out.Objects = append(out.Objects, u)
 			continue
 		}
 		if sc := st.Scratch[q.Reservation]; sc != nil && sc.Key == q.IdempotencyKey && sc.Known {
-			u.Amount, u.Final = map[string]float64{"scratch_gb": round(sc.GiB)}, sc.Final
+			u.Amount, u.Final = map[string]float64{"hpc_scratch_gb": round(sc.GiB)}, sc.Final
 			out.Objects = append(out.Objects, u)
 		}
 	}

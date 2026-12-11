@@ -234,9 +234,9 @@ func TestJobEndToEnd(t *testing.T) {
 	if v["state"] != "queued" || v["max_gpu_hours"] != 0.5 {
 		t.Fatalf("submit: %v", v)
 	}
-	r.usage(t, res, func(u *pluginpb.ObjectUsage) bool { return !u.Final && u.Amount["gpu_hours"] == 0.5 })
+	r.usage(t, res, func(u *pluginpb.ObjectUsage) bool { return !u.Final && u.Amount["hpc_gpu_hours"] == 0.5 })
 	u := r.usage(t, res, func(u *pluginpb.ObjectUsage) bool { return u.Final })
-	if u.Outcome != "succeeded" || u.Amount["gpu_hours"] > 0.01 {
+	if u.Outcome != "succeeded" || u.Amount["hpc_gpu_hours"] > 0.01 {
 		t.Fatalf("final: %v", u)
 	}
 	for key, want := range map[string]string{"results/run1/model.txt": "trained\n", "results/run1/out/copy.txt": "hello\n", "results/run1/logs/stdout.log": "done\n"} {
@@ -253,7 +253,7 @@ func TestJobEndToEnd(t *testing.T) {
 		t.Fatalf("files: %v", files)
 	}
 	// The scratch area reports what it holds.
-	r.usage(t, "hpc/scratch/10100/s", func(u *pluginpb.ObjectUsage) bool { return u.Amount["scratch_gb"] >= 0 && !u.Final })
+	r.usage(t, "hpc/scratch/10100/s", func(u *pluginpb.ObjectUsage) bool { return u.Amount["hpc_scratch_gb"] >= 0 && !u.Final })
 	// A repeated name is refused, having made nothing.
 	o := r.run(t, "job-submit", "hpc/job/10100/run1b", spec)
 	if o.State != "failed" || o.ErrorCode != "conflict" || !strings.Contains(o.ErrorDetails, "made_nothing") {
@@ -269,7 +269,7 @@ func TestJobCancel(t *testing.T) {
 	res := "hpc/job/10100/long"
 	succeeded(t, r.run(t, "job-submit", res, map[string]any{"machine": "10100", "name": "long", "command": "echo started; sleep 30",
 		"gpu": map[string]any{"type": "h100", "count": 1}, "max_minutes": 20}))
-	r.usage(t, res, func(u *pluginpb.ObjectUsage) bool { return u.Amount["gpu_hours"] == 0.33 })
+	r.usage(t, res, func(u *pluginpb.ObjectUsage) bool { return u.Amount["hpc_gpu_hours"] == 0.33 })
 	succeeded(t, r.run(t, "job-cancel", res, map[string]any{"machine": "10100", "name": "long"}))
 	u := r.usage(t, res, func(u *pluginpb.ObjectUsage) bool { return u.Final })
 	if u.Outcome != "cancelled" {
