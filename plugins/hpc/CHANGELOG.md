@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/zyx-tw/carrel/compare/hpc-v0.3.0...hpc-v0.3.1) (2026-12-11)
+
+
+### Bug fixes
+
+* **hpc:** admit the next job after the staged one and keep names per account ([#1723](https://github.com/zyx-tw/carrel/issues/1723)) ([2a58e4f](https://github.com/zyx-tw/carrel/commit/2a58e4f0c103d05a42f0e5a24a42ef88fe53f4d2)), closes [#1721](https://github.com/zyx-tw/carrel/issues/1721) [#1722](https://github.com/zyx-tw/carrel/issues/1722)
+
 ## [0.3.0](https://github.com/zyx-tw/carrel/compare/hpc-v0.2.0...hpc-v0.3.0) (2026-12-11)
 
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.67.1](https://github.com/zyx-tw/carrel/compare/v0.67.0...v0.67.1) (2026-12-11)
+
+
+### Bug fixes
+
+* **bench:** stop when the oracle does not answer, and name missing settings ([#1720](https://github.com/zyx-tw/carrel/issues/1720)) ([bda6ca8](https://github.com/zyx-tw/carrel/commit/bda6ca838d4f728bfea7eea51a4a524decae4879))
+* **release:** fetch the Proxmox repo over https and pin the install assistant ([#1717](https://github.com/zyx-tw/carrel/issues/1717)) ([e1c4065](https://github.com/zyx-tw/carrel/commit/e1c40653530f2af6805136a3e189ef33c8751b35)), closes [#1590](https://github.com/zyx-tw/carrel/issues/1590)
+
 ## [0.67.0](https://github.com/zyx-tw/carrel/compare/v0.66.0...v0.67.0) (2026-12-11)
 
 
