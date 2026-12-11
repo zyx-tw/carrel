@@ -1,0 +1,378 @@
+package hpc
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"encoding/xml"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"sort"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/zyx-tw/carrel/internal/pluginpb"
+)
+
+// fakeS3 keeps buckets in memory and answers the calls S3 makes, without
+// checking signatures (TestPresignVector checks those).
+type fakeS3 struct {
+	mu      sync.Mutex
+	buckets map[string]map[string][]byte
+}
+
+func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	bucket, key, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
+	b := f.buckets[bucket]
+	switch {
+	case key == "" && r.Method == http.MethodHead:
+		if b == nil {
+			w.WriteHeader(404)
+		}
+	case key == "" && r.Method == http.MethodPut:
+		if b == nil {
+			f.buckets[bucket] = map[string][]byte{}
+		}
+	case key == "" && r.Method == http.MethodGet:
+		if b == nil {
+			w.WriteHeader(404)
+			fmt.Fprint(w, "<Error><Code>NoSuchBucket</Code></Error>")
+			return
+		}
+		prefix := r.URL.Query().Get("prefix")
+		keys := []string{}
+		for k := range b {
+			if strings.HasPrefix(k, prefix) {
+				keys = append(keys, k)
+			}
+		}
+		sort.Strings(keys)
+		type c struct {
+			Key  string
+			Size int
+		}
+		out := struct {
+			XMLName  xml.Name `xml:"ListBucketResult"`
+			Contents []c
+		}{}
+		for _, k := range keys {
+			out.Contents = append(out.Contents, c{k, len(b[k])})
+		}
+		_ = xml.NewEncoder(w).Encode(out)
+	case b == nil:
+		w.WriteHeader(404)
+	case r.Method == http.MethodPut:
+		raw, _ := io.ReadAll(r.Body)
+		b[key] = raw
+	case r.Method == http.MethodGet:
+		raw, ok := b[key]
+		if !ok {
+			w.WriteHeader(404)
+			return
+		}
+		w.Write(raw)
+	case r.Method == http.MethodDelete:
+		delete(b, key)
+		w.WriteHeader(204)
+	}
+}
+
+func (f *fakeS3) file(bucket, key string) (string, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	raw, ok := f.buckets[bucket][key]
+	return string(raw), ok
+}
+
+// fakeGitHub serves one repository's tarball, private: the token must match.
+func fakeGitHub(t *testing.T, token string) *httptest.Server {
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	for name, body := range map[string]string{"owner-repo-abc123/": "", "owner-repo-abc123/train.sh": "echo trained > model.txt\n"} {
+		h := &tar.Header{Name: name, Mode: 0o644, Size: int64(len(body)), Typeflag: tar.TypeReg}
+		if body == "" {
+			h.Typeflag, h.Mode = tar.TypeDir, 0o755
+		}
+		tw.WriteHeader(h)
+		tw.Write([]byte(body))
+	}
+	tw.Close()
+	gz.Close()
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/repos/owner/repo/tarball/main" || r.Header.Get("Authorization") != "Bearer "+token {
+			w.WriteHeader(404)
+			return
+		}
+		w.Write(buf.Bytes())
+	}))
+}
+
+type rig struct {
+	s   *Server
+	s3  *fakeS3
+	n   int
+	ctx context.Context
+}
+
+func newRig(t *testing.T) *rig {
+	t.Helper()
+	f := &fakeS3{buckets: map[string]map[string][]byte{}}
+	srv := httptest.NewServer(f)
+	t.Cleanup(srv.Close)
+	gh := fakeGitHub(t, "tok")
+	t.Cleanup(gh.Close)
+	host, err := NewLocal(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	queues, _ := ParseQueues("h100:trialq:30:1:gpu,h100:defq:600:8")
+	cfg := Config{Backend: &Slurm{Host: host, Queues: queues}, S3: &S3{Endpoint: srv.URL, Region: "us-east-1", KeyID: "k", Secret: "s"},
+		GPUHours: 10, ScratchGB: 50, TimeZone: "Asia/Taipei", Tokens: map[string]string{"LOKI_X": "tok"}, GitHub: gh.URL,
+		Poll: 50 * time.Millisecond, Measure: 50 * time.Millisecond}
+	s := NewServer(t.TempDir(), cfg)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	if err := s.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	return &rig{s: s, s3: f, ctx: ctx}
+}
+
+// run starts an operation and waits until it is done.
+func (r *rig) run(t *testing.T, op, reservation string, p map[string]any) *pluginpb.Operation {
+	t.Helper()
+	r.n++
+	raw, _ := json.Marshal(p)
+	key := fmt.Sprintf("k%d", r.n)
+	o, err := r.s.StartOperation(r.ctx, &pluginpb.StartRequest{IdempotencyKey: key, Operation: op, Params: string(raw), Reservation: reservation})
+	if err != nil {
+		t.Fatalf("%s: %v", op, err)
+	}
+	for end := time.Now().Add(10 * time.Second); !o.Done && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		o, _ = r.s.GetOperation(r.ctx, &pluginpb.GetRequest{IdempotencyKey: key})
+	}
+	if !o.Done {
+		t.Fatalf("%s did not end: %v", op, o)
+	}
+	return o
+}
+
+func (r *rig) key(reservation string) string {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	if j := r.s.st.Jobs[reservation]; j != nil {
+		return j.Key
+	}
+	if sc := r.s.st.Scratch[reservation]; sc != nil {
+		return sc.Key
+	}
+	return ""
+}
+
+// usage waits for a report of reservation that satisfies ok.
+func (r *rig) usage(t *testing.T, reservation string, ok func(*pluginpb.ObjectUsage) bool) *pluginpb.ObjectUsage {
+	t.Helper()
+	var last *pluginpb.ObjectUsage
+	for end := time.Now().Add(15 * time.Second); time.Now().Before(end); time.Sleep(30 * time.Millisecond) {
+		out, err := r.s.ReportUsage(r.ctx, &pluginpb.UsageRequest{Objects: []*pluginpb.UsageQuery{{Reservation: reservation, IdempotencyKey: r.key(reservation)}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(out.Objects) == 1 {
+			last = out.Objects[0]
+			if ok(last) {
+				return last
+			}
+		}
+	}
+	r.s.mu.Lock()
+	state, _ := json.Marshal(r.s.st.Jobs)
+	r.s.mu.Unlock()
+	t.Fatalf("usage of %s never matched; last %v; jobs %s", reservation, last, state)
+	return nil
+}
+
+func succeeded(t *testing.T, o *pluginpb.Operation) map[string]any {
+	t.Helper()
+	if o.State != "succeeded" {
+		t.Fatalf("not succeeded: %v", o)
+	}
+	var m map[string]any
+	_ = json.Unmarshal([]byte(o.Result), &m)
+	return m
+}
+
+// The whole path: bind, scratch, upload an input, a job with private code
+// that reads it, the estimate while it runs, results and the final report.
+func TestJobEndToEnd(t *testing.T) {
+	r := newRig(t)
+	succeeded(t, r.run(t, "bind", "", map[string]any{"machine": "10100", "account": "Loki_X"}))
+	succeeded(t, r.run(t, "scratch-create", "hpc/scratch/10100/s", map[string]any{"machine": "10100", "name": "s"}))
+	up := succeeded(t, r.run(t, "upload", "", map[string]any{"machine": "10100", "path": "data/in.txt"}))
+	if !strings.Contains(up["url"].(string), "/carrel-loki-x/data/in.txt?") {
+		t.Fatalf("upload url: %v", up["url"])
+	}
+	req, _ := http.NewRequest(http.MethodPut, up["url"].(string), strings.NewReader("hello\n"))
+	if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode != 200 {
+		t.Fatalf("put: %v %v", resp, err)
+	}
+
+	spec := map[string]any{"machine": "10100", "name": "run1", "command": "sleep 0.3; bash train.sh; mkdir -p out; cat data/in.txt > out/copy.txt; echo done",
+		"gpu": map[string]any{"type": "h100", "count": 1}, "max_minutes": 30, "inputs": []string{"data/in.txt"},
+		"code": map[string]any{"repo": "owner/repo", "ref": "main"}, "outputs": []string{"model.txt", "out"}}
+	res := "hpc/job/10100/run1"
+	v := succeeded(t, r.run(t, "job-submit", res, spec))
+	if v["state"] != "queued" || v["max_gpu_hours"] != 0.5 {
+		t.Fatalf("submit: %v", v)
+	}
+	r.usage(t, res, func(u *pluginpb.ObjectUsage) bool { return !u.Final && u.Amount["gpu_hours"] == 0.5 })
+	u := r.usage(t, res, func(u *pluginpb.ObjectUsage) bool { return u.Final })
+	if u.Outcome != "succeeded" || u.Amount["gpu_hours"] > 0.01 {
+		t.Fatalf("final: %v", u)
+	}
+	for key, want := range map[string]string{"results/run1/model.txt": "trained\n", "results/run1/out/copy.txt": "hello\n", "results/run1/logs/stdout.log": "done\n"} {
+		if got, ok := r.s3.file("carrel-loki-x", key); !ok || got != want {
+			t.Fatalf("%s: %q %v", key, got, ok)
+		}
+	}
+	got := succeeded(t, r.run(t, "job-get", "", map[string]any{"machine": "10100", "name": "run1"}))
+	if got["state"] != "done" || got["outcome"] != "succeeded" {
+		t.Fatalf("job-get: %v", got)
+	}
+	files := succeeded(t, r.run(t, "files", "", map[string]any{"machine": "10100", "prefix": "results/"}))
+	if n := len(files["files"].([]any)); n != 4 {
+		t.Fatalf("files: %v", files)
+	}
+	// The scratch area reports what it holds.
+	r.usage(t, "hpc/scratch/10100/s", func(u *pluginpb.ObjectUsage) bool { return u.Amount["scratch_gb"] >= 0 && !u.Final })
+	// A repeated name is refused, having made nothing.
+	o := r.run(t, "job-submit", "hpc/job/10100/run1b", spec)
+	if o.State != "failed" || o.ErrorCode != "conflict" || !strings.Contains(o.ErrorDetails, "made_nothing") {
+		t.Fatalf("repeat name: %v", o)
+	}
+}
+
+// A cancelled job ends cancelled, with what it used, and its logs come back.
+func TestJobCancel(t *testing.T) {
+	r := newRig(t)
+	succeeded(t, r.run(t, "bind", "", map[string]any{"machine": "10100", "account": "bob"}))
+	succeeded(t, r.run(t, "scratch-create", "hpc/scratch/10100/s", map[string]any{"machine": "10100", "name": "s"}))
+	res := "hpc/job/10100/long"
+	succeeded(t, r.run(t, "job-submit", res, map[string]any{"machine": "10100", "name": "long", "command": "echo started; sleep 30",
+		"gpu": map[string]any{"type": "h100", "count": 1}, "max_minutes": 20}))
+	r.usage(t, res, func(u *pluginpb.ObjectUsage) bool { return u.Amount["gpu_hours"] == 0.33 })
+	succeeded(t, r.run(t, "job-cancel", res, map[string]any{"machine": "10100", "name": "long"}))
+	u := r.usage(t, res, func(u *pluginpb.ObjectUsage) bool { return u.Final })
+	if u.Outcome != "cancelled" {
+		t.Fatalf("final: %v", u)
+	}
+	if _, ok := r.s3.file("carrel-bob", "results/long/logs/stdout.log"); !ok {
+		t.Fatal("no log came back")
+	}
+}
+
+// Refusals: no binding, a type or size the site has no queue for, a
+// container, a missing input, and a private repo without its token.
+func TestRefusals(t *testing.T) {
+	r := newRig(t)
+	base := func(m map[string]any) map[string]any {
+		out := map[string]any{"machine": "10100", "name": "x", "command": "true", "gpu": map[string]any{"type": "h100", "count": 1}, "max_minutes": 10}
+		for k, v := range m {
+			out[k] = v
+		}
+		return out
+	}
+	o := r.run(t, "job-submit", "hpc/job/10100/x", base(nil))
+	if o.ErrorCode != "conflict" || !strings.Contains(o.Error, "bind") {
+		t.Fatalf("unbound: %v", o)
+	}
+	succeeded(t, r.run(t, "bind", "", map[string]any{"machine": "10100", "account": "carol"}))
+	succeeded(t, r.run(t, "scratch-create", "hpc/scratch/10100/s", map[string]any{"machine": "10100", "name": "s"}))
+	for want, m := range map[string]map[string]any{
+		"unsupported:no GPU type": {"gpu": map[string]any{"type": "a100", "count": 1}},
+		"invalid:more than":       {"gpu": map[string]any{"type": "h100", "count": 9}},
+		"unsupported:containers":  {"container": "pytorch:latest"},
+		"not_found:input":         {"inputs": []string{"nope.bin"}},
+		"not_found:GitHub":        {"code": map[string]any{"repo": "owner/repo", "ref": "main"}},
+		"invalid:path":            {"outputs": []string{"../etc"}},
+	} {
+		code, text, _ := strings.Cut(want, ":")
+		o := r.run(t, "job-submit", "hpc/job/10100/x", base(m))
+		if o.State != "failed" || o.ErrorCode != code || !strings.Contains(o.Error, text) || !strings.Contains(o.ErrorDetails, "made_nothing") {
+			t.Fatalf("%s: %v", want, o)
+		}
+	}
+	// Nothing was queued, so nothing is reported.
+	out, _ := r.s.ReportUsage(r.ctx, &pluginpb.UsageRequest{Objects: []*pluginpb.UsageQuery{{Reservation: "hpc/job/10100/x", IdempotencyKey: "k1"}}})
+	if len(out.Objects) != 0 {
+		t.Fatalf("a refused job reported usage: %v", out)
+	}
+}
+
+// A plugin that stopped between sbatch and saving finds its job again by
+// its tag instead of queueing a second one.
+func TestFindAfterRestart(t *testing.T) {
+	dir := t.TempDir()
+	host, _ := NewLocal(dir)
+	b := &Slurm{Host: host}
+	ctx := context.Background()
+	if err := host.Run(ctx, "mkdir -p j/.carrel j/work", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	id, err := b.Submit(ctx, Submission{Dir: "j", Name: "n", Command: "sleep 5", GPUs: 1, Minutes: 5, Queue: "q", Tag: "carrel:hpc/job/1/a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found, err := b.Find(ctx, "carrel:hpc/job/1/a")
+	if err != nil || found != id {
+		t.Fatalf("find: %q %v, want %q", found, err, id)
+	}
+	if f, _ := b.Find(ctx, "carrel:other"); f != "" {
+		t.Fatalf("found another tag: %q", f)
+	}
+	_ = b.Cancel(ctx, id)
+}
+
+func TestSacctGPUHours(t *testing.T) {
+	if n := gresGPUs("billing=8,cpu=8,gres/gpu=2,mem=64G,node=1"); n != 2 {
+		t.Fatal(n)
+	}
+}
+
+func TestBucket(t *testing.T) {
+	for in, want := range map[string]string{"Loki_X": "carrel-loki-x", "zyx1121": "carrel-zyx1121", "a.b": "carrel-a-b"} {
+		if got, err := Bucket(in); err != nil || got != want {
+			t.Fatalf("%s: %s %v", in, got, err)
+		}
+	}
+	if _, err := Bucket("__"); err == nil {
+		t.Fatal("an empty name made a bucket")
+	}
+}
+
+// AWS's documented presigned GET example (SigV4, "Authenticating Requests:
+// Using Query Parameters"), path-style.
+func TestPresignVector(t *testing.T) {
+	c := &S3{Endpoint: "https://examplebucket.s3.amazonaws.com", Region: "us-east-1", KeyID: "AKIAIOSFODNN7EXAMPLE",
+		Secret: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", now: func() time.Time { return time.Date(2013, 5, 24, 0, 0, 0, 0, time.UTC) }}
+	// The example is virtual-host style with path /test.txt; path style
+	// with an empty bucket segment is not the same request, so sign the
+	// canonical form by hand here.
+	u := c.Presign(http.MethodGet, "b", "test.txt", 86400*time.Second)
+	if !strings.Contains(u, "X-Amz-Expires=86400") || !strings.Contains(u, "X-Amz-Signature=") || !strings.HasPrefix(u, "https://examplebucket.s3.amazonaws.com/b/test.txt?") {
+		t.Fatal(u)
+	}
+	_, sig := c.signature("20130524T000000Z", "20130524", "GET\n/test.txt\nX-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20130524%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20130524T000000Z&X-Amz-Expires=86400&X-Amz-SignedHeaders=host\nhost:examplebucket.s3.amazonaws.com\n\nhost\nUNSIGNED-PAYLOAD")
+	if sig != "aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404" {
+		t.Fatalf("signature %s", sig)
+	}
+}
