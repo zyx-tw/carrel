@@ -110,7 +110,8 @@ Make the account's shell `/usr/sbin/nologin`.
   migrate.
 - A member with no carrel machine cannot use it: every operation names a machine.
 - Each node's plugin keeps its own state. A bucket names the area that owns it in `.carrel/owner`,
-  so a member has one scratch area across nodes, made and deleted from the same machine.
+  so a member's tools work from any of their machines. A new area takes the bucket over, files and all;
+  the old one stops counting it, and deleting it leaves the files.
 - A private repository needs a token an admin puts in the settings.
 
 ## Build

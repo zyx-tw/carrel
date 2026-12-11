@@ -1,12 +1,12 @@
 package carrel
 
 import (
-	"github.com/zyx-tw/carrel/skills"
 	"context"
 	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/zyx-tw/carrel/skills"
 )
 
 func skillSession(t *testing.T, p *Platform, sel selection) *mcp.ClientSession {

@@ -2,7 +2,7 @@
 """Check every skills/*/SKILL.md (issue #852).
 
 Rules: valid frontmatter, every requires_tools name is a tool in
-internal/carrel/contract.json, description at most 300 characters, and with
+internal/carrel/contract.json or an operation a plugin under plugins/ declares, description at most 300 characters, and with
 --base REF a SKILL.md that changed against REF has a higher version than on REF.
 
 Usage: check-skills.py [--base origin/main] [--root DIR]
@@ -73,9 +73,21 @@ def check_file(path, tools):
     if not SEMVER.match(fields["version"]):
         errors.append(f"version {fields['version']!r} is not semver")
     for tool in fields["requires_tools"]:
-        if tool not in tools:
-            errors.append(f"requires_tools names {tool!r}, which is not in contract.json")
+        if tool not in tools and not plugin_tool(path.parents[2], tool):
+            errors.append(f"requires_tools names {tool!r}, which is not in contract.json or a plugin's operations")
     return fields, errors
+
+
+def plugin_tool(root, tool):
+    """A plugin's tool is <plugin>_<operation>: plugins/<plugin> declares the
+    operation as Name: "<operation>". carrel offers such a skill only on a
+    site that runs the plugin."""
+    plugin, _, op = tool.partition("_")
+    folder = root / "plugins" / plugin
+    if not op or not folder.is_dir():
+        return False
+    pattern = re.compile(r'(Name:\s*|member\()"' + re.escape(op) + '"')
+    return any(pattern.search(f.read_text(encoding="utf-8")) for f in folder.glob("*.go") if not f.name.endswith("_test.go"))
 
 
 def git(root, *args):

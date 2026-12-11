@@ -492,9 +492,19 @@ func TestScratchOwnerAcrossNodes(t *testing.T) {
 	a.caller, b.caller = "gina", "gina"
 	succeeded(t, a.run(t, "scratch-create", "hpc/scratch/10100/s", map[string]any{"machine": "10100", "name": "s"}))
 	a.s3.put("carrel-gina", "data/x.txt", []byte("x"))
-	refused(t, b.run(t, "scratch-create", "hpc/scratch/10200/s", map[string]any{"machine": "10200", "name": "s"}), "conflict")
-	succeeded(t, a.run(t, "scratch-delete", "hpc/scratch/10100/s", map[string]any{"machine": "10100", "name": "s"}))
+	// An upload and a job from the other node need no area there.
+	succeeded(t, b.run(t, "upload", "", map[string]any{"machine": "10200", "path": "data/y.txt"}))
+	// A job from the other node needs no area there.
+	succeeded(t, b.run(t, "job-submit", "hpc/job/10200/j", map[string]any{"machine": "10200", "name": "j", "command": "true",
+		"gpu": map[string]any{"type": "h100", "count": 1}, "max_minutes": 5}))
+	// The other node takes the bucket over; the first area stops counting
+	// it, and deleting it leaves the files.
 	succeeded(t, b.run(t, "scratch-create", "hpc/scratch/10200/s", map[string]any{"machine": "10200", "name": "s"}))
+	a.usage(t, "hpc/scratch/10100/s", func(u *pluginpb.ObjectUsage) bool { return u.Final && u.Amount["hpc_scratch_gb"] == 0 })
+	succeeded(t, a.run(t, "scratch-delete", "hpc/scratch/10100/s", map[string]any{"machine": "10100", "name": "s"}))
+	if _, ok := a.s3.file("carrel-gina", "data/x.txt"); !ok {
+		t.Fatal("the old area's delete emptied the bucket the new one owns")
+	}
 }
 
 // hpc_cluster reads each queue's GPUs and jobs from the status service,

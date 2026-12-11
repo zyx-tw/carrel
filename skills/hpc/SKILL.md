@@ -28,7 +28,8 @@ who called.
    - Set `max_minutes` close to what the work needs. Until the job ends it holds count x max_minutes
      of the member's monthly GPU hours; then only what it used.
    - There is no container runtime: the command runs on the node as is. A `container` is refused.
-5. Watch it: `hpc_job-list` shows each job's status and, while it waits, `estimated_start`;
+5. Watch it: `hpc_job-list` lists the jobs under `runs`, each with its status and, while it waits,
+   `estimated_start`;
    `hpc_job-get` reads one. When it ends, carrel sends a `plugin.object.final` event with the outcome,
    up to 5 minutes after the results are in. Do not poll in a tight loop: tell the member the
    estimate and check back.

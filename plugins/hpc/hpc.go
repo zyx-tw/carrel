@@ -207,7 +207,7 @@ func (s *Server) Describe(context.Context, *pluginpb.DescribeRequest) (*pluginpb
 		member("job-get", "", "", nm, "Read a job: its state, its outcome once it ended, the GPU hours it used and where its results are.", "machine", "name"),
 		member("job-cancel", "job", "use", nm, "Stop a job. Its outputs so far are still copied back, and you get the event.", "machine", "name"),
 		member("job-delete", "job", "delete", nm, "Forget a job and remove its work files on the cluster; a running one is stopped first. Its results and GPU hours stay.", "machine", "name"),
-		member("job-list", "job", "list", machineArg, "List the machine's jobs; a waiting one shows when the cluster expects to start it.", "machine"),
+		member("job-list", "job", "list", machineArg, "List the machine's jobs under runs: status, queue, GPU hours, results, and for a waiting one when the cluster expects to start it.", "machine"),
 		member("cluster", "", "", machineArg+","+gpuArg+`,"max_minutes":{"type":"integer","minimum":1,"maximum":20160}`,
 			"Read the cluster now: each GPU type's queue, its limits, GPUs in use and jobs waiting. Give gpu and max_minutes to get when such a job would start if sent now.", "machine"),
 	}
@@ -458,13 +458,10 @@ func (s *Server) start(ctx context.Context, st *state, r *pluginpb.StartRequest,
 			if err := s.Cfg.S3.EnsureBucket(ctx, bucket); err != nil {
 				return nil, err
 			}
-			// Each node's plugin keeps its own state, so the bucket says
-			// which area owns it: a second node must not make a second one.
-			if owner, err := s.owner(ctx, bucket); err != nil {
-				return nil, err
-			} else if owner != "" && owner != r.Reservation {
-				return nil, refuse("conflict", "you have a scratch area already, made from another machine (%s)", owner)
-			}
+			// Each node's plugin keeps its own state, so the bucket names the
+			// area that owns it. A new area takes the bucket over, files and
+			// all; the old one, on another node, then stops counting it. A
+			// machine that was deleted never locks its member out.
 			if err := s.Cfg.S3.Put(ctx, bucket, ownerKey, strings.NewReader(r.Reservation), int64(len(r.Reservation))); err != nil {
 				return nil, err
 			}
@@ -513,7 +510,19 @@ func (s *Server) start(ctx context.Context, st *state, r *pluginpb.StartRequest,
 			return failed(op, err)
 		}
 		if _, sc := st.scratchOf(acct); sc == nil {
-			return failed(op, refuse("conflict", "make your scratch area first, with scratch-create"))
+			// The area may have been made from a machine on another node:
+			// its bucket says so. Asked with the lock let go.
+			c, cancel := context.WithTimeout(ctx, 10*time.Second)
+			s.mu.Unlock()
+			owner, err := s.owner(c, bucket)
+			s.mu.Lock()
+			cancel()
+			if err != nil {
+				return failed(op, err)
+			}
+			if owner == "" {
+				return failed(op, refuse("conflict", "make your scratch area first, with scratch-create"))
+			}
 		}
 		return done(op, map[string]any{"path": path, "method": "PUT", "url": s.Cfg.S3.Presign(http.MethodPut, bucket, path, s.Cfg.URLLife),
 			"expires_in_seconds": int(s.Cfg.URLLife.Seconds())})
@@ -555,10 +564,9 @@ func (s *Server) start(ctx context.Context, st *state, r *pluginpb.StartRequest,
 		if err != nil {
 			return failed(madeNothing(op), err)
 		}
-		// Results and logs always go to the scratch area.
-		if _, sc := st.scratchOf(acct); sc == nil {
-			return failed(madeNothing(op), refuse("conflict", "make your scratch area first, with scratch-create"))
-		}
+		// Results and logs go to the member's bucket, which collecting makes
+		// if it is missing: the area may have been made from a machine on
+		// another node, whose plugin keeps its own state.
 		view := map[string]any{"name": p.Name, "queue": pl.Queue, "max_gpu_hours": round(spec.GPUHours()), "results": "results/" + p.Name + "/"}
 		if r.DryRun {
 			return done(op, view)
@@ -588,7 +596,9 @@ func (s *Server) start(ctx context.Context, st *state, r *pluginpb.StartRequest,
 		}
 		sort.Slice(jobs, func(a, b int) bool { return jobs[a]["created"].(string) < jobs[b]["created"].(string) })
 		s.addStarts(ctx, st, p.Machine, jobs)
-		return done(op, map[string]any{"jobs": jobs})
+		// "jobs" is carrel's key for a job listing: it puts its own records
+		// there, so the plugin's view goes under "runs".
+		return done(op, map[string]any{"runs": jobs})
 	case "job-cancel", "job-delete":
 		j := st.jobOf(r.Reservation)
 		if j == nil {
@@ -1242,6 +1252,18 @@ func (s *Server) measure(ctx context.Context) {
 			continue
 		}
 		c, cancel := context.WithTimeout(ctx, 5*time.Minute)
+		owner, oerr := s.owner(c, bucket)
+		if oerr == nil && owner != "" && owner != res {
+			cancel()
+			// Another area took the bucket over: this one holds nothing now.
+			s.mu.Lock()
+			if sc := s.st.Scratch[res]; sc != nil && !sc.Final {
+				sc.GiB, sc.Known, sc.Final = 0, true, true
+				_ = s.save()
+			}
+			s.mu.Unlock()
+			continue
+		}
 		n, err := s.Cfg.S3.Size(c, bucket)
 		cancel()
 		if err != nil {
