@@ -858,7 +858,9 @@ A restore loses every change after the archive: machines made or frozen after it
 approvals, and revocations of private sites (step 7). Site ids and octets handed out after the
 archive are not handed out again: the backup host keeps the marks (step 3). A site paired after the
 archive pairs again. A WARN `site_marks_offsite_failed` means the latest marks have not reached the
-backup host yet; carrel sends them again every hour.
+backup host yet; carrel sends them again every hour. When it repeats every hour with an
+`adapter_failed` whose `detail` is `unknown operation`, the backup host runs an older
+`backup-target.py`: install it again (see [Order](#order), step 3).
 The `request_approve` result carries `site_marks_offsite` (`status`, `sent_at`, `next_site_id`,
 `next_octet`, `error`): the last copy attempt, so an admin sees a lagging copy without the log.
 
@@ -1050,6 +1052,13 @@ Not done yet (#1648): a public entry for a zone's machines, and placing a machin
      `install.sh --site /etc/carrel/site.json --agent-archive carrel-vX.Y.Z-linux-amd64.tar.gz
      --agent-sha256 <hex>`. On a paired node it restarts the agent (#1692). Then check that
      `node_list` shows the node's agent on the new release.
+3. When the release changes `scripts/backup-target.py`, install it again on the backup host, at
+   `/usr/local/lib/carrel/backup-target.py`. Nothing else updates that copy. An older copy refuses
+   the newer requests: since #1326 the hourly copy of the site marks fails after the first
+   approval, with an ERROR `adapter_failed` (`component` `carrel-backup`, `detail`
+   `unknown operation`) and a WARN `site_marks_offsite_failed` every hour (#1726). Check it with
+   `git diff <old release> vX.Y.Z -- scripts/backup-target.py`. After the install, the backup host
+   has `/var/lib/carrel-backups/site-marks.json` within the hour.
 
 A control plane serves its own agent protocol version and the one before it (#561). So an agent
 one release behind keeps working while its site waits, and a site must not skip a release of the
