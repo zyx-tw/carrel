@@ -1,8 +1,15 @@
 package carrel
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
+	"encoding/base64"
 	"errors"
+	"io"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -246,4 +253,66 @@ func failOf(f func()) D {
 		return obj(fl.Result["error"])
 	}
 	return nil
+}
+
+// #1728: a lab zone node answers node_files under its Proxmox name; the
+// backup keeps its files under the carrel name and counts as complete.
+func TestTheBackupKeepsALabZoneNode(t *testing.T) {
+	p, b, zone, _, _ := labZoneFixture(t, siteActive)
+	root := t.TempDir()
+	p.Config.Database = filepath.Join(root, "state.db")
+	config := filepath.Join(root, "etc")
+	must(os.MkdirAll(config, 0700))
+	for _, name := range []string{"config.json", "ssh_config", "known_hosts"} {
+		must(os.WriteFile(filepath.Join(config, name), []byte("fixture"), 0600))
+	}
+	carrelName := zone.Nodes[0].Name
+	files := map[string]bool{}
+	b.call = func(r D, target string) (any, error) {
+		switch r["op"] {
+		case "node_files":
+			reported := "carrel01"
+			if target == zone.Nodes[0].Target {
+				reported = "pve1"
+			}
+			return D{"node": reported, "files": D{"node.json": "{}"}}, nil
+		case "backup":
+			raw, err := base64.StdEncoding.DecodeString(str(r["archive"]))
+			must(err)
+			gz, err := gzip.NewReader(bytes.NewReader(raw))
+			must(err)
+			archive := tar.NewReader(gz)
+			for {
+				h, err := archive.Next()
+				if err == io.EOF {
+					break
+				}
+				must(err)
+				files[h.Name] = true
+			}
+			return D{"stored": true}, nil
+		}
+		return D{}, nil
+	}
+	result, err := p.Backup(context.Background(), config)
+	if err != nil || result["missing_nodes"] != nil {
+		t.Fatalf("%v %v", err, encoded(result))
+	}
+	if !files["nodes/"+carrelName+"/node.json"] || !files["nodes/carrel01/node.json"] {
+		t.Fatal("node files missing", files)
+	}
+	if num(p.Store.SiteGet(backupKind, backupLastID)["at"]) == 0 {
+		t.Fatal("a complete backup left no time")
+	}
+	// Another name still fails: two nodes never share a directory.
+	b.call = func(r D, target string) (any, error) {
+		if r["op"] == "node_files" {
+			return D{"node": "other", "files": D{}}, nil
+		}
+		return D{"stored": true}, nil
+	}
+	result, err = p.Backup(context.Background(), config)
+	if err != nil || result["missing_nodes"] == nil {
+		t.Fatalf("%v %v", err, encoded(result))
+	}
 }

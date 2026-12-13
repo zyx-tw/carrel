@@ -163,18 +163,20 @@ func (p *Platform) Backup(ctx context.Context, configDir string) (result D, err 
 	}
 	// Node files a reconcile cannot derive (PLAN 15.15 gap 8). A node that
 	// does not answer is reported; the backup of everything else still lands.
-	// Lab nodes only: a private site's reply is untrusted and its owner keeps
-	// its own data (#1121).
+	// Lab nodes and lab zone nodes only (Sites): a private site's reply is
+	// untrusted and its owner keeps its own data (#1121).
 	missing := []any{}
 	for _, n := range p.Nodes() {
 		// A hung node costs at most a minute of the nightly backup.
 		nodeCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 		reply, err := p.Backend.Call(nodeCtx, D{"op": "node_files"}, n.Target)
 		cancel()
-		name := str(obj(reply)["node"])
+		reported := str(obj(reply)["node"])
 		// The reply must come from the node it was asked, so two nodes never
-		// share a directory.
-		if err != nil || !nodeName.MatchString(name) || name != n.Name {
+		// share a directory. A lab zone node answers under its own Proxmox
+		// name, which carrel prefixes (storedNodeOf); its files go under the
+		// carrel name (#1728).
+		if err != nil || !nodeName.MatchString(reported) || (reported != n.Name && !storedNodeOf(n.Name, reported)) {
 			missing = append(missing, n.Target)
 			continue
 		}
@@ -194,7 +196,7 @@ func (p *Platform) Backup(ctx context.Context, configDir string) (result D, err 
 			if !contains(nodeFiles, file) {
 				continue
 			}
-			header := &tar.Header{Name: "nodes/" + name + "/" + file, Mode: 0600, Size: int64(len(data)), ModTime: time.Now(), Typeflag: tar.TypeReg}
+			header := &tar.Header{Name: "nodes/" + n.Name + "/" + file, Mode: 0600, Size: int64(len(data)), ModTime: time.Now(), Typeflag: tar.TypeReg}
 			if e = archive.WriteHeader(header); e != nil {
 				return nil, e
 			}
