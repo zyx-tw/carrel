@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.67.2](https://github.com/zyx-tw/carrel/compare/v0.67.1...v0.67.2) (2026-12-13)
+
+
+### Bug fixes
+
+* **backup:** keep lab zone node files under the carrel name ([#1729](https://github.com/zyx-tw/carrel/issues/1729)) ([9936464](https://github.com/zyx-tw/carrel/commit/9936464bd4ab37c480fa057a03a2730269e9db90))
+
 ## [0.67.1](https://github.com/zyx-tw/carrel/compare/v0.67.0...v0.67.1) (2026-12-11)
 
 
