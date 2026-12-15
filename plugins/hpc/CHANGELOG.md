@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2](https://github.com/zyx-tw/carrel/compare/hpc-v0.3.1...hpc-v0.3.2) (2026-12-15)
+
+
+### Bug fixes
+
+* **web:** show a ready machine as ready in the list, and English quota titles ([#1735](https://github.com/zyx-tw/carrel/issues/1735)) ([3baced4](https://github.com/zyx-tw/carrel/commit/3baced405073e2d121a406f7e49ef95bcdc7a642))
+
 ## [0.3.1](https://github.com/zyx-tw/carrel/compare/hpc-v0.3.0...hpc-v0.3.1) (2026-12-11)
 
 
