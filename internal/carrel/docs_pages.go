@@ -173,7 +173,7 @@ func (o *OAuth) docsIndex(w http.ResponseWriter, r *http.Request) {
 	for _, h := range handbooks {
 		rows.WriteString(`<li><a class="row link" href="/docs/` + h.Slug + `"><span class="grow name">` + html.EscapeString(h.Title) + `</span><span class="muted" aria-hidden="true">→</span></a></li>`)
 	}
-	writePage(w, "", sitePage{Title: "Docs | Carrel", Trail: []crumb{{Label: "Docs"}}, Nav: productNav(o.visitor(r), "/docs"),
+	writePage(w, o.Theme, sitePage{Title: "Docs | Carrel", Trail: []crumb{{Label: "Docs"}}, Nav: productNav(o.visitor(r), "/docs"),
 		Main: `<h1 class="headline">Docs</h1><ul class="rows">` + rows.String() + `</ul>`})
 }
 
@@ -185,7 +185,7 @@ func (o *OAuth) docsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := renderDoc(h.Source)
-	writePage(w, "", sitePage{Title: h.Title + " | Carrel", Trail: []crumb{{Href: "/docs", Label: "Docs"}, {Label: h.Title}},
+	writePage(w, o.Theme, sitePage{Title: h.Title + " | Carrel", Trail: []crumb{{Href: "/docs", Label: "Docs"}, {Label: h.Title}},
 		Nav: productNav(o.visitor(r), "/docs"), MainClass: "doc",
 		Main: `<h1 class="headline">` + html.EscapeString(h.Title) + `</h1>` + contentsList(d.Contents) + `<article class="page-text">` + d.HTML + `</article>`})
 }
@@ -194,7 +194,7 @@ func (o *OAuth) docsPage(w http.ResponseWriter, r *http.Request) {
 // person's own agent does the install with them (12-08: the steps and the
 // download live in the prompt, not on the page).
 func (o *OAuth) selfHost(w http.ResponseWriter, r *http.Request) {
-	writePage(w, "", sitePage{Title: "Self-host | Carrel", Trail: []crumb{{Label: "Self-host"}}, Nav: productNav(o.visitor(r), "/self-host"),
+	writePage(w, o.Theme, sitePage{Title: "Self-host | Carrel", Trail: []crumb{{Label: "Self-host"}}, Nav: productNav(o.visitor(r), "/self-host"),
 		MainClass: "home", Script: "/web/home.js?v=" + webVersion,
 		Main: `<div class="first"><h1 class="headline">Self-host</h1><div class="actions">` +
 			`<button class="btn default" type="button" data-copy="` + html.EscapeString(selfHostPrompt(o.Origin)) + `"><span class="label">Copy prompt for your AI agent</span><span class="hint" aria-live="polite"></span></button>` +

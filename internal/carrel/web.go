@@ -12,8 +12,9 @@ import (
 )
 
 // webFonts are the fonts the site's own pages load: Maple Mono NF CN (SIL
-// OFL 1.1, web/fonts/MAPLE-LICENSE.txt), as on ui.zyx.tw, and a Noto Sans
-// TC subset for the consent page's Chinese.
+// OFL 1.1, web/fonts/MAPLE-LICENSE.txt), as on ui.zyx.tw, a Noto Sans TC
+// subset for the consent page's Chinese, and the winlab theme's Inter and
+// JetBrains Mono (SIL OFL 1.1, their licenses beside them).
 //
 //go:embed web/fonts/*.woff2
 var webFonts embed.FS
@@ -34,21 +35,21 @@ func serveFont(w http.ResponseWriter, r *http.Request) {
 
 // webAssets are the script and style of the site's own pages.
 //
-//go:embed web/app.js web/app.css web/accounts.js web/home.js
+//go:embed web/app.js web/app.css web/winlab.css web/accounts.js web/home.js
 var webAssets embed.FS
 
 // webVersion changes with the assets' content, so a browser fetches a new
 // build at once and keeps an unchanged one.
 var webVersion = func() string {
 	h := sha256.New()
-	for _, name := range []string{"web/app.js", "web/app.css", "web/accounts.js", "web/home.js"} {
+	for _, name := range []string{"web/app.js", "web/app.css", "web/winlab.css", "web/accounts.js", "web/home.js"} {
 		b, _ := webAssets.ReadFile(name)
 		h.Write(b)
 	}
 	return hex.EncodeToString(h.Sum(nil))[:12]
 }()
 
-var webTypes = map[string]string{"app.js": "text/javascript; charset=utf-8", "app.css": "text/css; charset=utf-8", "accounts.js": "text/javascript; charset=utf-8", "home.js": "text/javascript; charset=utf-8"}
+var webTypes = map[string]string{"app.js": "text/javascript; charset=utf-8", "app.css": "text/css; charset=utf-8", "winlab.css": "text/css; charset=utf-8", "accounts.js": "text/javascript; charset=utf-8", "home.js": "text/javascript; charset=utf-8"}
 
 // serveWebAsset answers GET /web/{name}. The pages load the assets with a
 // version query, so a new build is fetched at once.
@@ -124,7 +125,7 @@ func (a *App) webPage(w http.ResponseWriter, r *http.Request, o *OAuth) {
 	}
 	// The skeleton shows before the script runs; the script replaces it.
 	skeleton := `<div class="skeleton title"></div><div class="rows" aria-hidden="true">` + strings.Repeat(`<div class="skeleton line"></div>`, 4) + `</div>`
-	writePage(w, o.Organization, sitePage{Title: "Carrel", Trail: trail, Nav: nav, MainClass: "wide", Script: "/web/app.js?v=" + webVersion, BodyAttrs: attrs, Main: skeleton})
+	writePage(w, o.Theme, sitePage{Title: "Carrel", Trail: trail, Nav: nav, MainClass: "wide", Script: "/web/app.js?v=" + webVersion, BodyAttrs: attrs, Main: skeleton})
 }
 
 // issuerAdminURL is where an admin adds people to the site's groups: the

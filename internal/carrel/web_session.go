@@ -185,7 +185,7 @@ func (o *OAuth) signOut(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: webCookie, Value: "", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, Path: "/"})
 	if next != "" {
 		link := html.EscapeString(next)
-		writePage(w, o.Organization, sitePage{Title: "Signing out", MainClass: "spotlight", NoReferrer: true,
+		writePage(w, o.Theme, sitePage{Title: "Signing out", MainClass: "spotlight", NoReferrer: true,
 			Head: `<meta http-equiv="refresh" content="0;url=` + link + `">`,
 			Main: `<div class="status-page"><div><h1 class="headline">Signing out</h1></div><a class="btn default" href="` + link + `">Continue</a></div>`})
 		return

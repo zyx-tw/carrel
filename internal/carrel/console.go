@@ -201,7 +201,7 @@ func (h consoleHandler) finish(w http.ResponseWriter, r *http.Request, txn D, co
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	fmt.Fprintf(w, `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/console/view"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Carrel 主控台</title><style>%s</style></head><body><header>%s</header><main><p><a href="/console/view">開啟主控台</a></p></main></body></html>`, consentStyle, consoleHeader(h.o.Organization))
+	fmt.Fprintf(w, `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/console/view"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Carrel 主控台</title><style>%s</style></head><body><header>%s</header><main><p><a href="/console/view">開啟主控台</a></p></main></body></html>`, h.o.Theme.inline(consentStyle), consoleHeader(h.o.Organization))
 }
 
 func (h consoleHandler) session(r *http.Request) D {
@@ -355,7 +355,7 @@ func (h consoleHandler) page(w http.ResponseWriter, status int, message string) 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	fmt.Fprintf(w, `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Carrel 主控台</title><style>%s</style></head><body><header>%s</header><main><p>%s</p></main></body></html>`, consentStyle, consoleHeader(h.o.Organization), html.EscapeString(message))
+	fmt.Fprintf(w, `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Carrel 主控台</title><style>%s</style></head><body><header>%s</header><main><p>%s</p></main></body></html>`, h.o.Theme.inline(consentStyle), consoleHeader(h.o.Organization), html.EscapeString(message))
 }
 
 // vncTicket is one session's VNC password: qm vncproxy sets it on the VM

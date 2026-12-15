@@ -144,7 +144,7 @@ func TestConfidentialClientsSendTheirSecret(t *testing.T) {
 
 func TestConsentPageNamesWhereTheSignInGoes(t *testing.T) {
 	w := httptest.NewRecorder()
-	consentPage(w, "WinLab", "Gemini", geminiRedirects[0], "nonce", false)
+	consentPage(w, nil, "WinLab", "Gemini", geminiRedirects[0], "nonce", false)
 	body := w.Body.String()
 	if !strings.Contains(body, "<strong>oauth-redirect.googleusercontent.com</strong>") || !strings.Contains(body, "別人傳來的連結請按取消") {
 		t.Fatal("an unknown destination without its host or the warning", body)
@@ -153,7 +153,7 @@ func TestConsentPageNamesWhereTheSignInGoes(t *testing.T) {
 		t.Fatal(csp)
 	}
 	w = httptest.NewRecorder()
-	consentPage(w, "WinLab", "Codex", "http://localhost:1234/cb", "nonce", true)
+	consentPage(w, nil, "WinLab", "Codex", "http://localhost:1234/cb", "nonce", true)
 	if body := w.Body.String(); strings.Contains(body, "別人傳來") || !strings.Contains(body, "這台電腦上的程式") {
 		t.Fatal("a known destination", body)
 	}
