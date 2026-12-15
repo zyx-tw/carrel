@@ -437,6 +437,11 @@ func (p *Platform) Start() {
 	p.wg.Add(1)
 	go func() {
 		defer p.wg.Done()
+		p.watchGuests()
+	}()
+	p.wg.Add(1)
+	go func() {
+		defer p.wg.Done()
 		p.sweepAgents(p.ctx)
 	}()
 	p.wg.Add(1)

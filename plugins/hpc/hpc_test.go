@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -616,4 +617,19 @@ func TestSubmitNameAndStaging(t *testing.T) {
 	r.caller = "frank"
 	succeeded(t, r.run(t, "scratch-create", "hpc/scratch/10102/s", map[string]any{"machine": "10102", "name": "s"}))
 	succeeded(t, r.run(t, "job-submit", "hpc/job/10102/next", spec("10102", "next")))
+}
+
+// Every dimension has an English title with no unit in it: the page shows
+// the unit beside the value (zyx-tw/carrel#1733).
+func TestQuotaTitles(t *testing.T) {
+	d, err := NewServer(t.TempDir(), Config{}).Describe(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	english, unit := regexp.MustCompile(`^[A-Z][ -~]*$`), regexp.MustCompile(`(?i)[ _(](gb|gib|mb|mib|h|vcpu)\)?$`)
+	for _, q := range d.Quota {
+		if !english.MatchString(q.Title) || unit.MatchString(q.Title) {
+			t.Errorf("%s: %q", q.Name, q.Title)
+		}
+	}
 }

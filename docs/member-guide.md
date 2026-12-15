@@ -119,8 +119,9 @@ delta. Use `detail="full"` for complete accounting and internal identifiers; dur
 retain those details. Successful deployment summaries omit internal allocation bindings and cleanup
 receipts; machine access, declared connections and public endpoints remain. Previews, errors, partial
 cleanup and recovery instructions are preserved.
-`machine_list` reports recorded state without probing every guest. `machine_get` observes power
-and SSH now. Guest reports expire after 120 seconds; stale or previous-boot reports become unknown.
+`machine_list` reports recorded state without probing on the call: carrel checks the SSH of every
+running machine about once a minute, and the list shows the last answer with its
+`ssh_checked_at`. `machine_get` observes power and SSH now. Guest reports expire after 120 seconds; stale or previous-boot reports become unknown.
 Live power or an SSH banner alone cannot imply healthy applications. Bootstrap failures remain
 immediate; application checks get a 120-second warm-up window after initialization completes.
 The deadline persists across control restarts. An explicit retry starts a new verification window.

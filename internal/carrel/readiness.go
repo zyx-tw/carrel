@@ -1,5 +1,12 @@
 package carrel
 
+import (
+	"context"
+	"math/rand/v2"
+	"sync"
+	"time"
+)
+
 // Readiness observations expire independently of power state and allocations.
 func fresh(at any) bool { return num(at) > now()-120 && num(at) <= now()+5 }
 
@@ -85,15 +92,31 @@ func (e *Execution) ObserveSSH(m D) { e.observeSSH(m, m) }
 // own row: a public view has no node, and without it a private machine was
 // dialed from the control plane, which cannot reach it (staging run, #568).
 func (e *Execution) observeSSH(m, stored D) {
+	ready := m["power_state"] == "running" && e.probeGuest(stored)
+	if m["power_state"] == "running" {
+		e.P.guestProbes.record(stored, ready, now())
+	}
+	applyProbe(m, ready, now())
+}
+
+// probeGuest asks a running machine whether it answers: its SSH banner, or
+// its first declared port when it has no SSH (issue #94).
+func (e *Execution) probeGuest(stored D) bool {
+	if len(servicePortsOf(stored)) == 0 {
+		return e.sshProbe()(e.Ctx, stored)
+	}
+	if e.P.serviceProbe != nil {
+		return e.P.serviceProbe(e.Ctx, stored)
+	}
+	return probeServicePort(e.Ctx, stored)
+}
+
+// applyProbe puts a probe's answer, made at at, on a public view. machine_get
+// and machine_list both end here, so they say the same about one answer.
+func applyProbe(m D, ready bool, at float64) {
 	r := obj(m["readiness"])
 	if ports := servicePortsOf(m); len(ports) > 0 {
-		// No SSH here (issue #94): ready means the first port answers.
-		probe := probeServicePort
-		if e.P.serviceProbe != nil {
-			probe = e.P.serviceProbe
-		}
-		ready := m["power_state"] == "running" && probe(e.Ctx, m)
-		r["service_port"], r["service_checked_at"] = ports[0], now()
+		r["service_port"], r["service_checked_at"] = ports[0], at
 		r["service_status"] = "unavailable"
 		if ready {
 			r["service_status"] = "verified"
@@ -111,15 +134,135 @@ func (e *Execution) observeSSH(m, stored D) {
 		r["ssh_status"] = "unavailable"
 		return
 	}
-	probe := e.sshProbe()
-	ready := probe(e.Ctx, stored)
 	m["ssh_ready"], r["ssh_ready"] = ready, ready
-	r["ssh_checked_at"] = now()
+	r["ssh_checked_at"] = at
 	r["ssh_status"] = "unavailable"
 	if ready {
 		r["ssh_status"] = "verified"
 	}
 	readinessState(m)
+}
+
+// Every running machine is probed about once a minute, so machine_list knows
+// what machine_get would say without probing on each call (#1733). The worst
+// age of an answer is 2 passes, the wait and its jitter between them, and stays
+// under the 120 seconds fresh allows.
+const (
+	guestProbeEvery   = 45 * time.Second
+	guestProbeJitter  = 10 * time.Second
+	guestProbePass    = 30 * time.Second
+	guestProbeWorkers = 16
+)
+
+// guestProbes holds the last answer of each machine, by VMID. It is kept in
+// memory: an answer is worth 2 minutes, and a restart asks again at once.
+type guestProbes struct {
+	mu   sync.Mutex
+	last map[string]guestProbe
+}
+
+type guestProbe struct {
+	row   string
+	ready bool
+	at    float64
+}
+
+// probedRow is what an answer holds for. A power change, a rebuild or a newer
+// recorded check changes it, so an answer from before a reboot is dropped.
+func probedRow(m D) string {
+	return string(encoded([]any{machineIdentity(m), m["node"], m["ip"], m["state"], m["power_state"], m["ssh_ready"], m["ssh_checked_at"], m["network_configured_at"]}))
+}
+
+func (g *guestProbes) record(m D, ready bool, at float64) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.last == nil {
+		g.last = map[string]guestProbe{}
+	}
+	g.last[str(m["vmid"])] = guestProbe{probedRow(m), ready, at}
+}
+
+// of is the fresh answer for m's row as it is now.
+func (g *guestProbes) of(m D) (guestProbe, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	a, ok := g.last[str(m["vmid"])]
+	return a, ok && m["power_state"] == "running" && fresh(a.at) && a.row == probedRow(m)
+}
+
+func (g *guestProbes) keep(machines []D) {
+	live := map[string]bool{}
+	for _, m := range machines {
+		live[str(m["vmid"])] = true
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for id := range g.last {
+		if !live[id] {
+			delete(g.last, id)
+		}
+	}
+}
+
+// probeGuests runs one pass over the running machines. Each site has workers
+// of its own, so an owner's slow host does not hold up the lab's machines.
+func (e *Execution) probeGuests() {
+	machines := e.S.Objects("machines")
+	e.P.guestProbes.keep(machines)
+	sites := map[string][]D{}
+	for _, m := range machines {
+		if m["power_state"] != "running" || contains([]string{"provisioning", "deleting"}, m["state"]) {
+			continue
+		}
+		st := e.P.siteOf(m)
+		// The node dials a star site's machine. With its agent away nothing
+		// can be observed, and the machine stays unknown.
+		if st.onStar() && !e.P.Hub.Live(str(m["node"]), time.Now()) {
+			continue
+		}
+		sites[st.Name] = append(sites[st.Name], m)
+	}
+	var wg sync.WaitGroup
+	for _, ms := range sites {
+		queue := make(chan D, len(ms))
+		for _, m := range ms {
+			queue <- m
+		}
+		close(queue)
+		for range min(guestProbeWorkers, len(ms)) {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for m := range queue {
+					if e.Ctx.Err() != nil {
+						return
+					}
+					_ = attemptLogged("guest_probe", func() {
+						ready := e.probeGuest(m)
+						// A probe the pass cut short says nothing.
+						if e.Ctx.Err() == nil {
+							e.P.guestProbes.record(m, ready, now())
+						}
+					})
+				}
+			}()
+		}
+	}
+	wg.Wait()
+}
+
+// watchGuests runs probeGuests until the platform closes.
+func (p *Platform) watchGuests() {
+	for {
+		ctx, cancel := context.WithTimeout(p.ctx, guestProbePass)
+		_ = attemptLogged("guest_probes", func() { p.execution(ctx).probeGuests() })
+		cancel()
+		select {
+		case <-p.ctx.Done():
+			return
+		case <-time.After(guestProbeEvery + rand.N(guestProbeJitter)):
+		}
+	}
 }
 
 // Configure offline guests without starting them or waiting for impossible reports.

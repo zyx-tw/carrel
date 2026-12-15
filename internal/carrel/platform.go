@@ -145,6 +145,7 @@ type Platform struct {
 	domainTimerAt      time.Time
 	uploadMu           sync.Mutex
 	uploads            map[string]int64
+	guestProbes        guestProbes
 	sshProbe           func(context.Context, D) bool
 	serviceProbe       func(context.Context, D) bool
 	certificatePrepare func(D) D
