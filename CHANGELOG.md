@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.68.0](https://github.com/zyx-tw/carrel/compare/v0.67.3...v0.68.0) (2026-12-15)
+
+
+### Features
+
+* **web:** a theme per site, with ui.winlab.tw's look ([#1737](https://github.com/zyx-tw/carrel/issues/1737)) ([76ea378](https://github.com/zyx-tw/carrel/commit/76ea3783ace019b186aa6fc2f6ebb84e6c43b8b4))
+
 ## [0.67.3](https://github.com/zyx-tw/carrel/compare/v0.67.2...v0.67.3) (2026-12-15)
 
 
