@@ -495,6 +495,7 @@ What to run is one of 2 things:
 | Feature | Setting | Then run | Needs from outside carrel | Check |
 | --- | --- | --- | --- | --- |
 | DNS provider and ACME | `cloudflare_zone` and `cloudflare_token` in `config.json`, both or neither | Restart carrel | A Cloudflare zone that holds `domain`, and a token that edits its DNS | `sites[].features.site_names` is available, and the log has no `dns_provider_off` |
+| Look of the web pages | `theme` in `config.json`: `zyx` (the default) or `winlab` (see [Themes](#themes)) | Restart carrel | Nothing | The sign-in, machine and consent pages show the lab's colors and font |
 | Public entry | `public` in the site file and `public_address` in `config.json`: ports, public addresses and domains for members. Without them the site answers only on the first exit node's underlay address (see [No public address](../sites/example/README.md#no-public-address)). `no_gateway` in both files turns the gateway off | `deploy-go.py --host`, then restart carrel | A public IPv4 address with its gateway and VLAN; for names, the DNS provider or a placed certificate | `sites[].features.public_entry` and `sites[].features.domains` are available, and `curl https://<name>/healthz` answers |
 | Agent certificates | `agent_identity` in the site file | The steps in [Certificate sign-in](#certificate-sign-in) | A step-ca with a JWK provisioner for the agents | `control_plane.agent_certificates` is available, and `node_list` shows `certificate_expires` per node |
 | Control plane backup host | `backup_target` in the site file | `deploy-go.py --host`, then the forced command on the host (see [Install a site](#install-a-site)) | A host outside the cluster that takes SSH | `control_plane.backup_host` is available, and `pct exec 100 -- systemctl start carrel-backup.service` logs `backup_complete` |
@@ -507,6 +508,22 @@ What to run is one of 2 things:
 | IPv6 | `ipv6` in the site file and `ipv6_prefix` in `config.json`, the same prefix | `deploy-go.py --host`, then restart carrel | A routed IPv6 prefix (/32 to /52) and a WireGuard peer that routes it | `sites[].features.ipv6` is available, and `machine_create` with `ipv6=true` works |
 | Client VPN | On with the public address (the Public entry row) | Nothing | UDP 31001 to 31254 open to the public address upstream | `vpn_client_create` returns a config, and a client completes a handshake |
 | Services | `service_hosts` in `config.json` | Restart carrel | A service host VM that runs `carrel-svcd` | `sites[].features.services` is available, and `service_deploy` reaches `deployed` |
+
+### Themes
+
+A theme ships in the binary, so an upgrade keeps it. It covers the pages carrel serves. A sign-in
+page that belongs to the issuer, such as Keycloak's, keeps its own look.
+
+To add your lab's theme, open a pull request with 2 changes:
+
+1. `internal/carrel/web/<lab>.css`: your values for the tokens at the top of `app.css`, for light
+   and, if you want it, dark. Start from `winlab.css`. Fonts go in `web/fonts/` with their license:
+   the pages load nothing from another host.
+2. One entry in `themes` in `internal/carrel/theme.go`: the stylesheet, the lab's name and home
+   page for the first step of the trail, and the owner shown on the year.
+
+Then set `"theme": "<lab>"`. Remove the key before you roll back to a release without themes: an
+unknown key stops carrel.
 
 ## Templates and node configuration
 

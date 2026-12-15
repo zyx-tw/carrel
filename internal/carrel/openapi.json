@@ -400,7 +400,7 @@
         ],
         "responses": {
           "200": {
-            "description": "app.js or app.css"
+            "description": "app.js, app.css or a theme's stylesheet"
           },
           "404": {
             "description": "No asset by that name"

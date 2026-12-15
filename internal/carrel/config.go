@@ -145,6 +145,9 @@ type Config struct {
 	// Organization names whose accounts sign in, on pages a person sees:
 	// WinLab when left out, nothing with "" (the main site shows Carrel alone).
 	Organization *string `json:"organization,omitempty"`
+	// Theme is the look of the site's pages (theme.go): zyx when left out,
+	// or winlab.
+	Theme string `json:"theme,omitempty"`
 
 	// BackupStorage and FreezeVerifyWait are read and ignored since #720:
 	// the freeze plugin's environment names the storage and the wait. A
@@ -486,6 +489,9 @@ func (c Config) Validate() error {
 	// A site with no machines has no SSH to reach.
 	if c.PublicAddress == "" && !c.SSHJump && !c.NoMachines {
 		return errors.New("a site with no public_address needs ssh_jump: its machines have no public SSH port")
+	}
+	if _, ok := themes[c.Theme]; !ok {
+		return fmt.Errorf("theme %q is not one of: %s", c.Theme, themeNames())
 	}
 	if c.CertificateBudget < 0 || c.CertificateBudget > 50 {
 		return errors.New("certificate_budget must be 1 to 50")

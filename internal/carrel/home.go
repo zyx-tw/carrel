@@ -10,15 +10,15 @@ import (
 )
 
 // page writes one of the site's signed-out pages, centered in the column.
-// organization is the text label in the trail (Config.OrganizationName).
-func page(w http.ResponseWriter, status int, organization, title, body string) {
-	pageWith(w, status, organization, title, body, "")
+// t is the site's theme, nil for the default.
+func page(w http.ResponseWriter, status int, t *theme, title, body string) {
+	pageWith(w, status, t, title, body, "")
 }
 
 // pageWith is page with a script of the site's own, for the passkey pages
 // (accounts.go). The script may call the site; nothing else may load.
-func pageWith(w http.ResponseWriter, status int, organization, title, body, script string) {
-	writePage(w, organization, sitePage{Status: status, Title: title, Main: body, MainClass: "spotlight", Script: script})
+func pageWith(w http.ResponseWriter, status int, t *theme, title, body, script string) {
+	writePage(w, t, sitePage{Status: status, Title: title, Main: body, MainClass: "spotlight", Script: script})
 }
 
 // tagline says what Carrel is, under its name.
@@ -37,7 +37,7 @@ func (o *OAuth) home(w http.ResponseWriter, status string) {
 	if status != "" {
 		action = `<p class="muted" role="status">` + status + `</p>`
 	}
-	writePage(w, o.Organization, sitePage{Title: "Carrel", MainClass: "spotlight", Script: "/web/home.js?v=" + webVersion,
+	writePage(w, o.Theme, sitePage{Title: "Carrel", MainClass: "spotlight", Script: "/web/home.js?v=" + webVersion,
 		Main: `<div class="hero"><h1 class="headline">Carrel</h1><p class="subtitle">` + tagline + `</p></div>` +
 			`<div class="actions">` + installMenu(o.Origin, true) + action + `</div>`})
 }
@@ -54,7 +54,7 @@ func (o *OAuth) productHome(w http.ResponseWriter, status string, who D) {
 	if status != "" {
 		note = `<p class="muted" role="status">` + status + `</p>`
 	}
-	writePage(w, "", sitePage{Title: "Carrel", Nav: nav, MainClass: "home", Script: "/web/home.js?v=" + webVersion,
+	writePage(w, o.Theme, sitePage{Title: "Carrel", Nav: nav, MainClass: "home", Script: "/web/home.js?v=" + webVersion,
 		Main: `<div class="first"><div class="hero"><h1 class="headline">Carrel</h1><p class="subtitle">` + tagline + `</p></div>` +
 			`<div class="actions">` + installMenu(o.Origin, true) + `</div>` + note + `</div>` +
 			`<div class="groups">` + howItWorks + orgs + `</div>`})
@@ -66,7 +66,7 @@ func (o *OAuth) statusPage(w http.ResponseWriter, status int, title, command, ac
 	if command != "" {
 		cmd = `<p class="cmd"><span aria-hidden="true">$ </span>` + html.EscapeString(command) + `</p>`
 	}
-	page(w, status, o.Organization, title, `<div class="status-page"><div>`+cmd+`<h1 class="headline">`+html.EscapeString(title)+`</h1></div>`+action+`</div>`)
+	page(w, status, o.Theme, title, `<div class="status-page"><div>`+cmd+`<h1 class="headline">`+html.EscapeString(title)+`</h1></div>`+action+`</div>`)
 }
 
 // notFound is the page for any path the site does not serve.

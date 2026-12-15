@@ -67,6 +67,7 @@ type authProvider struct {
 	// hosted are the https redirect URIs a dynamic client may register,
 	// beside loopback http (Config.HostedRedirects).
 	hosted []string
+	theme  *theme
 	// fetches counts metadata fetches in the current minute.
 	fetchMu           sync.Mutex
 	fetchMinute       int64
@@ -148,7 +149,7 @@ func (p *authProvider) routes(mux *http.ServeMux) {
 	// Every method: zitadel answers a POST to the callback too.
 	mux.HandleFunc("/accounts/authorize/callback", func(w http.ResponseWriter, r *http.Request) {
 		if a := p.authRequest(r.URL.Query().Get("id")); a == nil || !p.bound(r, a) {
-			accountPage(w, 400, "", "Sign in", `<div class="hero"><h1 class="headline">Sign in</h1><p class="subtitle">This sign-in was started in another browser. Start again from the site you came from.</p></div>`)
+			accountPage(w, 400, p.theme, "Sign in", `<div class="hero"><h1 class="headline">Sign in</h1><p class="subtitle">This sign-in was started in another browser. Start again from the site you came from.</p></div>`)
 			return
 		}
 		inner.ServeHTTP(w, r)

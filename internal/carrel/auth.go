@@ -174,6 +174,8 @@ type OAuth struct {
 	ClientSecretFile string
 	// Organization names whose accounts sign in, on the consent page.
 	Organization string
+	// Theme is the look of the site's pages, nil for the default.
+	Theme *theme
 	// Product is the main site (no_machines): its home is the product page.
 	Product bool
 	// Orgs is the organizations section of the product home, or nil.
@@ -525,7 +527,7 @@ func (o *OAuth) callback(w http.ResponseWriter, r *http.Request) {
 	consent := random(32)
 	txn["code"] = q.Get("code")
 	o.Store.OAuthPut("consent", consent, txn, 300)
-	consentPage(w, o.Organization, str(txn["name"]), str(txn["redirect"]), consent, o.knownRedirect(str(txn["redirect"])))
+	consentPage(w, o.Theme, o.Organization, str(txn["name"]), str(txn["redirect"]), consent, o.knownRedirect(str(txn["redirect"])))
 }
 func (o *OAuth) consent(w http.ResponseWriter, r *http.Request) {
 	if r.ParseForm() != nil {
@@ -854,15 +856,17 @@ func (o *OAuth) exchange(w http.ResponseWriter, r *http.Request, client D, resou
 
 // consentStyle is the look of the pages served without the console's
 // script: ui.zyx.tw's tokens (zyx-tw/ui registry/zyx/styles/globals.css),
-// written out because these pages load no stylesheet. Every organization's
-// box looks the same; its name is a text label in the corner. Maple Mono
+// written out because these pages load no stylesheet. A theme's own
+// stylesheet follows it (theme.inline); the organization's name is a text
+// label in the corner. Maple Mono
 // (SIL OFL 1.1) and a Noto Sans TC subset for the consent page's Chinese
 // come from the site itself.
 const consentStyle = `
 @font-face { font-family: "Maple Mono NF CN"; src: url(/fonts/MapleMonoNFCN-Regular.woff2) format("woff2"); font-weight: 400; font-display: swap; }
 @font-face { font-family: "Maple Mono NF CN"; src: url(/fonts/MapleMonoNFCN-SemiBold.woff2) format("woff2"); font-weight: 500 600; font-display: swap; }
 @font-face { font-family: "Noto Sans TC"; src: url(/fonts/noto-sans-tc-consent.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
-:root { color-scheme: light; font-family: "Maple Mono NF CN", "Noto Sans TC", ui-monospace, monospace; font-size: 16px; line-height: 1.625rem;
+:root { color-scheme: light; font-family: var(--font); font-size: 16px; line-height: var(--leading-body);
+  --font: "Maple Mono NF CN", "Noto Sans TC", ui-monospace, monospace; --leading-body: 1.625rem;
   --background: oklch(0.993 0.001 90); --foreground: oklch(0.24 0.012 60); --muted: oklch(0.962 0.002 90); --muted-foreground: oklch(0.5 0.01 70);
   --primary: oklch(0.24 0.012 60); --primary-foreground: oklch(0.993 0.001 90); --border: oklch(0.24 0.012 60 / 12%); --input: oklch(0.24 0.012 60 / 18%);
   --ring: oklch(0.24 0.012 60); --radius-control: 10px; --gutter: .75rem;
@@ -887,7 +891,8 @@ button:focus-visible { box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 25%
 
 // consentPage asks the person to let an agent in. organization names whose
 // accounts sign in here (Config.OrganizationName); empty shows Carrel alone.
-func consentPage(w http.ResponseWriter, organization, name, redirect, nonce string, known bool) {
+// t is the site's theme, nil for the default.
+func consentPage(w http.ResponseWriter, t *theme, organization, name, redirect, nonce string, known bool) {
 	u, err := url.Parse(redirect)
 	must(err)
 	host := u.Hostname()
@@ -901,7 +906,8 @@ func consentPage(w http.ResponseWriter, organization, name, redirect, nonce stri
 	} else if !matches(`^[A-Za-z0-9.-]+$`, host) {
 		panic("invalid callback host")
 	}
-	sum := sha256.Sum256([]byte(consentStyle))
+	style := t.inline(consentStyle)
+	sum := sha256.Sum256([]byte(style))
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'; font-src 'self'; form-action 'self' "+u.Scheme+"://"+u.Host+"; frame-ancestors 'none'; base-uri 'none'")
 	w.Header().Set("Referrer-Policy", "strict-origin")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -922,5 +928,5 @@ func consentPage(w http.ResponseWriter, organization, name, redirect, nonce stri
 		header = "<span>" + org + `</span><span aria-hidden="true">/</span><span>Carrel</span>`
 		revoke = "你可以在 " + org + " 帳號的應用程式頁面撤銷存取。"
 	}
-	fmt.Fprintf(w, `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>連接 Carrel</title><style>%s</style></head><body><header>%s</header><main><form method="post" action="/oauth/consent" aria-labelledby="title"><h1 id="title">連接 Carrel</h1><div class="text"><p>允許 <strong>%s</strong> 以你的帳號權限管理 Carrel 資源。</p><p>登入結果會送到 %s。%s</p><p>登入會持續保留，關閉瀏覽器後仍可使用。%s</p></div><input type="hidden" name="consent" value="%s"><div class="actions"><button name="allow" value="no">取消</button><button class="primary" name="allow" value="yes">允許</button></div></form></main></body></html>`, consentStyle, header, html.EscapeString(name), destination, warning, revoke, html.EscapeString(nonce))
+	fmt.Fprintf(w, `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>連接 Carrel</title><style>%s</style></head><body><header>%s</header><main><form method="post" action="/oauth/consent" aria-labelledby="title"><h1 id="title">連接 Carrel</h1><div class="text"><p>允許 <strong>%s</strong> 以你的帳號權限管理 Carrel 資源。</p><p>登入結果會送到 %s。%s</p><p>登入會持續保留，關閉瀏覽器後仍可使用。%s</p></div><input type="hidden" name="consent" value="%s"><div class="actions"><button name="allow" value="no">取消</button><button class="primary" name="allow" value="yes">允許</button></div></form></main></body></html>`, style, header, html.EscapeString(name), destination, warning, revoke, html.EscapeString(nonce))
 }

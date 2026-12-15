@@ -246,19 +246,19 @@ type localIssuer struct {
 	origin       string
 	issuer       string
 	clientID     string
-	organization string
+	theme        *theme
 	wa           *webauthn.WebAuthn
 	// provider is Carrel Auth's OpenID Provider (provider.go); its requests
 	// sign in on the same page.
 	provider *authProvider
 }
 
-func newLocalIssuer(store *Store, origin, clientID, organization, trustedProxy string) *localIssuer {
+func newLocalIssuer(store *Store, origin, clientID, trustedProxy string, t *theme) *localIssuer {
 	u, err := url.Parse(origin)
 	must(err)
 	wa, err := webauthn.New(&webauthn.Config{RPID: u.Hostname(), RPDisplayName: "Carrel", RPOrigins: []string{origin}})
 	must(err)
-	return &localIssuer{store: store, trustedProxy: trustedProxy, origin: origin, issuer: origin + "/accounts", clientID: clientID, organization: organization, wa: wa}
+	return &localIssuer{store: store, trustedProxy: trustedProxy, origin: origin, issuer: origin + "/accounts", clientID: clientID, theme: t, wa: wa}
 }
 
 // endpoint answers what upstream would send to an external issuer.
@@ -434,11 +434,11 @@ func (l *localIssuer) signinPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !ok {
-		accountPage(w, 400, l.organization, "Sign in", `<div class="hero"><h1 class="headline">Sign in</h1><p class="subtitle">This sign-in link is not valid. Start again from the home page.</p></div><a class="btn outline" href="/">Go home</a>`)
+		accountPage(w, 400, l.theme, "Sign in", `<div class="hero"><h1 class="headline">Sign in</h1><p class="subtitle">This sign-in link is not valid. Start again from the home page.</p></div><a class="btn outline" href="/">Go home</a>`)
 		return
 	}
 	if !accountsOpen(l.store) {
-		accountPage(w, 200, l.organization, "Sign in", `<div class="hero"><h1 class="headline">Sign in</h1><p class="subtitle">This site has no accounts yet. Its admin creates the first one on the server.</p></div>`)
+		accountPage(w, 200, l.theme, "Sign in", `<div class="hero"><h1 class="headline">Sign in</h1><p class="subtitle">This site has no accounts yet. Its admin creates the first one on the server.</p></div>`)
 		return
 	}
 	if a := l.provider.authRequest(str(txn["request"])); a != nil {
@@ -456,7 +456,7 @@ func (l *localIssuer) signinPage(w http.ResponseWriter, r *http.Request) {
 func (l *localIssuer) consentPage(w http.ResponseWriter, r *http.Request, a *opAuthRequest, s D) {
 	name, where := l.provider.clientLine(r.Context(), a)
 	who := str(accountGet(l.store, str(s["sub"]))["username"])
-	accountPage(w, 200, l.organization, "Sign in", `<div class="hero"><h1 class="headline">Sign in to `+html.EscapeString(name)+`</h1>`+
+	accountPage(w, 200, l.theme, "Sign in", `<div class="hero"><h1 class="headline">Sign in to `+html.EscapeString(name)+`</h1>`+
 		`<p class="subtitle">It returns to `+html.EscapeString(where)+` and acts as `+html.EscapeString(who)+`.</p></div>`+
 		`<form method="post"><input type="hidden" name="consent" value="1"><button class="btn default">Continue</button></form>`)
 }
@@ -474,7 +474,7 @@ func (l *localIssuer) signinForm(w http.ResponseWriter, r *http.Request, status 
 		}
 	}
 	// The form posts to this address, with its query, also without script.
-	accountPage(w, status, l.organization, "Sign in", head+
+	accountPage(w, status, l.theme, "Sign in", head+
 		`<form data-step="password" method="post"><label for="username">Username</label>`+
 		`<span class="field"><input id="username" name="username" required maxlength="64" autocomplete="username" autocapitalize="none" spellcheck="false"></span>`+
 		`<label for="password">Password</label><span class="field"><input id="password" name="password" type="password" required maxlength="256" autocomplete="current-password"></span>`+
@@ -652,7 +652,7 @@ func (l *localIssuer) signedIn(r *http.Request, found account, txn D, method str
 // invitePage is the same page for every link: the token stays in the
 // fragment until the button posts it.
 func (l *localIssuer) invitePage(w http.ResponseWriter, r *http.Request) {
-	accountPage(w, 200, l.organization, "Invitation", `<div class="hero"><h1 class="headline">Invitation</h1></div>`+
+	accountPage(w, 200, l.theme, "Invitation", `<div class="hero"><h1 class="headline">Invitation</h1></div>`+
 		`<form data-step="invite-password" method="post"><label for="password">Choose a password</label>`+
 		`<span class="field"><input id="password" name="password" type="password" required minlength="12" maxlength="256" autocomplete="new-password"></span>`+
 		`<button class="btn default">Set password</button></form><p class="muted" role="status"></p>`)
@@ -747,8 +747,8 @@ func (l *localIssuer) finishRegistration(u account, session webauthn.SessionData
 }
 
 // accountPage is page with the passkey script.
-func accountPage(w http.ResponseWriter, status int, organization, title, body string) {
-	pageWith(w, status, organization, title, body, "/web/accounts.js?v="+webVersion)
+func accountPage(w http.ResponseWriter, status int, t *theme, title, body string) {
+	pageWith(w, status, t, title, body, "/web/accounts.js?v="+webVersion)
 }
 
 // accountTools are the admin tools of Carrel accounts. A site with an issuer
