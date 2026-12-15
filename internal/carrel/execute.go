@@ -288,6 +288,8 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 				status := obj(e.Call(D{"op": "status", "machine": m}))
 				observePower(pub, status)
 				e.observeSSH(pub, m)
+			} else if a, ok := e.P.guestProbes.of(m); ok {
+				applyProbe(pub, a.ready, a.at)
 			}
 			out = append(out, pub)
 		}

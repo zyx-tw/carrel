@@ -3,6 +3,7 @@ package carrel
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -419,4 +420,21 @@ func TestQuotaTitles(t *testing.T) {
 	if CheckQuotaTitle(" 暫存空間 ") != "暫存空間" || CheckQuotaTitle(strings.Repeat("x", 41)) != "" || CheckQuotaTitle("a\nb") != "" {
 		t.Fatal("CheckQuotaTitle")
 	}
+	// carrel's own plugins declare none: the snapshot plugin's dimensions
+	// are known in every fixture.
+	if titles := obj(q["titles"]); titles["snapshot_gb"] != "Snapshot storage" || titles["snapshots"] != "Snapshots" {
+		t.Fatalf("titles %v", q["titles"])
+	}
+	for d, title := range quotaTitles {
+		if !goodQuotaTitle.MatchString(title) || unitAtEnd.MatchString(title) {
+			t.Errorf("%s: %q", d, title)
+		}
+	}
 }
+
+// A title is English text, and the value beside it shows the unit (#1733).
+// TestQuotaTitles in plugins/hpc holds its titles to the same.
+var (
+	goodQuotaTitle = regexp.MustCompile(`^[A-Z][ -~]*$`)
+	unitAtEnd      = regexp.MustCompile(`(?i)[ _(](gb|gib|mb|mib|h|vcpu)\)?$`)
+)

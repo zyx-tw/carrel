@@ -142,3 +142,94 @@ func TestResizeSwitchesNestedVirt(t *testing.T) {
 		t.Fatalf("a CT took nested_virt: %s", encoded(refused))
 	}
 }
+
+// readyMachine is a running VM whose SSH carrel last recorded an hour ago and
+// whose guest reports are current: what every idle machine looks like (#1733).
+func readyMachine(p *Platform, name string, vmid int) {
+	p.Store.Put("machines", vmid, 1, merge(seedMachine(p, name, vmid), D{"power_state": "running", "ssh_ready": true, "ssh_checked_at": now() - 3600, "network_verification": "verified"}))
+	p.Store.Put("guest_reports", vmid, 1, D{"reported_at": now() - 30, "initialization_status": "complete", "application_status": "not_checked"})
+}
+
+func oneMachine(p *Platform, tool string, a D) D {
+	return dicts(NewApp(p, nil).Call(context.Background(), tool, a, person("alice", false))["machines"])[0]
+}
+
+// A ready machine nobody looked at for an hour is ready in the list, and the
+// list and machine_get agree, whether its SSH answers or not.
+func TestListAgreesWithGetWithoutAVisit(t *testing.T) {
+	for _, tc := range []struct {
+		up            bool
+		state, status string
+	}{{true, "ready", "verified"}, {false, "readiness_unknown", "unavailable"}} {
+		p, b := fixture(t)
+		readyMachine(p, "db", 10100)
+		b.call = func(D, string) (any, error) { return D{"status": "running", "uptime": 900000}, nil }
+		probes := 0
+		p.sshProbe = func(context.Context, D) bool { probes++; return tc.up }
+		p.execution(context.Background()).probeGuests()
+		list := oneMachine(p, "machine_list", D{})
+		if probes != 1 {
+			t.Fatalf("%d probes after a pass and a list", probes)
+		}
+		get := oneMachine(p, "machine_get", D{"machine": "db"})
+		for who, m := range map[string]D{"list": list, "get": get} {
+			r := obj(m["readiness"])
+			if m["state"] != tc.state || m["ssh_ready"] != tc.up || r["ssh_ready"] != tc.up || r["ssh_status"] != tc.status || !fresh(r["ssh_checked_at"]) {
+				t.Errorf("up=%v %s: %s", tc.up, who, encoded(m))
+			}
+		}
+	}
+}
+
+// An answer holds for the row it was asked about: after a power change, or
+// once it is old, the list does not use it.
+func TestListDropsAnOutdatedProbe(t *testing.T) {
+	p, _ := fixture(t)
+	readyMachine(p, "db", 10100)
+	p.sshProbe = func(context.Context, D) bool { return true }
+	p.execution(context.Background()).probeGuests()
+	before := p.Store.Get("machines", "10100")
+	// As PowerMachine and WaitReady leave a machine that rebooted badly.
+	p.Store.Put("machines", 10100, 1, merge(before, D{"ssh_ready": false, "ssh_checked_at": now() - 1}))
+	if m := oneMachine(p, "machine_list", D{}); m["state"] == "ready" || m["ssh_ready"] != false {
+		t.Fatalf("an answer from before the reboot: %s", encoded(m))
+	}
+	p.Store.Put("machines", 10100, 1, before)
+	p.guestProbes.record(before, true, now()-121)
+	if m := oneMachine(p, "machine_list", D{}); m["state"] != "readiness_unknown" {
+		t.Fatalf("an answer older than 120 seconds: %s", encoded(m))
+	}
+	p.Store.Remove("machines", "10100")
+	p.execution(context.Background()).probeGuests()
+	if len(p.guestProbes.last) != 0 {
+		t.Fatal("kept the answer of a deleted machine")
+	}
+}
+
+// Only running machines are asked, and a pass that is cut short records
+// nothing: no answer is not a bad answer.
+func TestProbeGuestsSkipsAndStops(t *testing.T) {
+	p, _ := fixture(t)
+	readyMachine(p, "up", 10100)
+	readyMachine(p, "off", 10101)
+	p.Store.Put("machines", 10101, 1, merge(p.Store.Get("machines", "10101"), D{"state": "stopped", "power_state": "stopped"}))
+	ctx, cancel := context.WithCancel(context.Background())
+	p.sshProbe = func(_ context.Context, m D) bool {
+		if m["name"] != "up" {
+			t.Errorf("probed %v", m["name"])
+		}
+		cancel()
+		return false
+	}
+	p.execution(ctx).probeGuests()
+	if len(p.guestProbes.last) != 0 {
+		t.Fatal("recorded a probe the pass cut short")
+	}
+}
+
+// The loop has to renew an answer before it is too old to use.
+func TestGuestProbesRenewInTime(t *testing.T) {
+	if worst := 2*guestProbePass + guestProbeEvery + guestProbeJitter; worst.Seconds() >= 120 {
+		t.Fatalf("an answer can be %s old", worst)
+	}
+}
