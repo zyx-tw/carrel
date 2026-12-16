@@ -10,7 +10,7 @@ You run these steps in a root shell on the host. At the end, the host has the co
 container 100, the HTTPS gateway in container 101, and an image to make machines from.
 
 To install on a blank machine with no shell, use a
-[USB stick](../../operator-handbook.md#install-from-a-stick) instead.
+[USB stick](usb-stick.md) instead.
 
 ## Before you begin
 

@@ -105,8 +105,9 @@ carrel upgrade rollback --database
 ## Limits
 
 - The service host is not part of this upgrade. [Upgrade it](install-a-service-host.md#upgrade-it) after the site.
-- A private site and a lab zone are not part of this upgrade. Upgrade them after the site, as
-  [Upgrade the rest of the site](../../operator-handbook.md#upgrade-the-rest-of-the-site) says.
+- A private site and a lab zone are not part of this upgrade. Upgrade them after the site, one at a time,
+  as [Connect your own Proxmox host](../install/private-site.md#upgrade) says. They keep working while they are one release
+  behind, and `stale_nodes` in `node_list` names them.
 - `--to` is for a release that is published. To install a build of your own, see step 5 of
   [Install a site](../../operator-handbook.md#install-a-site).
 
