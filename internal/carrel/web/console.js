@@ -217,7 +217,7 @@ function dig(v, key) {
 // On the admin pages the tenant is an answer like any other.
 const envelope = [...(onAdmin ? [] : ["tenant"]), "idempotency_key", "dry_run", "detail", "wait_seconds"];
 // What a result says about the call, not about the thing.
-const noise = ["ok", "operation", "operations", "dry_run", "reserved", "resource_changes", "delta", "quota_before", "quota_after", "changed", "site", "readiness", "state", "id", "verification", "poll_after_seconds", "suggestions", "attempts", "backend_code", "component", "recovery", "phase", "next_action_detail", "done", "code", "confirm", "sub", "root"];
+const noise = ["ok", "operation", "operations", "dry_run", "reserved", "resource_changes", "delta", "quota_before", "quota_after", "changed", "site", "readiness", "id", "verification", "poll_after_seconds", "suggestions", "attempts", "backend_code", "component", "recovery", "phase", "next_action_detail", "done", "code", "confirm", "sub", "root"];
 // Names that say nothing without the thing they are of.
 const bare = ["avg", "last", "max", "min", "total", "used", "free", "limit", "remaining", "committed"];
 const words = { proto: "Protocol", sub: "Subdomain", cidr: "Address range (CIDR)", guest: "VMID on the source", happened: "What happened", disk_serial: "Serial of the disk to erase", groups: "Groups", vip: "Virtual IP", hours: "Hours it works", public_key: "WireGuard public key", from_tenant: "From account or project", from_machine: "From machine", name: "Name", proxied: "Through Cloudflare", address: "Public IP" };
@@ -294,7 +294,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
   // ---- Results ----
 
   const scalar = (v) => v === null || typeof v !== "object";
-  const said = (name, v) => (typeof v === "boolean" ? (v ? "Yes" : "No") : /(_at|^at|_ts)$/.test(name) && v ? when(v) : String(v));
+  const said = (name, v) => (typeof v === "boolean" ? (v ? "Yes" : "No") : ((/(_at|^at|_ts)$/.test(name) && v) || /^\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:\d\d)$/.test(v)) ? when(v) : String(v));
   const value = (name, v) => (/^https?:\/\/\S+$/.test(v) ? h("a.link", { href: v, target: "_blank", rel: "noopener" }, v) : said(name, v));
 
   function long(name, text) {
@@ -308,7 +308,10 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     const out = [];
     const add = (name, v, of = "") => {
       const title = of && bare.includes(name) ? `${label(of)}, ${name}` : label(name);
+      if (name === "state" && ["succeeded", "ready"].includes(v)) return;
       if (v === null || v === undefined || v === "" || noise.includes(name) || (Array.isArray(v) && !v.length)) return;
+      // A configuration is a file to save, so it stays whole.
+      if (/(^|_)config$/.test(name) && !scalar(v)) return out.push(long(title, JSON.stringify(v, null, 2)));
       // A next step for a program is a tool's name; for a person, a sentence.
       if (name === "next_action" && !/ /.test(v)) return;
       if (Array.isArray(v) && v.every((x) => x && !scalar(x) && Object.values(x).every((y) => scalar(y) || (Array.isArray(y) && y.every(scalar))))) {
@@ -320,8 +323,9 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       else if (!scalar(v) && !Array.isArray(v)) Object.entries(v).forEach(([k, x]) => add(k, x, name));
       else {
         const text = Array.isArray(v) ? v.join("\n") : said(name, v);
-        // A long address, such as an invitation, is there to be copied.
-        out.push(text.includes("\n") || text.length > 48 ? long(title, text) : h("div.row.fact", h("span.sub", title), h("div.grow", value(name, text))));
+        // What is there to be copied: a code, a key, a command, a long address.
+        const prose = /^[A-Z][^\n]* [^\n]* [^\n]*$/.test(text);
+        out.push(/(code|token|secret|command)$/.test(name) || text.includes("\n") || (text.length > 48 && !prose) ? long(title, text) : h("div.row.fact", h("span.sub", title), h("div.grow", value(name, text))));
       }
     };
     Object.entries(result).forEach(([k, v]) => add(k, v));
