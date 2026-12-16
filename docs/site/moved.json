@@ -17,5 +17,9 @@
   "member-guide#shared-machines-in-a-group-tenant": "use/share-machines",
   "member-guide#freeze-a-machine-you-do-not-need-now": "use/change-a-machine#freeze-a-machine-you-do-not-need-now",
   "member-guide#saved-keys": "use/saved-keys",
-  "member-guide#no-key-logs-in": "use/saved-keys#get-back-in-when-no-key-works"
+  "member-guide#no-key-logs-in": "use/saved-keys#get-back-in-when-no-key-works",
+  "member-guide#install-from-an-iso": "use/install-from-an-iso",
+  "member-guide#environment-sets": "use/environment-sets",
+  "member-guide#tools-over-http": "use/automate#call-a-tool",
+  "member-guide#events": "use/automate#read-events-as-a-stream"
 }
