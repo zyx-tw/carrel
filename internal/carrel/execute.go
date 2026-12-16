@@ -192,7 +192,13 @@ func (e *Execution) Dispatch(tool string, a, w D) (D, any) {
 		if a["tenant"] != nil {
 			fail("invalid", "all lists every tenant; leave out tenant", D{"recovery": "revise_request"})
 		}
-		return D{"requests": publicRequests(e.S.Objects("requests"))}, nil
+		all := publicRequests(e.S.Objects("requests"))
+		for _, r := range all {
+			if t := e.S.TenantN(integer(r["tenant_n"])); t != nil {
+				r["tenant_slug"] = t["slug"]
+			}
+		}
+		return D{"requests": all}, nil
 	}
 	// A read-only endpoint must not write: a fresh identity is registered
 	// by its first call on /mcp, not by a read.

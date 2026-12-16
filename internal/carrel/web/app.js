@@ -7,7 +7,7 @@ const app = document.querySelector("main > .page") || document.getElementById("a
 
 // tenant is the project the page works in, from the address; none is the
 // person's own. to keeps it in a link.
-const tenant = location.pathname === "/admin" ? null : new URLSearchParams(location.search).get("tenant");
+const tenant = /^\/admin(\/|$)/.test(location.pathname) ? null : new URLSearchParams(location.search).get("tenant");
 const to = (path, slug = tenant) => (slug ? `${path}?tenant=${encodeURIComponent(slug)}` : path);
 
 // tools is what the account may run (GET /v1/tools), by name. It is kept for
@@ -437,70 +437,18 @@ function typedForm(slot, placeholder, label, submit, danger = false) {
   return form;
 }
 
-// ---- Admin: requests and members, then what this kind of site has ----
+// ---- Admin: what waits for an admin and how the site is ----
 //
 // Every part asks its own tool and fills in when that tool answers: node_list
-// reads every node and is the slowest.
+// reads every node and is the slowest. The rest is a page of its own each
+// (console.js).
 
 function adminPage() {
-  const reload = () => adminPage();
-  const requests = call("request_list", { all: true, detail: "full" });
-  const tenants = call("tenant_list", { detail: "full" });
-  const accounts = "accounts" in document.body.dataset ? call("account_list").then((r) => r.accounts) : Promise.resolve(null);
-  const members = later(Promise.all([requests, tenants, accounts]), ([r, t, a]) => membersSection(r, t, a, reload), 4, "Members");
-  const head = h("div.hero", h("h1.headline", "Admin"));
+  const after = () => adminPage();
   app.removeAttribute("aria-busy");
-  // A site with no issuer is its own sign-in: its groups and its clients.
-  const own = "accounts" in document.body.dataset ? [groupsSection(reload), clientsSection(reload)] : [];
-  if (noMachines) {
-    // The main site: who may sign in, and the organizations it registers.
-    app.replaceChildren(head, h("div.groups", members, ...own, orgsSection(reload)));
-    return;
-  }
-  const audit = later(call("audit_list", { all: true, detail: "full" }), auditSection, 5, "Audit");
-  const errors = later(call("error_list"), errorsSection, 3, "Errors");
-  const capacity = later(call("capacity_get", { detail: "full" }).then((r) => r.capacity), capacitySection, 3, "Capacity");
-  const nodes = later(call("node_list"), (n) => nodesSection(n, reload), 3, "Nodes");
-  const upgrade = later(call("upgrade_get").catch(() => null), (u) => upgradeSection(u, reload) || h("div"), 1);
-  app.replaceChildren(head, h("div.grid", h("div.stack", members, ...own, errors, audit), h("div.stack", capacity, nodes, upgrade)));
-}
-
-function membersSection(requests, tenants, accounts, reload) {
-  const slugs = Object.fromEntries((tenants.tenants || []).map((t) => [t.n, t.slug]));
-  const pending = (requests.requests || []).filter((r) => r.status === "pending").map((r) => {
-    const st = h("span.sub.status");
-    const approve = h("button.btn.default", {}, "Approve");
-    const reject = h("button.btn.outline", {}, "Reject");
-    const zone = r.kind === "lab_zone";
-    // A lab zone is trusted with every tenant it serves: the admin checks
-    // its name, node and key before approving.
-    approve.addEventListener("click", (e) => {
-      if (zone && !confirm(`Approve lab zone ${r.lab_zone} as trusted? Node ${r.node}, key SHA-256 ${r.key_sha256}.`)) return;
-      act(approve, st, () => call("request_approve", { request_id: r.id }), reload)(e);
-    });
-    reject.addEventListener("click", act(reject, st, () => call("request_reject", { request_id: r.id }), reload));
-    const what = r.kind === "quota" ? `${r.dimension} ${r.amount}` : zone ? `lab zone ${r.lab_zone} (node ${r.node}, key ${r.key_sha256})` : r.name || r.port || r.kind;
-    return h("div.row", h("div.grow", h("div.name", `${slugs[r.tenant_n] || "?"} asks for ${what}`), h("div.sub", r.reason || "")), st, reject, approve);
-  });
-  if (accounts) return accountsSection(accounts, tenants.tenants || [], pending, reload);
-  const rows = (tenants.tenants || []).map((t) => {
-    const used = t.quota?.used || {};
-    const limit = t.quota?.limit || {};
-    const st = h("span.sub.status");
-    const active = t.status === "active";
-    const kind = String(t.subject || "").startsWith("user:") ? "" : "Project";
-    // The main site runs no machines: no machine counts, nothing to suspend.
-    const sub = noMachines ? kind : `${kind ? kind + ", " : ""}${used.machines || 0} machines, ${used.vcpu || 0} of ${limit.vcpu || 0} vCPU`;
-    const more = noMachines ? null : menu("More", [[active ? "Suspend" : "Resume", () => {
-      if (active && !confirm(`Suspend ${t.slug}? Its machines stop and it cannot change anything until resumed.`)) return;
-      act(more, st, () => call(active ? "tenant_suspend" : "tenant_resume", { tenant: t.slug }), reload)();
-    }, active]]);
-    return h("div.row", h("div.grow", h("div.name", t.slug), sub && h("div.sub", sub)), !active && h("span.badge", capital(t.status)), st, more);
-  });
-  // Accounts live with the issuer: an admin adds a person to its groups there.
-  const issuer = document.body.dataset.issuerAdmin;
-  const all = [...pending, ...rows];
-  return section("Members", issuer && h("a.btn.ghost", { href: issuer, target: "_blank", rel: "noopener" }, "Add people"), all.length ? h("div.rows", all) : empty("No members yet."));
+  const capacity = noMachines ? null : later(call("capacity_get", { detail: "full" }).then((r) => r.capacity), capacitySection, 3, "Capacity");
+  app.replaceChildren(h("div.hero", h("h1.headline", "Admin")), h("div.groups",
+    pages.brief("/admin/requests", { keep: (r) => r.status === "pending", none: "Nothing waits for you.", after }), capacity, pages.brief("/admin/nodes", { after }), pages.brief("/admin/errors", { after })));
 }
 
 function capacitySection(c) {
@@ -509,297 +457,6 @@ function capacitySection(c) {
     meter("vCPU", a.vcpu?.committed || 0, a.vcpu?.limit || 0),
     meter("Memory", a.memory_gib?.committed || 0, a.memory_gib?.limit || 0, " GiB"),
     meter("Storage", a.disk_gib?.committed || 0, a.disk_gib?.limit || 0, " GiB")) : empty("Capacity is not available right now."));
-}
-
-function nodesSection(nodes, reload) {
-  // A site with one node gets that node's fields at the top level.
-  const list = nodes.nodes || (nodes.inventory || nodes.error ? [{ ...nodes, name: nodes.name || nodes.inventory?.node || "This node" }] : []);
-  const rows = list.map((n) => {
-    const st = h("span.sub.status");
-    const more = menu("More", [[n.drained ? "Undrain" : "Drain", () => {
-      if (!n.drained && !confirm(`Drain ${n.name}? New machines go elsewhere and its machines move away.`)) return;
-      act(more, st, () => call(n.drained ? "node_undrain" : "node_drain", { node: n.name }), reload)();
-    }]]);
-    const sub = n.error ? n.error.message : n.drained ? "Draining" : "";
-    return h("div.row", h(n.error ? "span.dot.bad" : n.drained ? "span.dot.busy" : "span.dot"), h("div.grow", h("div.name", n.name), sub && h("div.sub", sub)), st, more);
-  });
-  return section("Nodes", null, rows.length ? h("div.rows", rows) : empty("No nodes yet."));
-}
-
-// The box's host upgrades itself when this is on (carrel upgrade, #1567).
-// A site with no nodes, such as the main site, has no host to do it.
-function upgradeSection(upgrade, reload) {
-  if (!upgrade?.host) return null;
-  const st = h("span.sub.status");
-  const b = h("button.btn.ghost", {}, upgrade.auto ? "Turn off" : "Turn on");
-  b.addEventListener("click", act(b, st, () => call("upgrade_update", { auto: !upgrade.auto }), reload));
-  const last = upgrade.last ? `, last run ${upgrade.last.result}${upgrade.last.to ? " " + upgrade.last.to : ""}` : "";
-  return section("Upgrades", null, h("div.rows",
-    h("div.row", h("div.grow", h("div.name", `Carrel ${upgrade.running?.version || ""}`), h("div.sub", `Automatic upgrades ${upgrade.auto ? "on" : "off"}, ${upgrade.window}${last}`)), st, b)));
-}
-
-const two = (n) => String(n).padStart(2, "0");
-const stamp = (at) => { const d = new Date(typeof at === "number" ? at * 1000 : at); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`; };
-
-function auditSection(audit) {
-  const entries = audit.entries || [];
-  const shown = h("tbody");
-  const fill = (n) => shown.replaceChildren(...entries.slice(0, n).map((e) => h("tr", h("td.num", stamp(e.at).slice(5)), h("td", e.actor_username || e.tenant_slug || e.actor || ""), h("td", e.tool), h("td.hide-phone", e.outcome || ""))));
-  fill(10);
-  const all = h("button.btn.ghost", { onclick: () => { fill(entries.length); all.remove(); } }, "Show all");
-  return section("Audit", null, entries.length ? h("div.table",
-    h("table", h("thead", h("tr", h("th", "Time"), h("th", "Who"), h("th", "Action"), h("th.hide-phone", "Outcome"))), shown),
-    entries.length > 10 && h("div.row", h("div.grow"), all)) : empty("No audit entries yet."));
-}
-
-// errorsSection finds a failure by the id a member quotes, and lists the
-// latest that are the site's fault.
-function errorsSection(list) {
-  const slot = h("div");
-  const open = async (id) => {
-    slot.replaceChildren(skeleton(2));
-    try {
-      slot.replaceChildren(errorDetail(await call("error_get", { error_id: id })));
-    } catch (e) {
-      slot.replaceChildren(h("div.rows", h("div.row", h("div.grow.error", e.message))));
-    }
-  };
-  const find = field({ name: "error_id", placeholder: "Error ID", "aria-label": "Error ID", required: true, pattern: "\\s*[0-9a-f]{32}\\s*", autocomplete: "off", spellcheck: "false" }, ".grow");
-  const form = h("form.row", { onsubmit: (e) => { e.preventDefault(); open(find.querySelector("input").value.trim()); } }, find, h("button.btn.outline", { type: "submit" }, "Find"));
-  const rows = (list.errors || []).slice(0, 5).map((x) => h("div.row",
-    h("div.grow", h("div.name", x.tool || x.route || ""), h("div.sub", `${stamp(Date.parse(x.at) / 1000).slice(5)}, ${x.code}`)),
-    h("button.btn.ghost", { onclick: () => open(x.error_id) }, "Details")));
-  return section("Errors", null, form, slot, rows.length ? h("div.rows", rows) : empty("No errors in the last 30 days."));
-}
-
-function errorDetail(r) {
-  const x = r.record || {};
-  const op = r.operation;
-  const facts = [["ID", r.error_id], ["What", x.tool || x.route || op?.tool], ["Who", x.tenant || op?.tenant], ["Code", x.code || op?.error?.code], ["Message", x.message || op?.error?.message], ["Version", x.version], ["Cause", x.bug?.error]];
-  return h("div", h("div.rows", facts.filter(([, v]) => v).map(([k, v]) => h("div.row.fact", h("div.sub", k), h("div.grow", v)))),
-    x.bug?.stack && h("details.stacktrace", h("summary", "Stack"), h("pre.block", x.bug.stack)));
-}
-
-// orgsSection is the main site's register of organizations: each box that
-// runs Carrel on its own machines and domain.
-function orgsSection(reload) {
-  const slot = h("div");
-  const add = h("button.btn.ghost", { onclick: () => modal(slot, "Register organization", orgForm(slot, reload)) }, "Register");
-  return section("Organizations", add, slot, later(call("org_list"), (r) => {
-    const rows = (r.orgs || []).map((o) => {
-      // A box that has not claimed yet shows the button for a new code in
-      // place of a badge: the old code stops.
-      let renew = null;
-      if (!o.claimed) {
-        const st = h("span.sub.status");
-        const b = h("button.btn.ghost", {}, "New claim code");
-        b.addEventListener("click", async () => {
-          b.disabled = true;
-          try {
-            claimShown(slot, await call("org_claim_create", { org: o.name }), reload);
-          } catch (err) {
-            st.textContent = err.message;
-            b.disabled = false;
-          }
-        });
-        renew = [st, b];
-      }
-      return h("div.row",
-        h("div.grow", h("div.name", o.name), h("div.sub", o.origin)),
-        h("span.sub.num.hide-phone", stamp(o.created_at).slice(0, 10)),
-        ...(renew || [h("span.badge.default", "Claimed")]));
-    });
-    return rows.length ? h("div.rows", rows) : empty("No organizations yet.");
-  }));
-}
-
-function orgForm(slot, reload) {
-  const name = h("input", { name: "name", placeholder: "Name", "aria-label": "Name", required: true, pattern: "[a-z][a-z0-9-]{0,30}", autocomplete: "off", autocapitalize: "none", spellcheck: "false" });
-  const origin = h("input", { name: "origin", type: "url", placeholder: "https://carrel.example.org", "aria-label": "Address", required: true });
-  const status = h("span.sub.status");
-  const button = h("button.btn.default", { type: "submit" }, "Register");
-  setTimeout(() => name.focus());
-  return h("form.inline", {
-    onsubmit: async (e) => {
-      e.preventDefault();
-      button.disabled = true;
-      try {
-        claimShown(slot, await call("org_create", { name: name.value.trim(), origin: origin.value.trim() }), reload);
-      } catch (err) {
-        status.textContent = err.message;
-        button.disabled = false;
-      }
-    },
-  }, h("span.field", name), h("span.field.grow", origin), button, h("button.btn.ghost", { type: "button", onclick: () => slot.replaceChildren() }, "Cancel"), status);
-}
-
-// claimShown shows a claim code once, from org_create or org_claim_create.
-function claimShown(slot, r, reload) {
-  const copy = h("button.btn.outline", { onclick: () => navigator.clipboard?.writeText(r.claim_code).then(() => (copy.textContent = "Copied")) }, "Copy");
-  slot.replaceChildren(h("div.rows",
-    h("div.row", h("div.grow", h("div.name", `Claim code for ${r.org.name}`), h("div.sub", "Shown once. It works for 7 days."), h("pre.block", r.claim_code)), copy),
-    h("div.row", h("div.grow.sub", r.next_action || ""), h("button.btn.ghost", { onclick: reload }, "Done"))));
-}
-
-// accountsSection is Members on a site with no issuer: Carrel accounts, each
-// with its one next step, and the requests waiting above them.
-function accountsSection(accounts, tenants, pending, reload) {
-  // A tenant is the account's by subject: a slug folds "." and "_" into "-".
-  const bySubject = Object.fromEntries(tenants.map((t) => [t.subject, t]));
-  const slot = h("div");
-  const rows = accounts.filter((a) => a.state !== "rejected").map((a) => {
-    const st = h("span.sub.status");
-    const t = bySubject[`user:${a.sub}`];
-    const run = (tool, button) => act(button, st, () => call(tool, { username: a.username }), reload);
-    const machines = t && !noMachines ? `${t.quota?.used?.machines || 0} machines` : "";
-    let sub = "", actions = [];
-    if (a.state === "pending") {
-      sub = "Signed up, waiting";
-      const reject = h("button.btn.outline", {}, "Reject");
-      const approve = h("button.btn.default", {}, "Approve");
-      reject.addEventListener("click", run("account_reject", reject));
-      approve.addEventListener("click", run("account_approve", approve));
-      actions = [reject, approve];
-    } else if (a.state === "invited") {
-      sub = "Invitation sent";
-      actions = [h("button.btn.ghost", { onclick: () => invite(slot, a.username, a.admin) }, "New link")];
-    } else if (a.state === "revoked") {
-      sub = "Revoked";
-      const approve = h("button.btn.ghost", {}, "Approve");
-      approve.addEventListener("click", run("account_approve", approve));
-      actions = [approve];
-    } else {
-      sub = [a.admin && "Admin", machines, t && t.status !== "active" && capital(t.status)].filter(Boolean).join(", ");
-      const self = a.username === document.body.dataset.user;
-      // root is the site's own account: its password is set on the server only.
-      const more = a.root ? null : menu("More", [
-        ["New passkey link", () => invite(slot, a.username, a.admin)],
-        t && !noMachines && [t.status === "active" ? "Suspend machines" : "Resume machines", () => {
-          const active = t.status === "active";
-          if (active && !confirm(`Suspend ${t.slug}? Its machines stop and it cannot change anything until resumed.`)) return;
-          act(more, st, () => call(active ? "tenant_suspend" : "tenant_resume", { tenant: t.slug }), reload)();
-        }],
-        !self && "-",
-        !self && ["Revoke", () => {
-          if (confirm(`Revoke ${a.username}? They and their agents are signed out at once. Their machines keep running.`)) run("account_revoke", more)();
-        }, true],
-      ]);
-      if (a.root) sub = ["Site owner", sub].filter(Boolean).join(", ");
-      actions = more ? [more] : [];
-    }
-    return h("div.row", h("div.grow", h("div.name", a.username), sub && h("div.sub", sub)), st, ...actions);
-  });
-  const add = h("button.btn.ghost", { onclick: () => modal(slot, "New account", newAccountForm(slot)) }, "New account");
-  const all = [...pending, ...rows];
-  return section("Members", add, slot, all.length ? h("div.rows", all) : empty("No accounts yet."));
-}
-
-// inlineForm is a one-line form in slot: its fields, a submit button that
-// runs submit with the form, and Cancel.
-function inlineForm(slot, fields, label, submit) {
-  const status = h("span.sub.status");
-  const button = h("button.btn.default", { type: "submit" }, label);
-  setTimeout(() => fields.find((f) => f.tagName === "INPUT")?.focus());
-  return h("form.inline", {
-    onsubmit: async (e) => {
-      e.preventDefault();
-      button.disabled = true;
-      status.textContent = "";
-      try {
-        await submit(e.target);
-      } catch (err) {
-        status.textContent = err.message;
-        button.disabled = false;
-      }
-    },
-  }, ...fields.map((f) => f.type === "checkbox" ? f.parentNode || f : h("span.field.grow", f)), button, h("button.btn.ghost", { type: "button", onclick: () => slot.replaceChildren() }, "Cancel"), status);
-}
-
-const text = (name, placeholder, extra = {}) => h("input", { name, placeholder, "aria-label": placeholder, autocomplete: "off", autocapitalize: "none", spellcheck: "false", ...extra });
-
-function check(name, label) {
-  const box = h("input", { type: "checkbox", name, id: `check-${name}` });
-  return h("label.check", { for: box.id }, box, label).firstChild;
-}
-
-// groupsSection lists the site's groups and their members. Clients that ask
-// for the groups scope get them in the groups claim.
-function groupsSection(reload) {
-  const slot = h("div");
-  const add = h("button.btn.ghost", {
-    onclick: () => modal(slot, "New group", inlineForm(slot, [text("group", "Name", { required: true, pattern: "[a-z0-9][a-z0-9._-]{0,63}" }), text("description", "Description"), check("project", "Project")], "Create",
-      async (f) => { await call("group_create", { group: f.group.value.trim(), description: f.description.value.trim(), project: f.project.checked }); reload(); })),
-  }, "New group");
-  return section("Groups", add, slot, later(call("group_list"), (r) => h("div.rows", (r.groups || []).map((g) => {
-    const st = h("span.sub.status");
-    const who = g.members.length ? g.members.join(", ") : "No members";
-    const member = (tool, key) => () => modal(slot, tool === "add" ? "Add member" : "Remove member", inlineForm(slot, [text("username", "Username", { required: true })], tool === "add" ? "Add" : "Remove",
-      async (f) => { await call("group_update", { group: g.name, [key]: [f.username.value.trim()] }); reload(); }));
-    const more = menu("More", [
-      ["Add member", member("add", "add")],
-      g.members.length && ["Remove member", member("remove", "remove")],
-      !g.builtin && "-",
-      !g.builtin && ["Delete", () => {
-        if (confirm(`Delete ${g.name}? Its members leave it.`)) act(more, st, () => call("group_delete", { group: g.name, confirm: g.name }), reload)();
-      }, true],
-    ]);
-    const kind = [g.project && "Project", g.description].filter(Boolean).join(", ");
-    return h("div.row", h("div.grow", h("div.name", g.name), h("div.sub", kind ? `${kind}. ${who}` : who)), st, more);
-  }))));
-}
-
-// clientsSection lists the applications that sign people in here, and
-// registers one: its secret shows once.
-function clientsSection(reload) {
-  const slot = h("div");
-  const add = h("button.btn.ghost", {
-    onclick: () => modal(slot, "New client", inlineForm(slot, [text("name", "Name", { required: true }), text("redirect", "Redirect URI", { type: "url", required: true }), check("public", "Public")], "Register",
-      async (f) => {
-        const r = await call("client_create", { name: f.name.value.trim(), redirect_uris: [f.redirect.value.trim()], auth_method: f.public.checked ? "none" : "client_secret_basic" });
-        const lines = [`Issuer: ${r.issuer}`, `Client ID: ${r.client.client_id}`, r.client_secret && `Client secret: ${r.client_secret}`].filter(Boolean).join("\n");
-        const copy = h("button.btn.outline", { onclick: () => navigator.clipboard?.writeText(lines).then(() => (copy.textContent = "Copied")) }, "Copy");
-        slot.replaceChildren(h("div.rows", h("div.row", h("div.grow", h("div.name", r.client.name), h("div.sub", r.client_secret ? "The secret shows only now" : "Public client: no secret"), h("pre.block", lines)), copy,
-          h("button.btn.ghost", { onclick: reload }, "Done"))));
-      })),
-  }, "New client");
-  return section("Sign-in clients", add, slot, later(call("client_list"), (r) => {
-    const rows = (r.clients || []).map((c) => {
-      const st = h("span.sub.status");
-      const more = menu("More", [["Delete", () => {
-        if (confirm(`Delete ${c.name}? It can no longer sign anyone in, and its tokens stop at once.`)) act(more, st, () => call("client_delete", { client_id: c.client_id }), reload)();
-      }, true]]);
-      return h("div.row", h("div.grow", h("div.name", c.name), h("div.sub", c.client_id)), st, more);
-    });
-    return rows.length ? h("div.rows", rows) : empty("No clients yet.");
-  }));
-}
-
-// newAccountForm asks for a username and whether the person is an admin.
-function newAccountForm(slot) {
-  const name = h("input", { name: "username", placeholder: "Username", "aria-label": "Username", required: true, autocomplete: "off", autocapitalize: "none", spellcheck: "false" });
-  const admin = h("input", { type: "checkbox", name: "admin", id: "new-admin" });
-  const status = h("span.sub.status");
-  setTimeout(() => name.focus());
-  return h("form.inline", {
-    onsubmit: (e) => {
-      e.preventDefault();
-      invite(slot, name.value.trim(), admin.checked, status);
-    },
-  }, h("span.field.grow", name), h("label.check", { for: "new-admin" }, admin, "Admin"), h("button.btn.default", { type: "submit" }, "Invite"), h("button.btn.ghost", { type: "button", onclick: () => slot.replaceChildren() }, "Cancel"), status);
-}
-
-// invite makes a passkey link for username and shows it to copy.
-async function invite(slot, username, admin, status) {
-  try {
-    const r = await call("account_create", { username, admin: !!admin });
-    const link = r.invite_url;
-    const copy = h("button.btn.outline", { onclick: () => navigator.clipboard?.writeText(link).then(() => (copy.textContent = "Copied")) }, "Copy");
-    slot.replaceChildren(h("div.rows", h("div.row", h("div.grow", h("div.name", `Link for ${username}`), h("div.sub", "Good once, for 48 hours"), h("pre.block", link)), copy,
-      h("button.btn.ghost", { onclick: () => adminPage() }, "Done"))));
-  } catch (e) {
-    if (status) status.textContent = e.message;
-    else slot.replaceChildren(h("div.rows", h("div.row", h("div.grow.error", e.message))));
-  }
 }
 
 // ---- The sidebar, the project menu and the generated pages ----
@@ -820,14 +477,16 @@ let pages;
 const route = location.pathname.match(/^\/m\/([^/]+)$/);
 if (!noSidebar()) {
   const { default: build } = await import(`/web/console.js${new URL(import.meta.url).search}`);
-  pages = build({ h, call, modal, menu, empty, failed, section, skeleton, tools, to, app });
+  pages = build({ h, call, modal, menu, empty, failed, section, skeleton, later, tools, to, app });
   const path = route ? "/" : location.pathname;
   const draw = () => document.querySelector("main > .side").replaceChildren(...pages.sidebar(path));
   if (tools.all.size) draw();
   tools.ready.then(draw, () => {});
   for (const a of document.querySelectorAll('.trail a[href="/"]')) a.href = to("/");
-  projects().catch(() => {});
-  if (location.pathname.startsWith("/r/")) {
+  const admin = location.pathname.startsWith("/admin");
+  if (!admin) projects().catch(() => {});
+  if (admin && !tools.all.size) await tools.ready.catch(() => {});
+  if (location.pathname.startsWith("/r/") || location.pathname.startsWith("/admin/")) {
     if (!tools.all.size) await tools.ready.catch((e) => app.replaceChildren(failed(e.message, () => location.reload())));
     const here = pages.page(path);
     if (!here) app.replaceChildren(empty("No such page."));
@@ -840,4 +499,4 @@ if (!noSidebar()) {
 }
 if (route) machinePage(decodeURIComponent(route[1]));
 else if (location.pathname === "/admin") adminPage();
-else if (!location.pathname.startsWith("/r/")) overview();
+else if (!/^\/(r|admin)\//.test(location.pathname)) overview();
