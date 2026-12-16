@@ -25,7 +25,7 @@ instead. [Plugins](install-plugins.md) need it. When every node has it, Carrel r
 2. [Apply the site file](turn-a-feature-on.md#steps). The deploy makes the node's token and certificates, starts
    `carrel-agent`, and waits until it connects. If it does not, the deploy fails and says so.
 
-3. Before you add other nodes, let them through the firewall. On the first exit node, in the `scripts` directory of
+3. Before you add other nodes, let them reach port 8443 of the control plane. On the first exit node, in the `scripts` directory of
    the release:
 
    ```sh
