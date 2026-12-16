@@ -64,7 +64,7 @@ The log has `backup_complete` with the name of the file. The host keeps the newe
 
 > [!CAUTION]
 > Everything that members did after the archive is lost: new machines, names, keys and approvals. A site with
-> private sites needs [more steps](../../operator-handbook.md#restore-a-site-that-has-private-sites). Read them
+> private sites needs [more steps](pair-sites.md#restore-the-control-plane). Read them
 > first.
 
 1. If container 100 is gone, make a new one with `bootstrap-platform.py --admin-key admin.pub`. If it still runs,

@@ -147,7 +147,7 @@ func (o *OAuth) selfHost(w http.ResponseWriter, r *http.Request) {
 }
 
 // selfHostPrompt asks an agent to install a site from the stick with the
-// person, as the operator handbook's "Install from a stick" does it. The
+// person, as docs/site/install/usb-stick.md does it. The
 // agent stops only where a person must decide or put a hand on the machine.
 func selfHostPrompt(origin string) string {
 	main := strings.TrimRight(origin, "/")
@@ -159,6 +159,6 @@ func selfHostPrompt(origin string) string {
 		"4. Tell me how to start the machine from the stick. Its screen asks for the claim code, a Cloudflare API token with Zone Read and DNS Edit on the zone of that address, and a root password of 12 characters or more, typed twice. Then it lists the machine's disks: have me read them to you, and pick the one to erase with me by its serial. I type its name (sda, nvme0n1). Only that disk is erased.",
 		"5. The machine restarts once and installs by itself. Its screen ends with \"carrel answers at\" the address, and the machine's IP. If the address does not resolve to that IP yet, help me add the DNS record. If a step fails, its screen says which, and /var/log/carrel-first-boot.log has the reason.",
 		"6. Ask " + main + " to check the site from outside: GET " + main + "/v1/orgs/<organization name>/check. It checks DNS, port 443, the certificate and /healthz in order; fix each check that is not ok by its fix, and ask again until live is true (at most once in 10 seconds). Then add the MCP server \"carrel\" at the address's /mcp to your own configuration, sign me in with OAuth, and call its whoami tool.",
-		"The full steps are in the operator handbook: " + main + "/docs/operator-handbook#install-from-a-stick",
+		"The full steps: " + main + "/docs/install/usb-stick",
 	}, "\n\n")
 }

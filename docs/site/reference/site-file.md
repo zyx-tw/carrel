@@ -32,7 +32,7 @@ names the script to run again when that alone is not enough.
 | `exit_nodes` | Required. The nodes that send the traffic of machines out. The first one holds the control plane |
 | `storage` | The Proxmox VE storage for disks, the same ID on every node: a ZFS pool or an LVM thin pool |
 | `content_storage` | Where templates (`vztmpl`), ISOs (`iso`) and imports (`import`) go. Each is `local` unless you name another |
-| `private` | `true` on a [private site](../../operator-handbook.md#install-a-private-site) |
+| `private` | `true` on a [private site](../install/private-site.md) |
 
 ## The network
 
@@ -59,8 +59,8 @@ names the script to run again when that alone is not enough.
 | `issuer_addresses` | Private addresses of your identity provider, which the control plane may reach. Port 443 unless you write `address:port` | `bootstrap-platform.py --firewall` |
 | `import_sources` | Addresses of the Proxmox VE hosts that the control plane may reach to [import machines](../operate/import-machines.md) | `bootstrap-platform.py --firewall` |
 | `ipv6` | `prefix`, `peer.endpoint` and `peer.public_key` of the WireGuard peer that routes it, and optionally `tenants` and `mtu` (1280 to 1420) | `install-network.py` |
-| `own_address` | Only on a private site: [its own public address](../../operator-handbook.md#serve-from-the-sites-own-address) | `install.sh` |
-| `pairing_listener` | `true` opens the port where private sites pair. It needs `public` and `agent_nodes` | `bootstrap-platform.py --firewall` |
+| `own_address` | Only on a private site: [its own public address](../install/private-site.md#your-own-address) | `install.sh` |
+| `pairing_listener` | `true` opens the port where [private sites pair](../operate/pair-sites.md). It needs `public` and `agent_nodes` | `bootstrap-platform.py --firewall` |
 
 ## The nodes
 
