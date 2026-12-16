@@ -291,3 +291,29 @@ func TestALogRequestAloneIsAValidPoll(t *testing.T) {
 		t.Fatalf("%v %v %v %d %v", r, pull, logs, status, err)
 	}
 }
+
+// After a deploy that was cut short, current already points at the release
+// that is deployed again: the one to go back to is the last live one.
+func TestPreviousAfterACutDeployIsTheLastLiveRelease(t *testing.T) {
+	base := t.TempDir()
+	a := &agent{root: filepath.Join(base, "app"), state: filepath.Join(base, "state")}
+	dir := func(id string) string { return filepath.Join(a.root, "releases", id) }
+	os.MkdirAll(a.state, 0700)
+	for _, id := range []string{"old", "new", "cut"} {
+		os.MkdirAll(dir(id), 0755)
+	}
+	os.WriteFile(filepath.Join(a.state, "old"), nil, 0600)
+	os.Symlink(dir("new"), filepath.Join(a.root, "current"))
+	for _, c := range []struct{ id, previous, want string }{
+		{"next", "old", "new"}, // an ordinary deploy: what current points at
+		{"new", "old", "old"},  // cut short after the switch
+		{"new", "new", "new"},  // the live release deployed again
+		{"new", "cut", "new"},  // never marked whole here
+		{"new", "gone", "new"},
+		{"new", "", "new"}, // an older carrel sends none
+	} {
+		if got := a.previous(release{ID: c.id, Previous: c.previous}); got != dir(c.want) {
+			t.Errorf("deploy %s, last live %q: goes back to %s, want %s", c.id, c.previous, got, c.want)
+		}
+	}
+}

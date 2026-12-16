@@ -76,6 +76,7 @@ To end the link, `app_delete` takes the name again in `confirm`. The app keeps r
 | What you see | Do this |
 | --- | --- |
 | `health check on port 8080 failed: no answer; previous release restored` | Read `log` of that release in `app_get`. Check that the app uses `PORT` |
+| `the deploy was cut short` in the `error` of a release | The machine or `carrel-deployd` stopped during the deploy. Carrel tries it again by itself, up to 3 times in all. After that, start it with `app_deploy` |
 | No release after 2 minutes | The machine cannot read the repository. Check the deploy key and the branch |
 | `deploy_key_note` in `app_get` | The machine lost its deploy key and made a new one. For a private repository, replace the old key with the new `deploy_key` |
 | `No previous release to roll back to` | The newest one is still starting, or it is the only one |

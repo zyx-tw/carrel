@@ -186,6 +186,80 @@ func TestAgentDeploysReportsAndRollsBack(t *testing.T) {
 	_ = p
 }
 
+// A deploy whose agent stopped before it reported a result is offered again,
+// and fails when that keeps happening (issue #1838).
+func TestADeployCutShortIsOfferedAgainThenFails(t *testing.T) {
+	p, a, agent := appFixture(t)
+	report := func(id, state string) {
+		t.Helper()
+		if code, out := do(t, a, "POST", "/apps/v1/agent/report", agent, strings.NewReader(`{"release":"`+id+`","state":"`+state+`"}`)); code != 200 {
+			t.Fatalf("report %s: %d %s", state, code, encoded(out))
+		}
+	}
+	// A short wait: a poll that offers nothing would last 25 seconds.
+	poll := func() D {
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		defer cancel()
+		return obj(p.AgentNext(ctx, agent)["release"])
+	}
+	put := func(data string) string {
+		_, out := upload(t, a, "good", data)
+		return str(obj(out["release"])["id"])
+	}
+	state := func(id string) string { return str(p.Store.Get("releases", id)["state"]) }
+
+	first := put("one")
+	poll()
+	report(first, "deploying")
+	report(first, "live")
+
+	second := put("two")
+	poll()
+	report(second, "deploying")
+	if r := poll(); r["id"] != second || r["previous"] != first || state(second) != "pending" {
+		t.Fatalf("the cut deploy was not offered again: %s, %s", encoded(r), state(second))
+	}
+	report(second, "deploying")
+	report(second, "live")
+	if app := p.Store.Get("apps", "1-site"); app["current"] != second || app["previous"] != first || app["deploying"] != nil {
+		t.Fatalf("after the second try: %s", encoded(app))
+	}
+
+	third := put("three")
+	for i := 0; i < maxCutDeploys; i++ {
+		if r := poll(); r["id"] != third {
+			t.Fatalf("try %d offered %s", i+1, encoded(r))
+		}
+		report(third, "deploying")
+	}
+	if r := poll(); len(r) != 0 || state(third) != "failed" || str(p.Store.Get("releases", third)["error"]) == "" {
+		t.Fatalf("after %d cuts: offered %s, state %s", maxCutDeploys, encoded(r), state(third))
+	}
+	assertOK(t, a.Call(context.Background(), "app_deploy", D{"app": "site", "release": third}, person("alice", false)))
+	poll()
+	report(third, "deploying")
+	if r := poll(); r["id"] != third {
+		t.Fatalf("a deploy asked for again starts a new count, got %s", encoded(r))
+	}
+
+	// A newer release wins over a cut one.
+	report(third, "deploying")
+	fourth := put("four")
+	if r := poll(); r["id"] != fourth || state(third) != "failed" {
+		t.Fatalf("offered %s, the cut one is %s", encoded(r), state(third))
+	}
+	report(fourth, "live")
+
+	// One left by an older carrel, which did not record the last deploy,
+	// must not replace what runs now.
+	r := p.Store.Get("releases", third)
+	r["state"] = "deploying"
+	p.Store.Put("releases", third, 1, r)
+	if r := poll(); len(r) != 0 || state(third) != "failed" || p.Store.Get("apps", "1-site")["current"] != fourth {
+		t.Fatalf("an old cut deploy: offered %s, state %s", encoded(r), state(third))
+	}
+}
+
 func TestAgentPollWaitsThenReturnsNothing(t *testing.T) {
 	p, _, agent := appFixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
