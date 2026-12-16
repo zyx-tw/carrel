@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.74.2](https://github.com/zyx-tw/carrel/compare/v0.74.1...v0.74.2) (2026-12-16)
+
+
+### Bug fixes
+
+* **control:** certificates, account key and tokens survive a power loss ([#1831](https://github.com/zyx-tw/carrel/issues/1831)) ([5a43172](https://github.com/zyx-tw/carrel/commit/5a4317290bba57a156a8da06ed716cca6c4038b9)), closes [#1819](https://github.com/zyx-tw/carrel/issues/1819)
+* **install:** a cached answer no longer makes a correct clock look wrong ([#1826](https://github.com/zyx-tw/carrel/issues/1826)) ([ae7e502](https://github.com/zyx-tw/carrel/commit/ae7e502c7728755705167246a81d01990e78b09d))
+* **web:** the Self-host prompt asks what the stick asks, and says where the claim code goes ([#1830](https://github.com/zyx-tw/carrel/issues/1830)) ([845549b](https://github.com/zyx-tw/carrel/commit/845549babc1cbeaea08cb8bea82354f9f4babe64))
+
 ## [0.74.1](https://github.com/zyx-tw/carrel/compare/v0.74.0...v0.74.1) (2026-12-16)
 
 
