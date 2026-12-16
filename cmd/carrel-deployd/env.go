@@ -247,10 +247,12 @@ func (a *agent) ensureDropIn(ctx context.Context) error {
 	if have, err := os.ReadFile(a.dropIn()); err == nil && bytes.Equal(have, want) {
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(a.dropIn()), 0o755); err != nil {
+	if err := durable.MkdirAll(filepath.Dir(a.dropIn()), 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(a.dropIn(), want, 0o644); err != nil {
+	// Durable: carrel sends an applied set once, so nothing would fill a
+	// drop-in that a power loss emptied.
+	if err := durable.Write(a.dropIn(), want, 0o644); err != nil {
 		return err
 	}
 	return a.reload(ctx)

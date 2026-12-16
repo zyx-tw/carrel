@@ -19,6 +19,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/zyx-tw/carrel/internal/durable"
 	"github.com/zyx-tw/carrel/internal/pluginpb"
 )
 
@@ -110,17 +111,13 @@ func (s *Server) load() (*state, error) {
 	return st, nil
 }
 
-// save writes a temporary file and renames it over the state.
+// save replaces the state file; a power loss leaves the old one or the new.
 func (s *Server) save(st *state) error {
 	raw, err := json.Marshal(st)
 	if err != nil {
 		return err
 	}
-	tmp := s.path() + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, s.path())
+	return durable.Write(s.path(), raw, 0o600)
 }
 
 func (s *Server) StartOperation(_ context.Context, r *pluginpb.StartRequest) (*pluginpb.Operation, error) {

@@ -30,6 +30,9 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/sys/unix"
+
+	"github.com/zyx-tw/carrel/internal/durable"
 	"github.com/zyx-tw/carrel/internal/stdlog"
 )
 
@@ -294,10 +297,7 @@ func (a *agent) fetch(ctx context.Context, r release) error {
 		// The running release, unpacked by an agent before markers: keep it
 		// rather than tear it down for a redeploy.
 		if live, _ := os.Readlink(filepath.Join(a.root, "current")); info.IsDir() && live == filepath.Join(a.root, "releases", r.ID) {
-			if err := os.MkdirAll(a.state, 0700); err != nil {
-				return err
-			}
-			return os.WriteFile(marker, nil, 0600)
+			return a.mark(rel, marker)
 		}
 		if err := rel.RemoveAll(r.ID); err != nil {
 			return err
@@ -335,13 +335,42 @@ func (a *agent) fetch(ctx context.Context, r release) error {
 		_ = rel.RemoveAll(staging)
 		return fmt.Errorf("unpack: %w", err)
 	}
+	if err := withDir(rel, syncFS); err != nil {
+		return fmt.Errorf("sync release: %w", err)
+	}
 	if err := rel.Rename(staging, r.ID); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(a.state, 0700); err != nil {
+	return a.mark(rel, marker)
+}
+
+// The syncs fetch depends on; the tests look at the disk when each runs.
+var (
+	// syncFS flushes the whole file system that holds the release: one call
+	// for thousands of small files, and it opens none of them by a name the
+	// app user could have swapped.
+	syncFS  = func(dir *os.File) error { return unix.Syncfs(int(dir.Fd())) }
+	syncDir = (*os.File).Sync
+)
+
+// mark writes the marker that says a release is whole. The release's name
+// is on disk first: after a power loss, no marker stands beside a release
+// that is missing or cut.
+func (a *agent) mark(rel *os.Root, marker string) error {
+	if err := withDir(rel, syncDir); err != nil {
+		return fmt.Errorf("sync release: %w", err)
+	}
+	return durable.Write(marker, nil, 0o600)
+}
+
+// withDir calls do with the directory rel holds.
+func withDir(rel *os.Root, do func(*os.File) error) error {
+	dir, err := rel.Open(".")
+	if err != nil {
 		return err
 	}
-	return os.WriteFile(marker, nil, 0600)
+	defer dir.Close()
+	return do(dir)
 }
 
 // releases opens <root>/releases without following a symlink at either
@@ -503,14 +532,14 @@ func resolvesInside(link string, links map[string]string) error {
 	return nil
 }
 
-// swap points link at target atomically.
+// swap points link at target atomically, and the switch survives a power loss.
 func swap(link, target string) error {
 	tmp := link + ".new"
 	os.Remove(tmp)
 	if err := os.Symlink(target, tmp); err != nil {
 		return err
 	}
-	return os.Rename(tmp, link)
+	return durable.Rename(tmp, link)
 }
 
 func (a *agent) unit() string { return "carrel-app-" + a.cfg.App + ".service" }
@@ -606,7 +635,9 @@ func (a *agent) prune(current, previous string) {
 		if i < kept || d.path == current || d.path == previous {
 			continue
 		}
-		_ = rel.RemoveAll(filepath.Base(d.path))
+		// The marker first: one left beside a half removed release would
+		// have it deployed again as it is.
 		_ = os.Remove(filepath.Join(a.state, filepath.Base(d.path)))
+		_ = rel.RemoveAll(filepath.Base(d.path))
 	}
 }
