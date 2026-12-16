@@ -3557,14 +3557,14 @@
     },
     {
       "name": "node_list",
-      "description": "Admin: each node's connection, drain state, program version and remaining capacity, plus the nodes that are stale, lagging or degraded. node=<name> returns that one node in full (inventory, guests, agent, plugins, services, committed and physical capacity); detail=full returns that for every node and is very large.",
+      "description": "Admin: each node's connection, drain state, program version and remaining capacity, plus the nodes that are stale, lagging or degraded. node=<name> adds the machines on that node with their tenant, size and what holds them there: use it to pick one for machine_migrate. detail=full returns the inventory, agent, plugins, services and the committed and physical capacity, and is very large, also for one node.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "node": {
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
-            "description": "Only this node, in full unless detail=summary."
+            "description": "Only this node, with its machines."
           },
           "detail": {
             "type": "string",
@@ -3572,7 +3572,7 @@
               "summary",
               "full"
             ],
-            "description": "summary (default without node) or full (default with node)."
+            "description": "summary (default) or full."
           }
         },
         "required": [],

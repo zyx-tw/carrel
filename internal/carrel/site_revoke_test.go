@@ -86,11 +86,11 @@ func TestDeleteMachineKeptOnRevokedSite(t *testing.T) {
 	must(e.S.PairedSiteState(st.ID, siteRevoked))
 	tenant := D{"n": alice}
 	args := D{"machine": "home", "confirm": "home"}
-	dry := e.MachineAction("machine_delete", merge(args, D{"dry_run": true}), tenant)
+	dry := e.MachineAction("machine_delete", merge(args, D{"dry_run": true}), nil, tenant)
 	if dry["dry_run"] != true || e.S.Get("machines", "10110") == nil {
 		t.Fatal("dry run", dry)
 	}
-	out := e.MachineAction("machine_delete", args, tenant)
+	out := e.MachineAction("machine_delete", args, nil, tenant)
 	if e.S.Get("machines", "10110") != nil {
 		t.Fatal("the record stayed", out)
 	}

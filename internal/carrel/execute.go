@@ -149,8 +149,9 @@ func (e *Execution) Dispatch(tool string, a, w D) (D, any) {
 		return r, n
 	}
 	if tool == "operation_get" && boolean(w["admin"]) && a["operation_id"] != nil {
-		// Admin jobs such as machine_migrate run in the machine's tenant.
-		if op := e.S.Get("operations", str(a["operation_id"])); op != nil && a["tenant"] == nil {
+		// Admin jobs such as machine_migrate run in the machine's tenant, which
+		// the admin may name or leave out (#1775).
+		if op := e.S.Get("operations", str(a["operation_id"])); op != nil && (a["tenant"] == nil || a["tenant"] == obj(e.S.TenantN(integer(op["tenant_n"])))["slug"]) {
 			t := e.S.TenantN(integer(op["tenant_n"]))
 			e.P.Operations.Wait(e.Ctx, t, str(a["operation_id"]), intAt(a, "wait_seconds", 55))
 			return D{"operations": []D{publicOperation(e.P.Operations.Find(t, str(a["operation_id"])))}}, t["n"]
@@ -391,7 +392,7 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 		e.Provision(m, false)
 		return D{"machine": e.PublicMachine(m, []portGrant{grant}), "quota_after": e.Quota(t, "")}
 	case "machine_power", "machine_delete", "machine_update", "machine_metrics_get":
-		return e.MachineAction(tool, a, t)
+		return e.MachineAction(tool, a, w, t)
 	case "machine_freeze":
 		return e.FreezeMachine(a, t)
 	case "machine_thaw":
@@ -453,7 +454,7 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 	return nil
 }
 
-func (e *Execution) MachineAction(tool string, a, t D) D {
+func (e *Execution) MachineAction(tool string, a, w, t D) D {
 	dry, n := boolean(a["dry_run"]), integer(t["n"])
 	if f := e.frozenMachine(t, a["machine"]); f != nil && tool == "machine_delete" {
 		live := find(e.S.Objects("machines", n), func(m D) bool { return m["vmid"] == f["vmid"] })
@@ -516,7 +517,7 @@ func (e *Execution) MachineAction(tool string, a, t D) D {
 		e.Quota(t, e.P.siteOf(m).Name, delta)
 		for _, v := range delta {
 			if num(v) > 0 {
-				e.Admission(e.P.siteOf(m), e.P.nodeOf(m), 0, 0, 0, merge(m, spec), false)
+				e.admitResize(m, spec, w)
 				break
 			}
 		}

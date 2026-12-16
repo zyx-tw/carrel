@@ -604,6 +604,9 @@ snapshot space (200 GiB) retain their existing defaults. A machine created with
 | Addresses, ports, domains | Fixed allocations, never oversubscribed |
 
 When admission fails the tool returns `capacity_exhausted` and lists the tenant's idle machines.
+A resize that its own node cannot take, while another node of the site can, also names that node and
+the `machine_migrate` call that an admin can run (`details.move`). Carrel suggests the move and never
+makes it by itself.
 
 A small, short raise needs no admin (section 5.3). Carrel approves a `quota_request` by itself
 only when all of these hold:
@@ -1621,6 +1624,7 @@ tenant) and queues a `machine_migrate` for each of its machines; `machine_migrat
 picks the node with the most free memory that is not drained. Moves run one at a time across the
 site, since they share the nodes' one link with corosync; a move that finds another in progress
 waits for its slot. `node_undrain` reopens placement and leaves moved machines where they are.
+A drain keeps its start time, and one older than 24 hours raises an alert (section 9.3).
 
 ### 7.11 Services: wake on request
 
@@ -2571,6 +2575,7 @@ B09 uses golem, which sends to Telegram (2026-11-17; no email sender was built).
 | A node the control plane cannot read | `carrel.node.reachable` below 1 |
 | Reconciler drift it could not repair, backup failure, certificate failure | the ERROR log records, such as `reconcile_failed`, `gateway_config_rejected`, `backup_failed` and `certificate_issuance_failed` |
 | A machine's keys were reset | the WARN record `machine_access_reset`, with the tenant, machine, actor and key count |
+| A node drained for more than 24 hours | one WARN record per drain with `event` `node_left_drained` and the node; the status page shows the site's machines as degraded until `node_undrain` |
 | Admission out of room, a guest that did not come up | the WARN record `operation_failed` with `code` `capacity_exhausted` or `guest_not_ready` |
 | Freshness | no new data for 10 minutes. Healthy services with stale data are the failure mode seen before |
 
