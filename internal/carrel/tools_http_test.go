@@ -137,3 +137,29 @@ func TestOpenAPIHasEveryTool(t *testing.T) {
 		}
 	}
 }
+
+// The REST listing says how a list reads as a table, for a core tool and a
+// plugin's; tools/list does not, as a model reads the JSON.
+func TestToolsListingHasOutput(t *testing.T) {
+	p, _ := fixture(t)
+	reportPlugins(p, []PluginInfo{snapshotPluginInfo(), tagPluginInfo(), backupPluginInfo()})
+	app := NewApp(p, testVerifier{who: person("alice", false)})
+	w := requestApp(app, "GET", "/v1/tools", "", map[string]string{"Authorization": "Bearer test"})
+	var list struct{ Tools []D }
+	must(json.Unmarshal(w.Body.Bytes(), &list))
+	got := map[string]any{}
+	for _, tool := range list.Tools {
+		got[str(tool["name"])] = obj(tool["output"])["list"]
+	}
+	for name, want := range map[string]any{"machine_list": "machines", "snapshot_list": "snapshots", "tag_list": "tags", "backup_list": "backups", "machine_create": nil} {
+		if listed, ok := got[name]; !ok || listed != want {
+			t.Errorf("%s: output list %v, want %v (listed %v)", name, listed, want, ok)
+		}
+	}
+	tools, _ := listedTools(t, app, "/mcp", nil)
+	for _, tool := range tools {
+		if tool["output"] != nil || tool["outputSchema"] != nil {
+			t.Errorf("tools/list gives %s an output", tool["name"])
+		}
+	}
+}

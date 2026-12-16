@@ -263,13 +263,16 @@ func (g *goldenRun) see(tool string, r D) {
 		return
 	}
 	o := obj(find(dicts(Contract["tools"]), func(d D) bool { return d["name"] == tool })["output"])
+	if pt := g.p.pluginTools()[tool]; pt != nil && pt.Output != nil && pt.Output.List != "" {
+		o = D{"list": pt.Output.List, "columns": pt.Output.Columns}
+	}
 	var plain D
 	must(json.Unmarshal(encoded(r), &plain))
 	list, declared := str(o["list"]), len(o) > 0
 	if !declared {
 		for k, v := range plain {
 			// A list tool without a declaration would reach people as JSON.
-			if _, rows := v.([]any); rows && strings.HasSuffix(tool, "_list") && tool != "snapshot_list" {
+			if _, rows := v.([]any); rows && strings.HasSuffix(tool, "_list") {
 				g.t.Errorf("%s answers with a list, %s, and declares no output in contract.json", tool, k)
 			}
 		}
@@ -304,16 +307,39 @@ var sometimesThere = map[string][]string{
 	"zone_list":      {"added_at"},
 }
 
+// noRowsYet are the list tools of which the main scenario returns no row, so
+// nothing here compares their columns with a real one.
+var noRowsYet = []string{
+	"account_list", "client_list", "env_list", "group_list", "image_list",
+	"install_list", "node_list", "operation_list", "org_list", "webhook_list",
+}
+
 // declaredColumns fails for a declared column that no row of the run had.
 func (g *goldenRun) declaredColumns() {
+	declared := map[string][]any{}
 	for _, d := range dicts(Contract["tools"]) {
-		seen := g.fields[str(d["name"])]
+		if o := obj(d["output"]); len(o) > 0 {
+			declared[str(d["name"])] = arr(o["columns"])
+		}
+	}
+	for name, seen := range g.fields {
+		if pt := g.p.pluginTools()[name]; pt != nil && len(seen) > 0 {
+			for _, c := range pt.Output.Columns {
+				declared[name] = append(declared[name], c)
+			}
+		}
+	}
+	for name, columns := range declared {
+		seen := g.fields[name]
+		if listed := slices.Contains(noRowsYet, name); listed != (len(seen) == 0) {
+			g.t.Errorf("%s: rows in the run %v, in noRowsYet %v", name, len(seen) > 0, listed)
+		}
 		if len(seen) == 0 {
 			continue
 		}
-		for _, c := range arr(obj(d["output"])["columns"]) {
-			if !seen[str(c)] && !slices.Contains(sometimesThere[str(d["name"])], str(c)) {
-				g.t.Errorf("%s declares the column %s, which no row has", d["name"], c)
+		for _, c := range columns {
+			if !seen[str(c)] && !slices.Contains(sometimesThere[name], str(c)) {
+				g.t.Errorf("%s declares the column %s, which no row has", name, c)
 			}
 		}
 	}
