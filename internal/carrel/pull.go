@@ -135,6 +135,11 @@ func (p *Platform) reportDeployKey(ctx context.Context, app D, key string) D {
 	if app["mode"] != "pull" {
 		fail("forbidden", "Only a pull-mode app has a deploy key")
 	}
+	// Another key than before: the machine lost the old one, and the
+	// repository still has its public half.
+	if old := str(app["deploy_key"]); old != "" && old != key {
+		app["deploy_key_replaced_at"] = now()
+	}
 	app["deploy_key"], app["agent_seen_at"] = key, now()
 	p.Store.Put("apps", app["id"], integer(app["tenant_n"]), app)
 	return D{"ok": true}

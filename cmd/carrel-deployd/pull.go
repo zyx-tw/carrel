@@ -94,17 +94,44 @@ func (a *agent) asUser(ctx context.Context, script string, env map[string]string
 	return log.String(), err
 }
 
-// ensureKey makes the deploy key once and reports its public half. carrel
-// shows it in app_get for the member to add to the repository.
+// keyScript prints the public half of the deploy key, making the key first
+// when there is none that loads. A key that does not load is kept beside the
+// new one, as deploy_key.damaged. The key and the names that lead to it are
+// on the disk before the public half is printed, so carrel never shows a key
+// that a power loss can still take away.
+const keyScript = `set -eu; umask 077
+mkdir -p "$CARREL_HOME"
+[ ! -f "$CARREL_KEY" ] || chmod 600 "$CARREL_KEY"
+if ! ssh-keygen -y -P "" -f "$CARREL_KEY" >/dev/null 2>&1; then
+	rm -f "$CARREL_KEY.next" "$CARREL_KEY.next.pub"
+	ssh-keygen -q -t ed25519 -N "" -C "carrel-$CARREL_APP" -f "$CARREL_KEY.next"
+	sync "$CARREL_KEY.next"
+	if [ -e "$CARREL_KEY" ]; then
+		mv -f "$CARREL_KEY" "$CARREL_KEY.damaged"
+		echo "the deploy key did not load; made a new one" >&2
+	fi
+	# ssh offers the .pub file beside a key, so one of an older key must go.
+	rm -f "$CARREL_KEY.pub" "$CARREL_KEY.next.pub"
+	mv -f "$CARREL_KEY.next" "$CARREL_KEY"
+fi
+sync "$CARREL_KEY" "$CARREL_HOME" "$CARREL_HOME/.."
+ssh-keygen -y -P "" -f "$CARREL_KEY"`
+
+// ensureKey makes the deploy key when it is missing or damaged and reports
+// its public half. carrel shows it in app_get for the member to add to the
+// repository, and says so there when it replaces one reported before.
 func (a *agent) ensureKey(ctx context.Context) {
 	if a.keyShown {
 		return
 	}
-	script := `set -eu; umask 077; mkdir -p "$CARREL_HOME"; [ -f "$CARREL_KEY" ] || ssh-keygen -q -t ed25519 -N "" -C "carrel-$CARREL_APP" -f "$CARREL_KEY"; ssh-keygen -y -f "$CARREL_KEY"`
 	var out bytes.Buffer
-	if log, err := a.asUser(ctx, script, map[string]string{"CARREL_HOME": a.home(), "CARREL_KEY": a.key(), "CARREL_APP": a.cfg.App}, &out); err != nil {
+	log, err := a.asUser(ctx, keyScript, map[string]string{"CARREL_HOME": a.home(), "CARREL_KEY": a.key(), "CARREL_APP": a.cfg.App}, &out)
+	if err != nil {
 		slog.Warn("deploy_key_failed", "error", err, "log", log)
 		return
+	}
+	if log != "" {
+		slog.Warn("deploy_key_replaced", "log", log)
 	}
 	// ssh-keygen -y may print the key's comment; carrel gets type, key and a
 	// comment of its own.

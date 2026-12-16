@@ -67,6 +67,9 @@ func (e *Execution) PublicApp(app D) D {
 	out := pick(app, "name", "machine", "repo", "branch", "start", "port", "created_at", "current", "previous", "pending")
 	if app["mode"] == "pull" {
 		out["mode"], out["repo_url"], out["build"], out["deploy_key"] = "pull", app["repo"], app["build"], app["deploy_key"]
+		if app["deploy_key_replaced_at"] != nil {
+			out["deploy_key_note"] = "The machine made a new deploy key because the old one was lost or damaged. For a private repository, replace the old deploy key there with this one. This note goes away with the next release."
+		}
 	} else {
 		out["mode"], out["forge"], out["repo_url"] = "push", linkForge(app), repoURL(app)
 		if boolean(app["protected_only"]) {
@@ -456,6 +459,10 @@ func (p *Platform) storeRelease(e *Execution, find func() D, meta D, actor, pin 
 			app["repo_id"] = pin
 		}
 		app["pending"] = id
+		// A release from the machine: it can read the repository.
+		if meta["source"] == "machine" {
+			delete(app, "deploy_key_replaced_at")
+		}
 		tx.S.Put("apps", app["id"], n, app)
 	})
 	e.pruneReleases(app)
