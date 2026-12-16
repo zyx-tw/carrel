@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.73.2](https://github.com/zyx-tw/carrel/compare/v0.73.1...v0.73.2) (2026-12-16)
+
+
+### Bug fixes
+
+* **docs:** give apps, environment sets, services, ISO installs and HTTP their own pages ([#1794](https://github.com/zyx-tw/carrel/issues/1794)) ([40931c4](https://github.com/zyx-tw/carrel/commit/40931c4c152839c2027d1f86bef922b3705fa721))
+* **docs:** pages to change, back up, share and connect machines ([#1790](https://github.com/zyx-tw/carrel/issues/1790)) ([9fcae17](https://github.com/zyx-tw/carrel/commit/9fcae1787c1665d30dd8f8872bc17e345f20e28e))
+* **web:** round numbers on plugin pages and in results, with their unit ([#1793](https://github.com/zyx-tw/carrel/issues/1793)) ([5ad5870](https://github.com/zyx-tw/carrel/commit/5ad58702336eca300caacf86095b62f2f351611b))
+
 ## [0.73.1](https://github.com/zyx-tw/carrel/compare/v0.73.0...v0.73.1) (2026-12-16)
 
 
