@@ -7,15 +7,21 @@
 #   vm    VM 900 carrel-t1, installed by the Proxmox auto-installer
 #   site  carrel <tag> on carrel-t1 by the handbook's Minimal install
 #   site  <tag>: also writes /root/testsite/carrel-root.pw (root account)
-#   down  destroy VM 900 (the bridge stays)
+#   down  destroy VM $VMID, 900 unless set (the bridge stays)
+#   purge down, then the site's name, CA and directory on anvil too
 # A second host, such as a member's private site (#1745), is the same VM
 # phase with other values; its own public address is then VLAN 100's .20:
 #   VMID=901 NAME=carrel-p1 IP=10.99.0.21 CORES=4 MEMORY=12288 DISK=60 anvil.sh vm
+# A second test site beside the first, with its own CA, name and addresses:
+#   export VMID=902 NAME=carrel-u1 IP=10.99.0.31 PUB=198.18.99.30 SITE=u DIR=/root/testsite-u
+#   anvil.sh vm; anvil.sh site <tag>; and to remove it all: anvil.sh purge
 # Then anvil itself pairs as a lab zone by the handbook's "Add a lab zone",
 # and member.py (beside this script, copied to /root/testsite) signs test
 # members in and calls tools as them. The first run is on #1648.
 set -euo pipefail
-VMID=${VMID:-900} NAME=${NAME:-carrel-t1} IP=${IP:-10.99.0.11} PUB=198.18.99.10 DIR=/root/testsite
+VMID=${VMID:-900} NAME=${NAME:-carrel-t1} IP=${IP:-10.99.0.11} PUB=${PUB:-198.18.99.10} DIR=${DIR:-/root/testsite}
+SITE=${SITE:-t}
+NODE=${NAME#carrel-} ORIGIN=carrel.$SITE.carrel.test CA=carrel-test-site${DIR#/root/testsite}
 CORES=${CORES:-8} MEMORY=${MEMORY:-32768} DISK=${DISK:-160}
 ISO=/var/lib/vz/template/iso/proxmox-ve_9.3-1.iso AUTO=/var/lib/vz/template/iso/$NAME-auto.iso
 mkdir -p $DIR; cd $DIR
@@ -49,7 +55,7 @@ vm() {
 [global]
 keyboard = "en-us"
 country = "tw"
-fqdn = "${NAME#carrel-}.t.carrel.test"
+fqdn = "$NODE.$SITE.carrel.test"
 mailto = "root@localhost"
 timezone = "Asia/Taipei"
 root-password-hashed = "$(cat root.hash)"
@@ -84,11 +90,10 @@ ANS
 # the agent transport and the pairing listener for star sites.
 site() {
   tag=${1:?tag}
-  ORIGIN=carrel.t.carrel.test
   if ! openssl x509 -in ca.pem -noout -ext keyUsage 2>/dev/null | grep -q "Certificate Sign"; then
     rm -f fullchain.pem
     openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 \
-      -subj /CN=carrel-test-site-ca -addext basicConstraints=critical,CA:TRUE \
+      -subj /CN=$CA-ca -addext basicConstraints=critical,CA:TRUE \
       -addext keyUsage=critical,keyCertSign,cRLSign -keyout ca.key -out ca.pem 2>/dev/null
     chmod 600 ca.key
   fi
@@ -99,17 +104,17 @@ site() {
       -extfile <(printf 'subjectAltName=DNS:%s,IP:%s\nextendedKeyUsage=serverAuth\n' $ORIGIN $PUB) -out fullchain.pem 2>/dev/null
     chmod 600 privkey.pem
   fi
-  cp ca.pem /usr/local/share/ca-certificates/carrel-test-site.crt && update-ca-certificates >/dev/null
+  cp ca.pem /usr/local/share/ca-certificates/$CA.crt && update-ca-certificates >/dev/null
   sed -i "/ $ORIGIN\$/d" /etc/hosts; echo "$PUB $ORIGIN" >> /etc/hosts
   [[ -f carrel-root.pw ]] || (umask 077; openssl rand -base64 24 | tr -d '\n' > carrel-root.pw)
   cat > cluster.json <<CL
 {
-  "site": "t",
+  "site": "$SITE",
   "storage": "local-lvm",
   "underlay_interface": "vmbr0",
-  "nodes": [{"name": "t1", "address": "$IP"}],
-  "exit_nodes": ["t1"],
-  "agent_nodes": ["t1"],
+  "nodes": [{"name": "$NODE", "address": "$IP"}],
+  "exit_nodes": ["$NODE"],
+  "agent_nodes": ["$NODE"],
   "pairing_listener": true,
   "public": {"address": "$PUB/24", "gateway": "198.18.99.1", "vlan": 100}
 }
@@ -117,11 +122,11 @@ CL
   cat > config.json <<CF
 {
   "origin": "https://$ORIGIN",
-  "domain": "t.carrel.test",
+  "domain": "$SITE.carrel.test",
   "database": "/var/lib/carrel/carrel.db",
-  "site": "t",
+  "site": "$SITE",
   "public_address": "$PUB",
-  "nodes": [{"name": "t1", "target": "t1"}]
+  "nodes": [{"name": "$NODE", "target": "$NODE"}]
 }
 CF
   head -1 /root/.ssh/authorized_keys > admin.pub
@@ -154,5 +159,12 @@ IN
 }
 
 down() { qm stop $VMID 2>/dev/null || true; qm destroy $VMID --purge 2>/dev/null || true; rm -f $AUTO; }
+
+purge() {
+  down
+  sed -i "/ $ORIGIN\$/d" /etc/hosts
+  rm -f /usr/local/share/ca-certificates/$CA.crt; update-ca-certificates --fresh >/dev/null
+  cd /root; rm -rf "${DIR:?}"
+}
 
 "$@"

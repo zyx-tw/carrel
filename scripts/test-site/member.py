@@ -17,8 +17,8 @@ import sys
 import urllib.parse
 import urllib.request
 
-ORIGIN = "https://carrel.t.carrel.test"
-DIR = "/root/testsite"
+ORIGIN = os.environ.get("ORIGIN", "https://carrel.t.carrel.test")
+DIR = os.environ.get("DIR", "/root/testsite")
 REDIRECT = "http://127.0.0.1:53682/cb"
 
 
