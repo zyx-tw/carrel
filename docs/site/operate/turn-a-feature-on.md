@@ -28,7 +28,7 @@ A minimal install runs the core alone. This page lists every optional feature an
 | [Service keys](service-keys.md), for environments and webhooks | `service_env_key` in `config.json` | Nothing |
 | [Control plane backup host](back-up-the-control-plane.md) | `backup_target` in the site file | A host outside the cluster that takes SSH |
 | [Agent certificates](connect-nodes.md#use-certificates-in-place-of-tokens) | `agent_identity` in the site file | A step-ca with a JWK provisioner |
-| [NetBox](../../operator-handbook.md#netbox-sync) | `netbox` in `config.json`, with `"enabled": true` | NetBox 4.5 or later |
+| [NetBox](netbox.md) | `netbox` in `config.json`, with `"enabled": true` | NetBox 4.5 or later |
 | [Telemetry](telemetry.md) | `telemetry_url` in `config.json` | An OTLP/HTTP collector |
 | [Lab SSH user CA](ssh-access.md#accept-certificates) | `ssh_user_ca` in `config.json` | A CA that signs your members' keys |
 | [Portal keys](ssh-access.md#fetch-keys-from-your-portal) | `portal_keys_url` and `portal_keys_token_file` in `config.json` | A portal that serves members' SSH keys |

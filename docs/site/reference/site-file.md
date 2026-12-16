@@ -57,7 +57,7 @@ names the script to run again when that alone is not enough.
 | `jump_exempt_sources` | Networks that many members share. The jump host never locks them out after wrong keys | `bootstrap-platform.py` |
 | `no_gateway` | `true` leaves out the HTTPS gateway. Also set it in `config.json` | `bootstrap-platform.py` |
 | `issuer_addresses` | Private addresses of your identity provider, which the control plane may reach. Port 443 unless you write `address:port` | `bootstrap-platform.py --firewall` |
-| `import_sources` | Addresses of the Proxmox VE hosts that the control plane may reach to [import machines](../../operator-handbook.md#import-sources) | `bootstrap-platform.py --firewall` |
+| `import_sources` | Addresses of the Proxmox VE hosts that the control plane may reach to [import machines](../operate/import-machines.md) | `bootstrap-platform.py --firewall` |
 | `ipv6` | `prefix`, `peer.endpoint` and `peer.public_key` of the WireGuard peer that routes it, and optionally `tenants` and `mtu` (1280 to 1420) | `install-network.py` |
 | `own_address` | Only on a private site: [its own public address](../../operator-handbook.md#serve-from-the-sites-own-address) | `install.sh` |
 | `pairing_listener` | `true` opens the port where private sites pair. It needs `public` and `agent_nodes` | `bootstrap-platform.py --firewall` |

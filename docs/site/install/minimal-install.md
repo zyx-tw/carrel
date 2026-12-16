@@ -159,7 +159,7 @@ snapshot before step 5.
 
 - One host has no spare: when it is off, the site is off.
 - Every optional feature is off. [Turn a feature on](../operate/turn-a-feature-on.md) has
-  the list, and [Install a site](../../operator-handbook.md#install-a-site) adds more hosts.
+  the list, and [Add a node](add-a-node.md) adds more hosts.
 
 ## Related
 
