@@ -1572,7 +1572,9 @@ cannot pass it while the app crash-loops. The webhook carries no payload carrel 
 the linked branch of the linked URL is ever built. carrel never clones, so the control plane never
 fetches a URL a member names. For a private repository the agent makes an ed25519 deploy key as
 the app user and reports its public half, which `app_get` shows for the member to add as a
-read-only deploy key. Push mode stays the default for GitHub and GitLab: it builds off the machine
+read-only deploy key. The agent syncs the key to the disk before it reports it. A key that does not
+load is made again, and `app_get` then carries `deploy_key_note` until the next release: the
+repository still has the old public half. Push mode stays the default for GitHub and GitLab: it builds off the machine
 and proves the source with OIDC.
 
 **Version 1 limits**: one app per machine port; one machine per app.

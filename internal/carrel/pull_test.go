@@ -87,6 +87,36 @@ func TestPullAppBuildsOnTheMachine(t *testing.T) {
 	if code, out := do(t, a, "POST", "/apps/v1/agent/next", token, nil); code != 200 || obj(out["release"])["sha"] != commit {
 		t.Fatalf("next release: %d %s", code, encoded(out))
 	}
+
+	// The same key again, as after an agent restart, is no news. Another key
+	// is: the repository has the old one, until a release shows it was read.
+	note := func(key string) string {
+		t.Helper()
+		if code, _ := do(t, a, "POST", "/apps/v1/agent/report", token, strings.NewReader(`{"deploy_key":"`+key+`"}`)); code != 200 {
+			t.Fatalf("key: %d", code)
+		}
+		got := obj(a.Call(ctx, "app_get", D{"app": "gitea"}, alice)["app"])
+		if got["deploy_key"] != key {
+			t.Fatalf("app_get: %s", encoded(got))
+		}
+		return str(got["deploy_key_note"])
+	}
+	if n := note(key); n != "" {
+		t.Fatalf("note for the same key: %s", n)
+	}
+	other := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBERERERERERERERERERERERERERERERERERERERERER carrel-gitea"
+	if n := note(other); !strings.Contains(n, "replace the old deploy key") {
+		t.Fatalf("no note for a new key: %q", n)
+	}
+	if n := note(other); n == "" {
+		t.Fatal("the note went away before a release")
+	}
+	if code, out := upload(token, commit); code != 200 {
+		t.Fatalf("upload: %d %s", code, encoded(out))
+	}
+	if n := note(other); n != "" {
+		t.Fatalf("note after a release: %s", n)
+	}
 }
 
 func TestPushAppTakesNoAgentUpload(t *testing.T) {

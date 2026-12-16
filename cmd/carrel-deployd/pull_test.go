@@ -234,3 +234,61 @@ func TestLoopAndBuilderRunTogether(t *testing.T) {
 		t.Fatalf("uploads %v after %d polls", carrel.uploads, carrel.polls)
 	}
 }
+
+// A power loss can leave the key file empty. The agent makes a key that
+// does not load again, and keeps one that loads.
+func TestDamagedDeployKeyIsMadeAgain(t *testing.T) {
+	for _, tool := range []string{"ssh-keygen", "sync"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip(tool + " not installed")
+		}
+	}
+	carrel := &fakeCarrel{}
+	server := httptest.NewServer(carrel)
+	defer server.Close()
+	root := filepath.Join(t.TempDir(), "app")
+	// Each call is an agent that just started.
+	report := func() string {
+		t.Helper()
+		a := &agent{cfg: config{Origin: server.URL, Token: "cdt_test", App: "site"}, root: root, http: server.Client()}
+		a.command = func(ctx context.Context, script string) *exec.Cmd {
+			return exec.CommandContext(ctx, "/bin/sh", "-c", script)
+		}
+		carrel.key = ""
+		a.ensureKey(context.Background())
+		if !a.keyShown || !strings.HasPrefix(carrel.key, "ssh-ed25519 ") {
+			t.Fatalf("no key reported: %q", carrel.key)
+		}
+		return carrel.key
+	}
+	path := filepath.Join(root, ".carrel", "deploy_key")
+	first := report()
+	if again := report(); again != first {
+		t.Fatalf("a good key was replaced: %s, then %s", first, again)
+	}
+	last := first
+	for name, content := range map[string][]byte{"empty": {}, "zeros": make([]byte, 399)} {
+		if err := os.WriteFile(path, content, 0600); err != nil {
+			t.Fatal(err)
+		}
+		// The public half of the lost key, as an older agent left it.
+		os.WriteFile(path+".pub", []byte(last+"\n"), 0600)
+		key := report()
+		if key == last {
+			t.Fatalf("%s: the old key was reported", name)
+		}
+		if again := report(); again != key {
+			t.Fatalf("%s: the new key was replaced", name)
+		}
+		if _, err := os.Stat(path + ".pub"); !os.IsNotExist(err) {
+			t.Fatalf("%s: the old public half is still beside the key", name)
+		}
+		if kept, err := os.ReadFile(path + ".damaged"); err != nil || len(kept) != len(content) {
+			t.Fatalf("%s: the damaged file was not kept: %v", name, err)
+		}
+		if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0600 {
+			t.Fatalf("%s: key mode: %v %v", name, info, err)
+		}
+		last = key
+	}
+}
