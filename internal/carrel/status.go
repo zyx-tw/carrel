@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -106,6 +107,13 @@ const (
 func (a *App) statusRoute(mux *http.ServeMux, p *Platform) {
 	cache := &statusCache{}
 	mux.HandleFunc("GET /status", func(w http.ResponseWriter, r *http.Request) {
+		// A browser gets the page (status_page.go); a program gets the numbers
+		// it always got.
+		w.Header().Set("Vary", "Accept")
+		if a.web != nil && strings.Contains(r.Header.Get("Accept"), "text/html") {
+			a.web.statusSite(w, r, p)
+			return
+		}
 		cache.mu.Lock()
 		defer cache.mu.Unlock()
 		ttl := statusTTL

@@ -624,6 +624,10 @@ func goldenScenario(g *goldenRun) {
 	call("operations", "operation_get", D{}, alice)
 
 	call("audit", "audit_list", D{}, alice)
+	call("status", "status_get", D{}, alice)
+	call("status", "incident_create", D{"title": "x", "started_at": "yesterday", "happened": "x", "impact": "x"}, admin)
+	call("status", "incident_update", D{"incident_id": "none", "cause": "x"}, admin)
+	call("status", "incident_delete", D{"incident_id": "none"}, admin)
 	call("errors", "error_list", D{}, admin)
 	call("errors", "error_get", D{"error_id": strings.Repeat("0", 32)}, admin)
 	call("keys", "ssh_key_delete", D{"ssh_key_id": added["id"]}, alice)

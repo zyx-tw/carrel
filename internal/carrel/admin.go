@@ -172,6 +172,10 @@ func (e *Execution) Admin(tool string, a, w D) D {
 		return e.orgClaimCreate(a)
 	case "org_report_approve":
 		return e.orgReportApprove(a)
+	case "incident_create", "incident_update":
+		return e.incidentSave(a)
+	case "incident_delete":
+		return e.incidentDelete(a)
 	case "upgrade_get":
 		return e.upgradeGet()
 	case "upgrade_update":

@@ -183,6 +183,7 @@ func main() {
 	platform := carrel.NewPlatform(store, backend, cfg)
 	platform.CheckReachability()
 	platform.Telemetry = telemetry
+	platform.StartHealth()
 	if *trustHost != "" {
 		host, fingerprint, _ := strings.Cut(*trustHost, "=")
 		result, err := platform.TrustServiceHostKey(host, fingerprint)

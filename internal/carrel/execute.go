@@ -114,6 +114,8 @@ func (e *Execution) Dispatch(tool string, a, w D) (D, any) {
 			return D{"capacity": e.Capacity(nil, true, e.siteFor(nil, a))}, nil
 		}
 		return D{"capacity": e.Capacity(nil, true, e.P.home())}, nil
+	case "status_get":
+		return e.statusGet(w), nil
 	case "skill_list":
 		return e.skillsList(), nil
 	case "skill_get":
