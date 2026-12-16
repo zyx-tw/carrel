@@ -5,8 +5,7 @@ on:
     branches: [main]
   # release-please.yml dispatches this workflow on the release pull request.
   workflow_dispatch:
-# The jobs run side by side, so the slowest one sets the time. Each keeps its own
-# build cache: setup-go keeps one for all, and the first job to end fills it.
+# The jobs run side by side, so the slowest one sets the time.
 jobs:
   # A push to main skips what its pull request passed on the same files.
   passed:
@@ -21,17 +20,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v6
+      - uses: ./.github/actions/go
         with:
-          go-version: "1.27.1"
-          cache: false
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-          key: go-1.27.1-lint-${{ hashFiles('go.sum') }}
-          restore-keys: go-1.27.1-lint-
+          job: lint
       - run: test -z "$(gofmt -l cmd internal plugins)"
       - run: go vet ./...
   test:
@@ -40,17 +31,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v6
+      - uses: ./.github/actions/go
         with:
-          go-version: "1.27.1"
-          cache: false
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-          key: go-1.27.1-test-${{ hashFiles('go.sum') }}
-          restore-keys: go-1.27.1-test-
+          job: test
       - run: go test ./... -count=1
   # The control plane calls nodes in parallel goroutines: race-check it on every pull request (#1130).
   # Its tests run one after another, so each shard takes every sixth one on a runner of its own.
@@ -64,17 +47,9 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v6
+      - uses: ./.github/actions/go
         with:
-          go-version: "1.27.1"
-          cache: false
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-          key: go-1.27.1-race-${{ hashFiles('go.sum') }}
-          restore-keys: go-1.27.1-race-
+          job: race
       - run: scripts/race-shard.sh ${{ matrix.shard }} ${{ strategy.job-total }}
   # The race detector doubles the test time: pull requests run it on the two packages that
   # need it most, and every push to main runs it on the others, which no pull request did.
@@ -83,17 +58,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v6
+      - uses: ./.github/actions/go
         with:
-          go-version: "1.27.1"
-          cache: false
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-          key: go-1.27.1-race-rest-${{ hashFiles('go.sum') }}
-          restore-keys: go-1.27.1-race-rest-
+          job: race-rest
       - run: go list ./... | grep -vE '/(internal/carrel|cmd/carrel-deployd)$' | xargs go test -race -count=1
   agents:
     needs: passed
@@ -101,17 +68,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v6
+      - uses: ./.github/actions/go
         with:
-          go-version: "1.27.1"
-          cache: false
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-          key: go-1.27.1-agents-${{ hashFiles('go.sum') }}
-          restore-keys: go-1.27.1-agents-
+          job: agents
       # The agent runs goroutines as root on members' machines: race-check it on every pull request.
       - run: go test -race -count=1 ./cmd/carrel-deployd/
       # The latest release's agent against this control plane (#561).
@@ -139,17 +98,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v6
+      - uses: ./.github/actions/go
         with:
-          go-version: "1.27.1"
-          cache: false
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-          key: go-1.27.1-build-${{ hashFiles('go.sum') }}
-          restore-keys: go-1.27.1-build-
+          job: build
       - run: CGO_ENABLED=0 go build -trimpath -o dist/carrel ./cmd/carrel
       - run: CGO_ENABLED=0 go build -trimpath -o dist/carrel-deployd ./cmd/carrel-deployd
       - run: CGO_ENABLED=0 go build -trimpath -o dist/carrel-entry ./cmd/carrel-entry

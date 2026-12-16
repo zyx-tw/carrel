@@ -1,0 +1,32 @@
+# Go and the build cache of one job. setup-go keeps one cache for every job, and the first job to
+# end fills it: a race build then starts from nothing. Only main saves (about 300 MB for each job):
+# a pull request's own copies would push main's out of the repository's 10 GB.
+name: go
+description: Go with a build cache for each job
+inputs:
+  job:
+    description: Names the cache
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v6
+      with:
+        go-version: "1.27.1"
+        cache: false
+    - if: github.ref == 'refs/heads/main'
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: go-1.27.1-${{ inputs.job }}-${{ hashFiles('go.sum') }}
+        restore-keys: go-1.27.1-${{ inputs.job }}-
+    - if: github.ref != 'refs/heads/main'
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: go-1.27.1-${{ inputs.job }}-${{ hashFiles('go.sum') }}
+        restore-keys: go-1.27.1-${{ inputs.job }}-
