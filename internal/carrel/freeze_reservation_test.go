@@ -117,7 +117,7 @@ func TestAlreadyDeletedFreezeRetryReleasesItsReservation(t *testing.T) {
 	p, b, _ := freezeSite(t)
 	saved := pluginPatience
 	pluginPatience = 20 * time.Millisecond
-	t.Cleanup(func() { pluginPatience = saved })
+	restoreAfterClose(t, p, func() { pluginPatience = saved })
 	intercept(b, func(r D) (any, error, bool) {
 		if r["op"] == "freeze" {
 			return nil, errUnreachable, true
@@ -238,7 +238,7 @@ func TestFreezeRetryKeepsOneReservation(t *testing.T) {
 	p, b, _ := freezeSite(t)
 	saved := pluginPatience
 	pluginPatience = 20 * time.Millisecond
-	t.Cleanup(func() { pluginPatience = saved })
+	restoreAfterClose(t, p, func() { pluginPatience = saved })
 	fail := true
 	intercept(b, func(r D) (any, error, bool) {
 		if r["op"] == "freeze" && fail {

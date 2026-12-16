@@ -334,7 +334,7 @@ func goldenSnapshotPlugin(t *testing.T, p *Platform) {
 	t.Helper()
 	saved, recheck := pluginPoll, pluginRecheck
 	pluginPoll, pluginRecheck = 5*time.Millisecond, 0.05
-	t.Cleanup(func() { pluginPoll, pluginRecheck = saved, recheck })
+	restoreAfterClose(t, p, func() { pluginPoll, pluginRecheck = saved, recheck })
 	for _, n := range p.Config.Nodes {
 		p.Hub.Hello(n.Name, "golden", AgentProtocol, "golden", []PluginInfo{snapshotPluginInfo()})
 		p.Hub.Heartbeat(n.Name, "golden", uint64(time.Now().UnixNano()), nil)

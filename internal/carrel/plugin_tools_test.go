@@ -108,7 +108,7 @@ func withPlugin(t *testing.T, p *Platform, b *fakeBackend) *fakePlugins {
 	f := &fakePlugins{ops: map[string]D{}, gets: map[string]int{}}
 	b.call = f.call
 	pluginPoll, pluginRecheck = 5*time.Millisecond, 0.05
-	t.Cleanup(func() { pluginPoll, pluginRecheck = 2*time.Second, 10 })
+	restoreAfterClose(t, p, func() { pluginPoll, pluginRecheck = 2*time.Second, 10 })
 	reportPlugins(p, testPlugin())
 	return f
 }
@@ -416,13 +416,12 @@ func TestABadPluginOperationIsLeftOutWithAReason(t *testing.T) {
 func TestAMemberCannotCancelAnAdminPluginOperation(t *testing.T) {
 	p, b := fixture(t)
 	withPlugin(t, p, b)
-	reportPlugins(p, nil)
-	runQueue(p)
-	// Registered while no node reports it, then queued while it waits.
-	reportPlugins(p, testPlugin())
 	r := p.Execute(context.Background(), "backup_prune", D{"keep": 2, "wait_seconds": 0}, person("alice", true))
 	id := str(obj(r["operation"])["id"])
+	// The queue starts once no node reports the plugin, so the operation can
+	// only wait: one that ran could no longer be cancelled (#1802).
 	reportPlugins(p, nil)
+	runQueue(p)
 	if code := str(failure(member(p, "operation_cancel", D{"operation_id": id}))["code"]); code != "forbidden" {
 		t.Fatalf("member cancel: %s", code)
 	}
@@ -438,7 +437,7 @@ func TestARefusalAfterALostStartKeepsTheKey(t *testing.T) {
 	p, b := fixture(t)
 	f := withPlugin(t, p, b)
 	pluginPatience = time.Hour
-	t.Cleanup(func() { pluginPatience = 10 * time.Minute })
+	restoreAfterClose(t, p, func() { pluginPatience = 10 * time.Minute })
 	runQueue(p)
 	seedMachine(p, "web", 10100)
 	var calls int

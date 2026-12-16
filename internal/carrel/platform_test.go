@@ -88,6 +88,14 @@ func fixture(t *testing.T) (*Platform, *fakeBackend) {
 	t.Cleanup(func() { p.Close(); s.DB.Close() })
 	return p, b
 }
+
+// restoreAfterClose puts back package variables that operations read. The last
+// cleanup runs first, so without Close here the restore would run while the
+// queue of fixture's platform still does (#1802).
+func restoreAfterClose(t *testing.T, p *Platform, restore func()) {
+	t.Helper()
+	t.Cleanup(func() { p.Close(); restore() })
+}
 func assertOK(t *testing.T, r D) {
 	t.Helper()
 	if !boolean(r["ok"]) {
