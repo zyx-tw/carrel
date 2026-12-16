@@ -67,7 +67,7 @@ names the script to run again when that alone is not enough.
 | Key | What it is |
 | --- | --- |
 | `agent_nodes` | Nodes that connect to the control plane themselves, and not over SSH. Plugins need it |
-| `agent_identity` | [Certificates](../../operator-handbook.md#certificate-sign-in) for those nodes, in place of tokens |
+| `agent_identity` | [Certificates](../operate/connect-nodes.md#use-certificates-in-place-of-tokens) for those nodes, in place of tokens |
 | `plugins` | [Plugins](../operate/install-plugins.md): `name`, `version`, `url`, `sha256`, and optionally `network`, `env_file`, `memory_max`, `cpu_quota` and `tasks_max` |
 | `fetch` | `true` makes the container for [image import](../operate/image-import.md). Also set it in `config.json` |
 | `backup_target` | [The host for backups](../operate/back-up-the-control-plane.md) of the control plane: `address`, `port` and `host_key` |

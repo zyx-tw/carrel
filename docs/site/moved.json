@@ -24,5 +24,15 @@
   "member-guide#events": "use/automate#read-events-as-a-stream",
   "operator-handbook#turn-a-feature-on": "operate/turn-a-feature-on",
   "operator-handbook#service-environment-key": "operate/service-keys",
-  "operator-handbook#service-host-keys": "operate/service-keys#if-it-fails"
+  "operator-handbook#service-host-keys": "operate/service-keys#if-it-fails",
+  "operator-handbook#certificate-sign-in": "operate/connect-nodes#use-certificates-in-place-of-tokens",
+  "operator-handbook#identity-provider": "operate/identity-provider",
+  "operator-handbook#keys-from-the-portal": "operate/ssh-access#fetch-keys-from-your-portal",
+  "operator-handbook#how-fast-access-ends": "operate/ssh-access#how-fast-access-ends",
+  "operator-handbook#lab-ssh-ca": "operate/ssh-access#accept-certificates",
+  "operator-handbook#telemetry": "operate/telemetry",
+  "operator-handbook#signals": "operate/telemetry#what-carrel-sends",
+  "operator-handbook#from-an-error-id-to-its-cause": "operate/telemetry#find-the-cause-of-an-error",
+  "operator-handbook#status-page-and-incident-notes": "operate/telemetry#tell-members-about-an-outage",
+  "operator-handbook#alerts-worth-having": "operate/telemetry#alerts"
 }
