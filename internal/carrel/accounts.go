@@ -46,8 +46,9 @@ const (
 	pendingAccountTTL = 24 * 3600
 )
 
-// Account states. invited has no passkey yet; pending signed up and waits
-// for an admin; revoked may not sign in; rejected keeps the name taken.
+// Account states. invited has no passkey and no password yet; revoked may not
+// sign in; rejected keeps the name taken. pending is a sign-up waiting for an
+// admin: sign-up is gone, so only a site from before has such rows.
 const (
 	accountInvited  = "invited"
 	accountPending  = "pending"
@@ -813,14 +814,14 @@ func (e *Execution) accountTool(tool string, a, w D) D {
 	if acct == nil {
 		fail("not_found", "No account has that username", D{"recovery": "use_account_list"})
 	}
-	// approve lets in a pending sign-up or a revoked account; one that never
-	// set up a passkey goes back to waiting for its invitation.
+	// approve lets in a revoked account or an old pending sign-up; a revoked one
+	// with no passkey and no password goes back to waiting for its invitation.
 	from, to := map[string][]string{
 		"account_approve": {accountPending, accountRevoked},
 		"account_reject":  {accountPending},
 		"account_revoke":  {accountActive, accountInvited, accountPending},
 	}[tool], map[string]string{"account_approve": accountActive, "account_reject": accountRejected, "account_revoke": accountRevoked}[tool]
-	if tool == "account_approve" && acct["state"] == accountRevoked && len((account{acct}).WebAuthnCredentials()) == 0 {
+	if tool == "account_approve" && acct["state"] == accountRevoked && len((account{acct}).WebAuthnCredentials()) == 0 && str(acct["password"]) == "" {
 		to = accountInvited
 	}
 	state := str(acct["state"])

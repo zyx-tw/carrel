@@ -2455,32 +2455,6 @@
         }
       }
     },
-    "/accounts/signup": {
-      "get": {
-        "x-carrel-audience": "public",
-        "summary": "The sign-up page: a username and a passkey make an account an admin approves. Open once the site has an admin. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys.",
-        "responses": {
-          "200": {
-            "description": "The page"
-          }
-        }
-      },
-      "post": {
-        "x-carrel-audience": "public",
-        "summary": "A sign-up step from that page, as JSON: options first, then the passkey; the account waits for an admin. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys.",
-        "responses": {
-          "200": {
-            "description": "Options, or a message"
-          },
-          "400": {
-            "description": "A message to show"
-          },
-          "403": {
-            "description": "Another origin, or not JSON"
-          }
-        }
-      }
-    },
     "/accounts/invite": {
       "get": {
         "x-carrel-audience": "public",

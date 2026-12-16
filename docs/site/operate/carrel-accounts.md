@@ -46,8 +46,8 @@ Ask for `account_list`. The new account has `"state": "active"`.
 Your agent calls `account_revoke`. Sign-in stops, and so do the person's sessions and agents at their next
 call. Their machines keep running: `tenant_suspend` stops those.
 
-`account_approve` lets the person in again with the same passkey. When `state` in its answer is
-`invited`, the account has no passkey: send a new link, as in step 1.
+`account_approve` lets the person in again with the same passkey or password. When `state` in its
+answer is `invited`, the account has neither: send a new link, as in step 1.
 
 ## Somebody lost their passkey or password
 
