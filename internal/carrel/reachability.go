@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -41,8 +42,8 @@ func attemptReach(p *Platform, op D) (out D) {
 	_ = attemptLogged("reachability", func() {
 		ctx, cancel := context.WithTimeout(p.ctx, time.Duration(reachTries)*(reachGap+5*time.Second))
 		defer cancel()
-		if boolean(g["own_address"]) {
-			out = reachOwn(ctx, kind, g)
+		if boolean(g["own_address"]) || strings.HasPrefix(str(g["id"]), "own-") {
+			out = reachOwn(ctx, p, kind, integer(op["tenant_n"]), g)
 			return
 		}
 		out = p.reach(ctx, kind, g)
@@ -59,18 +60,45 @@ func defaultReach(ctx context.Context, kind string, g D) D {
 	return reachDomain(ctx, g)
 }
 
-// reachOwn connects to an entry on a site's own address (#1745), and only to
-// the address carrel verified: an entry it merely recorded names any host,
-// and the name's DNS could lead anywhere by now.
-func reachOwn(ctx context.Context, kind string, g D) D {
-	if g["state"] != "ready" {
-		return D{"state": "not_checked", "saw": "carrel opens nothing here, or the site's node has not confirmed it yet"}
+// reachOwn connects to an entry on a site's own address (#1745), once the
+// site's node has confirmed it, and only to the address carrel verified: an
+// entry carrel merely recorded names any host, and the name's DNS could lead
+// anywhere by now.
+func reachOwn(ctx context.Context, p *Platform, kind string, n int, g D) D {
+	e := p.execution(ctx)
+	current := func() D {
+		if kind == "port" {
+			for _, x := range e.ownEntries(n) {
+				if x.ID == str(g["id"]) && x.Served {
+					return e.publicOwnEntry(x, n)
+				}
+			}
+			return nil
+		}
+		for _, x := range e.ownNames(n) {
+			if x.Name == str(g["name"]) {
+				return e.publicOwnName(x)
+			}
+		}
+		return nil
 	}
-	address := str(g["address"])
+	now := current()
+	if now == nil {
+		return D{"state": "not_checked", "saw": "carrel only records this entry: it opens nothing there"}
+	}
+	for i := 0; now["state"] != "ready"; i++ {
+		if i == reachTries || !sleep(ctx, reachGap) {
+			return D{"state": "pending", "saw": "the site's node has not confirmed it yet", "fix": "Nothing to fix while the site is online: port_list and domain_list show ready once its node serves it"}
+		}
+		if now = current(); now == nil {
+			return D{"state": "not_checked", "saw": "the entry was removed"}
+		}
+	}
+	address := str(now["address"])
 	if kind == "port" {
-		return reachPort(ctx, address, integer(g["public_port"]), str(g["proto"]), integer(g["port"]))
+		return reachPort(ctx, address, integer(now["public_port"]), str(now["proto"]), integer(now["port"]))
 	}
-	name := str(g["name"])
+	name := str(now["name"])
 	var err error
 	for range reachTries {
 		dialer := &tls.Dialer{NetDialer: &net.Dialer{Timeout: reachDial}, Config: &tls.Config{ServerName: name, MinVersion: tls.VersionTLS12}}

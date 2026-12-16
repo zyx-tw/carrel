@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const ownTestAddress = "203.0.112.20"
@@ -352,5 +353,41 @@ func TestOnlyARevokedSitesAgentIsToldSo(t *testing.T) {
 	h.ServeHTTP(w, claimRequest(node, nil))
 	if strings.Contains(w.Body.String(), "site_revoked") {
 		t.Fatal("told without a certificate")
+	}
+}
+
+// The check after a publish waits for the site's node, then asks the
+// verified address; an entry carrel only recorded is never dialed (#1745).
+func TestReachOwnWaitsForTheNode(t *testing.T) {
+	tries, gap := reachTries, reachGap
+	reachTries, reachGap = 2, time.Millisecond
+	t.Cleanup(func() { reachTries, reachGap = tries, gap })
+	f := newOwnFixture(t)
+	f.report(D{"address": ownTestAddress, "serving": true})
+	ctx, alice := context.Background(), person("alice", false)
+	served := opPort(f.app.Call(ctx, "port_create", D{"machine": "home", "port": 80, "proto": "udp", "public_port": 8080, "address": ownTestAddress}, alice))
+	recorded := opPort(f.app.Call(ctx, "port_create", D{"machine": "home", "port": 80, "proto": "tcp", "public_port": 8080, "address": "203.0.112.77"}, alice))
+	if got := reachOwn(ctx, f.p, "port", f.alice, served); got["state"] != "pending" {
+		t.Fatal(got)
+	}
+	if got := reachOwn(ctx, f.p, "port", f.alice, recorded); got["state"] != "not_checked" {
+		t.Fatal(got)
+	}
+	f.report(D{"address": ownTestAddress, "serving": true, "ports": []any{served["id"]}})
+	if got := reachOwn(ctx, f.p, "port", f.alice, served); got["state"] != "not_checked" || !strings.Contains(str(got["saw"]), "UDP") {
+		t.Fatal(got)
+	}
+}
+
+// The test site's own public range is accepted end to end, not only when
+// the node reports it.
+func TestAPortOpensOnTheTestSitesRange(t *testing.T) {
+	f := newOwnFixture(t)
+	f.p.Config.PublicAddress = "198.18.99.10"
+	f.p.ownProbe = func(context.Context, string, string) error { return nil }
+	f.report(D{"address": "198.18.99.20", "serving": true})
+	out := f.app.Call(context.Background(), "port_create", D{"machine": "home", "port": 80, "proto": "tcp", "public_port": 8080, "address": "198.18.99.20"}, person("alice", false))
+	if opPort(out)["address"] != "198.18.99.20" {
+		t.Fatal(string(encoded(out)))
 	}
 }

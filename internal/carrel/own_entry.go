@@ -49,12 +49,16 @@ func (e *Execution) ownEntryOpen(a, t D) D {
 	if !e.P.siteOf(m).ownerPlaced() {
 		fail("invalid", "address is for a machine on your private site; a lab machine's port is on the lab's address", D{"recovery": "revise_request"})
 	}
-	address := e.checkOwnAddress(str(a["address"]))
+	address := str(a["address"])
+	served := e.requireOwnAddress(n, m, address)
+	if !served {
+		// The site's own address was checked when its node reported it.
+		address = e.checkOwnAddress(address)
+	}
 	port, public, proto := integer(a["port"]), integer(a["public_port"]), str(a["proto"])
 	if port < 1 || port > 65535 || public < 1 || public > 65535 || (proto != "tcp" && proto != "udp") {
 		fail("invalid", "Give ports from 1 to 65535 and tcp or udp", D{"recovery": "revise_request"})
 	}
-	served := e.requireOwnAddress(n, m, address)
 	if served && ownPortReserved(public) {
 		fail("invalid", fmt.Sprintf("Port %d belongs to the site's host (SSH, the Proxmox page, HTTPS names); choose another public_port", public), D{"recovery": "revise_request"})
 	}
