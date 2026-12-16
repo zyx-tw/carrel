@@ -146,14 +146,14 @@ func newAccount(tx *Store, sub, name, state string, admin bool) account {
 }
 
 // endAccountTokens drops every token of an account and its pending
-// invitations: after a revoke, or when a new passkey replaces the old.
+// invitations: after a revoke, or when a used link replaces the old sign-in.
 func endAccountTokens(tx *Store, sub string) {
 	tx.Exec("DELETE FROM oauth WHERE kind IN ('local_access','local_refresh','local_code','account_invite','op_access','op_refresh','op_session','op_consent') AND json_extract(data,'$.sub')=?", sub)
 }
 
 // inviteAccount gives an account a one-time link to set up a passkey,
 // creating the account when the name is new. A new link replaces the old one
-// and, once used, the passkeys the account had.
+// and, once used, the passkeys and the password the account had.
 func inviteAccount(tx *Store, origin, name string, admin bool) D {
 	a := accountByName(tx, name)
 	if a == nil {
@@ -693,8 +693,9 @@ func (l *localIssuer) invited(token string) D {
 	return accountGet(l.store, str(i["sub"]))
 }
 
-// invite sets up the passkey an invitation was for. It replaces any passkey
-// the account had and activates it, unless an admin revoked it.
+// invite sets up the passkey or the password an invitation was for. It
+// replaces every passkey and password the account had and activates it,
+// unless an admin revoked it.
 func (l *localIssuer) invite(r *http.Request, body D) D {
 	token := str(body["token"])
 	a := l.invited(token)
@@ -717,7 +718,8 @@ func (l *localIssuer) invite(r *http.Request, body D) D {
 				a["admin"] = true
 			}
 			endAccountTokens(tx, str(a["sub"]))
-			a["password"] = hash
+			// The link replaces every way in, so a lost device's passkey goes too.
+			a["password"], a["passkeys"] = hash, "[]"
 			if a["state"] != accountRevoked {
 				a["state"] = accountActive
 			}
@@ -745,6 +747,7 @@ func (l *localIssuer) invite(r *http.Request, body D) D {
 		}
 		endAccountTokens(tx, str(a["sub"]))
 		account{a}.setCredentials([]webauthn.Credential{*cred})
+		delete(a, "password")
 		if a["state"] != accountRevoked {
 			a["state"] = accountActive
 		}

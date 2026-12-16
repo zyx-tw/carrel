@@ -351,3 +351,54 @@ func TestAnInviteGivesAdminOnlyWhenUsed(t *testing.T) {
 		t.Fatalf("the sign-up kept its hold: %v", eve)
 	}
 }
+
+// A used link replaces every way in: the passkey of a lost device stops when
+// the person sets a password, and a lost password stops when they set a
+// passkey (#1804).
+func TestAUsedLinkClearsTheOtherWayToSignIn(t *testing.T) {
+	const password = "correct horse battery"
+	app := accountsApp(t)
+	link := func() D {
+		r, err := InviteAccount(app.Platform.Store, app.Platform.Config, "alice", false)
+		must(err)
+		_, token, _ := strings.Cut(str(r["invite_url"]), "#")
+		return D{"token": token}
+	}
+	setPasskey := func(device *authenticator) {
+		t.Helper()
+		if code, out := passkeyKeeping(t, app, "/accounts/invite", D{}, link(), device.create); code != 200 {
+			t.Fatalf("set a passkey: %d %v", code, out)
+		}
+	}
+	withPassword := func() (int, D) {
+		w := requestApp(app, "GET", "/signin", "", map[string]string{"Host": "carrel.test"})
+		to, _ := url.Parse(w.Header().Get("Location"))
+		return postJSON(app, "/accounts/signin", D{"query": to.RawQuery, "username": "alice", "password": password}, "")
+	}
+
+	lost := newAuthenticator()
+	setPasskey(lost)
+	// A link nobody used yet changes nothing.
+	next := link()
+	if code, out, _ := accountSignIn(t, app, lost); code != 200 {
+		t.Fatalf("the passkey before the link is used: %d %v", code, out)
+	}
+	if code, out := postJSON(app, "/accounts/invite", merge(next, D{"password": password}), ""); code != 200 {
+		t.Fatalf("set a password: %d %v", code, out)
+	}
+	if code, out, cookie := accountSignIn(t, app, lost); code != 400 || str(out["message"]) != "That passkey is not for an account here." || cookie != "" {
+		t.Fatalf("the old passkey after a new password: %d %v", code, out)
+	}
+	if code, out := withPassword(); code != 200 {
+		t.Fatalf("the new password: %d %v", code, out)
+	}
+
+	found := newAuthenticator()
+	setPasskey(found)
+	if code, out := withPassword(); code != 400 || str(out["message"]) != "The username or password is wrong." {
+		t.Fatalf("the old password after a new passkey: %d %v", code, out)
+	}
+	if code, out, _ := accountSignIn(t, app, found); code != 200 {
+		t.Fatalf("the new passkey: %d %v", code, out)
+	}
+}
