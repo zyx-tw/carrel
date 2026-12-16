@@ -169,21 +169,9 @@ work. The machine's `/etc/ssh/principals/<login user>` lists who may log in with
 one Keycloak username per line; Carrel writes it at creation and will manage it later, so edit it
 knowing a later Carrel change may rewrite it.
 
-## Shared machines in a group tenant
+## Requests, previews and operations
 
-A machine trusts only its creator's key at first. To let every member of the tenant in, the owner
-installs carrel-keys once over SSH:
-
-```sh
-f=$(mktemp) && curl -fsSL https://carrel.winlab.tw/apps/v1/keys/install.sh -o "$f" && sudo sh "$f"; rm -f "$f"
-```
-
-Every minute the machine pulls the keys saved in its tenant with `ssh_key_create`. sshd accepts them
-for `user`, after the key files it already reads. A key removed with `ssh_key_delete` stops working
-within a minute, unless it is also in `~/.ssh/authorized_keys`: the keys a machine got at creation
-live there, and only the owner removes them. Each line names the member who saved it. Pass `--user NAME` for another login user, and `--remove` to
-uninstall. Installing it means trusting Carrel with the machine's logins: a key saved in the tenant
-gets in.
+The pages under [Use Carrel](site/overview.md) have the tasks. This is how the tools behave.
 
 Results are short by default, because each one goes to a model. `detail=full` returns the rest, and
 each tool's description says what that is.
@@ -210,10 +198,6 @@ Each machine's SSH occupies one of 10 tenant public ports, so eight machines lea
 additional TCP/UDP publications. A machine created with `public_ssh=false` takes no port: it is
 reached through the platform jump host (`ssh -J jump@carrel.winlab.tw user@<address>`, and the
 returned `ssh_config` sets `ProxyJump`), so a tenant can have more machines than ports. Tenant HTTPS domains use the gateway without consuming these ports.
-`vip_create(name="api", machines=["cp1", "cp2", "cp3"])` keeps a virtual address (`.251` to `.254`
-of the tenant network) that those machines may hold, for keepalived or kube-vip. Use unicast peers:
-VRRP multicast is dropped. `port_create(vip="api", ...)` and `domain_create(vip="api", ...)` publish the
-address instead of one machine, so the public entry follows whichever machine holds it.
 `domain_create(sub="*")` is a catch-all: every single-label name under the tenant without a domain of
 its own goes to one machine and port, so an ingress controller can route by Host. It counts as one
 domain. The gateway ends TLS and forwards plain HTTP with the original `Host` header,
@@ -251,12 +235,6 @@ VLAN, gateway or proxy selection is needed. The result includes SSH commands, co
 public endpoints. `verification: routing_configured` means routing and TLS setup succeeded;
 the agent must still test the actual application from its intended client.
 
-`network_access=restricted` accepts declared connections, public port/domain grants and platform
-access. Internet egress remains available. It filters the primary NIC only: private experiment
-NICs stay unfiltered, so any machine the member attaches to the same private network reaches it
-there. The compatible default, `tenant`, allows traffic within the tenant.
-Choose `restricted` explicitly when only designated callers should reach a service.
-
 For an existing database, submit the authorized ingress change together with its allowed caller:
 
 ```json
@@ -287,7 +265,6 @@ and deduplicate tenant-scoped idempotency keys. Approval rechecks expiry and cur
 
 HTTPS certificate preparation uses a durable stage outside the infrastructure writer, allowing
 unrelated work during DNS propagation. Changes to the same machine remain ordered.
-
 
 For creation, pass your **public** key inline or save it with `ssh_key_create`. Only actual creation
 returns allocated identifiers and the public SSH command. VM user: `user`; CT user: `root`.
@@ -351,14 +328,6 @@ available for owner diagnosis; a deployment follows its chosen failure policy.
 CTs do not support `packages`, `runcmd`, `health_checks` or nested virtualization; configure their
 applications over SSH after creation, or choose a VM for automatic application setup and checks.
 
-Private networks default to `mode=managed`: an RFC1918 /24 or /25, fixed DHCP leases, MTU 1450,
-and no default gateway or DNS override. DHCP runs in a separate unrouted namespace per network;
-private bridge traffic cannot enter the host. New VM images auto-configure matching private NICs;
-CT addresses are applied through Proxmox. Existing raw networks retain their behavior. Select
-`mode=raw_l2` for experiments that manage their own addressing/DHCP, such as Mininet.
-These topology tools are for routing experiments; ordinary app-to-database connections use the
-deployment specification above.
-
 CPU/RAM admission counts every allocated Carrel machine, including stopped machines. Deleting or shrinking CPU/RAM while stopped releases the corresponding reservation only after the
 hypervisor confirms the change.
 Tenant quota remains an upper limit, not pre-reserved capacity for uncreated VMs. vCPU is shared,
@@ -384,59 +353,6 @@ storage is above the admission ceiling. `capacity_get` reports the storage water
 does not measure snapshot bytes, so there each snapshot counts at the size of its disk.
 Accounting sample failure does not release quota charges. Rollback can briefly stop a VM, restores
 its previous power state, and waits for readiness if it was running. It is still a disk-only rollback.
-
-## Freeze a machine you do not need now
-
-`machine_freeze` parks a **stopped** machine: carrel backs it up to the site's backup storage and only
-then removes the machine from the cluster. On a Proxmox Backup Server it first waits until the server
-has verified the backup. A failed or unverified backup leaves the machine as it was. A frozen machine appears in `machine_list` with `state=frozen`; it frees `vcpu`,
-`memory_mb`, `disk_gb` and `machines`, keeps its name, internal address, domains, ports and peers, and
-charges its configured disk size to `frozen_gb` (default 200 GiB, like `disk_gb`; `quota_request` raises
-it) and its address to `ips`. `machine_thaw` restores it with the same name and address; it needs the
-normal quota, like `machine_create`, and fails with `quota_exceeded` when it is short. The machine comes
-back stopped. `machine_delete` on a frozen machine deletes its backup.
-
-Freeze is refused while the machine runs, has disk snapshots (delete them first; they are not in the
-backup) or holds a bound public IP, a fixed public port or a special domain. Release those first; they
-are shared and scarce. The backup is the only copy: freezing is not an off-site backup.
-
-Admins set this up by hand; carrel does not manage the backup storage. Any PVE storage that holds
-backups works. With a Proxmox Backup Server, add the datastore to Proxmox VE as a PBS storage (use a
-namespace of its own for frozen machines) and turn on **Verify New Snapshots** for the datastore: a
-machine is removed only after PBS reports its backup verified, so without it every freeze fails and the
-machine stays. A storage of any other type (a directory, NFS) verifies no backup: there the machine is
-removed once the backup task ended well and the backup is on the storage with a size, so nothing has
-read the backup back. On a cluster of more than one node the storage must be shared, since a thaw runs
-on any node. Then install the freeze plugin on every node ("The freeze plugin" in
-[`operator-handbook.md`](operator-handbook.md)); its environment names the storage and the wait for the
-verification. `/etc/carrel/config.json` keeps two settings:
-
-```json
-{ "freeze_release": ["public_ips", "special_ports", "special_domains"], "frozen_total_gb": 100 }
-```
-
-`freeze_release` is optional and lists what a machine must have released first (these three by default).
-`frozen_total_gb` caps the frozen disk space across every tenant. carrel marks each backup protected once
-PBS has verified it, so PBS prune jobs skip it from then on; still keep prune jobs off the frozen
-namespace, and never delete its backups by hand: `machine_delete` and `machine_thaw` remove them.
-The PBS account that PVE signs in with needs `Datastore.Prune` on the datastore (for example the role
-`DatastorePowerUser`) as well, or the removal fails and the backup is kept.
-
-The cluster may also run scheduled backups of the same machines, into this storage or another. carrel
-tells its own backups apart by their notes (`carrel-freeze <site> <run>`) and never reads, reuses, counts or
-removes any other: scheduled backups of a frozen machine stay as they are, outside `frozen_gb`, and
-follow the retention of their job. A freeze always takes a backup of its own of the stopped machine. The
-plugin turns off start-at-boot before the backup and checks again, once PBS has verified it, that the
-machine has not been started or changed since (any start PVE logs counts); a machine that ran in between
-keeps running and the backup is removed. A freeze whose plugin could not be asked how it went is retried
-under the same run, so the retry finds the backup it made. If the removal of the machine fails after the
-backup, the backup is kept as the only whole copy, the machine names it, and an admin decides. Power,
-resize and delete requests for the machine wait while a freeze or a thaw runs.
-
-A freeze or a thaw copies for minutes to hours without holding carrel's writer lock, so other tenants'
-requests go on. A thaw that is cut off is finished by retrying it (`operation_retry`), on the node where it
-began; `machine_delete` of that machine discards the half-restored one first.
-While no node reports the freeze plugin as supported, `machine_freeze` fails with `unsupported` and `catalog_get` lists `machine_freeze` under the site's `features.unavailable` with the plugin's reason, such as a missing storage or a token privilege.
 
 See the [0.3 reliability acceptance](evaluations/2026-10-01-reliability.md) for live recovery,
 networking, snapshot and native Codex test results.
@@ -500,32 +416,6 @@ members is still in the lab. Copy what you need off your machines before the 30 
 installer finds no address by itself. In the installer choose manual network configuration and type
 the four values from `install`: `address` (for example `10.200.1.5/24`), `gateway`, `dns` and `mtu`.
 When the install finishes, eject the ISO with `machine_iso_detach`.
-
-## Saved keys
-
-Saved SSH keys apply to future creations, and to existing machines only where carrel-keys is
-installed; elsewhere removing one does not rotate existing guest keys.
-
-## No key logs in
-
-When none of your keys opens a VM any more (you deleted `~/.ssh/authorized_keys`, or lost the private
-key), `machine_access_reset` adds keys again. Pass `ssh_keys`, or leave them out to use the tenant's saved
-keys, and `confirm` with the machine's name. Carrel writes the keys into the VM's cloud-init file and
-shuts down and starts a running VM; a stopped VM takes them at its next start.
-
-A VM made before the lab SSH CA also starts to trust lab certificates after a reset: you log in with
-`step ssh login` and no saved key, as on a new VM.
-
-- Keys already on the machine stay. Remove the ones you no longer trust from `~/.ssh/authorized_keys`.
-- A key already there with `command=` or `from=` is rewritten without its options. Re-add them by hand after the reset.
-- A reset reruns the per-instance modules `lock_passwd`, `timezone` and `ssh_pwauth` with their creation values. If you changed them in the guest, you see the old values again.
-- The SSH host key does not change, so your client shows no warning.
-- Commands, packages, files and apt sources from creation are not applied again.
-- A VM that does not shut down is never forced off: the keys wait for its next start.
-- A reset with the same keys as the last one works too, and a machine holds at most 50 keys.
-- It works on a VM that Carrel configures. A CT, a machine installed from an ISO and one that serves its
-  own ports are refused.
-- Every reset is recorded in the audit log.
 
 ## Environment sets
 

@@ -1580,6 +1580,45 @@ the log). It refuses to start, changing nothing, while a freeze, a thaw or a del
 machine still runs, while a thaw is begun, or when a row names no carrel backup or still has a
 machine row: finish those with the older release first.
 
+#### What a freeze does with the backup storage
+
+Admins set this up by hand; carrel does not manage the backup storage. Any PVE storage that holds
+backups works. With a Proxmox Backup Server, add the datastore to Proxmox VE as a PBS storage (use a
+namespace of its own for frozen machines) and turn on **Verify New Snapshots** for the datastore: a
+machine is removed only after PBS reports its backup verified, so without it every freeze fails and the
+machine stays. A storage of any other type (a directory, NFS) verifies no backup: there the machine is
+removed once the backup task ended well and the backup is on the storage with a size, so nothing has
+read the backup back. On a cluster of more than one node the storage must be shared, since a thaw runs
+on any node. The environment of the plugin names the storage and the wait for the
+verification. `/etc/carrel/config.json` keeps two settings:
+
+```json
+{ "freeze_release": ["public_ips", "special_ports", "special_domains"], "frozen_total_gb": 100 }
+```
+
+`freeze_release` is optional and lists what a machine must have released first (these three by default).
+`frozen_total_gb` caps the frozen disk space across every tenant. carrel marks each backup protected once
+PBS has verified it, so PBS prune jobs skip it from then on; still keep prune jobs off the frozen
+namespace, and never delete its backups by hand: `machine_delete` and `machine_thaw` remove them.
+The PBS account that PVE signs in with needs `Datastore.Prune` on the datastore (for example the role
+`DatastorePowerUser`) as well, or the removal fails and the backup is kept.
+
+The cluster may also run scheduled backups of the same machines, into this storage or another. carrel
+tells its own backups apart by their notes (`carrel-freeze <site> <run>`) and never reads, reuses, counts or
+removes any other: scheduled backups of a frozen machine stay as they are, outside `frozen_gb`, and
+follow the retention of their job. A freeze always takes a backup of its own of the stopped machine. The
+plugin turns off start-at-boot before the backup and checks again, once PBS has verified it, that the
+machine has not been started or changed since (any start PVE logs counts); a machine that ran in between
+keeps running and the backup is removed. A freeze whose plugin could not be asked how it went is retried
+under the same run, so the retry finds the backup it made. If the removal of the machine fails after the
+backup, the backup is kept as the only whole copy, the machine names it, and an admin decides. Power,
+resize and delete requests for the machine wait while a freeze or a thaw runs.
+
+A freeze or a thaw copies for minutes to hours without holding carrel's writer lock, so other tenants'
+requests go on. A thaw that is cut off is finished by retrying it (`operation_retry`), on the node where it
+began; `machine_delete` of that machine discards the half-restored one first.
+While no node reports the freeze plugin as supported, `machine_freeze` fails with `unsupported` and `catalog_get` lists `machine_freeze` under the site's `features.unavailable` with the plugin's reason, such as a missing storage or a token privilege.
+
 #### Rolling back to a release before the freeze plugin
 
 1. Stop carrel (`systemctl stop carrel`).
