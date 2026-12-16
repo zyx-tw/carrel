@@ -135,7 +135,7 @@ CL
   "nodes": [{"name": "$NODE", "target": "$NODE"}]
 }
 CF
-  head -1 /root/.ssh/authorized_keys > admin.pub
+  grep -m1 -E '^(ssh-|ecdsa-|sk-)' /root/.ssh/authorized_keys > admin.pub
   T="ssh -o BatchMode=yes root@$IP"
   $T "mkdir -p /root/site; sed -i '/ $ORIGIN\$/d' /etc/hosts; echo '$PUB $ORIGIN' >> /etc/hosts"
   scp -q cluster.json config.json admin.pub fullchain.pem privkey.pem root@$IP:/root/site/
