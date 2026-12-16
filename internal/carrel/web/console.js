@@ -544,6 +544,14 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       return;
     }
     if (p.bars) return list.replaceChildren(bars(p, result));
+    // A plugin from before lists said how they read: the things in its answer,
+    // by name, or the answer as it is.
+    if (p.plugin && !tool.output) {
+      const [key, found] = Object.entries(result).find(([, v]) => Array.isArray(v) && v.every((x) => x && !scalar(x))) || [];
+      const plain = ({ name, id, ...x }) => Object.fromEntries(Object.entries({ name: name ?? id, ...x }).filter(([, v]) => v !== undefined && scalar(v)));
+      const read = facts(found ? { [key]: found.map(plain) } : result);
+      return list.replaceChildren(...(read.length ? read : [empty(nothing(p))]));
+    }
     const rows = things(p, result, p.args ? {} : given, reload);
     list.replaceChildren(rows.length ? h("div.rows", rows) : empty(nothing(p)));
   }
