@@ -27,9 +27,6 @@ type Surface struct {
 	Choices []string `json:"choices,omitempty"`
 	// AdminPage: a member's action that only the admin page offers.
 	AdminPage bool `json:"admin_page,omitempty"`
-	// Listed: the overview shows the objects through plugin_object_list, not
-	// through the action itself.
-	Listed bool `json:"listed,omitempty"`
 }
 
 // ActionSurfaces is one action's row.
@@ -63,7 +60,7 @@ var serverPages = map[string]string{"status_get": "GET /status"}
 func SurfacesOf(plugins ...*pluginpb.DescribeResponse) []ActionSurfaces {
 	page := readPages()
 	out := []ActionSurfaces{}
-	add := func(row ActionSurfaces, schema D, lists bool) {
+	add := func(row ActionSurfaces, schema D) {
 		// POST /v1/tools/{name} and tools/call both run App.Call on the one
 		// registry, so neither can lack an action the other has.
 		row.API, row.MCP = Surface{State: "full"}, Surface{State: "full"}
@@ -74,8 +71,10 @@ func SurfacesOf(plugins ...*pluginpb.DescribeResponse) []ActionSurfaces {
 		if reason := webExemptions[row.Name]; reason != "" && row.Web.State != "full" {
 			row.Web = Surface{State: "exempt", Reason: reason}
 		}
-		if row.Web.State == "missing" && lists {
-			row.Web = Surface{State: "partial", Listed: true}
+		// console.js makes a page for every plugin from GET /v1/tools, with a
+		// form for each of its operations.
+		if row.Plugin != "" {
+			row.Web = Surface{State: "full"}
 		}
 		// `carrel tool` is an admin on the host. A member has no command.
 		// carrelctl makes its commands from GET /v1/tools, so it has every tool
@@ -97,7 +96,7 @@ func SurfacesOf(plugins ...*pluginpb.DescribeResponse) []ActionSurfaces {
 			set = "admin"
 		}
 		add(ActionSurfaces{Name: name, Toolset: set, Admin: admin,
-			ReadOnly: boolean(obj(d["annotations"])["readOnlyHint"])}, obj(d["inputSchema"]), false)
+			ReadOnly: boolean(obj(d["annotations"])["readOnlyHint"])}, obj(d["inputSchema"]))
 	}
 	core := len(out)
 	for _, p := range plugins {
@@ -108,7 +107,7 @@ func SurfacesOf(plugins ...*pluginpb.DescribeResponse) []ActionSurfaces {
 			var schema D
 			must(json.Unmarshal([]byte(op.ParamsSchema), &schema))
 			add(ActionSurfaces{Name: pluginToolName(p.Name, op.Name), Plugin: p.Name, Toolset: "plugins", Admin: !op.Member,
-				ReadOnly: op.ReadOnly}, schema, op.ObjectEffect == "list")
+				ReadOnly: op.ReadOnly}, schema)
 		}
 	}
 	byName := func(rows []ActionSurfaces) {
