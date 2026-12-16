@@ -550,46 +550,8 @@ each machine's `/srv/apps/<app>/env`:
 
 ## Command line
 
-`carrelctl` runs the same tools from a terminal or a script. It is one file, for Linux, macOS and
-Windows.
-
-1. Install it in `~/.local/bin`. On Windows, download `carrelctl-windows-amd64.exe` from the
-   [releases](https://github.com/zyx-tw/carrel/releases) instead.
-
-   ```sh
-   curl -fsSL https://raw.githubusercontent.com/zyx-tw/carrel/main/scripts/install-cli.sh | sh
-   ```
-
-2. Sign in. Your browser opens the site's sign-in page:
-
-   ```sh
-   carrelctl login https://carrel.winlab.tw
-   ```
-
-   Over SSH, add `--no-browser` and open the printed address on your own computer. The last page
-   does not load: copy its address and paste it in the terminal.
-
-3. Run a tool by its name:
-
-   ```sh
-   carrelctl tools port                 # the tools about ports
-   carrelctl machine_create --help      # what a tool takes
-   carrelctl machine_list
-   carrelctl machine_create --name web --cpu 2 --memory_mb 2048
-   carrelctl machine_power --machine web --action reboot
-   ```
-
-- A list prints as a table. Add `--json` for the whole result, for a script.
-- An argument that is a list or an object takes JSON, or give all of them as one object:
-  `carrelctl machine_get '{"machine":"web"}'`.
-- A command waits until the work ends. Ctrl-C stops the waiting, not the work.
-- The exit status is 0 when it worked, 1 when carrel refused or the work failed, and 2 when the
-  command was wrong or the site did not answer. A failure prints its `error_id`: give it to your
-  admin.
-- For completion, add `eval "$(carrelctl completion zsh)"` to `~/.zshrc`, or the same with `bash`
-  to `~/.bashrc`.
-- The sign-in is kept in a file only you can read. `carrelctl logout` ends it on the site too.
-- With more than one site, `carrelctl sites` lists them and `carrelctl sites <address>` chooses one.
+`carrelctl` runs the same tools from a terminal or a script: see
+[Use the command line](site/use/command-line.md).
 
 ## Tools over HTTP
 
