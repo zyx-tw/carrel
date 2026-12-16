@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.71.0](https://github.com/zyx-tw/carrel/compare/v0.70.0...v0.71.0) (2026-12-16)
+
+
+### Features
+
+* **cli:** carrelctl, every tool from a terminal ([#1763](https://github.com/zyx-tw/carrel/issues/1763)) ([1f6c539](https://github.com/zyx-tw/carrel/commit/1f6c5395b8a187a873f8e95a5ae96b7480c2c36a))
+* **docs:** a documentation site, starting with Themes ([#1759](https://github.com/zyx-tw/carrel/issues/1759)) ([2a1b032](https://github.com/zyx-tw/carrel/commit/2a1b032f7dfe7129ede45f7ed92896fda3275bf7))
+* say how each list reads as a table, and check every action is on every surface ([#1762](https://github.com/zyx-tw/carrel/issues/1762)) ([3cf31c9](https://github.com/zyx-tw/carrel/commit/3cf31c9ac3b1164d347b0275f5c105ccd0f1dc66))
+
 ## [0.70.0](https://github.com/zyx-tw/carrel/compare/v0.69.0...v0.70.0) (2026-12-16)
 
 
