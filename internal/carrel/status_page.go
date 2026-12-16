@@ -34,10 +34,8 @@ func statusHeadline(sites []siteHealth) string {
 		return "No checks yet"
 	case state == healthOK:
 		return "Everything works"
-	case len(bad) > 1:
-		return fmt.Sprintf("%d parts are %s", len(bad), strings.ToLower(stateWords[state]))
 	}
-	return bad[0] + " is " + strings.ToLower(stateWords[state])
+	return stateWords[state] + ": " + strings.Join(bad, ", ")
 }
 
 func (o *OAuth) statusSite(w http.ResponseWriter, r *http.Request, p *Platform) {

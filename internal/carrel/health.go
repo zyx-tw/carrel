@@ -135,7 +135,7 @@ func (p *Platform) CheckHealth(ctx context.Context, probe healthProbe, at, start
 				return healthDown, shortError(err)
 			}
 			if len(addresses) == 0 {
-				return healthDown, "no address"
+				return healthDown, "No address"
 			}
 			return healthOK, ""
 		})
@@ -193,9 +193,9 @@ func (p *Platform) nodesHealth(ctx context.Context, s site) (string, string) {
 	case len(gone) == 0:
 		return healthOK, ""
 	case len(gone) == len(refs):
-		return healthDown, "no answer from " + strings.Join(gone, ", ")
+		return healthDown, "No answer from " + strings.Join(gone, ", ")
 	}
-	return healthDegraded, "no answer from " + strings.Join(gone, ", ")
+	return healthDegraded, "No answer from " + strings.Join(gone, ", ")
 }
 
 // pluginsHealth checks the plugins of a site: one that was there and no node
@@ -237,7 +237,7 @@ func (p *Platform) pluginsHealth(s site, at, started time.Time) []finding {
 			p.Store.SiteRemove(healthKind, healthID(s.Name, str(h["part"])))
 			continue
 		}
-		out = append(out, finding{s.Name, str(h["part"]), healthDown, "no node reports it"})
+		out = append(out, finding{s.Name, str(h["part"]), healthDown, "No node reports it"})
 	}
 	return out
 }

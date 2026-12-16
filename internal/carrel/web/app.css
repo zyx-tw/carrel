@@ -308,6 +308,11 @@ dialog.modal form.inline .field.grow, dialog.modal form.inline .field.narrow { w
 dialog.modal form.inline .btn { width: 100%; }
 dialog.modal form.inline .btn.ghost { order: 1; }
 
+/* ---- One error on the admin page ---- */
+.fact .sub { width: 5rem; flex: none; }
+.fact .grow { overflow-wrap: anywhere; }
+.stacktrace summary { padding-block: .75rem; }
+
 /* ---- Status page ---- */
 .headline + .health { margin-top: 4rem; }
 .health .part { display: flex; flex-direction: column; gap: .75rem; padding-block: 1rem; border-bottom: 1px solid var(--border); }
