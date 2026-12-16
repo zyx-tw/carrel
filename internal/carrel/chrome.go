@@ -30,6 +30,7 @@ type sitePage struct {
 	Script    string // a module of the site's own, such as /web/home.js
 	BodyAttrs string // data-* attributes for the script, already escaped
 	Head      string // more of <head>, already escaped
+	Assets    string // where app.css and theme.css are, "" for /web/
 	// NoReferrer sends no Referer from this page: for a page whose links
 	// carry a token.
 	NoReferrer bool
@@ -77,7 +78,10 @@ func writePage(w http.ResponseWriter, t *theme, p sitePage) {
 			fmt.Fprintf(&trail, `<li><span class="cornerlink">%s</span></li>`, label)
 		}
 	}
-	head := `<link rel="stylesheet" href="/web/app.css?v=` + webVersion + `">` + t.link() + p.Head
+	if p.Assets == "" {
+		p.Assets = "/web/"
+	}
+	head := `<link rel="stylesheet" href="` + p.Assets + `app.css?v=` + webVersion + `">` + t.link(p.Assets) + p.Head
 	if p.Script != "" {
 		head += `<script type="module" src="` + html.EscapeString(p.Script) + `"></script>`
 	}

@@ -321,7 +321,7 @@
     "/docs": {
       "get": {
         "x-carrel-audience": "public",
-        "summary": "The main site's handbooks: the member guide and the operator handbook. Only the main site (no_machines) serves it",
+        "summary": "The documentation's overview. Only the main site (no_machines) and carrel -docs serve the documentation. Accept: text/markdown answers every page as Markdown",
         "responses": {
           "200": {
             "description": "The page"
@@ -335,18 +335,48 @@
     "/docs/{slug}": {
       "get": {
         "x-carrel-audience": "public",
-        "summary": "One handbook as a page, rendered from docs/*.md: member-guide or operator-handbook. Only the main site serves it",
+        "summary": "A page at the top level, such as a handbook. With .md at the end, its Markdown",
         "parameters": [
           {
             "name": "slug",
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string",
-              "enum": [
-                "member-guide",
-                "operator-handbook"
-              ]
+              "type": "string"
+            },
+            "description": "member-guide, operator-handbook, or one of them with .md"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page"
+          },
+          "404": {
+            "description": "No such page, or not the main site"
+          }
+        }
+      }
+    },
+    "/docs/{section}/{slug}": {
+      "get": {
+        "x-carrel-audience": "public",
+        "summary": "One page, rendered from docs/site/<section>/<slug>.md. With .md at the end, its Markdown",
+        "parameters": [
+          {
+            "name": "section",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "use, operate, concepts, reference or troubleshooting"
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -355,7 +385,122 @@
             "description": "The page"
           },
           "404": {
-            "description": "No such handbook, or not the main site"
+            "description": "No such page, or not the main site"
+          }
+        }
+      }
+    },
+    "/docs/search": {
+      "get": {
+        "x-carrel-audience": "public",
+        "summary": "The parts of pages that hold every word of q, best first, at most 20. Accept: application/json answers {query, results: [{title, heading, url, excerpt}]}",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The words"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The results"
+          },
+          "404": {
+            "description": "Not the main site"
+          }
+        }
+      }
+    },
+    "/docs/llms.txt": {
+      "get": {
+        "x-carrel-audience": "public",
+        "summary": "The list of pages for an agent, in the form of llmstxt.org",
+        "responses": {
+          "200": {
+            "description": "The list"
+          },
+          "404": {
+            "description": "Not the main site"
+          }
+        }
+      }
+    },
+    "/docs/llms-full.txt": {
+      "get": {
+        "x-carrel-audience": "public",
+        "summary": "Every page as Markdown, in one file",
+        "responses": {
+          "200": {
+            "description": "The text"
+          },
+          "404": {
+            "description": "Not the main site"
+          }
+        }
+      }
+    },
+    "/llms.txt": {
+      "get": {
+        "x-carrel-audience": "public",
+        "summary": "The same list as /docs/llms.txt",
+        "responses": {
+          "200": {
+            "description": "The list"
+          },
+          "404": {
+            "description": "Not the main site"
+          }
+        }
+      }
+    },
+    "/docs/images/{name}": {
+      "get": {
+        "x-carrel-audience": "public",
+        "summary": "An image of a page",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A PNG image"
+          },
+          "404": {
+            "description": "No such image, or not the main site"
+          }
+        }
+      }
+    },
+    "/docs/assets/{name}": {
+      "get": {
+        "x-carrel-audience": "public",
+        "summary": "The style and script of the documentation pages, from the same build as the pages",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file"
+          },
+          "404": {
+            "description": "No such file, or not the main site"
           }
         }
       }

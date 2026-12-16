@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"html"
 	"net/http"
-	"path"
 	"strings"
 
 	"github.com/yuin/goldmark"
@@ -16,9 +15,8 @@ import (
 	"github.com/zyx-tw/carrel/docs"
 )
 
-// The main site shows the handbooks as pages: /docs lists them, /docs/<slug>
-// renders one, and /self-host is the install part of the operator handbook.
-// The Markdown in docs/ is the only source; raw HTML in it is not rendered.
+// The Markdown in docs/ is the only source of the documentation pages
+// (docs_site.go); raw HTML in it is not rendered.
 
 // repoFiles is where a link to a file of the repository that is not a page
 // goes.
@@ -29,12 +27,12 @@ const repoFiles = "https://github.com/zyx-tw/carrel/blob/main/"
 const installImage = "https://github.com/zyx-tw/carrel/releases/latest/download/carrel-installer-amd64.iso"
 
 type handbook struct {
-	Slug, File, Title, Source string
+	Slug, File, Title, Description, Source string
 }
 
 var handbooks = []handbook{
-	{"member-guide", "member-guide.md", "Member guide", docs.MemberGuide},
-	{"operator-handbook", "operator-handbook.md", "Operator handbook", docs.OperatorHandbook},
+	{"member-guide", "member-guide.md", "Member guide", "The parts of the member guide that have no page of their own yet.", docs.MemberGuide},
+	{"operator-handbook", "operator-handbook.md", "Operator handbook", "The parts of the operator handbook that have no page of their own yet.", docs.OperatorHandbook},
 }
 
 func handbookBySlug(slug string) *handbook {
@@ -54,33 +52,6 @@ var markdown = goldmark.New(
 	goldmark.WithParserOptions(parser.WithAutoHeadingID()),
 )
 
-// docLink points a link of a handbook at its page on this site, or at the
-// file in the repository. ids are the heading ids on the rendered page; a
-// fragment that is not one of them goes to the operator handbook, which is
-// where a part of it shown alone came from.
-func docLink(dest string, ids map[string]bool) string {
-	if strings.Contains(dest, "://") || strings.HasPrefix(dest, "mailto:") {
-		return dest
-	}
-	file, frag, _ := strings.Cut(dest, "#")
-	if frag != "" {
-		frag = "#" + frag
-	}
-	if file == "" {
-		if ids[strings.TrimPrefix(frag, "#")] {
-			return frag
-		}
-		return "/docs/operator-handbook" + frag
-	}
-	p := path.Clean(path.Join("docs", file))
-	for _, h := range handbooks {
-		if p == "docs/"+h.File {
-			return "/docs/" + h.Slug + frag
-		}
-	}
-	return repoFiles + strings.TrimPrefix(p, "../") + frag
-}
-
 type renderedDoc struct {
 	Title    string
 	HTML     string
@@ -88,8 +59,9 @@ type renderedDoc struct {
 }
 
 // renderDoc renders Markdown. The first level-1 heading becomes the title
-// and is left out of the body.
-func renderDoc(src string) renderedDoc {
+// and is left out of the body. link gives each link and image its address;
+// ids are the heading ids on the page.
+func renderDoc(src string, link func(dest string, ids map[string]bool) string) renderedDoc {
 	source := []byte(src)
 	doc := markdown.Parser().Parse(text.NewReader(source))
 	out := renderedDoc{}
@@ -107,7 +79,7 @@ func renderDoc(src string) renderedDoc {
 			}
 		}
 		ids[id] = true
-		label := string(h.Lines().Value(source))
+		label := strings.ReplaceAll(string(h.Lines().Value(source)), "`", "")
 		switch {
 		case h.Level == 1 && out.Title == "":
 			out.Title = label
@@ -121,8 +93,14 @@ func renderDoc(src string) renderedDoc {
 		n.Parent().RemoveChild(n.Parent(), n)
 	}
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
-		if l, ok := n.(*ast.Link); ok && entering {
-			l.Destination = []byte(docLink(string(l.Destination), ids))
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		switch l := n.(type) {
+		case *ast.Link:
+			l.Destination = []byte(link(string(l.Destination), ids))
+		case *ast.Image:
+			l.Destination = []byte(link(string(l.Destination), ids))
 		}
 		return ast.WalkContinue, nil
 	})
@@ -155,39 +133,6 @@ func (o *OAuth) visitor(r *http.Request) D {
 		return nil
 	}
 	return who
-}
-
-func contentsList(items []crumb) string {
-	var b strings.Builder
-	b.WriteString(`<nav class="contents" aria-label="Contents"><h2 class="section-title"><span class="name">Contents</span></h2><ol>`)
-	for _, c := range items {
-		b.WriteString(`<li><a href="` + html.EscapeString(c.Href) + `">` + html.EscapeString(c.Label) + `</a></li>`)
-	}
-	b.WriteString(`</ol></nav>`)
-	return b.String()
-}
-
-// docsIndex is /docs: the handbooks, one row each.
-func (o *OAuth) docsIndex(w http.ResponseWriter, r *http.Request) {
-	var rows strings.Builder
-	for _, h := range handbooks {
-		rows.WriteString(`<li><a class="row link" href="/docs/` + h.Slug + `"><span class="grow name">` + html.EscapeString(h.Title) + `</span><span class="muted" aria-hidden="true">→</span></a></li>`)
-	}
-	writePage(w, o.Theme, sitePage{Title: "Docs | Carrel", Trail: []crumb{{Label: "Docs"}}, Nav: productNav(o.visitor(r), "/docs"),
-		Main: `<h1 class="headline">Docs</h1><ul class="rows">` + rows.String() + `</ul>`})
-}
-
-// docsPage is /docs/<slug>: one handbook, with its contents first.
-func (o *OAuth) docsPage(w http.ResponseWriter, r *http.Request) {
-	h := handbookBySlug(r.PathValue("slug"))
-	if h == nil {
-		o.notFound(w)
-		return
-	}
-	d := renderDoc(h.Source)
-	writePage(w, o.Theme, sitePage{Title: h.Title + " | Carrel", Trail: []crumb{{Href: "/docs", Label: "Docs"}, {Label: h.Title}},
-		Nav: productNav(o.visitor(r), "/docs"), MainClass: "doc",
-		Main: `<h1 class="headline">` + html.EscapeString(h.Title) + `</h1>` + contentsList(d.Contents) + `<article class="page-text">` + d.HTML + `</article>`})
 }
 
 // selfHost is /self-host: one button that copies a prompt, and the
