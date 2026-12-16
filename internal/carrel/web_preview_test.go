@@ -93,6 +93,9 @@ func servePreview(t *testing.T, p *Platform, app *App, addr string) {
 
 func previewPlugin(t *testing.T, addr string) {
 	p, _, u := withJobsPlugin(t, 2)
+	if name := os.Getenv("CARREL_PREVIEW_THEME"); name != "" {
+		p.Config.Theme, _ = json.Marshal(name)
+	}
 	alice := person("alice", true)
 	app := NewApp(p, testVerifier{who: alice})
 	ctx := context.Background()

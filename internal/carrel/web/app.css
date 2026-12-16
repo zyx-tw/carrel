@@ -418,3 +418,10 @@ dialog.modal { max-height: calc(100dvh - 2rem); overflow-y: auto; }
 .fact-long { display: flex; flex-direction: column; gap: .5rem; padding-block: .75rem; border-bottom: 1px solid var(--border); }
 .fact-long .line { display: flex; align-items: center; justify-content: space-between; }
 dialog.modal form.inline .fact-long .btn.ghost { width: auto; order: 0; }
+fieldset { min-width: 0; display: flex; flex-direction: column; gap: .75rem; padding-left: .75rem; border-left: 1px solid var(--border); }
+legend { float: left; font-weight: 500; }
+label.named.of { margin-top: 2rem; width: min(100%, 16rem); }
+label.named.of + * { margin-top: 1rem; }
+.result { width: 100%; }
+.result a.link { text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.row.fact .grow, .result .name, .result .sub { overflow-wrap: anywhere; min-width: 0; }

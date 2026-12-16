@@ -121,6 +121,10 @@ func (a *App) toolCalls(mux *http.ServeMux, auth func(http.ResponseWriter, *http
 			if o := registry[t.Name].Output; o != nil {
 				entry["output"] = D{"list": o.List, "columns": o.Columns}
 			}
+			// What it acts on, so the pages put it on a row or above the rows.
+			if pt := registry[t.Name]; pt.ObjectKind != "" {
+				entry["object"] = D{"kind": pt.ObjectKind, "effect": pt.ObjectEffect}
+			}
 			tools = append(tools, entry)
 		}
 		jsonResponse(w, 200, D{"ok": true, "tools": tools})

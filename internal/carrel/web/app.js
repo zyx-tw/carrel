@@ -163,13 +163,14 @@ async function wait(op, after) {
 // ---- Overview: my machines, quota, operations in progress, the site ----
 
 async function overview() {
-  const form = h("div");
-  const head = h("div.hero", h("div.head", h("h1.headline", "Machines"), h("button.btn.default", { onclick: () => modal(form, "New machine", createForm(form)) }, "New machine")));
+  const actions = h("div.actions");
+  const head = h("div.hero", h("div.head", h("h1.headline", "Machines"), actions));
+  tools.ready.then(() => actions.replaceChildren(...pages.headActions(pages.page("/"), {}, overview).filter(Boolean)), () => {});
   const list = h("div", skeleton(4));
   const side = h("div.stack", section("Quota", null, skeleton(3)), section("Site", null, skeleton(3)));
   const banners = h("div");
   const objects = h("div");
-  app.replaceChildren(head, form, banners, h("div.grid", h("div.stack", h("section", list), objects), side));
+  app.replaceChildren(head, banners, h("div.grid", h("div.stack", h("section", list), objects), side));
   app.removeAttribute("aria-busy");
   // capacity_get reads the nodes: the site part fills in when it answers.
   const capacity = call("capacity_get", { detail: "full" }).then((r) => r.capacity).catch(() => null);
@@ -217,30 +218,6 @@ function pluginObjects(objects, tenant) {
       h("div.grow", h("div.name", o.name), h("div.sub", [o.machine, day(o.created_at)].filter(Boolean).join(", ")), facts.length ? h("div.sub", facts.join(", ")) : null),
       h("div.end", h("span.sub", word), used ? h("span.sub.num", used) : null));
   })))));
-}
-
-function createForm(slot) {
-  const name = h("input", { name: "name", placeholder: "Name", required: true, pattern: "[a-z][a-z0-9-]{0,31}", "aria-label": "Machine name", autocomplete: "off" });
-  const status = h("span.sub.status");
-  const form = h("form.inline", {
-    onsubmit: async (e) => {
-      e.preventDefault();
-      status.textContent = "";
-      form.querySelectorAll("button").forEach((b) => (b.disabled = true));
-      try {
-        const r = await call("machine_create", { name: name.value, wait_seconds: 0 });
-        slot.replaceChildren();
-        const op = r.operation || r.operations?.[0];
-        if (op && !op.done) wait(op, overview);
-        overview();
-      } catch (err) {
-        status.textContent = err.message;
-        form.querySelectorAll("button").forEach((b) => (b.disabled = false));
-      }
-    },
-  }, h("span.field.grow", name), h("button.btn.default", { type: "submit" }, "Create"), h("button.btn.ghost", { type: "button", onclick: () => slot.replaceChildren() }, "Cancel"), status);
-  setTimeout(() => name.focus());
-  return form;
 }
 
 const dimensions = [["vcpu", "vCPU", 1], ["memory_mb", "Memory", 1024], ["disk_gb", "Disk", 1]];
@@ -362,6 +339,7 @@ async function machinePage(name) {
   const more = menu("More", [
     on && ["Reboot", () => run("reboot")],
     on && ["Force stop", () => run("stop")],
+    m.kind !== "ct" && (m.power_state === "paused" ? ["Resume", () => run("resume")] : on && ["Pause", () => run("pause")]),
     ["Rename", () => modal(slot, "Rename machine", typedForm(slot, "New name", "Rename", async (value) => {
       await call("machine_rename", { machine: name, name: value, confirm: name });
       location.href = to(`/m/${encodeURIComponent(value)}`);
@@ -409,7 +387,8 @@ async function machinePage(name) {
     b.addEventListener("click", act(b, st, () => call("port_delete", { port_id: p.id, wait_seconds: 0 }), reload));
     rows.push(h("div.row", h("div.grow", h("div.name", `${(p.proto || "tcp").toUpperCase()} ${p.public_port} to ${p.port}`), h("div.sub", p.endpoint || "Public port")), st, b));
   }
-  left.replaceChildren(ssh, section("Services", null, rows.length ? h("div.rows", rows) : empty("Nothing published.")));
+  await tools.ready.catch(() => {});
+  left.replaceChildren(ssh, section("Services", null, rows.length ? h("div.rows", rows) : empty("Nothing published.")), ...[pages.machineSettings(m, reload)].filter(Boolean));
 
   const take = h("button.btn.ghost", {}, "Take snapshot");
   const snapSlot = h("div");
@@ -837,18 +816,20 @@ async function projects() {
   (steps.find((li) => li.textContent === "Carrel") || steps[0]).after(h("li.project", choose));
 }
 
+let pages;
 const route = location.pathname.match(/^\/m\/([^/]+)$/);
 if (!noSidebar()) {
   const { default: build } = await import(`/web/console.js${new URL(import.meta.url).search}`);
-  const pages = build({ h, call, modal, menu, empty, failed, skeleton, tools, to, app });
-  const here = pages.page(route ? "/" : location.pathname);
-  const draw = () => document.querySelector("main > .side").replaceChildren(...pages.sidebar(tools.all, here));
+  pages = build({ h, call, modal, menu, empty, failed, section, skeleton, tools, to, app });
+  const path = route ? "/" : location.pathname;
+  const draw = () => document.querySelector("main > .side").replaceChildren(...pages.sidebar(path));
   if (tools.all.size) draw();
   tools.ready.then(draw, () => {});
   for (const a of document.querySelectorAll('.trail a[href="/"]')) a.href = to("/");
   projects().catch(() => {});
   if (location.pathname.startsWith("/r/")) {
     if (!tools.all.size) await tools.ready.catch((e) => app.replaceChildren(failed(e.message, () => location.reload())));
+    const here = pages.page(path);
     if (!here) app.replaceChildren(empty("No such page."));
     else {
       document.title = `${here.title} | Carrel`;

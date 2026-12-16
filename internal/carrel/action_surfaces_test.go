@@ -31,8 +31,8 @@ func TestEveryRegisteredActionHasItsSurfaces(t *testing.T) {
 	if len(rows) != len(coreTools)+2 {
 		t.Errorf("%d rows for %d core tools and 2 plugin operations", len(rows), len(coreTools))
 	}
-	if r := rows["gone_list"]; r.Web.State != "partial" || !r.Web.Listed || !r.Admin {
-		t.Errorf("an object list the pages do not call: %+v", r)
+	if r := rows["gone_list"]; r.Web.State != "full" || !r.Admin {
+		t.Errorf("a plugin's operation is on the plugin's page: %+v", r)
 	}
 	if rows["snapshot_list"].Web.State != "full" {
 		t.Errorf("snapshot_list: %+v", rows["snapshot_list"].Web)
@@ -48,8 +48,8 @@ func TestThePagesAreReadAsTheyCall(t *testing.T) {
 		"node_undrain":   {State: "full"},
 		"account_reject": {State: "full"}, // through a helper
 		"network_create": {State: "full"}, // a form made from its schema
-		"app_create":     {State: "missing"},
-		"machine_power":  {State: "partial", Choices: []string{"action=pause", "action=resume"}},
+		"zone_create":    {State: "missing"},
+		"machine_power":  {State: "full"}, // every choice is somewhere on the page
 		"audit_list":     {State: "partial", AdminPage: true},
 		"group_update":   {State: "partial", Arguments: []string{"description"}},
 	} {
@@ -58,8 +58,8 @@ func TestThePagesAreReadAsTheyCall(t *testing.T) {
 			t.Errorf("%s: %+v, want %+v", name, got, want)
 		}
 	}
-	if a := rows["machine_create"].Web.Arguments; !slices.Contains(a, "image") || slices.Contains(a, "name") || slices.Contains(a, "dry_run") {
-		t.Errorf("machine_create leaves out %v", a)
+	if a := rows["quota_update"].Web.Arguments; slices.Contains(a, "amount") || slices.Contains(a, "dry_run") {
+		t.Errorf("quota_update leaves out %v", a)
 	}
 }
 
@@ -118,10 +118,16 @@ func TestTheSidebarNamesWhatToolsHave(t *testing.T) {
 	if len(pages) < 7 {
 		t.Fatalf("read %d pages", len(pages))
 	}
-	listed := len(jsAction.FindAllString(string(src), -1))
+	// An action outside these is named and shown nowhere.
+	for _, line := range strings.Split(string(src), "\n") {
+		for _, at := range jsAction.FindAllStringIndex(line, -1) {
+			if before := line[:at[0]]; !strings.Contains(before, "list: ") && !strings.Contains(before, "head: [") && !strings.Contains(before, "actions: [") {
+				t.Errorf("not in a page's list, head or actions: %s", strings.TrimSpace(line))
+			}
+		}
+	}
 	// What a list gives only to some of its things, so it is not a column.
 	sometimes := map[string][]any{"port_list": {"vip"}, "domain_list": {"vip", "service"}}
-	placed := 0
 	for _, p := range pages {
 		columns := append(arr(obj(tools[p[1]]["output"])["columns"]), sometimes[p[1]]...)
 		read := []string{p[3]}
@@ -134,7 +140,6 @@ func TestTheSidebarNamesWhatToolsHave(t *testing.T) {
 			}
 		}
 		for _, a := range jsAction.FindAllStringSubmatch(p[0], -1) {
-			placed++
 			if named("admin_tools", p[1]) && !named("admin_tools", a[1]) {
 				t.Errorf("%s is on a page only an admin has", a[1])
 			}
@@ -147,8 +152,5 @@ func TestTheSidebarNamesWhatToolsHave(t *testing.T) {
 				t.Errorf("%s cannot be told its %s", a[1], p[2])
 			}
 		}
-	}
-	if placed != listed {
-		t.Errorf("%d of %d actions are on a page", placed, listed)
 	}
 }
