@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -63,6 +64,27 @@ func TestOpenAPIDescribesEveryRoute(t *testing.T) {
 			if !audiences[str(op["x-carrel-audience"])] {
 				t.Errorf("%s %s: x-carrel-audience must be one of public, ci, member, agent, internal", method, path)
 			}
+		}
+	}
+}
+
+// The gateway answers 404 for a path it does not list, so a public route that
+// is missing there works in every test and not on a site.
+func TestTheGatewayLetsPublicRoutesThrough(t *testing.T) {
+	var doc D
+	must(json.Unmarshal(openAPI, &doc))
+	through := append(append([]string{}, controlPaths...), pagePaths...)
+	// The documentation is on a site with no machines, and so no gateway.
+	mainSite := regexp.MustCompile(`^/(docs(/.*)?|llms\.txt|self-host)$`)
+	for path, methods := range obj(doc["paths"]) {
+		public := false
+		for _, m := range obj(methods) {
+			public = public || obj(m)["x-carrel-audience"] == "public"
+		}
+		if public && !mainSite.MatchString(path) && !slices.ContainsFunc(through, func(p string) bool {
+			return p == path || strings.HasSuffix(p, "*") && strings.HasPrefix(path, strings.TrimSuffix(p, "*"))
+		}) {
+			t.Errorf("the gateway does not let %s through (gateway.go)", path)
 		}
 	}
 }
