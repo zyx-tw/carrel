@@ -7,85 +7,134 @@ import (
 	"strings"
 )
 
-// Compact only the MCP presentation. Durable results retain the full accounting
+// Compact only the presentation. Durable results retain the full accounting
 // and allocation identities for retries, diagnostics and detail=full clients.
+// Every result goes to a model, so the default says what a caller needs for
+// its next step and each tool's description says where the rest is (#1744,
+// #1751). The site's own pages ask for detail=full where they show more.
 func memberResponse(tool string, args, result D) D {
-	if tool == "node_list" && boolean(result["ok"]) && (args["detail"] == "summary" || args["detail"] == nil && args["node"] == nil) {
-		return nodeListSummary(result)
-	}
-	if named("admin_tools", tool) || args["detail"] == "full" || boolean(args["dry_run"]) || !boolean(result["ok"]) {
+	if args["detail"] == "full" || tool == "node_list" && args["detail"] == nil && args["node"] != nil {
 		return result
 	}
-	r := clone(result)
+	if !boolean(result["ok"]) {
+		return errorSummary(result)
+	}
+	if tool == "node_list" {
+		return nodeListSummary(result)
+	}
+	r := merge(result)
+	if !named("admin_tools", tool) {
+		r = clone(result)
+	}
+	r = quotaChange(r)
+	if boolean(args["dry_run"]) || tool == "deployment_plan" {
+		return r
+	}
 	if op, ok := r["operation"]; ok {
 		r["operation"] = operationSummary(obj(op))
 		if obj(op)["state"] == "succeeded" {
-			r = without(r, "quota_before", "quota_after", "dry_run")
-			if len(obj(r["delta"])) == 0 {
-				delete(r, "delta")
-			}
+			r = without(r, "quota_after", "dry_run")
 		}
+	}
+	if len(obj(r["delta"])) == 0 {
+		delete(r, "delta")
+	}
+	switch tool {
+	case "operation_list":
+		return operationListSummary(r)
+	case "catalog_get":
+		return catalogSummary(r)
+	case "capacity_get":
+		r["capacity"] = capacitySummary(obj(r["capacity"]))
+		return r
+	case "whoami", "tenant_list", "usage_get":
+		return tenantsSummary(tool, r)
+	case "quota_get":
+		return quotaSummary(r)
+	case "audit_list":
+		return auditSummary(r)
+	case "request_list":
+		return requestsSummary(r)
+	case "machine_metrics_get":
+		r["metrics"] = metricsSummary(dicts(r["metrics"]))
+		return r
+	case "ssh_key_create", "ssh_key_delete":
+		return without(r, "quota_after", "delta", "dry_run")
+	case "machine_list":
+		r["machines"] = each(r["machines"], machineListRow)
+	case "app_list":
+		r["apps"] = each(r["apps"], appListRow)
+	case "service_list":
+		r["services"] = each(r["services"], serviceListRow)
 	}
 	if ops, ok := r["operations"]; ok {
-		out := []D{}
-		for _, op := range dicts(ops) {
-			out = append(out, operationSummary(op))
-		}
-		r["operations"] = out
+		r["operations"] = each(ops, operationSummary)
 	}
-	if tool == "catalog_get" {
-		return catalogSummary(r)
+	if named("admin_tools", tool) {
+		return r
 	}
-	if tool == "machine_get" || tool == "machine_list" {
-		out := []D{}
-		for _, m := range dicts(r["machines"]) {
-			if tool == "machine_list" {
-				out = append(out, machineListRow(m))
-			} else {
-				out = append(out, machineSummary(m))
-			}
-		}
-		r["machines"] = out
+	if ms, ok := r["machines"]; ok && tool != "machine_list" {
+		r["machines"] = each(ms, machineSummary)
 	}
-	if tool == "ssh_key_create" || tool == "ssh_key_delete" {
-		return without(r, "quota_before", "quota_after", "delta", "dry_run")
+	if m, ok := r["machine"].(D); ok {
+		r["machine"] = changedMachine(tool, m)
+	}
+	if a, ok := r["app"].(D); ok {
+		r["app"] = appSummary(a)
+	}
+	if s, ok := r["service"].(D); ok {
+		r["service"] = serviceSummary(s)
+	}
+	if part, ok := r["env"].(D); ok && part["service"] != nil {
+		// service_update answers with the version each part built.
+		r["env"] = merge(part, D{"service": serviceSummary(obj(part["service"]))})
 	}
 	for _, kind := range []string{"ports", "domains", "peers", "networks", "vips"} {
 		if values, exists := r[kind]; exists {
-			out := []D{}
-			for _, g := range dicts(values) {
-				out = append(out, grantSummary(kind, g))
-			}
-			r[kind] = out
+			r[kind] = each(values, func(g D) D { return grantSummary(kind, g) })
 		}
 	}
 	return r
 }
 
+// each applies f to every object of a list.
+func each(list any, f func(D) D) []D {
+	out := []D{}
+	for _, v := range dicts(list) {
+		out = append(out, f(v))
+	}
+	return out
+}
+
 func operationSummary(op D) D {
-	// Failures, partial cleanup and recovery instructions must stay intact.
+	// Failures, partial cleanup and recovery instructions stay intact. Only
+	// the quota table of a refusal goes (its violations name what is over) and
+	// the machines it names get short.
 	if op["state"] != "succeeded" {
-		return op
+		r := errorSummary(op)
+		if ms, ok := r["machines"]; ok {
+			r["machines"] = each(ms, machineSummary)
+		}
+		return r
 	}
 	r := pick(op, "id", "tool", "state", "done", "next_action", "resource_changes")
 	if op["created_at"] != nil && op["updated_at"] != nil {
 		r["duration_seconds"] = math.Round((num(op["updated_at"])-num(op["created_at"]))*1000) / 1000
 	}
-	result := without(obj(op["result"]), "quota_before", "quota_after", "dry_run", "deployment")
+	result := without(obj(op["result"]), "ok", "resource_changes", "quota_before", "quota_after", "dry_run", "deployment")
 	if len(obj(result["delta"])) == 0 {
 		delete(result, "delta")
+	} else {
+		result["delta"] = rounded(result["delta"])
 	}
-	if m, ok := result["machine"]; ok {
-		result["machine"] = machineSummary(obj(m))
+	result = pluginResultSummary(result)
+	if m, ok := result["machine"].(D); ok {
+		result["machine"] = changedMachine(str(op["tool"]), m)
 		delete(result, "nics") // Named NICs are already included in the machine summary.
 	}
 	for _, key := range []string{"machines", "updated_machines"} {
 		if ms, ok := result[key]; ok {
-			out := []D{}
-			for _, m := range dicts(ms) {
-				out = append(out, machineSummary(m))
-			}
-			result[key] = out
+			result[key] = each(ms, func(m D) D { return changedMachine(str(op["tool"]), m) })
 		}
 	}
 	if snapshot, ok := result["snapshot"]; ok {
@@ -122,22 +171,72 @@ func operationSummary(op D) D {
 	return r
 }
 
+// machineSummary is one machine for a caller that will use it: what it is,
+// whether it is up and how to reach it. A check that is in order is left out:
+// access is there only when traffic is limited, network_verification only
+// before it is verified, lab_ca and netbox only with something to act on.
+// resize names the next step; its commands are in the result of
+// machine_update and in detail=full (#1751).
 func machineSummary(m D) D {
-	r := pick(m, "name", "site", "kind", "image", "cpu", "memory_mb", "disk_gb", "data_disk_gb", "state", "power_state", "ssh_ready", "runtime", "reason", "ssh", "ssh_short", "ssh_config", "ssh_short_requires", "ssh_jump", "install", "ip", "access", "network_verification", "resize", "netbox", "public_ip", "ipv6", "lab_ca", "database", "labels")
+	r := pick(m, "name", "site", "kind", "cpu", "memory_mb", "disk_gb", "data_disk_gb", "state", "power_state", "ssh_ready", "reason", "ssh", "ssh_short", "ssh_config", "tunnel", "install", "ip", "public_ip", "ipv6", "database", "labels")
 	// A machine from before #182 is shown with the spelling of today.
 	r["image"] = imageName(str(m["image"]))
+	if len(obj(r["labels"])) == 0 {
+		delete(r, "labels")
+	}
+	if access := obj(m["access"]); access["inbound"] != nil && access["inbound"] != "tenant" || len(arr(access["allowed_connections"])) > 0 {
+		r["access"] = pick(access, "inbound", "allowed_connections")
+	}
+	if v := m["network_verification"]; v != nil && v != "verified" {
+		r["network_verification"] = v
+	}
+	if ca := obj(m["lab_ca"]); len(ca) > 0 && (ca["applied"] != "applied" || len(arr(ca["grants"])) > 0) {
+		r["lab_ca"] = ca
+	}
+	if failure := obj(m["netbox"])["last_error"]; failure != nil && failure != "" {
+		r["netbox"] = D{"last_error": failure}
+	}
+	if resize := obj(m["resize"]); len(resize) > 0 {
+		r["resize"] = pick(resize, "next_action")
+	}
 	if len(arr(m["nics"])) > 0 {
-		out := []D{}
-		for _, nic := range dicts(m["nics"]) {
-			out = append(out, pick(nic, "index", "network_name", "mode", "ip", "prefix", "mtu"))
-		}
-		r["nics"] = out
+		r["nics"] = each(m["nics"], func(nic D) D { return pick(nic, "index", "network_name", "mode", "ip", "prefix", "mtu") })
 	}
 	if readiness, ok := m["readiness"]; ok {
-		r["readiness"] = pick(obj(readiness), "ssh_ready", "initialization_status", "application_status", "reported_at", "failed_step", "freshness", "ssh_status", "ssh_checked_at")
-		if len(arr(obj(readiness)["checks"])) > 0 {
-			obj(r["readiness"])["checks"] = obj(readiness)["checks"]
-		}
+		r["readiness"] = readinessSummary(obj(readiness))
+	}
+	return r
+}
+
+// readinessSummary keeps what the guest last said. freshness is there when
+// the report is not a current one, and the failed step and the checks when
+// there are any.
+func readinessSummary(readiness D) D {
+	r := pick(readiness, "initialization_status", "application_status", "service_status", "service_port")
+	if step := readiness["failed_step"]; step != nil {
+		r["failed_step"] = step
+	}
+	if f := readiness["freshness"]; f != nil && f != "fresh" && f != "not_applicable" {
+		r["freshness"], r["reported_at"] = f, readiness["reported_at"]
+	}
+	if s := readiness["ssh_status"]; s != nil && s != "verified" {
+		r["ssh_status"] = s
+	}
+	if len(arr(readiness["checks"])) > 0 {
+		r["checks"] = readiness["checks"]
+	}
+	return r
+}
+
+// changedMachine is the machine in the result of the tool that changed it:
+// what that tool changed is there in full.
+func changedMachine(tool string, m D) D {
+	r := machineSummary(m)
+	switch tool {
+	case "machine_update":
+		r = merge(r, pick(m, "resize"))
+	case "machine_access_update", "deployment_apply":
+		r = merge(r, pick(m, "access"))
 	}
 	return r
 }

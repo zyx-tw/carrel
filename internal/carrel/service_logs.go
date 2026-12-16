@@ -17,7 +17,7 @@ import (
 var serviceLogWait = 15 * time.Second
 
 const (
-	serviceLogDefault = 64 << 10
+	serviceLogDefault = 4 << 10
 	serviceLogMax     = 1 << 20
 	// JSON writes a control character as six bytes.
 	maxServiceLogReply = 6*serviceLogMax + 64<<10

@@ -144,10 +144,10 @@ async function overview() {
   app.replaceChildren(head, form, banners, h("div.grid", h("div.stack", h("section", list), objects), side));
   app.removeAttribute("aria-busy");
   // capacity_get reads the nodes: the site part fills in when it answers.
-  const capacity = call("capacity_get").then((r) => r.capacity).catch(() => null);
+  const capacity = call("capacity_get", { detail: "full" }).then((r) => r.capacity).catch(() => null);
   let who, machines, ops;
   try {
-    [who, machines, ops] = await Promise.all([call("whoami"), call("machine_list"), call("operation_list", { state: "unfinished" })]);
+    [who, machines, ops] = await Promise.all([call("whoami", { detail: "full" }), call("machine_list"), call("operation_list", { state: "unfinished" })]);
   } catch (e) {
     list.replaceChildren(failed(e.message, overview));
     return;
@@ -232,7 +232,7 @@ function quota(tenant) {
   const box = h("div", dimensions.map(([k, label, div]) => meter(label, (q.used?.[k] || 0) / div, (q.limit?.[k] || 0) / div, div > 1 ? " GiB" : k === "disk_gb" ? " GiB" : "")));
   // Plugins declare dimensions of their own: quota_get names them, with the
   // day a monthly one starts again from zero.
-  call("quota_get", { tenant: tenant?.slug }).then((r) => {
+  call("quota_get", { tenant: tenant?.slug, detail: "full" }).then((r) => {
     const units = r.quota?.units || {};
     box.append(...(r.plugin_dimensions || []).map((d) => {
       const period = r.periods?.[d];
@@ -437,8 +437,8 @@ function typedForm(slot, placeholder, label, submit, danger = false) {
 
 function adminPage() {
   const reload = () => adminPage();
-  const requests = call("request_list", { all: true });
-  const tenants = call("tenant_list");
+  const requests = call("request_list", { all: true, detail: "full" });
+  const tenants = call("tenant_list", { detail: "full" });
   const accounts = "accounts" in document.body.dataset ? call("account_list").then((r) => r.accounts) : Promise.resolve(null);
   const members = later(Promise.all([requests, tenants, accounts]), ([r, t, a]) => membersSection(r, t, a, reload), 4, "Members");
   const head = h("div.hero", h("h1.headline", "Admin"));
@@ -450,8 +450,8 @@ function adminPage() {
     app.replaceChildren(head, h("div.groups", members, ...own, orgsSection(reload)));
     return;
   }
-  const audit = later(call("audit_list", { all: true }), auditSection, 5, "Audit");
-  const capacity = later(call("capacity_get").then((r) => r.capacity), capacitySection, 3, "Capacity");
+  const audit = later(call("audit_list", { all: true, detail: "full" }), auditSection, 5, "Audit");
+  const capacity = later(call("capacity_get", { detail: "full" }).then((r) => r.capacity), capacitySection, 3, "Capacity");
   const nodes = later(call("node_list"), (n) => nodesSection(n, reload), 3, "Nodes");
   const upgrade = later(call("upgrade_get").catch(() => null), (u) => upgradeSection(u, reload) || h("div"), 1);
   app.replaceChildren(head, h("div.grid", h("div.stack", members, ...own, audit), h("div.stack", capacity, nodes, upgrade)));
