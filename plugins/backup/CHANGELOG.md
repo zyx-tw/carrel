@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/zyx-tw/carrel/compare/backup-v0.2.0...backup-v0.3.0) (2026-12-16)
+
+
+### Features
+
+* say how each list reads as a table, and check every action is on every surface ([#1762](https://github.com/zyx-tw/carrel/issues/1762)) ([3cf31c9](https://github.com/zyx-tw/carrel/commit/3cf31c9ac3b1164d347b0275f5c105ccd0f1dc66))
+
 ## [0.2.0](https://github.com/zyx-tw/carrel/compare/backup-v0.1.1...backup-v0.2.0) (2026-12-10)
 
 
