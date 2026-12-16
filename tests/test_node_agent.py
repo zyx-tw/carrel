@@ -3931,7 +3931,13 @@ def test_damaged_state_is_named_and_does_not_stop_a_reconcile(tmp_path, monkeypa
     said.clear()
     assert module.desired_info() == {"revision": None}
     assert module.replay() == {"replayed": False, "skipped": "unreadable desired.json"}
-    assert all(str(tmp_path / "desired.json") in text for text in said) and len(said) == 2
+    # Named once, however often it is read, and again after it was whole.
+    assert len(said) == 1 and str(tmp_path / "desired.json") in said[0]
+    (tmp_path / "desired.json").write_text("{}")
+    module.desired_info()
+    (tmp_path / "desired.json").write_bytes(damage)
+    module.desired_info()
+    assert len(said) == 2
 
 
 def test_an_empty_wireguard_key_is_made_again(tmp_path, monkeypatch):

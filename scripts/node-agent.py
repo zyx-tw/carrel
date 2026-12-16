@@ -688,17 +688,25 @@ def write(path, data, mode=0o640):
     return True
 
 
+# Damaged state files already named, so a loop that reads one every second says it once.
+DAMAGED = set()
+
+
 def read_state(path, default=None):
     """The JSON of a state file this program wrote, or default when there is
     none. An empty or unreadable one counts as none, and the journal says
     which: the next reconcile writes it again, so it must not stop it (#1809)."""
     try:
-        return json.loads(Path(path).read_bytes())
+        value = json.loads(Path(path).read_bytes())
     except FileNotFoundError:
         return default
     except ValueError:
-        log_warning(f"state file {path} is empty or unreadable; the next reconcile writes it again")
+        if str(path) not in DAMAGED:
+            DAMAGED.add(str(path))
+            log_warning(f"state file {path} is empty or unreadable; the next reconcile writes it again")
         return default
+    DAMAGED.discard(str(path))
+    return value
 
 
 def wireguard_key(path):
