@@ -223,6 +223,10 @@ const words = { proto: "Protocol", sub: "Subdomain", cidr: "Address range (CIDR)
 const acronyms = /\b(id|ip|ips|ssh|url|cpu|vcpu|dhcp|mtu|iso|gpu|vpn|vip|nic|ca|os|sha256|vmid)\b/gi;
 const capital = (s) => (s ? (String(s)[0].toUpperCase() + String(s).slice(1).replaceAll("_", " ")).replace(acronyms, (w) => (w.toLowerCase() === "ips" ? "IPs" : w.toLowerCase() === "vcpu" ? "vCPU" : w.toUpperCase())) : "");
 const label = (name) => words[name] || capital(name).replace(/ gb$/, " (GiB)").replace(/ mb$/, " (MiB)");
+// titled is the label of a value that is shown: a number says its own unit.
+const titled = (name, v) => (typeof v === "number" ? label(name).replace(/ \([GM]iB\)$/, "") : label(name));
+// amount is a number to read: 2 decimals at most, and never 0 for a little.
+const amount = (name, v) => `${+v.toFixed(2) || +v.toPrecision(1)}${/_gb$/.test(name) ? " GiB" : /_mb$/.test(name) ? " MiB" : ""}`;
 const when = (at) => new Date(typeof at === "number" ? at * 1000 : at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 export default function ({ h, call, modal, menu, empty, failed, section, skeleton, later, tools, to, app }) {
@@ -258,7 +262,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       const key = list?.output?.list || "";
       return {
         path: `/r/${name}`, title: key.startsWith(name) ? capital(key) : acronym(name), none: "Nothing yet.", plugin: true, list: list && { tool: list.name }, field: columns[0], arg: columns[0],
-        row: (x) => [String(x[columns[0]]), columns.slice(1).filter((c) => !state.includes(c) && x[c] !== undefined && x[c] !== null && x[c] !== "").map((c) => `${label(c)} ${/_at$|^created$/.test(c) ? when(x[c]) : x[c]}`).join(", "), state.map((c) => x[c]).find(Boolean)],
+        row: (x) => [String(x[columns[0]]), columns.slice(1).filter((c) => !state.includes(c) && x[c] !== undefined && x[c] !== null && x[c] !== "").map((c) => `${titled(c, x[c])} ${/_at$|^created$/.test(c) ? when(x[c]) : typeof x[c] === "number" ? amount(c, x[c]) : x[c]}`).join(", "), state.map((c) => x[c]).find(Boolean)],
         head: others.filter((t) => !onRow(t)).sort((a, b) => (b.object?.effect === "create") - (a.object?.effect === "create")).map((t) => ({ tool: t.name, label: words(t, false) })),
         actions: others.filter(onRow).map((t) => ({ tool: t.name, label: words(t, true) })),
       };
@@ -293,7 +297,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
   // ---- Results ----
 
   const scalar = (v) => v === null || typeof v !== "object";
-  const said = (name, v) => (typeof v === "boolean" ? (v ? "Yes" : "No") : ((/(_at|^at|_ts)$/.test(name) && v) || /^\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:\d\d)$/.test(v)) ? when(v) : String(v));
+  const said = (name, v) => (typeof v === "boolean" ? (v ? "Yes" : "No") : ((/(_at|^at|_ts)$/.test(name) && v) || /^\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:\d\d)$/.test(v)) ? when(v) : typeof v === "number" ? amount(name, v) : String(v));
   const value = (name, v) => (/^https?:\/\/\S+$/.test(v) ? h("a.link", { href: v, target: "_blank", rel: "noopener" }, v) : said(name, v));
 
   function long(name, text) {
@@ -306,7 +310,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
   function facts(result) {
     const out = [];
     const add = (name, v, of = "") => {
-      const title = of && bare.includes(name) ? `${label(of)}, ${name}` : label(name);
+      const title = of && bare.includes(name) ? `${label(of)}, ${name}` : titled(name, v);
       if (name === "state" && ["succeeded", "ready"].includes(v)) return;
       if (v === null || v === undefined || v === "" || noise.includes(name) || (Array.isArray(v) && !v.length)) return;
       // A configuration is a file to save, so it stays whole.
@@ -316,7 +320,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       if (Array.isArray(v) && v.every((x) => x && !scalar(x) && Object.values(x).every((y) => scalar(y) || (Array.isArray(y) && y.every(scalar))))) {
         out.push(h("div.fact-long", h("span.sub", label(name)), h("div.rows", v.map((x) => {
           const [first, ...rest] = Object.entries(x).filter(([k, y]) => y !== null && y !== "" && !(Array.isArray(y) && !y.length));
-          return h("div.row", h("div.grow", h("div.name", value(...first)), rest.length ? h("div.sub", rest.flatMap(([k, y], i) => [i ? ", " : "", `${label(k)} `, value(k, Array.isArray(y) ? y.join(", ") : y)])) : null));
+          return h("div.row", h("div.grow", h("div.name", value(...first)), rest.length ? h("div.sub", rest.flatMap(([k, y], i) => [i ? ", " : "", `${titled(k, y)} `, value(k, Array.isArray(y) ? y.join(", ") : y)])) : null));
         }))));
       } else if (Array.isArray(v) && !v.every(scalar)) out.push(long(title, JSON.stringify(v, null, 2)));
       else if (!scalar(v) && !Array.isArray(v)) Object.entries(v).forEach(([k, x]) => add(k, x, name));
