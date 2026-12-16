@@ -46,6 +46,7 @@ svg { display: block; }
 .mark:hover svg { transform: scaleX(-1); }
 .trail { display: flex; gap: .5rem; min-width: 0; }
 .trail li { display: flex; gap: .5rem; min-width: 0; white-space: nowrap; }
+.trail li:not(:last-child) { flex: none; }
 .trail li::before { content: "/"; color: var(--muted-foreground); }
 /* No mark before it: the trail starts with the name. */
 .corner.tl nav:first-child li:first-child::before { content: none; }
