@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.74.0](https://github.com/zyx-tw/carrel/compare/v0.73.3...v0.74.0) (2026-12-16)
+
+
+### Features
+
+* **services:** install a service host with one command ([#1808](https://github.com/zyx-tw/carrel/issues/1808)) ([18f812c](https://github.com/zyx-tw/carrel/commit/18f812c90e54430f3358812ed9357304bb8d65a2))
+
+
+### Bug fixes
+
+* **accounts:** clear the other way to sign in when a link is used ([#1814](https://github.com/zyx-tw/carrel/issues/1814)) ([34e8df3](https://github.com/zyx-tw/carrel/commit/34e8df33bceb9f2030786fbd03e174473ebf7b5a))
+* **accounts:** take the write lock first, so a command beside the service is not refused ([#1817](https://github.com/zyx-tw/carrel/issues/1817)) ([65665e2](https://github.com/zyx-tw/carrel/commit/65665e2e02f0ae3c0eac60657bd9e8d151ab98b2))
+* **docs:** pages for databases, NetBox, imports, a public-suffix domain and a second node ([#1815](https://github.com/zyx-tw/carrel/issues/1815)) ([32aada3](https://github.com/zyx-tw/carrel/commit/32aada34bf10c91910f369025ae47f66c221efc8))
+* **docs:** pages to write a plugin and to solve plugin problems ([#1813](https://github.com/zyx-tw/carrel/issues/1813)) ([cec7b74](https://github.com/zyx-tw/carrel/commit/cec7b74ea619b09b1b8b865cc62e97c1826c250f))
+
 ## [0.73.3](https://github.com/zyx-tw/carrel/compare/v0.73.2...v0.73.3) (2026-12-16)
 
 
