@@ -190,7 +190,6 @@ func main() {
 	platform := carrel.NewPlatform(store, backend, cfg)
 	platform.CheckReachability()
 	platform.Telemetry = telemetry
-	platform.StartHealth()
 	if *trustHost != "" {
 		host, fingerprint, _ := strings.Cut(*trustHost, "=")
 		result, err := platform.TrustServiceHostKey(host, fingerprint)
@@ -284,6 +283,9 @@ func main() {
 		stop()
 	}
 	platform.Start()
+	// Only here: a run such as -backup has no node agents, so every node
+	// would look down to it (#1844).
+	platform.StartHealth()
 	if err := carrel.ServeControl(ctx, carrel.ControlSocket(cfg), app.ControlHandler(filepath.Dir(*configFile))); err != nil {
 		slog.Error("control_socket_failed", "error", err)
 	}
