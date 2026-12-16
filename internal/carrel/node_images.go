@@ -93,11 +93,11 @@ func (e *Execution) nodeImages(nodes []nodeRef) map[string]nodeImages {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			ctx, cancel := context.WithTimeout(e.Ctx, nodeImagesWait)
-			defer cancel()
 			// fetchInventory notes the images, also when this wait is over
 			// first. A node that fails keeps what it said last.
 			_ = attempt(func() {
+				ctx, cancel := context.WithTimeout(e.Ctx, nodeImagesWait)
+				defer cancel()
 				_, _, err := e.P.inventoryCache(n.Target).Get(ctx, 2*time.Second, func(ctx context.Context) (any, error) {
 					return e.P.fetchInventory(ctx, n)
 				})
@@ -176,37 +176,29 @@ func imagesOn(nodes []nodeRef, reported map[string]nodeImages) []D {
 	return out
 }
 
-// nodesWithoutImage are the nodes of site s that cannot make a machine from
-// one of the images, which Place must skip. A node that never said is not
-// skipped. When every node lacks one, the request fails here, before
-// anything is reserved, rather than on the node.
-func (e *Execution) nodesWithoutImage(s site, machines ...D) []string {
-	nodes := s.refs()
-	reported := e.nodeImages(nodes)
-	without := []string{}
+// imageRefusal is why node n cannot make the machines, or nil: it lacks the
+// image of one. It reads what the inventory of this placement said, so no
+// node is asked again, and a node that does not say is not refused.
+func (p *Platform) imageRefusal(s site, n nodeRef, machines []D) any {
+	r, ok := p.notedImages(n)
+	if !ok {
+		return nil
+	}
 	for _, m := range machines {
-		if parseImage(str(m["image"])).scope == "tenant" || m["branch_of"] != nil {
+		image := str(m["image"])
+		if parseImage(image).scope == "tenant" || m["branch_of"] != nil {
 			continue // its disk is an import, or a copy on its parent's node
 		}
-		lacking := 0
-		for _, n := range nodes {
-			r, ok := reported[n.Name]
-			if !ok {
-				continue
-			}
-			_, has := r.vm[str(m["image"])]
-			if m["kind"] == "ct" {
-				has = r.ct == nil || slices.Contains(r.ct, str(m["image"]))
-			}
-			if !has {
-				lacking++
-				without = append(without, n.Name)
-			}
+		_, has := r.vm[image]
+		if m["kind"] == "ct" {
+			has = r.ct == nil || slices.Contains(r.ct, image)
 		}
-		if lacking > 0 && lacking == len(nodes) {
-			fail("unsupported", "Site "+s.Name+" does not have the image "+str(m["image"])+"; catalog_get lists the ones it has",
-				D{"site": s.Name, "image": m["image"], "kind": m["kind"], "recovery": "revise_request"})
+		if !has {
+			return attempt(func() {
+				fail("unsupported", "No node of site "+s.Name+" has the image "+image+"; catalog_get lists the images there are",
+					D{"site": s.Name, "image": image, "kind": m["kind"], "recovery": "revise_request"})
+			})
 		}
 	}
-	return without
+	return nil
 }

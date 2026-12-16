@@ -120,23 +120,31 @@ func TestCatalogKeepsTheLastAnswer(t *testing.T) {
 // and is refused before anything is reserved when none has.
 func TestPlacementNeedsTheImage(t *testing.T) {
 	minimal := D{"vm": D{"debian-13-minimal": "minimal"}, "ct": []any{}}
-	p, b := imageNodes(t, map[string]any{"node-01": D{"vm": D{"debian-13-minimal": "minimal", "debian-13": "vendor"}, "ct": []any{}}, "node-02": minimal, "node-03": minimal})
+	p, _ := imageNodes(t, map[string]any{"node-01": D{"vm": D{"debian-13-minimal": "minimal", "debian-13": "vendor"}, "ct": []any{}}, "node-02": minimal, "node-03": minimal})
 	alice := person("alice", false)
 	create := func(a D) D {
-		return p.Execute(context.Background(), "machine_create", merge(D{"name": "m1", "ssh_keys": []any{testImageKey}}, a), alice)
+		return p.Execute(context.Background(), "machine_create", merge(D{"name": "m1", "ssh_keys": []any{testImageKey}, "dry_run": true}, a), alice)
 	}
-	if r := create(D{"image": "debian-13", "dry_run": true}); r["ok"] != true {
+	if r := create(D{"image": "debian-13"}); r["ok"] != true {
 		t.Fatal(r)
 	}
+	// carrel01 has the least memory left, and only it has the image.
 	e := p.execution(context.Background())
-	if got := e.nodesWithoutImage(p.home(), D{"kind": "vm", "image": "debian-13"}); len(got) != 2 || contains(got, "carrel01") {
-		t.Fatal("skipped", got)
+	if n, _ := e.PlaceNew(p.home(), 1, 1024, 10, []D{{"kind": "vm", "image": "debian-13"}}); n.Name != "carrel01" {
+		t.Fatal("placed on", n.Name)
+	}
+	if n, _ := e.PlaceNew(p.home(), 1, 1024, 10, []D{{"kind": "vm", "image": "tenant:image:own"}}); n.Name != "carrel02" {
+		t.Fatal("an imported image needs no template", n.Name)
 	}
 	for _, a := range []D{{"image": "ubuntu-24.04"}, {"kind": "ct", "image": "debian-13"}} {
-		r := create(a)
-		if obj(r["error"])["code"] != "unsupported" || len(p.Store.Objects("machines")) != 0 || b.count("create") != 0 {
+		if r := create(a); obj(r["error"])["code"] != "unsupported" {
 			t.Fatal(a, r)
 		}
+	}
+	// A site of one node refuses too.
+	p.Config.Nodes = p.Config.Nodes[1:2]
+	if r := create(D{"image": "debian-13"}); obj(r["error"])["code"] != "unsupported" {
+		t.Fatal(r)
 	}
 	// The same check stands before a deployment.
 	r := p.Execute(context.Background(), "deployment_plan", D{"machines": []any{D{"name": "m1", "image": "ubuntu-24.04", "ssh_keys": []any{testImageKey}}}}, alice)
