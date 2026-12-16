@@ -326,11 +326,12 @@ func TestGatewayDownDoesNotHoldTheWriter(t *testing.T) {
 		close(release)
 		t.Fatal("the gateway never received the first config")
 	}
-	if !p.writer.TryLock() {
-		close(release)
-		t.Fatal("the writer is held while the gateway is silent")
-	}
-	p.writer.Unlock()
+	// An operation wakes its caller just before it lets go of the writer, so a
+	// single TryLock here can still find it held (#1802).
+	within(t, release, "the writer", func() {
+		p.writer.Lock()
+		defer p.writer.Unlock()
+	})
 	within(t, release, "reconcile_run", func() {
 		assertOK(t, p.Execute(context.Background(), "reconcile_run", D{}, person("alice", true)))
 	})

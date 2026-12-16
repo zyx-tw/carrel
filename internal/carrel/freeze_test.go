@@ -285,7 +285,7 @@ func TestRetriedFreezeKeepsItsBackupIdentity(t *testing.T) {
 	p, b, seen := freezeSite(t)
 	saved := pluginPatience
 	pluginPatience = 20 * time.Millisecond
-	t.Cleanup(func() { pluginPatience = saved })
+	restoreAfterClose(t, p, func() { pluginPatience = saved })
 	ids, blocked := []any{}, true
 	intercept(b, func(r D) (any, error, bool) {
 		if r["op"] != "freeze" {
@@ -559,7 +559,7 @@ func TestAFreezeStoppedAfterItsRowIsWrittenKeepsTheBackup(t *testing.T) {
 			p, b, seen := freezeSite(t)
 			saved := pluginPatience
 			pluginPatience = 20 * time.Millisecond
-			t.Cleanup(func() { pluginPatience = saved })
+			restoreAfterClose(t, p, func() { pluginPatience = saved })
 			blocked := true
 			intercept(b, func(r D) (any, error, bool) {
 				if r["op"] == "freeze" && blocked {
@@ -1293,7 +1293,7 @@ func TestAFreezeWaitsForTheAgentsAfterAStart(t *testing.T) {
 	p, _, _ := freezeSite(t)
 	saved, recheck, start := pluginPoll, pluginRecheck, processStart
 	pluginPoll, pluginRecheck, processStart = 5*time.Millisecond, 0.05, time.Now()
-	t.Cleanup(func() { pluginPoll, pluginRecheck, processStart = saved, recheck, start })
+	restoreAfterClose(t, p, func() { pluginPoll, pluginRecheck, processStart = saved, recheck, start })
 	// No agent has polled since the start.
 	p.Hub.mu.Lock()
 	for _, n := range p.Hub.nodes {

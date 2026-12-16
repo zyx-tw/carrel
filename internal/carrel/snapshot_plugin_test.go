@@ -107,7 +107,7 @@ func putSnapshotRecord(p *Platform, n, vmid int, name string, gb int, state stri
 func reportSnapshotPlugin(t *testing.T, p *Platform) *fakePlugins {
 	t.Helper()
 	pluginPoll, pluginRecheck = 5*time.Millisecond, 0.05
-	t.Cleanup(func() { pluginPoll, pluginRecheck = 2*time.Second, 10 })
+	restoreAfterClose(t, p, func() { pluginPoll, pluginRecheck = 2*time.Second, 10 })
 	reportPlugins(p, []PluginInfo{snapshotPluginInfo()})
 	return &fakePlugins{ops: map[string]D{}, gets: map[string]int{}}
 }
