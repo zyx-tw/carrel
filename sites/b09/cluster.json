@@ -35,15 +35,24 @@
     "mtu": 1370
   },
   "plugins": [
-    {"name": "snapshot", "version": "0.2.0",
-     "url": "https://github.com/zyx-tw/carrel/releases/download/snapshot-v0.2.0/snapshot.tar.gz",
-     "sha256": "db544146954ed1709b51f36c1b332bf397dddcd3f28ac9947eab05928f109ae1",
+    {"name": "snapshot", "version": "0.4.0",
+     "url": "https://github.com/zyx-tw/carrel/releases/download/snapshot-v0.4.0/snapshot.tar.gz",
+     "sha256": "4c3b4f96b677bfb4e21031196636b6814d5bc47d112a0a9b09a9dcf264127c24",
      "network": true, "env_file": true},
-    {"name": "freeze", "version": "0.2.0",
-     "url": "https://github.com/zyx-tw/carrel/releases/download/freeze-v0.2.0/freeze.tar.gz",
-     "sha256": "e433ae7be0f3d16109b5dde08acc1dca3c66a5ab0a6115b943d2b573f13550fa",
+    {"name": "freeze", "version": "0.4.1",
+     "url": "https://github.com/zyx-tw/carrel/releases/download/freeze-v0.4.1/freeze.tar.gz",
+     "sha256": "6657927a2c271bfe9f69f6ca5e1c4f16bc8167b51397afc8c9f3dba62ea19074",
+     "network": true, "env_file": true},
+    {"name": "backup", "version": "0.3.0",
+     "url": "https://github.com/zyx-tw/carrel/releases/download/backup-v0.3.0/backup.tar.gz",
+     "sha256": "9193d1c94c9a008c6e7ee61a656222dbbc148c7995c79c4533f0aeebf3189212",
+     "network": true, "env_file": true},
+    {"name": "hpc", "version": "0.4.0",
+     "url": "https://github.com/zyx-tw/carrel/releases/download/hpc-v0.4.0/hpc.tar.gz",
+     "sha256": "eb77308afd93e93c7b12a127310e6dcfc7ba1ee8655946c593219cff274db8bb",
      "network": true, "env_file": true}
   ],
+  "service_host": true,
   "backup_target": {"address": "140.113.194.229", "port": 1121,
                     "host_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDyOT+4UajQtbTAWpOj2tg2drEgAXYNrsdqCjNqTcJta"}
 }
