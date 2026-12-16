@@ -238,7 +238,7 @@ jobs:
 
   # The snapshot plugin has its own release (snapshot-v<version>). Its
   # artifact is what a site file lists: a .tar.gz with the executable
-  # "plugin" at its top (docs/operator-handbook.md, "Installing plugins").
+  # "plugin" at its top (docs/site/plugins/contract.md).
   build-snapshot:
     needs: release-please
     if: needs.release-please.outputs.snapshot_created == 'true'
@@ -273,7 +273,7 @@ jobs:
 
   # The freeze plugin has its own release (freeze-v<version>). Its
   # artifact is what a site file lists: a .tar.gz with the executable
-  # "plugin" at its top (docs/operator-handbook.md, "Installing plugins").
+  # "plugin" at its top (docs/site/plugins/contract.md).
   build-freeze:
     needs: release-please
     if: needs.release-please.outputs.freeze_created == 'true'
@@ -308,7 +308,7 @@ jobs:
 
   # The backup plugin has its own release (backup-v<version>). Its
   # artifact is what a site file lists: a .tar.gz with the executable
-  # "plugin" at its top (docs/operator-handbook.md, "Installing plugins").
+  # "plugin" at its top (docs/site/plugins/contract.md).
   build-backup:
     needs: release-please
     if: needs.release-please.outputs.backup_created == 'true'
@@ -343,7 +343,7 @@ jobs:
 
   # The hpc plugin has its own release (hpc-v<version>). Its
   # artifact is what a site file lists: a .tar.gz with the executable
-  # "plugin" at its top (docs/operator-handbook.md, "Installing plugins").
+  # "plugin" at its top (docs/site/plugins/contract.md).
   build-hpc:
     needs: release-please
     if: needs.release-please.outputs.hpc_created == 'true'

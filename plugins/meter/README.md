@@ -23,6 +23,6 @@ tar czf meter.tar.gz plugin
 sha256sum meter.tar.gz
 ```
 
-List it in the site file as any plugin ("Installing plugins" in
-[`docs/operator-handbook.md`](../../docs/operator-handbook.md)). Months start at midnight UTC; to
+List it in the site file as any plugin (see
+[Install plugins](../../docs/site/operate/install-plugins.md)). Months start at midnight UTC; to
 start them in another zone, pass `-time-zone Asia/Taipei` from the unit's environment file.

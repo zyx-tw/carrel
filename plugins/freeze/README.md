@@ -95,3 +95,93 @@ tar -czf freeze.tar.gz plugin
 ```sh
 go test -race ./plugins/freeze/
 ```
+
+## Notes for admins
+
+- The backup storage may be any PVE storage that holds backups. On a cluster of more than one node
+  it must be shared, or Probe says unsupported. `node_list` with `node=<name>` and `detail=full` shows under `agent.plugins` which
+  of the 2 a freeze does there: wait for the verification, or go on with none.
+- Each node must list the storage's backups within 3 seconds, or Probe says unsupported there. A
+  node that logs `pvestatd: status update time (10.9 seconds)` checks a storage slowly: on NFS, let
+  the node reach TCP port 111 of the server, or have the server reject the port.
+  A thaw lists the backup again when it starts, within the 5 seconds the agent gives one plugin
+  call, so a node with a slow storage cannot start a thaw either.
+- On a Proxmox Backup Server, the account PVE signs in to the PBS with needs `Datastore.Prune` on
+  the datastore (for example the role `DatastorePowerUser`), besides `DatastoreBackup`. Without it
+  PVE's removal task fails: the plugin reports the backup as kept and protects it again, so thawed
+  and deleted machines leave their backups behind. Probe checks the PVE token only, not this
+  account.
+- After the backup storage changes, a node lists the old one as a former storage, so a machine
+  frozen there still thaws from it. Nothing sweeps a former storage: once no frozen machine names
+  it, remove its leftover `carrel-freeze` backups by hand, then run
+  `configure-freeze-plugin.py --forget-backup-storage` on every node that lists it.
+- Upgrade carrel and the plugin together. A plugin from this release answers `verification: none`
+  on a storage that is no Proxmox Backup Server, and an older carrel marks such a frozen machine
+  `backup_unexpected`. A deploy that stopped half way can leave an older plugin on some nodes: a thaw
+  placed there refuses a backup that only the newer plugin reads, and its retry stays on that node.
+  Finish the deploy on every node, then run `operation_retry`.
+- `backup_storage` and `freeze_verify_wait` in `config.json` are read and ignored from this release
+  on; `freeze_release` and `frozen_total_gb` stay.
+- A thaw runs on the node carrel places the machine on, so every node needs the plugin.
+
+At its first start this release moves every core frozen row into a record (`frozen_migration` in
+the log). It refuses to start, changing nothing, while a freeze, a thaw or a delete of a frozen
+machine still runs, while a thaw is begun, or when a row names no carrel backup or still has a
+machine row: finish those with the older release first.
+
+### What a freeze does with the backup storage
+
+Admins set this up by hand; carrel does not manage the backup storage. Any PVE storage that holds
+backups works. With a Proxmox Backup Server, add the datastore to Proxmox VE as a PBS storage (use a
+namespace of its own for frozen machines) and turn on **Verify New Snapshots** for the datastore: a
+machine is removed only after PBS reports its backup verified, so without it every freeze fails and the
+machine stays. A storage of any other type (a directory, NFS) verifies no backup: there the machine is
+removed once the backup task ended well and the backup is on the storage with a size, so nothing has
+read the backup back. On a cluster of more than one node the storage must be shared, since a thaw runs
+on any node. The environment of the plugin names the storage and the wait for the
+verification. `/etc/carrel/config.json` keeps two settings:
+
+```json
+{ "freeze_release": ["public_ips", "special_ports", "special_domains"], "frozen_total_gb": 100 }
+```
+
+`freeze_release` is optional and lists what a machine must have released first (these three by default).
+`frozen_total_gb` caps the frozen disk space across every tenant. carrel marks each backup protected once
+PBS has verified it, so PBS prune jobs skip it from then on; still keep prune jobs off the frozen
+namespace, and never delete its backups by hand: `machine_delete` and `machine_thaw` remove them.
+The PBS account that PVE signs in with needs `Datastore.Prune` on the datastore (for example the role
+`DatastorePowerUser`) as well, or the removal fails and the backup is kept.
+
+The cluster may also run scheduled backups of the same machines, into this storage or another. carrel
+tells its own backups apart by their notes (`carrel-freeze <site> <run>`) and never reads, reuses, counts or
+removes any other: scheduled backups of a frozen machine stay as they are, outside `frozen_gb`, and
+follow the retention of their job. A freeze always takes a backup of its own of the stopped machine. The
+plugin turns off start-at-boot before the backup and checks again, once PBS has verified it, that the
+machine has not been started or changed since (any start PVE logs counts); a machine that ran in between
+keeps running and the backup is removed. A freeze whose plugin could not be asked how it went is retried
+under the same run, so the retry finds the backup it made. If the removal of the machine fails after the
+backup, the backup is kept as the only whole copy, the machine names it, and an admin decides. Power,
+resize and delete requests for the machine wait while a freeze or a thaw runs.
+
+A freeze or a thaw copies for minutes to hours without holding carrel's writer lock, so other tenants'
+requests go on. A thaw that is cut off is finished by retrying it (`operation_retry`), on the node where it
+began; `machine_delete` of that machine discards the half-restored one first.
+While no node reports the freeze plugin as supported, `machine_freeze` fails with `unsupported` and `catalog_get` lists `machine_freeze` under the site's `features.unavailable` with the plugin's reason, such as a missing storage or a token privilege.
+
+### Going back to a release before the freeze plugin
+
+1. Stop carrel (`systemctl stop carrel`).
+2. Run `runuser -u carrel -- carrel -move-frozen-back` with the newer binary. It moves the frozen
+   machine records back to core rows, so the older release keeps their VMIDs, names and addresses
+   taken. It refuses, changing nothing, while a freeze or a thaw runs, while a thaw is begun, while
+   a machine names a backup a failed freeze kept (`freeze_backup`) or has a freeze run whose end
+   carrel has not heard (`freeze_runs`), which the older release's sweep would not keep.
+3. Start the older release. Its node agent thaws a backup the plugin made: each row names the volume
+   and its storage.
+
+A failed deploy that restores the previous binaries, and `install-control.py rollback`, run the
+move back with the newer binary before they put the older one in place. If it refuses or cannot run,
+nothing is put back and carrel stays stopped on the newer release; the deploy says why. Fix what it
+names, then roll back again, or start carrel to stay on the newer release. A
+rollback with `--database` puts back a copy from before the upgrade, which holds the core rows, and
+skips the move back.
