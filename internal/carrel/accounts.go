@@ -15,6 +15,7 @@ import (
 
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
+	"modernc.org/sqlite"
 )
 
 // A site with no issuer signs people in itself: Carrel accounts with
@@ -174,21 +175,29 @@ func inviteAccount(tx *Store, origin, name string, admin bool) D {
 	return D{"account": publicAccount(a), "invite_url": origin + "/accounts/invite#" + token, "expires_in": accountInviteTTL}
 }
 
+// commandError gives a one-shot command's caller the refusal or the database
+// error that ended it. Anything else is a bug and stays a panic.
+func commandError(err *error) {
+	r := recover()
+	if r == nil {
+		return
+	}
+	var refused Failure
+	var database *sqlite.Error
+	e, ok := r.(error)
+	if !ok || !errors.As(e, &refused) && !errors.As(e, &database) {
+		panic(r)
+	}
+	*err = e
+}
+
 // InviteAccount is carrel -invite-account: the way to the first admin, and
 // back in when the last admin lost their passkey.
 func InviteAccount(store *Store, cfg Config, name string, admin bool) (result D, err error) {
 	if cfg.Issuer != "" {
 		return nil, errors.New("this site signs people in with its issuer; add them there")
 	}
-	defer func() {
-		if r := recover(); r != nil {
-			if f, ok := r.(Failure); ok {
-				err = errors.New(str(obj(f.Result["error"])["message"]))
-				return
-			}
-			panic(r)
-		}
-	}()
+	defer commandError(&err)
 	store.Transaction(func(tx *Store) { result = inviteAccount(tx, strings.TrimRight(cfg.Origin, "/"), name, admin) })
 	return result, nil
 }
@@ -218,6 +227,7 @@ func SetRootPassword(store *Store, cfg Config, secret string, hashed bool) (resu
 		}
 		hash = hashPassword(secret)
 	}
+	defer commandError(&err)
 	store.Transaction(func(tx *Store) {
 		a := accountByName(tx, rootAccount)
 		if a == nil {
