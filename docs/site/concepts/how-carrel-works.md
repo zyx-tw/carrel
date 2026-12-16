@@ -51,6 +51,8 @@ A call waits up to 55 seconds. When the work takes longer, the answer has the op
 
 - 1 site is 1 Proxmox VE cluster.
 - A machine's disk can grow and never shrinks.
+- The first boot of a VM runs once. An admin must never change the cloud-init instance ID of a VM on the node: the first
+  boot would run again and make new SSH host keys.
 - Carrel does not look inside a running machine. A machine that is `ready` has working SSH, and
   that says nothing about the programs you run on it.
 

@@ -94,7 +94,7 @@ reach Carrel then, so end them first.
 
 | What you see | Do this |
 | --- | --- |
-| `site_pair` answers that the feature is off | The deploy did not run after the change |
+| `Pairing is not set up on this control plane` | `pairing_listener` is not in the site file, or the deploy did not run after the change |
 | The host cannot reach port 8444 | Do step 3 of the first part, and check the firewall in front |
 | `request_list` is empty | Use `all`. Without it, you see only your own requests |
 | `claim answered 403 Forbidden: this site was revoked` on the host | You ended this site. The person has to pair again |

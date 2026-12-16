@@ -77,7 +77,7 @@
   "operator-handbook#templates-and-node-configuration": "operate/update-images",
   "operator-handbook#install-a-site": "install/minimal-install",
   "operator-handbook#the-jump-host": "operate/jump-host",
-  "operator-handbook#the-first-boot-of-a-vm": "operate/update-images",
+  "operator-handbook#the-first-boot-of-a-vm": "concepts/how-carrel-works#limits",
   "operator-handbook#known-limits": "operate/back-up-the-control-plane",
   "operator-handbook#b09": "install/minimal-install",
   "member-guide#status-and-connection": "use/connect",

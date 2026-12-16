@@ -95,9 +95,9 @@ The connection to Carrel comes up in a few minutes. For containers, also downloa
 
 ## Verify
 
-`catalog_get` lists the new site with your name. Make a machine there:
+Your site has your name, such as `alice`. Make a machine there:
 
-> Make a small machine called home1 on my private site on Carrel.
+> Make a small machine called home1 on Carrel, on the site alice.
 
 It gets an address such as `10.1.1.11`. Your other machines reach it at that address.
 
@@ -139,7 +139,8 @@ provider.
 
 ## Upgrade
 
-After your Carrel has a new release, do steps 1 and 4 again with its version. You do not pair again.
+After your Carrel has a new release, do steps 1 and 4 again with its version. You do not pair again. The install ends with
+`The node is paired and its agent runs the new programs`.
 
 ## Roll back
 
@@ -150,7 +151,9 @@ but Carrel no longer manages them. To take Carrel off the host, install Proxmox 
 
 | What you see | Do this |
 | --- | --- |
-| `time: the clock is ... s ahead` or `behind` | Correct the clock. If it is right, run the install again ([#1811](https://github.com/zyx-tw/carrel/issues/1811)) |
+| `time: the clock is ... s ahead` or `behind` | Correct the clock. If it is right, run the install again |
+| `Unknown site ...; this tenant can use lab, alice` | The name of the site is wrong. The message has the right ones |
+| `/etc/carrel must be a directory of this user that no group or other user can write` | Run `chmod 0755 /etc/carrel`, then pair again with the same token |
 | `must be a ZFS pool (zfspool) or an LVM thin pool (lvmthin)` | Choose another `storage` |
 | `install.sh` says that `authorized_keys` is not the cluster's file | Append its lines to `/etc/pve/priv/authorized_keys`, then run `ln -sf /etc/pve/priv/authorized_keys /root/.ssh/authorized_keys` |
 | `prepared Debian minimal template is not installed` | Do the last line of step 4 again |

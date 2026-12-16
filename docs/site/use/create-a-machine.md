@@ -71,6 +71,7 @@ To keep the disks and stop the machine, ask to shut it down instead.
   Ask for `quota_get` to see what is left.
 - A disk can grow later and never shrinks.
 - Docker needs a VM. A container does not run it.
+- `packages`, `runcmd` and `health_checks` in the request also need a VM. Set a container up over SSH.
 
 ## If it fails
 

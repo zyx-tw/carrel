@@ -19,9 +19,9 @@ machines on it with the largest first.
 
 ## A node is in `stale_nodes`
 
-- **Cause**: its programs are from another release than the control plane. An upgrade did not reach it, or it is a private
-  site or a lab zone that you did not upgrade yet.
-- **Fix**: upgrade a [private site or lab zone](../install/private-site.md#upgrade) on its own host. For another node, run
+- **Cause**: its programs are from another release than the control plane. An upgrade did not reach it, or it is a
+  lab zone that you did not upgrade yet. Private sites are never in the list.
+- **Fix**: upgrade a [lab zone](../install/private-site.md#upgrade) on its own host. For another node, run
   the [upgrade](../operate/upgrade.md) again.
 - **Verify**: `stale_nodes` is empty.
 
@@ -32,6 +32,9 @@ machines on it with the largest first.
 - **Fix**: delete what nobody needs, ask for a smaller machine, or [add a node](../install/add-a-node.md). You can also make
   the pool larger. On an LVM thin pool with free space in its group: `lvextend -L +50G pve/data`.
 - **Verify**: `node_list` shows more under `remaining`.
+
+Carrel stops all growth on a node when its storage is more than 80 percent full. `capacity_get` then has
+`storage_watermark`: `warning` from 70 percent, `blocked` from 80 and `critical` from 85.
 
 ## The storage is almost full, but `lvs` shows free space
 

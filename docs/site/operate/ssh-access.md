@@ -85,7 +85,7 @@ ssh -i id_ed25519 -o CertificateFile=id_ed25519-cert.pub -p 20050 user@carrel.ex
 | You take away | It ends |
 | --- | --- |
 | A person's access with `machine_access_update` and `revoke` | After 15 seconds, at the next login |
-| A key with `ssh_key_delete` | At the next login on the [jump host](jump-host.md), except for the machines that were made with this key. Such a machine keeps it: the owner runs `machine_access_reset` with another key |
+| A key with `ssh_key_delete` | At the next login on the [jump host](jump-host.md), except for the machines that were made with this key. Such a machine keeps it: remove it there from `~/.ssh/authorized_keys` |
 | A person from the CA | When the certificate ends. Let it last 24 hours at most |
 | A person from the portal | Their key stays on the machines that have it |
 
