@@ -35,21 +35,21 @@ func serveFont(w http.ResponseWriter, r *http.Request) {
 
 // webAssets are the script and style of the site's own pages.
 //
-//go:embed web/app.js web/app.css web/accounts.js web/home.js
+//go:embed web/app.js web/app.css web/accounts.js web/home.js web/status.js
 var webAssets embed.FS
 
 // webVersion changes with the assets' content, so a browser fetches a new
 // build at once and keeps an unchanged one.
 var webVersion = func() string {
 	h := sha256.New()
-	for _, name := range []string{"web/app.js", "web/app.css", "web/accounts.js", "web/home.js"} {
+	for _, name := range []string{"web/app.js", "web/app.css", "web/accounts.js", "web/home.js", "web/status.js"} {
 		b, _ := webAssets.ReadFile(name)
 		h.Write(b)
 	}
 	return hex.EncodeToString(h.Sum(nil))[:12]
 }()
 
-var webTypes = map[string]string{"app.js": "text/javascript; charset=utf-8", "app.css": "text/css; charset=utf-8", "accounts.js": "text/javascript; charset=utf-8", "home.js": "text/javascript; charset=utf-8"}
+var webTypes = map[string]string{"app.js": "text/javascript; charset=utf-8", "app.css": "text/css; charset=utf-8", "accounts.js": "text/javascript; charset=utf-8", "home.js": "text/javascript; charset=utf-8", "status.js": "text/javascript; charset=utf-8"}
 
 // serveWebAsset answers GET /web/{name}. The pages load the assets with a
 // version query, so a new build is fetched at once.
@@ -106,7 +106,7 @@ func (a *App) webPage(w http.ResponseWriter, r *http.Request, o *OAuth) {
 		if admin {
 			nav += navLink("/admin", "Admin", r.URL.Path == "/admin")
 		}
-		nav += signOutLink
+		nav += navLink("/status", "Status", false) + signOutLink
 	}
 	trail := []crumb{}
 	switch {

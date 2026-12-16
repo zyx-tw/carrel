@@ -459,7 +459,7 @@ function adminPage() {
   const capacity = later(call("capacity_get", { detail: "full" }).then((r) => r.capacity), capacitySection, 3, "Capacity");
   const nodes = later(call("node_list"), (n) => nodesSection(n, reload), 3, "Nodes");
   const upgrade = later(call("upgrade_get").catch(() => null), (u) => upgradeSection(u, reload) || h("div"), 1);
-  app.replaceChildren(head, h("div.grid", h("div.stack", members, ...own, audit), h("div.stack", capacity, nodes, errors, upgrade)));
+  app.replaceChildren(head, h("div.grid", h("div.stack", members, ...own, errors, audit), h("div.stack", capacity, nodes, upgrade)));
 }
 
 function membersSection(requests, tenants, accounts, reload) {
@@ -573,8 +573,8 @@ function errorDetail(r) {
   const x = r.record || {};
   const op = r.operation;
   const facts = [["ID", r.error_id], ["What", x.tool || x.route || op?.tool], ["Who", x.tenant || op?.tenant], ["Code", x.code || op?.error?.code], ["Message", x.message || op?.error?.message], ["Version", x.version], ["Cause", x.bug?.error]];
-  return h("div", h("div.rows", facts.filter(([, v]) => v).map(([k, v]) => h("div.row", h("div.sub", k), h("div.grow", v)))),
-    x.bug?.stack && h("details", h("summary", "Stack"), h("pre.block", x.bug.stack)));
+  return h("div", h("div.rows", facts.filter(([, v]) => v).map(([k, v]) => h("div.row.fact", h("div.sub", k), h("div.grow", v)))),
+    x.bug?.stack && h("details.stacktrace", h("summary", "Stack"), h("pre.block", x.bug.stack)));
 }
 
 // orgsSection is the main site's register of organizations: each box that

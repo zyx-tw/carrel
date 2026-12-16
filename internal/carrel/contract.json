@@ -3150,6 +3150,182 @@
       }
     },
     {
+      "name": "status_get",
+      "description": "Is something broken? The state of each part of each site (control plane, sign-in, machines, public entry, DNS, plugins) with 30 days of uptime, the days that were not whole, and the incident notes. The same as the page at /status, which asks for a sign-in.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "incident_create",
+      "description": "Admin: publish an incident note on the status page. Every member reads it: no names of members, tenants or machines.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "The problem in a few words, as a member saw it."
+          },
+          "started_at": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "When it began, with a time zone: 2026-12-16T11:53:00+08:00."
+          },
+          "resolved_at": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "When it ended. Leave it out while it goes on."
+          },
+          "happened": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "What happened, in order."
+          },
+          "impact": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Who could not do what, and for how long."
+          },
+          "cause": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Why, once known."
+          },
+          "fix": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "What ended it."
+          },
+          "follow_up": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "What keeps it from coming back."
+          }
+        },
+        "required": [
+          "title",
+          "started_at",
+          "happened",
+          "impact"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "incident_update",
+      "description": "Admin: change a published incident note, such as its cause, fix or resolved_at. Only the fields given change.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "incident_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The incident's id, from status_get."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "The problem in a few words, as a member saw it."
+          },
+          "started_at": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "When it began, with a time zone: 2026-12-16T11:53:00+08:00."
+          },
+          "resolved_at": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "When it ended. Leave it out while it goes on."
+          },
+          "happened": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "What happened, in order."
+          },
+          "impact": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Who could not do what, and for how long."
+          },
+          "cause": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Why, once known."
+          },
+          "fix": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "What ended it."
+          },
+          "follow_up": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "What keeps it from coming back."
+          }
+        },
+        "required": [
+          "incident_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "incident_delete",
+      "description": "Admin: take an incident note off the status page.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "incident_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "The incident's id, from status_get."
+          }
+        },
+        "required": [
+          "incident_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "error_get",
       "description": "Admin: what the site kept under an error id a member quotes: the failed call (tool, tenant, code, message), the stack when it was a bug, its audit rows and the operation of that id. The id is also the trace id of the span and log records in telemetry. Kept for 30 days.",
       "inputSchema": {
@@ -7304,6 +7480,9 @@
     "usage_get",
     "error_get",
     "error_list",
+    "incident_create",
+    "incident_update",
+    "incident_delete",
     "source_create",
     "machine_import",
     "zone_create",
@@ -7334,6 +7513,9 @@
     "upgrade_update"
   ],
   "mutations": [
+    "incident_create",
+    "incident_update",
+    "incident_delete",
     "app_deploy",
     "app_create",
     "app_rollback",
@@ -7577,6 +7759,7 @@
       "plugin_object_list",
       "catalog_get",
       "capacity_get",
+      "status_get",
       "skill_list",
       "skill_get",
       "machine_create",
@@ -7701,6 +7884,9 @@
       "usage_get",
       "error_get",
       "error_list",
+      "incident_create",
+      "incident_update",
+      "incident_delete",
       "source_create",
       "machine_import",
       "machine_import",

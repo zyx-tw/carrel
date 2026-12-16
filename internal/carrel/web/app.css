@@ -307,3 +307,26 @@ dialog.modal form.inline { flex-direction: column; align-items: stretch; flex-wr
 dialog.modal form.inline .field.grow, dialog.modal form.inline .field.narrow { width: 100%; min-width: 0; flex: none; }
 dialog.modal form.inline .btn { width: 100%; }
 dialog.modal form.inline .btn.ghost { order: 1; }
+
+/* ---- One error on the admin page ---- */
+.fact .sub { width: 5rem; flex: none; }
+.fact .grow { overflow-wrap: anywhere; }
+.stacktrace summary { padding-block: .75rem; }
+
+/* ---- Status page ---- */
+.headline + .health { margin-top: 4rem; }
+.health .part { display: flex; flex-direction: column; gap: .75rem; padding-block: 1rem; border-bottom: 1px solid var(--border); }
+.health .line { display: flex; align-items: center; gap: .75rem; }
+.health .line .name { flex: 1; min-width: 0; font-weight: 500; }
+.health .line .num { width: 4rem; text-align: right; }
+.health .cells { display: flex; gap: 2px; height: 1.25rem; }
+.health .cells i { flex: 1; border-radius: 2px; background: var(--muted); }
+.health .cells .low { background: var(--data-low); }
+.health .cells .mid { background: var(--data-mid); }
+.health .cells .high { background: var(--data-high); }
+.incident { padding-block: 1rem; border-bottom: 1px solid var(--border); }
+.incident .name { font-weight: 500; }
+.incident dl { display: grid; grid-template-columns: 8rem 1fr; gap: .5rem 1rem; margin-top: .75rem; }
+.incident dt { color: var(--muted-foreground); }
+.incident dd { white-space: pre-line; overflow-wrap: anywhere; min-width: 0; }
+@media (width < 40rem) { .incident dl { grid-template-columns: 1fr; gap: 0; } .incident dd { margin-bottom: .75rem; } }

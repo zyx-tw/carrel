@@ -392,7 +392,7 @@ name does not resolve yet), or `not_checked` for UDP and wildcard names (#1600).
 ### 4.4 Admin tools
 
 Callable only by `winlab-admin`: `quota_update`, `request_approve`, `request_reject`, `tenant_list`,
-`tenant_suspend`, `tenant_resume`, `usage_get`, `node_list`, `node_drain`, `node_undrain`, `machine_migrate`, `reconcile_run`, `platform_power` (section 7.5), `image_build`,
+`tenant_suspend`, `tenant_resume`, `usage_get`, `error_get`, `error_list`, `incident_create`, `incident_update`, `incident_delete`, `node_list`, `node_drain`, `node_undrain`, `machine_migrate`, `reconcile_run`, `platform_power` (section 7.5), `image_build`,
 `issue_triage` (label, merge a duplicate), `issue_resolve` (`id`, `fixed_in`, `note`),
 `machine_import` and `source_create` (section 10.6), `zone_create` and `zone_list` (section 6.10), `site_access_update` (`site`, `mode`, `tenants`; a non-empty `groups` is refused until group rules are enforced; #1409).
 
@@ -2546,6 +2546,11 @@ not tenants' data.
 The sender never blocks the control plane: a full queue drops records, one message leaves at most
 20 times a minute, and its own failures stay on stderr. B09 sends to the sensorium instance its
 alerting service reads.
+
+The status page at `/status` (#1753) shows each part of each site over 30 days, with incident
+notes. The control plane runs the checks itself once a minute and keeps counts per day in the
+`site` table. The page sits behind the site's own sign-in: members see the parts, admins also what
+a failed check saw. Without `Accept: text/html`, `/status` stays the public JSON of capacity.
 
 ### 9.2 Reconciler
 

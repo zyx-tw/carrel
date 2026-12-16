@@ -141,7 +141,7 @@ func productNav(who D, current string) string {
 	if boolean(who["admin"]) {
 		nav += navLink("/admin", "Admin", current == "/admin")
 	}
-	return nav + signOutLink
+	return nav + navLink("/status", "Status", current == "/status") + signOutLink
 }
 
 // visitor is the signed-in person of a public page, or nil. A page that

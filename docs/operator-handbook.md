@@ -2395,6 +2395,37 @@ The gauges are what the Proxmox metric server does not export: admission's commi
 for vCPU, memory and disk, the real use of the pool and the memory, snapshots, and the memory the
 running VMs need. Export node and guest metrics with the Proxmox OpenTelemetry metric server.
 
+### From an error id to its cause
+
+Every error a member sees has an `error_id`, and every answer has the same id in `X-Request-Id`.
+Ask the member for it, then open Admin, Errors, or run:
+
+```sh
+carrel tool error_get '{"error_id": "<32 hex digits>"}'
+```
+
+It shows the failed call, the stack when it was a bug, the audit rows and the operation. The id is
+also the trace id of the span and the log records in telemetry. Records last 30 days. `error_list`
+shows the latest failures that are the site's fault.
+
+### Status page and incident notes
+
+`/status` shows each part of each site: its state now and 30 days of it. It asks for the site's own
+sign-in. A member sees the parts; an admin also sees what a failed check saw, such as the node that
+does not answer. `status_get` gives an agent the same.
+
+- Carrel checks once a minute. The second failed check in a row counts.
+- DNS shows once a public resolver has found the site's name. A site only the lab's network reaches
+  has no DNS row.
+- Minutes the control plane did not run count as down. Days before the first check stay empty.
+- A plugin is degraded for 15 minutes after a call failed by the site's fault, and down when no
+  node reports it. After 7 days it counts as removed and leaves the page.
+- Only down minutes lower the uptime. The day starts at 00:00 UTC.
+
+After an incident, write the note with `incident_create`: what happened, the impact, the cause, the
+fix and the follow-up. Every member reads it, so name no member, tenant or machine.
+`incident_update` adds what you learn later.
+
 ### Alerts worth having
 
 carrel sends no alerts itself. Point an alerting service at the collector's backend:
