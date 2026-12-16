@@ -209,7 +209,7 @@ func (e *Execution) Dispatch(tool string, a, w D) (D, any) {
 	}
 	if tool == "whoami" {
 		ts := []D{}
-		for _, s := range subjects(w) {
+		for _, s := range subjects(e.S, w) {
 			if t := e.S.Tenant(s[0]); t != nil {
 				kind := "project"
 				if strings.HasPrefix(s[0], "user:") {
@@ -218,7 +218,7 @@ func (e *Execution) Dispatch(tool string, a, w D) (D, any) {
 				ts = append(ts, D{"slug": t["slug"], "kind": kind, "status": t["status"], "quota": e.Quota(t, "")})
 			}
 		}
-		return D{"service": merge(D{"name": "carrel"}, Build()), "username": w["username"], "admin": w["admin"], "default_tenant": obj(e.S.Tenant("user:" + str(w["sub"])))["slug"], "onboarding": onboarding, "default_limit": e.defaultLimit(), "tenants": ts, "capabilities": e.capabilities()}, nil
+		return D{"service": merge(D{"name": "carrel"}, Build()), "username": w["username"], "admin": w["admin"], "default_tenant": obj(e.S.Tenant(personalSubject(e.S, w)))["slug"], "onboarding": onboarding, "default_limit": e.defaultLimit(), "tenants": ts, "capabilities": e.capabilities()}, nil
 	}
 	t := e.Tenant(w, str(a["tenant"]))
 	if (named("mutations", tool) || tool == "deployment_plan") && t["status"] != "active" {

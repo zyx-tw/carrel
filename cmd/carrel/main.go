@@ -246,6 +246,14 @@ func main() {
 	} else if n > 0 {
 		slog.Info("site_alias_migration", "rewritten", n, "site", cfg.HomeSite())
 	}
+	// Before any operation is recovered: root on the box and the root
+	// account share one tenant (#1792).
+	if joined, err := carrel.MigrateRootTenant(store); err != nil {
+		slog.Error("root_tenant_migration_failed", "error", err)
+		fatal()
+	} else if joined {
+		slog.Info("root_tenant_migration", "tenant", "root")
+	}
 	// Before any operation is recovered: the snapshot tools are the
 	// snapshot plugin's from this release on (#663).
 	if migrated, err := carrel.MigrateSnapshots(store, cfg.HomeSite()); err != nil {

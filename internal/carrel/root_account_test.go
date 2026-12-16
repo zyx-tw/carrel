@@ -165,3 +165,84 @@ func TestACryptHashBecomesArgon2idAtSignIn(t *testing.T) {
 		t.Fatalf("not rehashed: %q", got)
 	}
 }
+
+// Root on the box and the root account reach one tenant, whoever came first,
+// and the audit still tells them apart (#1792).
+func TestRootOnTheBoxSharesTheRootAccountsTenant(t *testing.T) {
+	web := func(s *Store) D {
+		return D{"sub": accountByName(s, "root")["sub"], "username": "root", "admin": true, "projects": []string{}}
+	}
+	// works fails unless who gets an answer from the tools that take a tenant,
+	// and returns the number of the tenant root.
+	works := func(t *testing.T, app *App, who D) int {
+		t.Helper()
+		for _, tool := range []string{"operation_list", "machine_list", "quota_get"} {
+			for _, args := range []D{{}, {"tenant": "root"}} {
+				if r := app.Call(t.Context(), tool, args, who); !boolean(r["ok"]) {
+					t.Fatalf("%s %v as %v: %v", tool, args, who["sub"], r)
+				}
+			}
+		}
+		r := app.Call(t.Context(), "whoami", D{}, who)
+		if r["default_tenant"] != "root" || len(dicts(r["onboarding"])) != 0 || len(dicts(r["tenants"])) != 1 {
+			t.Fatalf("whoami as %v: %v", who["sub"], r)
+		}
+		all := app.Platform.Store.Tenants()
+		if len(all) != 1 || all[0]["slug"] != "root" {
+			t.Fatalf("tenants: %v", all)
+		}
+		return integer(all[0]["n"])
+	}
+	password := func(app *App) {
+		_, err := SetRootPassword(app.Platform.Store, app.Platform.Config, "a long enough password", false)
+		must(err)
+	}
+
+	t.Run("the account first", func(t *testing.T) {
+		app := accountsApp(t)
+		s := app.Platform.Store
+		password(app)
+		if n := works(t, app, web(s)); works(t, app, rootCaller) != n {
+			t.Fatal("the host has another tenant")
+		}
+		if len(s.Rows("SELECT id FROM audit WHERE actor='local:root' AND tool='operation_list'")) != 2 {
+			t.Fatal("the audit does not name the host")
+		}
+	})
+	t.Run("the host first", func(t *testing.T) {
+		app := accountsApp(t)
+		s := app.Platform.Store
+		n := works(t, app, rootCaller)
+		password(app)
+		if works(t, app, web(s)) != n || works(t, app, rootCaller) != n {
+			t.Fatal("the account did not take the host's tenant over")
+		}
+	})
+	t.Run("a site from before the rule", func(t *testing.T) {
+		app := accountsApp(t)
+		s := app.Platform.Store
+		password(app)
+		n := integer(s.Register("user:local:root", "root")["n"])
+		for _, want := range []bool{true, false} {
+			if joined, err := MigrateRootTenant(s); err != nil || joined != want {
+				t.Fatalf("joined %v, want %v: %v", joined, want, err)
+			}
+		}
+		if works(t, app, web(s)) != n || works(t, app, rootCaller) != n {
+			t.Fatal("the tenant was not kept")
+		}
+	})
+	// An account of that name from before the name was kept is not the site's:
+	// the host does not enter its tenant.
+	t.Run("somebody else's root", func(t *testing.T) {
+		app := accountsApp(t)
+		s := app.Platform.Store
+		s.Transaction(func(tx *Store) {
+			tx.SitePut(accountNameKind, "root", D{"sub": "acct-old"})
+			tx.SitePut(accountKind, "acct-old", D{"sub": "acct-old", "username": "root", "state": accountActive, "passkeys": "[]"})
+		})
+		if got := personalSubject(s, rootCaller); got != "user:local:root" {
+			t.Fatalf("the host is %s", got)
+		}
+	})
+}

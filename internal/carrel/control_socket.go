@@ -118,6 +118,8 @@ func RequestBackup(ctx context.Context, path string) (D, error) {
 
 // rootCaller is who calls a tool through the control socket: root on the box
 // (`carrel tool`, #1568). Only the carrel user and root can open the socket.
+// The audit names it local:root; its tenant is the root account's, once the
+// site has one (personalSubject).
 var rootCaller = D{"sub": "local:root", "username": "root", "admin": true, "projects": []string{}}
 
 // ControlHandler is the platform's control socket with the tools on it: the

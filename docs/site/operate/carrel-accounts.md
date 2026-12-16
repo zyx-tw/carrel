@@ -66,6 +66,9 @@ IFS= read -rs pw && printf '%s\n' "$pw" | pct exec 100 -- /usr/local/bin/carrel 
 
 The old password stops working, and every session and agent of `root` has to sign in again.
 
+`carrel tool` on the first exit node and the account `root` share one tenant, `root`. `audit_list` shows
+calls from the host as `local:root`.
+
 ## If it fails
 
 | The message | Cause and fix |

@@ -186,9 +186,9 @@ func (e *Execution) approveSiteRequest(tool string, dry bool, w, r, t D) D {
 // caller has none registered yet.
 func (e *Execution) catalogTenant(w, a D) D {
 	name := str(a["tenant"])
-	for _, s := range subjects(w) {
+	for i, s := range subjects(e.S, w) {
 		t := e.S.Tenant(s[0])
-		if t != nil && ((name == "" && s[0] == "user:"+str(w["sub"])) || name == str(t["slug"])) {
+		if t != nil && ((name == "" && i == 0) || name == str(t["slug"])) {
 			return t
 		}
 	}
