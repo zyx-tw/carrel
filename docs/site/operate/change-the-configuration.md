@@ -73,7 +73,7 @@ pct exec 100 -- cp -p /etc/carrel/config.json.before /etc/carrel/config.json
 ## Limits
 
 - Some features also need a change to the site file, `/etc/carrel/site.json` on the nodes.
-  [Turn a feature on](../../operator-handbook.md#turn-a-feature-on) says which.
+  [Turn a feature on](turn-a-feature-on.md) says which.
 - An older release refuses keys that came after it. Before you roll Carrel back, look at `since` in
   [config.json](../reference/config.md) and remove newer keys.
 

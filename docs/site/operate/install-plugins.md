@@ -1,0 +1,99 @@
+---
+title: Install plugins
+description: Give members snapshots, daily backups and frozen machines with the three plugins of each release.
+type: task
+audience: site admins
+verified: v0.73.0, 2026-12-16
+---
+
+A plugin is a program that runs on your nodes and adds tools to Carrel. This page installs the three that
+most sites want:
+
+| Plugin | Members can |
+| --- | --- |
+| `snapshot` | Keep the state of a disk, and go back to it |
+| `backup` | Have daily backups of a machine, the newest 7 kept |
+| `freeze` | Put a stopped machine away, so it uses no disk and no quota |
+
+## Before you begin
+
+- A storage in Proxmox VE that holds backups, for `backup` and `freeze`. With more than one node it must
+  be shared. `pvesm status --content backup` lists yours.
+- On a Proxmox Backup Server: turn on **Verify New Snapshots** for the datastore, and give the account that
+  Proxmox VE signs in with the role `DatastorePowerUser`.
+- A workstation that can [apply the site file](turn-a-feature-on.md).
+
+## Steps
+
+1. Find the newest version of each plugin on the
+   [releases page](https://github.com/zyx-tw/carrel/releases): `snapshot-v...`, `backup-v...` and
+   `freeze-v...`. Get the SHA-256 of each archive:
+
+   ```sh
+   curl -fsSL https://github.com/zyx-tw/carrel/releases/download/snapshot-v0.4.0/snapshot.tar.gz | sha256sum
+   ```
+
+2. On the first exit node, add them to `/etc/carrel/site.json`. `agent_nodes` names every node:
+
+   ```json
+   "agent_nodes": ["pve1"],
+   "plugins": [
+     {
+       "name": "snapshot", "version": "0.4.0", "network": true, "env_file": true,
+       "url": "https://github.com/zyx-tw/carrel/releases/download/snapshot-v0.4.0/snapshot.tar.gz",
+       "sha256": "4c3b4f96b677bfb4e21031196636b6814d5bc47d112a0a9b09a9dcf264127c24"
+     }
+   ]
+   ```
+
+   Add `backup` and `freeze` in the same way.
+
+3. On every node, give each plugin its Proxmox VE token. Run these in the `scripts` directory of the
+   release:
+
+   ```sh
+   python3 configure-snapshot-plugin.py
+   python3 configure-backup-plugin.py --backup-storage backups --guest-storage local-lvm
+   python3 configure-freeze-plugin.py --backup-storage backups --guest-storage local-lvm
+   ```
+
+   Each makes a token with only the rights that the plugin needs.
+
+4. [Apply the site file](turn-a-feature-on.md#steps). The nodes need no internet access: your workstation
+   downloads each archive and checks it.
+
+## Verify
+
+`catalog_get` with `"detail": "full"` lists the tools under `plugins`, and `machine_freeze` is available.
+Take a [snapshot](../use/snapshots-and-backups.md) of a machine of your own.
+
+## Upgrade a plugin
+
+Change `version`, `url` and `sha256`, and apply the file. If the new version does not answer, the old one
+comes back and the deploy fails.
+
+## Roll back
+
+Take the plugin out of `plugins` and apply the file. Its tools disappear, and its data stays: add it again
+to get both back. First thaw the frozen machines and turn backups off, because nobody can do it
+without the plugin.
+
+## Limits
+
+- Each plugin gets at most 512 MB of memory and one CPU. `memory_max`, `cpu_quota` and `tasks_max` in its
+  entry change that.
+- Never delete a backup whose note starts with `carrel-` by hand. A frozen machine has no other copy.
+- A machine with a backup schedule cannot be deleted, frozen or moved until its owner turns the schedule off.
+
+## If it fails
+
+| What you see | Do this |
+| --- | --- |
+| `No node reports the backup plugin now` | The plugin is not installed, or it does not run: `systemctl status carrel-plugin-backup` on the node |
+| The tools are under `left_out` in `catalog_get` | The reason is beside them, such as a missing storage or a right that the token lacks |
+
+## Related
+
+- [The freeze plugin](../../operator-handbook.md#the-freeze-plugin), in detail
+- [The HPC plugin](../../operator-handbook.md#the-hpc-plugin)
+- [Write a plugin](../../plugins.md)

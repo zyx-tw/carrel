@@ -158,7 +158,7 @@ snapshot before step 5.
 ## Limits
 
 - One host has no spare: when it is off, the site is off.
-- Every optional feature is off. [Turn a feature on](../../operator-handbook.md#turn-a-feature-on) has
+- Every optional feature is off. [Turn a feature on](../operate/turn-a-feature-on.md) has
   the list, and [Install a site](../../operator-handbook.md#install-a-site) adds more hosts.
 
 ## Related

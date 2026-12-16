@@ -9,9 +9,9 @@ import (
 	"testing"
 )
 
-// Each feature that is off says which handbook row turns it on, and that
-// row is in the handbook's table (#1254).
-func TestOffFeaturesNameTheHandbookRow(t *testing.T) {
+// Each feature that is off says which row of the documentation turns it on,
+// and that row is in its table (#1254).
+func TestOffFeaturesNameTheirRow(t *testing.T) {
 	p, _, _ := originFixture(t)
 	p.Config.ServiceHosts, p.Config.IPv6Prefix, p.Config.SSHUserCA = nil, "", ""
 	e := p.execution(context.Background())
@@ -19,7 +19,7 @@ func TestOffFeaturesNameTheHandbookRow(t *testing.T) {
 	siteFeatures := obj(dicts(catalog["sites"])[0]["features"])
 	for _, name := range []string{"services", "ipv6", "machine_freeze"} {
 		f := obj(siteFeatures[name])
-		if f["available"] != false || !strings.HasPrefix(str(f["turn_on"]), "Operator handbook, Turn a feature on: ") {
+		if f["available"] != false || !strings.HasPrefix(str(f["turn_on"]), "https://carrel.zyx.tw/docs/operate/turn-a-feature-on, ") {
 			t.Fatalf("%s: %v", name, f)
 		}
 	}
@@ -39,12 +39,10 @@ func TestOffFeaturesNameTheHandbookRow(t *testing.T) {
 		t.Fatalf("ssh_user_ca on: %v", m)
 	}
 
-	handbook, err := os.ReadFile(filepath.Join("..", "..", "docs", "operator-handbook.md"))
+	page, err := os.ReadFile(filepath.Join("..", "..", "docs", "site", "operate", "turn-a-feature-on.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, table, _ := strings.Cut(string(handbook), "\n## Turn a feature on\n")
-	table, _, _ = strings.Cut(table, "\n## ")
 	rows := []string{}
 	for _, f := range features {
 		if f.row != "" {
@@ -58,8 +56,8 @@ func TestOffFeaturesNameTheHandbookRow(t *testing.T) {
 		t.Fatalf("rows: %v", rows)
 	}
 	for _, row := range rows {
-		if !strings.Contains(table, "\n| "+row+" |") {
-			t.Errorf("the handbook's Turn a feature on table has no row %q", row)
+		if !strings.Contains(string(page), "\n| "+row+" |") && !strings.Contains(string(page), "\n| ["+row+"](") {
+			t.Errorf("turn-a-feature-on.md has no row %q", row)
 		}
 	}
 }
