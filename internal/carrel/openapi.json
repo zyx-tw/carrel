@@ -1181,7 +1181,7 @@
             "oauth": []
           }
         ],
-        "summary": "List the tools the caller may run, with their input schemas. Each core tool also has its own path below, POST /v1/tools/<name>.",
+        "summary": "List the tools the caller may run, with their input schemas. A tool whose result is a list has output: the list's key and the fields of a row, in the order to show them. Each core tool also has its own path below, POST /v1/tools/<name>.",
         "responses": {
           "200": {
             "$ref": "#/components/responses/Json"

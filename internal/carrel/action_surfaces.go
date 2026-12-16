@@ -15,10 +15,12 @@ import (
 // tools and the operations the plugins describe. What the pages do is read
 // from their script, so nobody keeps this table by hand.
 
-// Surface says how much of an action one way in offers: "full", "partial" or
-// "missing", and for a partial one what is left out.
+// Surface says how much of an action one way in offers: "full", "partial",
+// "missing" or "exempt", and for a partial one what is left out.
 type Surface struct {
 	State string `json:"state"`
+	// Reason is why an exempt action is not offered.
+	Reason string `json:"reason,omitempty"`
 	// Arguments of the action the way in never sends.
 	Arguments []string `json:"arguments,omitempty"`
 	// Choices it never offers, as argument=value.
@@ -47,6 +49,17 @@ type ActionSurfaces struct {
 	CLI      Surface `json:"cli"`
 }
 
+// webExemptions are the actions the pages leave out for good, each with its
+// reason. Any other action must be on every surface (cmd/carrel-actions).
+var webExemptions = map[string]string{
+	"skill_get":  "Instructions for an agent; people read the documentation.",
+	"skill_list": "Instructions for an agent; people read the documentation.",
+}
+
+// serverPages are the reads a page shows without its script calling them: the
+// server writes the answer into the page.
+var serverPages = map[string]string{"status_get": "GET /status"}
+
 // SurfacesOf is every registered action with what each way in offers of it,
 // the core's first and then the given plugins' operations, each sorted by
 // name.
@@ -58,6 +71,12 @@ func SurfacesOf(plugins ...*pluginpb.DescribeResponse) []ActionSurfaces {
 		// registry, so neither can lack an action the other has.
 		row.API, row.MCP = Surface{State: "full"}, Surface{State: "full"}
 		row.Web = page.offers(row.Name, schema, row.Admin, row.ReadOnly)
+		if serverPages[row.Name] != "" {
+			row.Web = Surface{State: "full"}
+		}
+		if reason := webExemptions[row.Name]; reason != "" && row.Web.State != "full" {
+			row.Web = Surface{State: "exempt", Reason: reason}
+		}
 		if row.Web.State == "missing" && lists {
 			row.Web = Surface{State: "partial", Listed: true}
 		}

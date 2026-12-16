@@ -66,6 +66,9 @@ Each `OperationType` becomes a tool. Its fields decide how carrel treats it:
   `stopped`. On a kind with `disk`, carrel refuses it when the machine's resources or NICs
   changed since the object; on another kind, the plugin compares them itself. Before the
   guest runs again, carrel writes its current firewall file and SSH principals.
+- `output_list`, `output_columns`: for a result that lists things, the key of the list and the
+  fields of a row in the order to show them. The command line and the pages draw the table from
+  them.
 - `confirm`: the schema takes a string `confirm` that repeats the object's name. carrel checks
   it before anything changes.
 

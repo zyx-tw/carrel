@@ -106,12 +106,22 @@ func (a *App) toolCalls(mux *http.ServeMux, auth func(http.ResponseWriter, *http
 		for _, d := range dicts(Contract["tools"]) {
 			if a.callable(str(d["name"]), who) && a.Platform.Config.listsTool(str(d["name"])) {
 				entry := pick(d, "name", "description", "inputSchema")
+				// How a list reads as a table, for the command line and the
+				// pages. tools/list on /mcp leaves it out: a model reads JSON.
+				if d["output"] != nil {
+					entry["output"] = d["output"]
+				}
 				entry["annotations"] = mcpAnnotations(d["annotations"])
 				tools = append(tools, entry)
 			}
 		}
-		for _, t := range pluginListing(a.Platform.pluginTools(), func(pt *pluginTool) bool { return a.callable(pt.Name, who) }) {
-			tools = append(tools, D{"name": t.Name, "description": t.Description, "inputSchema": t.InputSchema, "annotations": t.Annotations, "plugin": true})
+		registry := a.Platform.pluginTools()
+		for _, t := range pluginListing(registry, func(pt *pluginTool) bool { return a.callable(pt.Name, who) }) {
+			entry := D{"name": t.Name, "description": t.Description, "inputSchema": t.InputSchema, "annotations": t.Annotations, "plugin": true}
+			if o := registry[t.Name].Output; o != nil {
+				entry["output"] = D{"list": o.List, "columns": o.Columns}
+			}
+			tools = append(tools, entry)
 		}
 		jsonResponse(w, 200, D{"ok": true, "tools": tools})
 	})

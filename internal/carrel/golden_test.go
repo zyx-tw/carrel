@@ -14,12 +14,14 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -250,6 +252,97 @@ type goldenRun struct {
 	rec   *recorder
 	lines []string
 	tools map[string]bool
+	// fields are those seen in the rows of each tool's declared list.
+	fields map[string]map[string]bool
+}
+
+// see collects the row fields of a tool that declares its list, and fails
+// when the result has no such list.
+func (g *goldenRun) see(tool string, r D) {
+	if !boolean(r["ok"]) {
+		return
+	}
+	o := obj(find(dicts(Contract["tools"]), func(d D) bool { return d["name"] == tool })["output"])
+	if pt := g.p.pluginTools()[tool]; pt != nil && pt.Output != nil && pt.Output.List != "" {
+		o = D{"list": pt.Output.List, "columns": pt.Output.Columns}
+	}
+	var plain D
+	must(json.Unmarshal(encoded(r), &plain))
+	list, declared := str(o["list"]), len(o) > 0
+	if !declared {
+		for k, v := range plain {
+			// A list tool without a declaration would reach people as JSON.
+			if _, rows := v.([]any); rows && strings.HasSuffix(tool, "_list") {
+				g.t.Errorf("%s answers with a list, %s, and declares no output in contract.json", tool, k)
+			}
+		}
+		return
+	}
+	if tool == "node_list" && plain[list] == nil { // a site with one node
+		return
+	}
+	if _, ok := plain[list].([]any); !ok {
+		g.t.Errorf("%s declares the list %s, which its result does not have: %s", tool, list, encoded(r))
+		return
+	}
+	if g.fields == nil {
+		g.fields = map[string]map[string]bool{}
+	}
+	if g.fields[tool] == nil {
+		g.fields[tool] = map[string]bool{}
+	}
+	for _, row := range dicts(plain[list]) {
+		for k := range row {
+			g.fields[tool][k] = true
+		}
+	}
+}
+
+// sometimesThere are declared columns that only some rows have, none of them
+// in the main scenario.
+var sometimesThere = map[string][]string{
+	"peer_list":      {"from_machine"},
+	"public_ip_list": {"machine", "ports"},
+	"usage_get":      {"own_limit", "over_limit"},
+	"zone_list":      {"added_at"},
+}
+
+// noRowsYet are the list tools of which the main scenario returns no row, so
+// nothing here compares their columns with a real one.
+var noRowsYet = []string{
+	"account_list", "client_list", "env_list", "group_list", "image_list",
+	"install_list", "node_list", "operation_list", "org_list", "webhook_list",
+}
+
+// declaredColumns fails for a declared column that no row of the run had.
+func (g *goldenRun) declaredColumns() {
+	declared := map[string][]any{}
+	for _, d := range dicts(Contract["tools"]) {
+		if o := obj(d["output"]); len(o) > 0 {
+			declared[str(d["name"])] = arr(o["columns"])
+		}
+	}
+	for name, seen := range g.fields {
+		if pt := g.p.pluginTools()[name]; pt != nil && len(seen) > 0 {
+			for _, c := range pt.Output.Columns {
+				declared[name] = append(declared[name], c)
+			}
+		}
+	}
+	for name, columns := range declared {
+		seen := g.fields[name]
+		if listed := slices.Contains(noRowsYet, name); listed != (len(seen) == 0) {
+			g.t.Errorf("%s: rows in the run %v, in noRowsYet %v", name, len(seen) > 0, listed)
+		}
+		if len(seen) == 0 {
+			continue
+		}
+		for _, c := range columns {
+			if !seen[str(c)] && !slices.Contains(sometimesThere[name], str(c)) {
+				g.t.Errorf("%s declares the column %s, which no row has", name, c)
+			}
+		}
+	}
 }
 
 func (g *goldenRun) call(step, tool string, args, who D) D {
@@ -279,6 +372,7 @@ func (g *goldenRun) submit(step, tool string, args, who D) D {
 
 func (g *goldenRun) record(step, tool string, r D) {
 	g.tools[tool] = true
+	g.see(tool, r)
 	settleGateway(g.t, g.p)
 	g.lines = append(g.lines, step+" mcp "+normalize(encoded(r)))
 	for _, sent := range g.rec.take() {
@@ -368,6 +462,9 @@ func goldenText(t *testing.T, scenario func(*goldenRun), everyTool bool, wrap fu
 	g := &goldenRun{t: t, p: p, app: NewApp(p, nil), rec: rec, tools: map[string]bool{}}
 	scenario(g)
 	g.dump()
+	if everyTool {
+		g.declaredColumns()
+	}
 	for _, tool := range dicts(Contract["tools"]) {
 		if everyTool && !g.tools[str(tool["name"])] {
 			t.Errorf("tool %s has no golden step", tool["name"])
