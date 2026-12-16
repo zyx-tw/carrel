@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.70.0](https://github.com/zyx-tw/carrel/compare/v0.69.0...v0.70.0) (2026-12-16)
+
+
+### Features
+
+* list every action against the pages, the API, MCP and the command line ([#1761](https://github.com/zyx-tw/carrel/issues/1761)) ([a76cf40](https://github.com/zyx-tw/carrel/commit/a76cf40719dbdf09b88e03c83740ae86c43e1519))
+* **mcp:** short default results for every tool that answered long ([#1755](https://github.com/zyx-tw/carrel/issues/1755)) ([7c23372](https://github.com/zyx-tw/carrel/commit/7c23372f9f7725c7675672a3d3d9300dafb88dcd))
+* **sites:** serve ports and names from a private site's own address ([#1750](https://github.com/zyx-tw/carrel/issues/1750)) ([9708c5f](https://github.com/zyx-tw/carrel/commit/9708c5f79f61103d8b95bb981312b78da8f898a7))
+* **web:** a status page with 30 days per part and incident notes ([#1758](https://github.com/zyx-tw/carrel/issues/1758)) ([9dcc912](https://github.com/zyx-tw/carrel/commit/9dcc9125f27bedd0526f9648c55b7566f7323e06))
+
+
+### Bug fixes
+
+* **mcp:** an error id on every failure, whole stacks, and no panic when a caller leaves ([#1756](https://github.com/zyx-tw/carrel/issues/1756)) ([301dddc](https://github.com/zyx-tw/carrel/commit/301dddc98c2bf87395c748f6293302c4471912fb))
+
 ## [0.69.0](https://github.com/zyx-tw/carrel/compare/v0.68.0...v0.69.0) (2026-12-16)
 
 
