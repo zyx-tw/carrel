@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.73.0](https://github.com/zyx-tw/carrel/compare/v0.72.1...v0.73.0) (2026-12-16)
+
+
+### Features
+
+* show a drain left for a day, and name a node with room when a resize does not fit ([#1776](https://github.com/zyx-tw/carrel/issues/1776)) ([eb6eab5](https://github.com/zyx-tw/carrel/commit/eb6eab5432014833bb16a7d8a7682741718fc332))
+
 ## [0.72.1](https://github.com/zyx-tw/carrel/compare/v0.72.0...v0.72.1) (2026-12-16)
 
 
