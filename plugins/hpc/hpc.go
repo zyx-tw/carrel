@@ -141,6 +141,8 @@ type Server struct {
 	st     *state
 	wake   chan struct{}
 	active map[string]bool
+	// running counts every goroutine that may still write the state.
+	running sync.WaitGroup
 }
 
 // NewServer loads the state in dir; Start runs the watchers.
@@ -294,7 +296,7 @@ func (s *Server) Start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	go s.watch(ctx)
+	s.running.Go(func() { s.watch(ctx) })
 	return nil
 }
 
@@ -459,7 +461,7 @@ func (s *Server) start(ctx context.Context, st *state, r *pluginpb.StartRequest,
 			return done(op, map[string]any{"name": p.Name})
 		}
 		st.Scratch[r.Reservation] = &scratch{Key: r.IdempotencyKey, Name: p.Name, VMID: p.Machine, Account: acct}
-		go s.finish(r.IdempotencyKey, func(ctx context.Context) (any, error) {
+		s.finish(r.IdempotencyKey, func(ctx context.Context) (any, error) {
 			if err := s.Cfg.S3.EnsureBucket(ctx, bucket); err != nil {
 				return nil, err
 			}
@@ -477,7 +479,7 @@ func (s *Server) start(ctx context.Context, st *state, r *pluginpb.StartRequest,
 		if r.DryRun {
 			return done(op, map[string]any{"name": p.Name})
 		}
-		go s.finish(r.IdempotencyKey, func(ctx context.Context) (any, error) {
+		s.finish(r.IdempotencyKey, func(ctx context.Context) (any, error) {
 			// An area another machine made is not this one's to empty.
 			if owner, err := s.owner(ctx, bucket); err != nil {
 				return nil, err
@@ -596,10 +598,10 @@ func (s *Server) start(ctx context.Context, st *state, r *pluginpb.StartRequest,
 			Dir: s.Cfg.Root + "/" + safeAccount(acct) + "/" + p.Name + "-" + shortHash(id), Phase: "staging", Created: time.Now().UTC()}
 		op.Message = "copying inputs to the cluster"
 		s.active[id] = true
-		go func() {
+		s.running.Go(func() {
 			defer s.idle(id)
 			s.submit(context.WithoutCancel(ctx), id)
-		}()
+		})
 		return op
 	case "job-get":
 		_, j := st.jobNamed(p.Machine, p.Name)
@@ -807,25 +809,27 @@ func (s *Server) token(account string) string { return s.Cfg.Tokens[TokenKey(acc
 // finish runs work in the background and ends the operation key with its
 // result; undo runs, under the lock, when work fails.
 func (s *Server) finish(key string, work func(context.Context) (any, error), undo func()) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
-	defer cancel()
-	res, err := work(ctx)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	op := s.st.Runs[key]
-	if op == nil {
-		return
-	}
-	if err != nil {
-		if undo != nil {
-			undo()
-			madeNothing(op)
+	s.running.Go(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+		defer cancel()
+		res, err := work(ctx)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		op := s.st.Runs[key]
+		if op == nil {
+			return
 		}
-		failed(op, err)
-	} else {
-		done(op, res)
-	}
-	_ = s.save()
+		if err != nil {
+			if undo != nil {
+				undo()
+				madeNothing(op)
+			}
+			failed(op, err)
+		} else {
+			done(op, res)
+		}
+		_ = s.save()
+	})
 }
 
 func (s *Server) GetOperation(_ context.Context, r *pluginpb.GetRequest) (*pluginpb.Operation, error) {
@@ -1152,7 +1156,7 @@ func (s *Server) pass(ctx context.Context) {
 	}
 	s.mu.Unlock()
 	for _, r := range res {
-		go func(r string) {
+		s.running.Go(func() {
 			defer s.idle(r)
 			c, cancel := context.WithTimeout(ctx, 2*time.Hour)
 			defer cancel()
@@ -1161,7 +1165,7 @@ func (s *Server) pass(ctx context.Context) {
 				return
 			}
 			s.step(c, r)
-		}(r)
+		})
 	}
 }
 
