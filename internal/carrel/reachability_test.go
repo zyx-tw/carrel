@@ -2,6 +2,7 @@ package carrel
 
 import (
 	"context"
+	"crypto/x509"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -59,5 +60,44 @@ func TestReachabilityNamesTheProblem(t *testing.T) {
 	// The test server's certificate is its own: the check reports it.
 	if r := reachDomain(ctx, D{"name": "127.0.0.1", "url": srv.URL, "state": "ready", "target_port": 8080}); r["state"] != "unreachable" || !strings.Contains(str(r["saw"]), "certificate") {
 		t.Fatalf("own certificate: %s", encoded(r))
+	}
+}
+
+// The gateway's own 404, from before it loaded the new route, is no answer of
+// the machine: the check tries again, and never calls it reachable (#1786).
+func TestReachabilityDoesNotTakeTheGatewaysOwn404(t *testing.T) {
+	gap, tries := reachGap, reachTries
+	reachGap, reachTries = 10*time.Millisecond, 3
+	t.Cleanup(func() { reachGap, reachTries, reachRoots = gap, tries, nil })
+
+	unrouted, then, calls := 0, 0, 0
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		if calls <= unrouted {
+			w.Header().Set(noRouteHeader, "1")
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.WriteHeader(then)
+	}))
+	defer srv.Close()
+	reachRoots = x509.NewCertPool()
+	reachRoots.AddCert(srv.Certificate())
+
+	for _, c := range []struct {
+		unrouted, then int
+		state, saw     string
+	}{
+		{1, 200, "reachable", "HTTP 200"},
+		{1, 502, "unreachable", "HTTP 502"},
+		{9, 200, "pending", "no route"},
+		// A 404 of the program on the machine is an answer.
+		{0, 404, "reachable", "HTTP 404"},
+	} {
+		unrouted, then, calls = c.unrouted, c.then, 0
+		r := reachDomain(context.Background(), D{"name": "127.0.0.1", "url": srv.URL, "state": "ready", "target_port": 8080})
+		if r["state"] != c.state || !strings.Contains(str(r["saw"]), c.saw) {
+			t.Fatalf("%d unrouted then %d: %s", c.unrouted, c.then, encoded(r))
+		}
 	}
 }

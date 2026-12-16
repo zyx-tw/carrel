@@ -23,6 +23,8 @@ var (
 	reachTries = 5
 	reachGap   = 3 * time.Second
 	reachDial  = 3 * time.Second
+	// reachRoots is nil, the system's roots, except in tests.
+	reachRoots *x509.CertPool
 )
 
 // attemptReach runs the platform's check for the port or domain an
@@ -158,11 +160,14 @@ func reachDomain(ctx context.Context, g D) D {
 		return D{"state": "pending", "saw": saw, "fix": "Nothing to fix: domain_list shows ready once the certificate is issued, then connect"}
 	}
 	client := &http.Client{Timeout: 5 * time.Second, CheckRedirect: noRedirect,
-		Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}}}
+		// A new connection for each try: one kept open could stay with the
+		// configuration the gateway had before.
+		Transport: &http.Transport{DisableKeepAlives: true, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: reachRoots}}}
 	defer client.CloseIdleConnections()
 	var (
-		res *http.Response
-		err error
+		res      *http.Response
+		err      error
+		unrouted bool
 	)
 	for i := 0; i < reachTries; i++ {
 		req, _ := http.NewRequestWithContext(ctx, "GET", str(g["url"])+"/", nil)
@@ -170,7 +175,10 @@ func reachDomain(ctx context.Context, g D) D {
 		res, err = client.Do(req)
 		if err == nil {
 			res.Body.Close()
-			if res.StatusCode < 500 {
+			// The gateway's own 404 says its new configuration is not
+			// loaded yet, and nothing about the machine (#1786).
+			unrouted = res.StatusCode == http.StatusNotFound && res.Header.Get(noRouteHeader) != ""
+			if res.StatusCode < 500 && !unrouted {
 				return D{"state": "reachable", "saw": fmt.Sprintf("GET https://%s/ answered HTTP %d", name, res.StatusCode)}
 			}
 		}
@@ -179,6 +187,9 @@ func reachDomain(ctx context.Context, g D) D {
 		}
 	}
 	inner := integer(g["target_port"])
+	if err == nil && unrouted {
+		return D{"state": "pending", "saw": "the gateway has no route for " + name + " yet", "fix": "Connect again in a minute; if it stays, ask the site's admin to read the gateway's log"}
+	}
 	if err == nil {
 		saw := fmt.Sprintf("GET https://%s/ answered HTTP %d", name, res.StatusCode)
 		fix := "The gateway reached the machine, but the server answered with an error: read its log"
@@ -191,7 +202,7 @@ func reachDomain(ctx context.Context, g D) D {
 	var unknown x509.UnknownAuthorityError
 	var host x509.HostnameError
 	if errors.As(err, &unknown) || errors.As(err, &host) {
-		return D{"state": "unreachable", "saw": "the certificate for " + name + " is not valid: " + shortError(err), "fix": "Connect again in a minute; if it stays, report it with issue_create"}
+		return D{"state": "unreachable", "saw": "the certificate for " + name + " is not valid: " + shortError(err), "fix": "Connect again in a minute; if it stays, ask the site's admin to check the certificate"}
 	}
 	var dnsErr *net.DNSError
 	if errors.As(err, &dnsErr) {

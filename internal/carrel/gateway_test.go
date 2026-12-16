@@ -44,7 +44,7 @@ func TestGatewayServesTheOriginAndTenantWildcardsOverTLS(t *testing.T) {
 		}
 	}
 	tenant := strings.SplitN(caddy, "https://*.zyx1121.winlab.tw {", 2)[1]
-	for _, want := range []string{"@d7 host book.zyx1121.winlab.tw", "reverse_proxy 10.200.3.10:3000", "respond 404"} {
+	for _, want := range []string{"@d7 host book.zyx1121.winlab.tw", "reverse_proxy 10.200.3.10:3000", "header " + noRouteHeader + " 1\n  respond 404"} {
 		if !strings.Contains(tenant, want) {
 			t.Fatalf("tenant block lacks %q", want)
 		}
