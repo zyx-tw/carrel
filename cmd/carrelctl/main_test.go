@@ -105,12 +105,15 @@ func newFakeSite(t *testing.T) *fakeSite {
 			}
 			reply(w, 200, map[string]any{"ok": true, "operation": map[string]any{"id": args["name"], "state": "running", "done": false}})
 		case "operation_get":
-			f.polls.Add(1)
+			if f.polls.Add(1)%2 == 1 { // not done at the first look
+				reply(w, 200, map[string]any{"ok": true, "operations": []any{map[string]any{"id": args["operation_id"], "state": "running", "done": false}}})
+				return
+			}
 			op := map[string]any{"id": args["operation_id"], "state": "succeeded", "done": true, "result": map[string]any{"ok": true, "webhook_secret": "once"}}
 			if args["operation_id"] == "fails" {
 				op = map[string]any{"id": "fails", "state": "failed", "done": true, "error": map[string]any{"code": "node_full", "message": "No room", "error_id": "e2"}}
 			}
-			reply(w, 200, map[string]any{"ok": true, "operation": op})
+			reply(w, 200, map[string]any{"ok": true, "operations": []any{op}})
 		}
 	}))
 	f.Server = httptest.NewServer(mux)

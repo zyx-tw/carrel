@@ -171,6 +171,16 @@ func (c *client) run(t tool, args map[string]any, progress io.Writer) (map[strin
 		if err != nil {
 			return nil, err
 		}
+		// operation_get answers with a list of the one operation, the tool
+		// that started it with the operation itself.
+		ops, _ := next["operations"].([]any)
+		if next["ok"] == true {
+			if len(ops) != 1 {
+				return nil, usagef("%s does not know operation %s any more", c.site.Origin, text(op["id"]))
+			}
+			next["operation"] = ops[0]
+			delete(next, "operations")
+		}
 		result = next
 	}
 }
