@@ -106,8 +106,15 @@ It prints the name of the image and its SHA-256. `--country`, `--timezone`, `--k
 
 ## Join the register of another site
 
-The admin of a main site can give you a claim code. `carrel-setup --claim <code>` then sets the web address that you
-agreed on, and the site reports to the main site. Its sign-in and its name stay yours.
+The admin of a main site can give you a claim code, which works for 7 days. The stick does not ask for it. After the
+install, log in to the machine as root and save the Cloudflare token as above, then run:
+
+```sh
+carrel-setup --claim <code> --cloudflare-token-file /root/cloudflare-token
+```
+
+With a certificate of your own, give `--certificate` and `--key` in place of the token file. The command sets the web
+address that you agreed on, and the site reports to the main site. Its sign-in and its name stay yours.
 
 ## Roll back
 
