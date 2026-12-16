@@ -38,6 +38,7 @@ func main() {
 	rootPassword := flag.Bool("root-password", false, "On a site with no issuer: read a password on stdin and give it to the root account, making the account if it is new (#1627)")
 	rootHash := flag.Bool("root-password-hash", false, "As -root-password, but stdin holds the root password's SHA-crypt hash ($6$ or $5$), as the install image hands it over")
 	checkConfig := flag.Bool("check-config", false, "Read and check the configuration, then exit; the installer runs it before it stops the running release (#1251)")
+	docsOnly := flag.Bool("docs", false, "Serve only the documentation at /docs on -listen: no configuration, no database (#1752)")
 	flag.Parse()
 	carrel.CheckingConfig = *checkConfig
 	stderr := slog.NewJSONHandler(os.Stderr, nil)
@@ -45,6 +46,11 @@ func main() {
 	if *version {
 		_ = json.NewEncoder(os.Stdout).Encode(carrel.Build())
 		return
+	}
+	if *docsOnly {
+		server := &http.Server{Addr: *listen, Handler: carrel.DocsHandler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+		slog.Error("docs_stopped", "error", server.ListenAndServe())
+		os.Exit(1)
 	}
 	content, err := os.ReadFile(*configFile)
 	if err != nil {

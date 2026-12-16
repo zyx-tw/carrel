@@ -411,8 +411,8 @@ func (t *theme) inline(base string) string { return base + t.orDefault().css }
 
 // link loads the theme's stylesheet after app.css. The version changes with
 // the theme, so a browser fetches an edited one at once.
-func (t *theme) link() string {
-	return `<link rel="stylesheet" href="/web/theme.css?v=` + t.orDefault().version + `">`
+func (t *theme) link(assets string) string {
+	return `<link rel="stylesheet" href="` + assets + `theme.css?v=` + t.orDefault().version + `">`
 }
 
 // serveStyle answers GET /web/theme.css.

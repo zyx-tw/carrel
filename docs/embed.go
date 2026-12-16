@@ -1,7 +1,14 @@
-// Package docs embeds the handbooks the main site shows as web pages.
+// Package docs embeds the documentation the main site shows as web pages:
+// the pages under site/ and the 2 handbooks they replace part by part.
 package docs
 
-import _ "embed"
+import "embed"
+
+// Site is the documentation site: nav.json, moved.json, the pages by section
+// and their images. STANDARD.md says how a page is written.
+//
+//go:embed site
+var Site embed.FS
 
 // MemberGuide is member-guide.md.
 //

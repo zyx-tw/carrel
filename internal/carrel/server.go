@@ -125,8 +125,7 @@ func (a *App) oauthRoutes(mux *http.ServeMux, origin, issuer string, ep *endpoin
 	mux.HandleFunc("GET /web/{name}", serveWebAsset)
 	mux.HandleFunc("POST /signout", oauth.signOut)
 	if p.Config.NoMachines {
-		mux.HandleFunc("GET /docs", oauth.docsIndex)
-		mux.HandleFunc("GET /docs/{slug}", oauth.docsPage)
+		docsPages{look: look, nav: func(r *http.Request) string { return productNav(oauth.visitor(r), "/docs") }}.routes(mux)
 		mux.HandleFunc("GET /self-host", oauth.selfHost)
 	}
 	mux.HandleFunc("GET /admin", func(w http.ResponseWriter, r *http.Request) {

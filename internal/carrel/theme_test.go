@@ -94,11 +94,11 @@ func TestThemesSetEveryTokenAndFont(t *testing.T) {
 	}
 }
 
-// The handbook's example loads as printed, and the site serves it.
-func TestHandbookThemeOnASite(t *testing.T) {
-	doc, err := os.ReadFile("../../docs/operator-handbook.md")
+// The Themes page's example loads as printed, and the site serves it.
+func TestThemesPageExampleOnASite(t *testing.T) {
+	doc, err := os.ReadFile("../../docs/site/operate/themes.md")
 	must(err)
-	_, section, _ := strings.Cut(string(doc), "### Themes\n")
+	_, section, _ := strings.Cut(string(doc), "## Write your own theme\n")
 	_, example, _ := strings.Cut(section, "```json\n")
 	example, _, _ = strings.Cut(example, "```")
 	file := filepath.Join(t.TempDir(), "theme.json")

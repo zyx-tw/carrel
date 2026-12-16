@@ -496,7 +496,7 @@ What to run is one of 2 things:
 | Feature | Setting | Then run | Needs from outside carrel | Check |
 | --- | --- | --- | --- | --- |
 | DNS provider and ACME | `cloudflare_zone` and `cloudflare_token` in `config.json`, both or neither | Restart carrel | A Cloudflare zone that holds `domain`, and a token that edits its DNS | `sites[].features.site_names` is available, and the log has no `dns_provider_off` |
-| Look of the web pages | `theme` in `config.json`: `zyx` (the default), `winlab` or the path of your own theme file (see [Themes](#themes)) | Restart carrel | Nothing | The sign-in, machine and consent pages show the lab's colors and font |
+| Look of the web pages | `theme` in `config.json`: `zyx` (the default), `winlab` or the path of your own theme file (see [Themes](site/operate/themes.md)) | Restart carrel | Nothing | The sign-in, machine and consent pages show the lab's colors and font |
 | Public entry | `public` in the site file and `public_address` in `config.json`: ports, public addresses and domains for members. Without them the site answers only on the first exit node's underlay address (see [No public address](../sites/example/README.md#no-public-address)). `no_gateway` in both files turns the gateway off | `deploy-go.py --host`, then restart carrel | A public IPv4 address with its gateway and VLAN; for names, the DNS provider or a placed certificate | `sites[].features.public_entry` and `sites[].features.domains` are available, and `curl https://<name>/healthz` answers |
 | Agent certificates | `agent_identity` in the site file | The steps in [Certificate sign-in](#certificate-sign-in) | A step-ca with a JWK provisioner for the agents | `control_plane.agent_certificates` is available, and `node_list` with `node=<name>` shows `certificate_expires` |
 | Control plane backup host | `backup_target` in the site file | `deploy-go.py --host`, then the forced command on the host (see [Install a site](#install-a-site)) | A host outside the cluster that takes SSH | `control_plane.backup_host` is available, and `pct exec 100 -- systemctl start carrel-backup.service` logs `backup_complete` |
@@ -509,101 +509,6 @@ What to run is one of 2 things:
 | IPv6 | `ipv6` in the site file and `ipv6_prefix` in `config.json`, the same prefix | `deploy-go.py --host`, then restart carrel | A routed IPv6 prefix (/32 to /52) and a WireGuard peer that routes it | `sites[].features.ipv6` is available, and `machine_create` with `ipv6=true` works |
 | Client VPN | On with the public address (the Public entry row) | Nothing | UDP 31001 to 31254 open to the public address upstream | `vpn_client_create` returns a config, and a client completes a handshake |
 | Services | `service_hosts` in `config.json` | Restart carrel | A service host VM that runs `carrel-svcd` | `sites[].features.services` is available, and `service_deploy` reaches `deployed` |
-
-### Themes
-
-A theme is a JSON file of values: colors, fonts, corner radii, a logo and the lab's name. Your own
-needs no pull request and no release. It covers the pages carrel serves. A sign-in page that belongs
-to the issuer, such as Keycloak's, keeps its own look.
-
-`theme` in `config.json` takes one of 3 forms:
-
-- A built-in name: `"theme": "winlab"`. The built-in themes are
-  [`zyx.json` and `winlab.json`](../internal/carrel/web/themes/), and you can start from either.
-- The absolute path of a file in CT 100: `"theme": "/etc/carrel/theme.json"`.
-- The theme itself, as an object in `config.json`. Its logo is then an absolute path or a data URI.
-
-A full example, `/etc/carrel/theme.json`:
-
-```json
-{
-  "name": "WiseLab",
-  "home": "https://wiselab.example.org",
-  "owner": "NTUST WiseLab",
-  "logo": "wiselab.svg",
-  "font": "inter",
-  "font_mono": "jetbrains-mono",
-  "layout": "shell",
-  "radius": { "control": "8px", "inner": "4px", "item": "6px", "menu": "10px", "surface": "16px" },
-  "colors": {
-    "light": {
-      "background": "#fbfdfc",
-      "foreground": "#16211d",
-      "primary": "#0b6b4f",
-      "primary-foreground": "#ffffff",
-      "muted": "#edf3f0",
-      "muted-foreground": "#56655f",
-      "destructive": "#c62828",
-      "border": "#16211d1f",
-      "input": "#16211d2e",
-      "ring": "#0b6b4f",
-      "data-low": "oklch(0.52 0.09 185)",
-      "data-mid": "oklch(0.55 0.112 85)",
-      "data-high": "oklch(0.577 0.245 27.325)"
-    },
-    "dark": {
-      "background": "#101614",
-      "foreground": "#dbe5e0",
-      "primary": "#4cc79c",
-      "primary-foreground": "#08130f",
-      "muted": "#1e2825",
-      "muted-foreground": "#8fa099",
-      "destructive": "#ff6b61",
-      "border": "oklch(1 0 0 / 10%)",
-      "input": "oklch(1 0 0 / 15%)",
-      "ring": "#4cc79c",
-      "data-low": "oklch(0.78 0.1 185)",
-      "data-mid": "oklch(0.84 0.12 85)",
-      "data-high": "oklch(0.704 0.191 22.216)"
-    }
-  }
-}
-```
-
-Every key is optional. What you leave out is `zyx`'s.
-
-| Key | Takes |
-| --- | --- |
-| `name` | The lab, before Carrel at the top left. At most 40 characters. On a phone a logo stands in for it |
-| `home` | The https address `name` links to |
-| `owner` | The tip on the year in the `shell` layout. `name` when left out |
-| `logo` | An SVG, PNG, JPEG or WebP image of at most 256 KiB: a file beside the theme file, an absolute path, or a base64 data URI. Not a web address. It shows 20px high. An SVG can follow dark mode with its own `prefers-color-scheme` rule |
-| `font`, `font_mono` | `maple-mono`, `inter`, `jetbrains-mono` or `system` |
-| `layout` | `plain`, ui.zyx.tw's: 2 corners, uppercase labels, the current page in brackets. `shell`, ui.winlab.tw's: 4 corners with the version and the year, and frosted menus |
-| `radius` | `control`, `inner`, `item`, `menu` and `surface`, from 0 to 48px, in `px` or `rem` |
-| `colors.light`, `colors.dark` | The 13 colors of the example, as hex or `oklch()`. Without `dark` the pages stay light. `dark` needs all 13 |
-
-To turn it on:
-
-1. Put the file and its logo in CT 100, readable by the user `carrel`:
-   `pct push 100 theme.json /etc/carrel/theme.json --perms 644`, and the same for the logo.
-2. Set `theme` in `config.json`, then check the file and restart carrel as at the top of this section.
-   Run the check as `carrel`, so it also finds a file that user cannot read:
-   `pct exec 100 -- runuser -u carrel -- /usr/local/bin/carrel -check-config -config /etc/carrel/config.json`.
-3. After an edit to the theme file, restart carrel. It reads the file at start only.
-
-A bad theme, such as an unknown key, CSS in a value or a web address for the logo, fails the check
-with the reason, and a deploy stops before it changes anything. A site that starts with one anyway
-runs with the `zyx` look and logs `theme_refused` with the same reason. The nightly backup keeps the
-theme file and its logo.
-
-**Before a rollback**, look at what the older release takes. It does not start with a value it does
-not know:
-
-| Release | Takes | Before you roll back to it |
-| --- | --- | --- |
-| v0.67.3 and older | No `theme` key | Remove `theme` |
-| v0.68.0 | `zyx` or `winlab` | Change a path or an object to one of the 2 names, or remove `theme` |
 
 ## Templates and node configuration
 
