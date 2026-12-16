@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/zyx-tw/carrel/internal/durable"
 )
 
 // Zones (PLAN 6.10): the DNS zones special domains can live in. The site's
@@ -316,11 +318,9 @@ func (e *Execution) zoneProbe(z *zoneRecord, access zoneAccess, old D, fromFile 
 	}
 	probe := e.cfIn(access, "POST", "", D{"type": "TXT", "name": "_carrel-probe." + name, "content": "carrel zone check", "ttl": 60, "proxied": false, "comment": zoneProbeOwner})
 	e.cfIn(access, "DELETE", "/"+str(obj(probe["result"])["id"]), nil)
-	must(os.MkdirAll(e.zoneDir(), 0700))
 	path := e.zoneTokenPath(name)
 	if !fromFile {
-		must(os.WriteFile(path+".next", []byte(token+"\n"), 0600))
-		must(os.Rename(path+".next", path))
+		must(durable.Write(path, []byte(token+"\n"), 0600))
 	}
 	must(os.Chmod(path, 0600))
 	if old != nil {

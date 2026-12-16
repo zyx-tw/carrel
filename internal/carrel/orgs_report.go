@@ -18,6 +18,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/zyx-tw/carrel/internal/durable"
 )
 
 // Reports from inside a private network (#1609). A box behind a firewall
@@ -106,23 +108,7 @@ func orgReportKey(path string) (string, error) {
 		return "", err
 	}
 	key := hex.EncodeToString(raw)
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return "", err
-	}
-	tmp := path + ".tmp"
-	_ = os.Remove(tmp)
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return "", err
-	}
-	_, err = f.WriteString(key + "\n")
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		return "", err
-	}
-	return key, os.Rename(tmp, path)
+	return key, durable.Write(path, []byte(key+"\n"), 0o600)
 }
 
 // certificateExpiry is when the box's origin certificate ends, or nil.

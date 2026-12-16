@@ -10,6 +10,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/zyx-tw/carrel/internal/durable"
 )
 
 // An admin approves a private site request filed by a redeem (#1093): the
@@ -80,25 +82,7 @@ func (e *Execution) readSiteMarks() siteMarks {
 // that then fails only skips an id and an octet.
 func (e *Execution) writeSiteMarks(m siteMarks) {
 	path := e.P.Config.SiteMarksFile
-	err := func() error {
-		f, err := os.OpenFile(path+".next", os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-		if err != nil {
-			return err
-		}
-		if _, err := f.Write(encoded(m)); err != nil {
-			f.Close()
-			return err
-		}
-		if err := f.Sync(); err != nil {
-			f.Close()
-			return err
-		}
-		if err := f.Close(); err != nil {
-			return err
-		}
-		return os.Rename(path+".next", path)
-	}()
-	if err != nil {
+	if err := durable.Write(path, encoded(m), 0o600); err != nil {
 		slog.Error("site_marks_unwritable", "path", path, "error", err)
 		fail("backend_unavailable", "The private site marks cannot be written", D{"recovery": "retry_infrastructure"})
 	}

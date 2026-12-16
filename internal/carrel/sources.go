@@ -19,6 +19,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/zyx-tw/carrel/internal/durable"
 )
 
 // Sources (PLAN 10.6): Proxmox hosts outside carrel that machine_import can
@@ -197,11 +199,9 @@ func (e *Execution) SourceAction(a, w D) D {
 		s.AddedAt, s.AddedBy = int64(num(old["added_at"])), str(old["added_by"])
 	}
 	if !dry {
-		must(os.MkdirAll(e.sourceDir(), 0700))
 		path := e.sourceSecretPath(name)
 		if !fromFile {
-			must(os.WriteFile(path+".next", bytes.TrimSpace([]byte(secret+"\n")), 0600))
-			must(os.Rename(path+".next", path))
+			must(durable.Write(path, bytes.TrimSpace([]byte(secret+"\n")), 0600))
 		}
 		must(os.Chmod(path, 0600))
 		e.S.SitePut("source", name, decode(string(encoded(s))))

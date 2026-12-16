@@ -29,6 +29,8 @@ import (
 	"time"
 
 	xacme "golang.org/x/crypto/acme"
+
+	"github.com/zyx-tw/carrel/internal/durable"
 )
 
 // DNS writes a challenge TXT record. Present removes any record a failed run
@@ -171,14 +173,9 @@ func (i Issuer) client(ctx context.Context) (*xacme.Client, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-			return nil, err
-		}
-		// Written beside and renamed: a crash never leaves half a key.
-		if err := os.WriteFile(path+".next", pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}), 0600); err != nil {
-			return nil, err
-		}
-		if err := os.Rename(path+".next", path); err != nil {
+		// A crash must not leave half a key: one that does not parse is
+		// refused above, and issuance would stay broken.
+		if err := durable.Write(path, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}), 0600); err != nil {
 			return nil, err
 		}
 	} else {
@@ -208,19 +205,19 @@ func Store(base, name string, fullchain, key []byte) error {
 	}
 	generation := strconv.FormatInt(time.Now().UnixNano(), 10)
 	dir := filepath.Join(base, "archive", name, generation)
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	// The generation is on the disk before live names it, and live before an
+	// old generation goes, so a power loss at any step leaves a whole pair.
+	if err := durable.Write(filepath.Join(dir, "fullchain.pem"), fullchain, 0600); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "fullchain.pem"), fullchain, 0600); err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(dir, "privkey.pem"), key, 0600); err != nil {
+	if err := durable.Write(filepath.Join(dir, "privkey.pem"), key, 0600); err != nil {
 		return err
 	}
 	link := filepath.Join(base, "live", name)
-	if err := os.MkdirAll(filepath.Dir(link), 0700); err != nil {
+	if err := durable.MkdirAll(filepath.Dir(link), 0700); err != nil {
 		return err
 	}
+	// Beside the link under the name durable.Commit renames from.
 	next := link + ".next"
 	_ = os.Remove(next)
 	if err := os.Symlink(filepath.Join("..", "archive", name, generation), next); err != nil {
@@ -231,14 +228,17 @@ func Store(base, name string, fullchain, key []byte) error {
 	// authority counted it (#1492). The placed pair steps aside, kept.
 	if info, err := os.Lstat(link); err == nil && info.IsDir() {
 		aside := filepath.Join(base, "placed")
-		if err := os.MkdirAll(aside, 0700); err != nil {
+		if err := durable.MkdirAll(aside, 0700); err != nil {
 			return err
 		}
 		if err := os.Rename(link, filepath.Join(aside, name+"-"+generation)); err != nil {
 			return err
 		}
+		if err := durable.SyncDir(aside); err != nil {
+			return err
+		}
 	}
-	if err := os.Rename(next, link); err != nil {
+	if err := durable.Commit(link); err != nil {
 		return err
 	}
 	entries, err := os.ReadDir(filepath.Join(base, "archive", name))
