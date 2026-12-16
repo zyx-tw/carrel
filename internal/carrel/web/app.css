@@ -254,6 +254,9 @@ a.row.link:hover .name { text-decoration: underline; text-underline-offset: 3px;
 .page-text table { display: block; overflow-x: auto; width: 100%; font-size: .875rem; line-height: 1.375rem; }
 .page-text :is(th, td) { text-align: left; vertical-align: top; padding: .5rem 1rem .5rem 0; border-bottom: 1px solid var(--border); }
 .page-text th { font-weight: 500; color: var(--muted-foreground); }
+.page-text td { white-space: normal; min-width: 6.5rem; overflow-wrap: break-word; }
+.page-text td code { overflow-wrap: anywhere; }
+.page-text td:last-child { min-width: 11rem; }
 .page-text img { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: var(--radius-control); }
 .page-text blockquote.alert { color: var(--foreground); }
 .page-text blockquote.alert > * + * { margin-top: .5rem; }
@@ -277,6 +280,7 @@ main.docs { max-width: 88rem; padding-top: 6rem; display: grid; grid-template-co
 :is(.docs-side, .docs-toc) li a[aria-current] { font-weight: 600; }
 .docs-toc { display: none; }
 .docs-search { position: relative; }
+.docs-search input::-webkit-search-cancel-button { display: none; }
 .docs-search .window { width: min(30rem, calc(100vw - 2 * var(--gutter))); max-height: 60dvh; overflow-y: auto; }
 .docs-search .window[hidden] { display: none; }
 .docs-search .window .item { display: block; height: auto; padding-block: .5rem; white-space: normal; }
@@ -298,6 +302,7 @@ main.docs { max-width: 88rem; padding-top: 6rem; display: grid; grid-template-co
   .docs-side > summary { display: none; }
   .docs-side::details-content { content-visibility: visible; height: auto; }
   .docs-side-body { padding-top: 0; }
+  .docs-side { z-index: 1; }
   .docs-side:has(.window:not([hidden])) { overflow: visible; }
 }
 @media (width >= 80rem) {
