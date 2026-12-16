@@ -186,6 +186,54 @@ jobs:
           gh release upload "$TAG" "$RUNNER_TEMP/iso/carrel-installer-amd64.iso" \
             "$RUNNER_TEMP/iso/carrel-installer-amd64.iso.sha256" --clobber
 
+  # The public documentation, carrel.zyx.tw/docs, is this release's binary in
+  # its read-only mode (#1752), so it changes with every release. land carries
+  # it to the machine, which keeps the last version when the new one does not
+  # answer. It does not touch the main site.
+  docs:
+    needs: [release-please, build]
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          persist-credentials: false
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build the image from the release archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          name="carrel-$TAG-linux-amd64"
+          gh release download "$TAG" -p "$name.tar.gz" -p SHA256SUMS
+          sha256sum -c --ignore-missing SHA256SUMS
+          tar -xzf "$name.tar.gz" "$name/dist/carrel"
+          cp "$name/dist/carrel" deploy/docs/carrel
+          image="ghcr.io/zyx-tw/carrel-docs:$TAG"
+          docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -t "$image" deploy/docs
+          docker push "$image"
+          mkdir "$RUNNER_TEMP/docs"
+          cp deploy/docs/carrel-start.sh deploy/docs/compose.yaml "$RUNNER_TEMP/docs/"
+          echo "$TAG" > "$RUNNER_TEMP/docs/VERSION"
+          tar -czf "$RUNNER_TEMP/docs.tar.gz" -C "$RUNNER_TEMP/docs" .
+      - uses: NYCU-WinLab/carrel-deploy@v1
+        with:
+          tenant: compose
+          app: carrel-docs
+          artifact: ${{ runner.temp }}/docs.tar.gz
+          url: https://land.zyx.tw
+
   # The snapshot plugin has its own release (snapshot-v<version>). Its
   # artifact is what a site file lists: a .tar.gz with the executable
   # "plugin" at its top (docs/operator-handbook.md, "Installing plugins").

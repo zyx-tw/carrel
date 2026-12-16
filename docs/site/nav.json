@@ -1,6 +1,6 @@
 [
   {"title": "Start", "pages": ["overview", "concepts/how-carrel-works"]},
-  {"title": "Use Carrel", "pages": ["use/connect", "use/create-a-machine", "use/publish-a-web-service", "member-guide"]},
+  {"title": "Use Carrel", "pages": ["use/connect", "use/create-a-machine", "use/open-a-port", "member-guide"]},
   {"title": "Run a site", "pages": ["operate/change-the-configuration", "operate/themes", "operator-handbook"]},
   {"title": "Reference", "pages": ["reference/config", "reference/images-and-sizes", "reference/tools", "reference/tools-core", "reference/tools-machines", "reference/tools-network", "reference/tools-apps", "reference/tools-services", "reference/tools-admin", "reference/http"]},
   {"title": "Fix a problem", "pages": ["troubleshooting/configuration"]}

@@ -3,9 +3,10 @@ title: Create a machine
 description: Ask for a virtual machine or a container and log in to it over SSH.
 type: task
 audience: members
+verified: v0.69.0, 2026-12-16
 ---
 
-A machine is a virtual machine (VM) or a container of your own. You are root on it, and it keeps
+A machine is a virtual machine (VM) or a container of your own. You have root on it, and it keeps
 running after your agent's session ends.
 
 ## Before you begin
@@ -40,13 +41,14 @@ running after your agent's session ends.
 
 ## Verify
 
-Run the command from the answer. You are in the machine, and this prints `done`:
+Run the command from the answer, such as `ssh -p 20030 user@carrel.example.org`. Then, in the machine:
 
 ```sh
-cloud-init status
+sudo hostname
 ```
 
-In a container there is no cloud-init. `hostname` prints the machine's name there.
+It prints the machine's name, `demo`. In a VM you log in as `user`, who can use `sudo` without a
+password. In a container you log in as `root`.
 
 ## Delete the machine
 
@@ -74,12 +76,13 @@ To keep the disks and stop the machine, ask to shut it down instead.
 
 | The answer says | Do this |
 | --- | --- |
-| A quota is exceeded | Pick a smaller size, or delete or freeze a machine you do not need. `quota_request` asks an admin for more |
+| `Tenant quota would be exceeded` | Pick a smaller size, or delete or freeze a machine you do not need. `quota_request` asks an admin for more |
 | `Supply 1 to 20 SSH public keys` | Save a key as in step 1, or pass it in `ssh_keys` |
+| `does not match pattern` for `name` | Use lower-case letters, digits and dashes, and start with a letter |
 | The operation is still running | Ask for `operation_get` with its id. The work goes on without you |
 
 ## Related
 
-- [Publish a web service](publish-a-web-service.md)
+- [Open a port](open-a-port.md)
 - [Images and sizes](../reference/images-and-sizes.md)
 - [`machine_create`](../reference/tools-core.md#machine-create)

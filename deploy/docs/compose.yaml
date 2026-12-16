@@ -1,0 +1,15 @@
+# The documentation container. It runs beside the main site on the same VM and
+# shares nothing with it; the gateway sends it only /docs.
+name: carrel-docs
+
+services:
+  docs:
+    image: ghcr.io/zyx-tw/carrel-docs:${CARREL_DOCS_VERSION:?set CARREL_DOCS_VERSION}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    pids_limit: 64
+    ports:
+      - "${CARREL_DOCS_BIND:?set CARREL_DOCS_BIND}:${CARREL_DOCS_PORT:?set CARREL_DOCS_PORT}:8080"
