@@ -1,0 +1,38 @@
+/* The shell layout: ui.winlab.tw's app shell (NYCU-WinLab/ui DESIGN.md).
+   A theme with "layout": "shell" (theme.go) adds it after its own tokens, on
+   the pages and in the consent page. It names no color, font or radius:
+   those are the theme's. */
+:root {
+  --overlay: color-mix(in oklab, var(--background) 85%, transparent); --overlay-filter: blur(12px);
+  --backdrop: transparent; --backdrop-filter: blur(12px);
+  --text-headline: 1.5rem; --leading-headline: 2rem; --text-signin: 1.5rem; --leading-signin: 2rem; --tracking-headline: 0;
+  --text-small: 1rem; --leading-small: 1.5rem; --leading-body: 1.5rem;
+  --label-case: none; --weight-section: 600; --bracket-open: ""; --bracket-close: "";
+  --gutter: 1rem; --nav-gap: 1rem; --page-top: 6rem; --page-bottom: 6rem; --page-wide: 56rem; --page-gap: 3rem;
+  --shadow-window: 0 4px 6px -1px oklch(0 0 0 / 10%), 0 2px 4px -2px oklch(0 0 0 / 10%);
+  --ease: cubic-bezier(0, 0, .2, 1);
+}
+
+/* The bands carry the page's color and stay solid behind the corner text. */
+.edge { background: var(--background); mask-image: linear-gradient(to bottom, #000 80%, transparent); }
+.edge.bottom { top: auto; bottom: 0; mask-image: linear-gradient(to top, #000 80%, transparent); }
+.corner.bl { bottom: var(--gutter); left: var(--gutter); }
+.corner.br { bottom: var(--gutter); right: var(--gutter); }
+.navmenu summary svg { width: 1.25rem; height: 1.25rem; }
+@media (width < 40rem) {
+  .corner.tl { right: 4rem; }
+  .trail li:not(:last-child) { display: flex; }
+  /* The logo stands for the lab's name, so the trail clears the menu. */
+  .mark + nav .trail li:first-child:not(:last-child) { display: none; }
+}
+main { padding-inline: 1.5rem; }
+/* An outline button is a plain 1px border that fills on hover. */
+.btn.outline::after, .btn.outline:hover::after, .btn.outline:focus-visible::after { opacity: 1; color: var(--border); }
+.btn.outline:hover { background: var(--muted); }
+.btn:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
+/* The menu's links: the current page reads first, the rest are muted. */
+.navmenu .window .cornerlink { color: var(--muted-foreground); }
+.navmenu .window .cornerlink:hover, .navmenu .window .cornerlink[aria-current="page"] { color: var(--foreground); }
+.navmenu .window .cornerlink .label { padding: 0; color: inherit; }
+/* The consent page's header sits where the corners do. */
+header { padding: 0; }

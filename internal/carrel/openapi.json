@@ -384,6 +384,31 @@
         }
       }
     },
+    "/web/theme.css": {
+      "get": {
+        "x-carrel-audience": "public",
+        "summary": "The site's theme as a stylesheet: colors, fonts and corner radii",
+        "responses": {
+          "200": {
+            "description": "The stylesheet, text/css"
+          }
+        }
+      }
+    },
+    "/web/logo": {
+      "get": {
+        "x-carrel-audience": "public",
+        "summary": "The logo of the site's theme",
+        "responses": {
+          "200": {
+            "description": "The logo: SVG, PNG, JPEG or WebP"
+          },
+          "404": {
+            "description": "The theme has no logo"
+          }
+        }
+      }
+    },
     "/web/{name}": {
       "get": {
         "x-carrel-audience": "public",
@@ -400,7 +425,7 @@
         ],
         "responses": {
           "200": {
-            "description": "app.js, app.css or a theme's stylesheet"
+            "description": "app.js, app.css, accounts.js or home.js"
           },
           "404": {
             "description": "No asset by that name"

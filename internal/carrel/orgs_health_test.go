@@ -36,7 +36,7 @@ func TestTheMainSiteChecksEachOrganization(t *testing.T) {
 	}
 	replies := map[string]func() (*http.Response, error){
 		"carrel.lab-a.example": func() (*http.Response, error) {
-			return answer(200, `{"status":"ok","service":"carrel","version":"v0.51.0","revision":"abc","by":"someone"}`), nil
+			return answer(200, `{"status":"ok","service":"carrel","version":"v0.51.0","revision":"hidden-revision","by":"someone"}`), nil
 		},
 		"carrel.lab-b.example": func() (*http.Response, error) { return answer(502, "bad gateway"), nil },
 		"carrel.lab-c.example": func() (*http.Response, error) { return nil, io.ErrUnexpectedEOF },
@@ -114,7 +114,7 @@ func TestTheMainSiteChecksEachOrganization(t *testing.T) {
 			t.Fatalf("the home still says %q", gone)
 		}
 	}
-	for _, leak := range []string{"carol", "carrel-lab-a", "someone", "abc"} {
+	for _, leak := range []string{"carol", "carrel-lab-a", "someone", "hidden-revision"} {
 		if strings.Contains(body, leak) {
 			t.Fatalf("the home shows %q", leak)
 		}

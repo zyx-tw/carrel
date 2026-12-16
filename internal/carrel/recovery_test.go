@@ -149,6 +149,11 @@ func TestBackupRoundTripPreservesDatabaseConfigAndSymlinks(t *testing.T) {
 	for _, path := range []string{p.Config.PrivateSiteCACertFile, p.Config.PrivateSiteCAKeyFile} {
 		must(os.WriteFile(path, []byte("fixture"), 0600))
 	}
+	// The site's own theme, with the logo beside it (#1742).
+	themeFile, logo := filepath.Join(config, "theme.json"), filepath.Join(config, "logo.svg")
+	must(os.WriteFile(themeFile, []byte(`{"name":"WiseLab","logo":"logo.svg"}`), 0600))
+	must(os.WriteFile(logo, []byte(testLogo), 0600))
+	p.Config.Theme = raw(themeFile)
 	// Through a link, its content goes, not the link.
 	must(os.WriteFile(filepath.Join(root, "token-target"), []byte("token"), 0600))
 	must(os.Symlink(filepath.Join(root, "token-target"), p.Config.TelemetryTokenFile))
@@ -207,7 +212,7 @@ func TestBackupRoundTripPreservesDatabaseConfigAndSymlinks(t *testing.T) {
 		if !files["etc/carrel/node_key"] || !files["etc/carrel/service_key"] || !files["certificates/live/certificate"] {
 			t.Fatal("incomplete backup")
 		}
-		for _, path := range []string{p.Config.PrivateSiteCACertFile, p.Config.PrivateSiteCAKeyFile, p.Config.TelemetryTokenFile} {
+		for _, path := range []string{p.Config.PrivateSiteCACertFile, p.Config.PrivateSiteCAKeyFile, p.Config.TelemetryTokenFile, themeFile, logo} {
 			if !files[kept(path)] {
 				t.Fatalf("%s missing from the backup", kept(path))
 			}

@@ -111,7 +111,9 @@ func (p *Platform) Backup(ctx context.Context, configDir string) (result D, err 
 	// the rest of the backup still lands.
 	// The database CA too (#644): a new one breaks every database's
 	// client certificates until each guest asks again.
-	for _, path := range []string{p.Config.PrivateSiteCACertFile, p.Config.PrivateSiteCAKeyFile, p.Config.DatabaseCACertFile, p.Config.DatabaseCAKeyFile, p.Config.TelemetryTokenFile, p.Config.PortalKeysTokenFile} {
+	// The site's own theme and its logo (theme.go).
+	files := append([]string{p.Config.PrivateSiteCACertFile, p.Config.PrivateSiteCAKeyFile, p.Config.DatabaseCACertFile, p.Config.DatabaseCAKeyFile, p.Config.TelemetryTokenFile, p.Config.PortalKeysTokenFile}, themePaths(p.Config.Theme)...)
+	for _, path := range files {
 		if path == "" {
 			continue
 		}
@@ -119,12 +121,12 @@ func (p *Platform) Backup(ctx context.Context, configDir string) (result D, err 
 		if err != nil {
 			return nil, err
 		}
-		info, data, err := readSmallFile(absolute, 64<<10)
+		info, data, err := readSmallFile(absolute, themeFileLimit)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if errors.Is(err, errNotSmallFile) {
-			slog.Warn("backup_file_skipped", "path", absolute, "reason", "not a regular file of at most 64 KiB")
+			slog.Warn("backup_file_skipped", "path", absolute, "reason", "not a regular file of at most 512 KiB")
 			continue
 		}
 		if err != nil {
