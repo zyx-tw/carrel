@@ -97,7 +97,6 @@ const groups = [
 const ct = (m) => m.kind === "ct";
 const settings = [
   { title: "Size", now: (m) => `${m.cpu} vCPU, ${m.memory_mb / 1024} GiB, ${m.disk_gb} GiB`, actions: [action("machine_update", "Change size", { show: ["cpu", "memory_mb", "disk_gb"], quiet: true })] },
-  { title: "Usage", now: () => "", actions: [action("machine_metrics_get", "Show")] },
   { title: "Who may sign in", now: () => "", actions: [action("machine_access_update", "Change", { show: ["grant", "revoke"] }), action("machine_access_reset", "Put a new key in")] },
   { title: "Database access", for: (m) => m.database, now: () => "", actions: [action("database_access_update", "Change", { show: ["grant", "revoke"] })] },
   { title: "Networks", now: (m) => (m.nics || []).map((n) => n.network_name).filter(Boolean).join(", ") || "Only the main one", actions: [action("machine_nic_attach", "Attach", { quiet: true }), action("machine_nic_detach", "Detach", { when: (m) => m.nics?.length })] },
@@ -124,8 +123,8 @@ const adminGroups = [
   { title: "People", pages: [
     { path: "/admin/tenants", title: "Tenants", list: action("tenant_list"), arg: "tenant", field: "slug", issuer: true,
       row: (t) => [t.slug, capital([t.kind === "project" && "project", used(t.used)].filter(Boolean).join(", ")), t.status],
-      head: [action("usage_get", "Usage")],
       actions: [action("quota_update", "Change a limit", { quiet: true }), action("machine_import", "Import a machine", { preview: true }), action("machine_migrate", "Move a machine"), action("machine_unfence", "Clear a machine's fence", { confirm: "the machine's name" }), action("plugin_record_delete", "Forget a plugin's record", { confirm: "the record's name" }), action("tenant_resume", "Resume", { quiet: true, when: (t) => t.status !== "active" }), action("tenant_suspend", "Suspend", { quiet: true, danger: true, note: "Its machines stop and it cannot change anything until you resume it.", when: (t) => t.status === "active" })] },
+    { path: "/admin/usage", title: "Usage", list: action("usage_get"), arg: "", field: "", bars: [["vCPU", "vcpu", 1, ""], ["Memory", "memory_mb", 1024, " GiB"], ["Disk", "disk_gb", 1, " GiB"], ["Machines", "machines", 1, ""]] },
     { path: "/admin/accounts", title: "Accounts", needs: "accounts", list: action("account_list"), arg: "username", field: "username",
       row: (a) => [a.username, [a.name, a.root ? "Site owner" : a.admin && "Admin", a.email].filter(Boolean).join(", "), a.state],
       head: [action("account_create", "Invite a person", { show: ["name", "email", "admin"] })],
@@ -544,6 +543,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       list.replaceChildren(failed(e.message, reload));
       return;
     }
+    if (p.bars) return list.replaceChildren(bars(p, result));
     const rows = things(p, result, p.args ? {} : given, reload);
     list.replaceChildren(rows.length ? h("div.rows", rows) : empty(nothing(p)));
   }
@@ -560,6 +560,20 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       return h("div.row", h(dot(state)), h("div.grow", h("div.name", title), details && h("div.sub", details)), state && h("span.sub", capital(state)),
         mine.length ? rowMenu(title, entries(mine, args, named, after, x)) : null);
     });
+  }
+
+  // bars is a table of what each tenant uses of its limits, the fullest first.
+  function bars(p, result) {
+    const rows = (result[tools.all.get(p.list.tool).output.list] || []).map((t) => {
+      const limit = { ...result.default_limit, ...t.own_limit };
+      const cells = p.bars.map(([, key, by, unit]) => ({ used: (t.used?.[key] || 0) / by, limit: (limit[key] || 0) / by, unit }));
+      return { slug: t.slug, cells, full: Math.max(...cells.map((c) => (c.limit ? c.used / c.limit : 0))) };
+    }).sort((a, b) => b.full - a.full || a.slug.localeCompare(b.slug));
+    const n = (x) => String(+x.toFixed(1));
+    return h("div.table.usage", h("table", h("thead", h("tr", h("th", "Tenant"), p.bars.map(([name], i) => h(i > 1 ? "th.hide-phone" : "th", name)))), h("tbody", rows.map((r) => h("tr", h("td", r.slug), r.cells.map((c, i) => {
+      const part = c.limit ? c.used / c.limit : 0;
+      return h(i > 1 ? "td.num.hide-phone" : "td.num", `${n(c.used)} of ${n(c.limit)}${c.unit}`, h(part > 0.9 ? "div.bar.high" : part > 0.75 ? "div.bar.mid" : "div.bar", h("i", { style: { width: `${Math.min(100, part * 100)}%` } })));
+    }))))));
   }
 
   // brief is a page's first rows as a section of another page, with a link to
