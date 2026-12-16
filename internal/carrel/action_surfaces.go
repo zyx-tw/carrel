@@ -30,9 +30,6 @@ type Surface struct {
 	// Listed: the overview shows the objects through plugin_object_list, not
 	// through the action itself.
 	Listed bool `json:"listed,omitempty"`
-	// HostRoot: root on the first exit node only, with JSON arguments
-	// (`carrel tool`).
-	HostRoot bool `json:"host_root,omitempty"`
 }
 
 // ActionSurfaces is one action's row.
@@ -81,10 +78,9 @@ func SurfacesOf(plugins ...*pluginpb.DescribeResponse) []ActionSurfaces {
 			row.Web = Surface{State: "partial", Listed: true}
 		}
 		// `carrel tool` is an admin on the host. A member has no command.
-		row.CLI = Surface{State: "missing"}
-		if row.Admin {
-			row.CLI = Surface{State: "partial", HostRoot: true}
-		}
+		// carrelctl makes its commands from GET /v1/tools, so it has every tool
+		// with every argument (cmd/carrelctl TestEveryArgumentIsAFlag).
+		row.CLI = Surface{State: "full"}
 		out = append(out, row)
 	}
 	toolset := map[string]string{}

@@ -1157,6 +1157,9 @@ carrel tool list                    # the tools, as MCP and the API have them, a
 carrel tool upgrade_update '{"auto": false}'
 ```
 
+An admin signed in on their own computer has the same tools in `carrelctl` (member guide, Command
+line); `carrel tool` is for root on the host, also when the sign-in does not work.
+
 Each command prints for people; `--json` prints one JSON object. `carrel tool` reaches the serving
 carrel in CT 100 through its control socket, as an admin named root; the socket is the carrel
 user's file, mode 0600.

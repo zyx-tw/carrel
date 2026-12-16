@@ -99,6 +99,8 @@ jobs:
           tar -czf "$name.tar.gz" "$name"
           sha256sum "$name.tar.gz" > SHA256SUMS
           gh release upload "$TAG" "$name.tar.gz" SHA256SUMS --clobber
+          scripts/build-cli.sh "$TAG" carrelctl
+          gh release upload "$TAG" carrelctl/* --clobber
 
   # The default image, prepared from the release commit, so a new site's
   # install.sh --release needs no image build of its own (#1253). Its checksums

@@ -38,8 +38,8 @@ func TestEveryActionIsOnEverySurface(t *testing.T) {
 		case done && listed:
 			t.Errorf("the pages offer %s in full: delete its line from %s", row.Name, gapsFile)
 		}
-		if row.API.State != "full" || row.MCP.State != "full" {
-			t.Errorf("%s is not on the API and MCP: %+v %+v", row.Name, row.API, row.MCP)
+		if row.API.State != "full" || row.MCP.State != "full" || row.CLI.State != "full" {
+			t.Errorf("%s is not on the API, MCP and the command line: %+v %+v %+v", row.Name, row.API, row.MCP, row.CLI)
 		}
 	}
 	for _, name := range gaps {
