@@ -70,7 +70,10 @@ func OpenStore(path string) (*Store, error) {
 			return nil, e
 		}
 	}
-	db, e := sql.Open("sqlite", path)
+	// A transaction takes the write lock when it starts. One that reads first
+	// and writes later fails at once, whatever busy_timeout says, when another
+	// process commits in between (#1807).
+	db, e := sql.Open("sqlite", path+"?_txlock=immediate")
 	if e != nil {
 		return nil, e
 	}
