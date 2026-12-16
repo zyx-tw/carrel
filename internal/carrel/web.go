@@ -35,21 +35,21 @@ func serveFont(w http.ResponseWriter, r *http.Request) {
 
 // webAssets are the script and style of the site's own pages.
 //
-//go:embed web/app.js web/app.css web/accounts.js web/home.js web/status.js web/docs.js
+//go:embed web/app.js web/app.css web/accounts.js web/home.js web/status.js web/docs.js web/console.js
 var webAssets embed.FS
 
 // webVersion changes with the assets' content, so a browser fetches a new
 // build at once and keeps an unchanged one.
 var webVersion = func() string {
 	h := sha256.New()
-	for _, name := range []string{"web/app.js", "web/app.css", "web/accounts.js", "web/home.js", "web/status.js", "web/docs.js"} {
+	for _, name := range []string{"web/app.js", "web/app.css", "web/accounts.js", "web/home.js", "web/status.js", "web/docs.js", "web/console.js"} {
 		b, _ := webAssets.ReadFile(name)
 		h.Write(b)
 	}
 	return hex.EncodeToString(h.Sum(nil))[:12]
 }()
 
-var webTypes = map[string]string{"app.js": "text/javascript; charset=utf-8", "app.css": "text/css; charset=utf-8", "accounts.js": "text/javascript; charset=utf-8", "home.js": "text/javascript; charset=utf-8", "status.js": "text/javascript; charset=utf-8", "docs.js": "text/javascript; charset=utf-8"}
+var webTypes = map[string]string{"app.js": "text/javascript; charset=utf-8", "app.css": "text/css; charset=utf-8", "accounts.js": "text/javascript; charset=utf-8", "home.js": "text/javascript; charset=utf-8", "status.js": "text/javascript; charset=utf-8", "docs.js": "text/javascript; charset=utf-8", "console.js": "text/javascript; charset=utf-8"}
 
 // serveWebAsset answers GET /web/{name}. The pages load the assets with a
 // version query, so a new build is fetched at once.
@@ -102,7 +102,10 @@ func (a *App) webPage(w http.ResponseWriter, r *http.Request, o *OAuth) {
 	admin := boolean(who["admin"])
 	nav := productNav(who, r.URL.Path)
 	if !product {
-		nav = navLink("/", "Machines", r.URL.Path == "/")
+		nav = ""
+		if r.URL.Path == "/admin" { // the other pages have the sidebar
+			nav = navLink("/", "Machines", false)
+		}
 		if admin {
 			nav += navLink("/admin", "Admin", r.URL.Path == "/admin")
 		}
@@ -112,8 +115,11 @@ func (a *App) webPage(w http.ResponseWriter, r *http.Request, o *OAuth) {
 	switch {
 	case r.URL.Path == "/admin":
 		trail = append(trail, crumb{Label: "Admin"})
+	case strings.HasPrefix(r.URL.Path, "/r/"):
+		// The script has the page's own title (console.js).
+		trail = append(trail, crumb{Label: capitalized(strings.ReplaceAll(r.PathValue("kind"), "-", " "))})
 	case strings.HasPrefix(r.URL.Path, "/m/"):
-		trail = append(trail, crumb{Href: "/", Label: "Machines"}, crumb{Label: r.PathValue("name")})
+		trail = append(trail, crumb{Label: r.PathValue("name")})
 	}
 	attrs := ` data-user="` + html.EscapeString(str(who["username"])) + `" data-issuer-admin="` + html.EscapeString(a.issuerAdminURL()) + `"`
 	// A site with no issuer manages Carrel accounts on the admin page.
@@ -125,7 +131,12 @@ func (a *App) webPage(w http.ResponseWriter, r *http.Request, o *OAuth) {
 	}
 	// The skeleton shows before the script runs; the script replaces it.
 	skeleton := `<div class="skeleton title"></div><div class="rows" aria-hidden="true">` + strings.Repeat(`<div class="skeleton line"></div>`, 4) + `</div>`
-	writePage(w, o.Theme, sitePage{Title: "Carrel", Trail: trail, Nav: nav, MainClass: "wide", Script: "/web/app.js?v=" + webVersion, BodyAttrs: attrs, Main: skeleton})
+	class := "wide"
+	if !product && r.URL.Path != "/admin" {
+		class += " console"
+		skeleton = `<div class="side"></div><div class="page">` + skeleton + `</div>`
+	}
+	writePage(w, o.Theme, sitePage{Title: "Carrel", Trail: trail, Nav: nav, MainClass: class, Script: "/web/app.js?v=" + webVersion, BodyAttrs: attrs, Main: skeleton})
 }
 
 // issuerAdminURL is where an admin adds people to the site's groups: the

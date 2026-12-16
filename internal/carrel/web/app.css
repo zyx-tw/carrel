@@ -146,7 +146,7 @@ main.home .section-title { justify-content: center; }
 label.check { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.5rem; font-weight: 500; cursor: pointer; }
 label.check input { width: 1rem; height: 1rem; accent-color: var(--foreground); }
 form.inline { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; padding-block: .75rem; border-bottom: 1px solid var(--border); }
-form.inline .status:empty { display: none; }
+:is(form.inline, .actions) .status:empty { display: none; }
 pre, code { font-family: var(--font-mono); font-variant-ligatures: none; }
 pre.block { display: block; width: 100%; padding: 1rem; border-radius: var(--radius-control); background: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; font-size: .875rem; line-height: 1.25rem; }
 
@@ -185,7 +185,7 @@ a.row:hover { color: var(--muted-foreground); }
 .dot.busy { background: var(--data-mid); }
 .dot.bad { background: var(--data-high); }
 .empty { display: flex; flex-direction: column; align-items: center; gap: 1.25rem; padding-block: 2.5rem; text-align: center; color: var(--muted-foreground); }
-.error { color: var(--destructive); }
+.error { color: var(--destructive); overflow-wrap: anywhere; }
 .badge { display: inline-flex; height: 1.5rem; align-items: center; padding-inline: .625rem; border-radius: 9999px; font-weight: 500; white-space: nowrap;
   background: var(--muted); }
 .badge.default { background: var(--primary); color: var(--primary-foreground); }
@@ -379,3 +379,42 @@ dialog.modal form.inline .btn.ghost { order: 1; }
 .incident dt { color: var(--muted-foreground); }
 .incident dd { white-space: pre-line; overflow-wrap: anywhere; min-width: 0; }
 @media (width < 40rem) { .incident dl { grid-template-columns: 1fr; gap: 0; } .incident dd { margin-bottom: .75rem; } }
+
+/* ---- The console: every page in a sidebar, one kind of resource per page ---- */
+main.console { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: 3.5rem; align-items: start; align-content: start; }
+@media (width >= 64rem) { main.wide.console { max-width: 72rem; } }
+main.console > .side { position: sticky; top: var(--bar); max-height: calc(100dvh - var(--bar) * 2); overflow-y: auto; scrollbar-width: none; padding-inline: .75rem; }
+.side nav { display: flex; flex-direction: column; gap: 1.25rem; }
+.side nav .sub { padding-block: .25rem; }
+.side nav a { display: flex; align-items: center; min-height: 2.25rem; margin-inline: -.75rem; padding-inline: .75rem; border-radius: var(--radius-item); }
+.side nav a:hover { background: var(--muted); }
+.side nav a[aria-current] { background: var(--muted); font-weight: 500; }
+.side .pick { display: none; }
+.console .hero + * { margin-top: 2.5rem; }
+.console .head > .actions { margin-top: 0; }
+@media (width < 80rem) { main.console .grid { grid-template-columns: minmax(0, 1fr); } }
+@media (width < 56rem) {
+  main.console { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+  main.console > .side { position: static; max-height: none; overflow: visible; padding: 0; min-height: 2.5rem; }
+  .side > nav { display: none; }
+  .side .pick { display: block; width: fit-content; }
+  .side .pick .window { width: min(18rem, calc(100vw - 3rem)); max-height: 70dvh; overflow-y: auto; padding: .75rem; }
+  .side .pick nav a { min-height: 2.5rem; margin-inline: 0; }
+  .side .pick nav .sub { padding-inline: .75rem; }
+}
+/* The project menu stays in the trail on a phone. */
+.trail li.project:not(:last-child) { display: flex; }
+.trail .project .cornerlink { display: block; }
+.trail .project .item[aria-current] { font-weight: 500; }
+
+/* ---- Forms made from a tool's arguments ---- */
+select { height: 2.5rem; width: 100%; min-width: 0; padding-inline: .75rem; outline: none; background: var(--background); border-radius: inherit; }
+textarea { font: inherit; color: inherit; background: transparent; width: 100%; padding: .5rem .75rem; outline: none; resize: vertical; }
+label.named { display: flex; flex-direction: column; gap: .375rem; }
+label.named > span:first-child, .options summary { font-weight: 500; }
+.options summary { min-height: 2.5rem; display: flex; align-items: center; color: var(--muted-foreground); }
+.stacked { display: flex; flex-direction: column; gap: .75rem; }
+dialog.modal { max-height: calc(100dvh - 2rem); overflow-y: auto; }
+.fact-long { display: flex; flex-direction: column; gap: .5rem; padding-block: .75rem; border-bottom: 1px solid var(--border); }
+.fact-long .line { display: flex; align-items: center; justify-content: space-between; }
+dialog.modal form.inline .fact-long .btn.ghost { width: auto; order: 0; }

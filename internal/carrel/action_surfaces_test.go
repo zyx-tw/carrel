@@ -1,6 +1,7 @@
 package carrel
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -46,7 +47,8 @@ func TestThePagesAreReadAsTheyCall(t *testing.T) {
 		"tenant_suspend": {State: "full"}, // named in a conditional
 		"node_undrain":   {State: "full"},
 		"account_reject": {State: "full"}, // through a helper
-		"network_create": {State: "missing"},
+		"network_create": {State: "full"}, // a form made from its schema
+		"app_create":     {State: "missing"},
 		"machine_power":  {State: "partial", Choices: []string{"action=pause", "action=resume"}},
 		"audit_list":     {State: "partial", AdminPage: true},
 		"group_update":   {State: "partial", Arguments: []string{"description"}},
@@ -89,6 +91,41 @@ func TestServerPagesExist(t *testing.T) {
 	for name, route := range serverPages {
 		if _, path, _ := strings.Cut(route, " "); !coreTools[name] || !strings.Contains(string(openAPI), `"`+path+`"`) {
 			t.Errorf("%s is shown by %s: one of them is gone", name, route)
+		}
+	}
+}
+
+// The sidebar's table names arguments and lists that a tool must have.
+func TestTheSidebarNamesWhatToolsHave(t *testing.T) {
+	src, err := webAssets.ReadFile("web/console.js")
+	must(err)
+	tools := map[string]D{}
+	for _, d := range dicts(Contract["tools"]) {
+		tools[str(d["name"])] = d
+	}
+	has := func(tool, arg string) bool { return obj(obj(tools[tool]["inputSchema"])["properties"])[arg] != nil }
+	for _, m := range regexp.MustCompile(`action\("([a-z0-9_]+)", "[^"]+"(?:, \{ show: \[([^\]]*)\])?`).FindAllStringSubmatch(string(src), -1) {
+		if tools[m[1]] == nil {
+			t.Errorf("no tool %s", m[1])
+		}
+		for _, arg := range jsLiteral.FindAllStringSubmatch(m[2], -1) {
+			if !has(m[1], arg[1]) {
+				t.Errorf("%s has no argument %s", m[1], arg[1])
+			}
+		}
+	}
+	pages := regexp.MustCompile(`(?s)list: action\("([a-z0-9_]+)"\), arg: "([a-z_]+)".*?actions: \[(.*?)\] \}`).FindAllStringSubmatch(string(src), -1)
+	if len(pages) < 7 {
+		t.Fatalf("read %d pages", len(pages))
+	}
+	for _, p := range pages {
+		if str(obj(tools[p[1]]["output"])["list"]) == "" {
+			t.Errorf("%s declares no list", p[1])
+		}
+		for _, a := range jsAction.FindAllStringSubmatch(p[3], -1) {
+			if !has(a[1], p[2]) {
+				t.Errorf("%s cannot be told its %s", a[1], p[2])
+			}
 		}
 	}
 }

@@ -2,11 +2,35 @@
 // the same tools a member's agent calls on /mcp. Nothing here talks to any
 // other API. Text from the server is always set as text, never as HTML.
 
-const app = document.getElementById("app");
+// The console's pages have a sidebar beside the page itself.
+const app = document.querySelector("main > .page") || document.getElementById("app");
+
+// tenant is the project the page works in, from the address; none is the
+// person's own. to keeps it in a link.
+const tenant = location.pathname === "/admin" ? null : new URLSearchParams(location.search).get("tenant");
+const to = (path, slug = tenant) => (slug ? `${path}?tenant=${encodeURIComponent(slug)}` : path);
+
+// tools is what the account may run (GET /v1/tools), by name. It is kept for
+// the tab, so the sidebar is there at once on the next page.
+const tools = { all: new Map() };
+const keep = `tools ${new URL(import.meta.url).search} ${document.body.dataset.user}`;
+try { tools.all = new Map(JSON.parse(sessionStorage.getItem(keep) || "[]").map((t) => [t.name, t])); } catch { /* ask again */ }
+tools.ready = noSidebar() ? Promise.resolve() : fetch("/v1/tools", { credentials: "same-origin" }).then(async (r) => {
+  if (r.status === 401) location.href = "/";
+  if (!r.ok) throw new Error(`The site's actions did not load (HTTP ${r.status})`);
+  const list = (await r.json()).tools;
+  tools.all = new Map(list.map((t) => [t.name, t]));
+  try { sessionStorage.setItem(keep, JSON.stringify(list)); } catch { /* full or blocked */ }
+});
+function noSidebar() { return !document.querySelector("main > .side"); }
 
 // call runs one tool with the session cookie. A missing or ended session goes
 // back to the home page to sign in again.
 async function call(name, args = {}) {
+  if (tenant && !("tenant" in args)) {
+    if (!tools.all.size) await tools.ready;
+    if (tools.all.get(name)?.inputSchema?.properties?.tenant) args = { ...args, tenant };
+  }
   const r = await fetch(`/v1/tools/${name}`, {
     method: "POST",
     credentials: "same-origin",
@@ -156,7 +180,7 @@ async function overview() {
     list.replaceChildren(failed(e.message, overview));
     return;
   }
-  const tenant = who.tenants?.find((t) => t.slug === who.default_tenant) || who.tenants?.[0];
+  const own = who.tenants?.find((t) => t.slug === (tenant || who.default_tenant)) || who.tenants?.[0];
   banners.replaceChildren(...(ops.operations || []).filter((o) => !o.done).map((op) => {
     wait(op, overview);
     return h("div.banner", h("span.dot.busy"), h("div.grow", h("span.name", doing(op))));
@@ -165,11 +189,11 @@ async function overview() {
   list.replaceChildren(rows.length
     ? h("div.rows", rows.map((m) => {
         const s = state(m);
-        return h("a.row", { href: `/m/${encodeURIComponent(m.name)}` }, h(`span.${s.dot.replace(" ", ".")}`), h("div.grow", h("div.name", m.name), h("div.sub", size(m))), h("span.sub", s.word));
+        return h("a.row", { href: to(`/m/${encodeURIComponent(m.name)}`) }, h(`span.${s.dot.replace(" ", ".")}`), h("div.grow", h("div.name", m.name), h("div.sub", size(m))), h("span.sub", s.word));
       }))
     : empty("No machines yet."));
-  side.replaceChildren(quota(tenant), later(capacity, site, 3, "Site"));
-  call("plugin_object_list", { tenant: tenant?.slug }).then((r) => objects.replaceChildren(pluginObjects(r.objects || [], tenant)), () => {});
+  side.replaceChildren(quota(own), later(capacity, site, 3, "Site"));
+  call("plugin_object_list", { tenant: own?.slug }).then((r) => objects.replaceChildren(pluginObjects(r.objects || [], own)), () => {});
 }
 
 // num shows an amount with at most 2 decimals: 0.03 hours stays 0.03.
@@ -340,12 +364,12 @@ async function machinePage(name) {
     on && ["Force stop", () => run("stop")],
     ["Rename", () => modal(slot, "Rename machine", typedForm(slot, "New name", "Rename", async (value) => {
       await call("machine_rename", { machine: name, name: value, confirm: name });
-      location.href = `/m/${encodeURIComponent(value)}`;
+      location.href = to(`/m/${encodeURIComponent(value)}`);
     }))],
     "-",
     ["Delete", () => slot.replaceChildren(typedForm(slot, `Type ${name} to delete it and its disks`, "Delete", async (value) => {
       await call("machine_delete", { machine: name, confirm: value, wait_seconds: 0 });
-      location.href = "/";
+      location.href = to("/");
     }, true)), true],
   ]);
   head.replaceChildren(h("h1.headline.phone-only", name), h("div.head", h("div.actions", h(`span.${s.dot.replace(" ", ".")}`), h("span.name", s.word), h("span.muted", size(m))), h("div.actions", status, power, more)));
@@ -799,7 +823,40 @@ async function invite(slot, username, admin, status) {
   }
 }
 
+// ---- The sidebar, the project menu and the generated pages ----
+
+// projects lets a member of projects choose whose things the page shows, as a
+// step of the trail.
+async function projects() {
+  const who = await call("whoami", { detail: "summary" });
+  if ((who.tenants || []).length < 2) return;
+  const slug = tenant || who.default_tenant;
+  const choose = h("details.menu", h("summary.cornerlink", `${slug} ▾`), h("div.window", who.tenants.map((t) =>
+    h("a.item", { href: to(location.pathname.startsWith("/m/") ? "/" : location.pathname, t.slug === who.default_tenant ? "" : t.slug), "aria-current": t.slug === slug && "true" }, t.slug))));
+  const steps = [...document.querySelectorAll(".trail li")];
+  (steps.find((li) => li.textContent === "Carrel") || steps[0]).after(h("li.project", choose));
+}
+
 const route = location.pathname.match(/^\/m\/([^/]+)$/);
+if (!noSidebar()) {
+  const { default: build } = await import(`/web/console.js${new URL(import.meta.url).search}`);
+  const pages = build({ h, call, modal, menu, empty, failed, skeleton, tools, to, app });
+  const here = pages.page(route ? "/" : location.pathname);
+  const draw = () => document.querySelector("main > .side").replaceChildren(...pages.sidebar(tools.all, here));
+  if (tools.all.size) draw();
+  tools.ready.then(draw, () => {});
+  for (const a of document.querySelectorAll('.trail a[href="/"]')) a.href = to("/");
+  projects().catch(() => {});
+  if (location.pathname.startsWith("/r/")) {
+    if (!tools.all.size) await tools.ready.catch((e) => app.replaceChildren(failed(e.message, () => location.reload())));
+    if (!here) app.replaceChildren(empty("No such page."));
+    else {
+      document.title = `${here.title} | Carrel`;
+      document.querySelector(".trail li:last-child .cornerlink").textContent = here.title;
+      if (tools.all.size) pages.resource(here);
+    }
+  }
+}
 if (route) machinePage(decodeURIComponent(route[1]));
 else if (location.pathname === "/admin") adminPage();
-else overview();
+else if (!location.pathname.startsWith("/r/")) overview();
