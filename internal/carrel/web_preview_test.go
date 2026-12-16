@@ -3,6 +3,7 @@ package carrel
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"net/http"
 	"os"
 	"testing"
@@ -39,17 +40,20 @@ func TestWebPreview(t *testing.T) {
 	}
 	p.sshProbe = func(context.Context, D) bool { return true }
 	// CARREL_PREVIEW_SLOW makes inventories slow, to look at the skeletons.
-	if os.Getenv("CARREL_PREVIEW_SLOW") != "" {
-		b.call = func(r D, target string) (any, error) {
-			switch r["op"] {
-			case "inventory":
+	slow := os.Getenv("CARREL_PREVIEW_SLOW") != ""
+	b.call = func(r D, target string) (any, error) {
+		switch r["op"] {
+		case "inventory":
+			if slow {
 				time.Sleep(3 * time.Second)
-				return baseInventory(), nil
-			case "storage_usage":
-				return []D{}, nil
 			}
-			return D{"status": "running"}, nil
+			return baseInventory(), nil
+		case "storage_usage":
+			return []D{}, nil
+		case "metrics":
+			return previewHour(), nil
 		}
+		return D{"status": "running"}, nil
 	}
 	p.wg.Add(1)
 	go p.Operations.Loop()
@@ -81,6 +85,18 @@ func TestWebPreview(t *testing.T) {
 		}
 	}
 	servePreview(t, p, app, addr)
+}
+
+// previewHour is an hour of made-up samples, to look at the charts.
+func previewHour() []D {
+	out, from := []D{}, time.Now().Unix()/60*60-59*60
+	for i := range 60 {
+		x := float64(i)
+		busy := math.Max(0, math.Sin(x/7)) * (0.6 + 0.3*math.Sin(x*1.7))
+		out = append(out, D{"time": from + int64(i)*60, "maxcpu": 2, "maxmem": 4 * GiB, "cpu": 0.04 + 0.8*busy, "mem": int64((1.4 + 0.9*x/60 + 0.2*busy) * float64(GiB)),
+			"netin": 2e5 + 9e6*busy, "netout": 1e5 + 3e6*math.Abs(math.Sin(x/5)), "diskread": 3e5 * math.Abs(math.Cos(x/9)), "diskwrite": 1e6 * busy})
+	}
+	return out
 }
 
 func servePreview(t *testing.T, p *Platform, app *App, addr string) {

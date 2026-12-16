@@ -313,6 +313,8 @@ async function machinePage(name) {
   const right = h("div.stack", section("Snapshots", null, skeleton(2)));
   app.replaceChildren(head, slot, h("div.grid", left, right));
   app.removeAttribute("aria-busy");
+  const usage = Promise.all([call("machine_metrics_get", { machine: name, detail: "full" }), import(`/web/chart.js${new URL(import.meta.url).search}`)])
+    .then(([r, { charts }]) => ((r.metrics || []).some((s) => s.maxmem) ? h("div.charts", charts(h, r.metrics)) : empty("No numbers in the last hour.")));
   const snaps = call("snapshot_list", { machine: name }).catch((e) => ({ error: e.message }));
   let m, domains, ports, apps;
   try {
@@ -388,7 +390,7 @@ async function machinePage(name) {
     rows.push(h("div.row", h("div.grow", h("div.name", `${(p.proto || "tcp").toUpperCase()} ${p.public_port} to ${p.port}`), h("div.sub", p.endpoint || "Public port")), st, b));
   }
   await tools.ready.catch(() => {});
-  left.replaceChildren(ssh, section("Services", null, rows.length ? h("div.rows", rows) : empty("Nothing published.")), ...[pages.machineSettings(m, reload)].filter(Boolean));
+  left.replaceChildren(ssh, later(usage, (all) => section("Usage", null, all), 4, "Usage"), section("Services", null, rows.length ? h("div.rows", rows) : empty("Nothing published.")), ...[pages.machineSettings(m, reload)].filter(Boolean));
 
   const take = h("button.btn.ghost", {}, "Take snapshot");
   const snapSlot = h("div");
