@@ -11,7 +11,7 @@ jobs:
   # A push to main skips what its pull request passed on the same files.
   passed:
     if: github.event_name == 'push'
-    uses: zyx1121/.github/.github/workflows/passed.yml@feat/passed-tree
+    uses: zyx1121/.github/.github/workflows/passed.yml@main
     permissions:
       contents: read
       actions: read
@@ -223,7 +223,7 @@ jobs:
       && needs.build.result == 'success'
       && needs.upgrade.result == 'success'
       && needs.python.result == 'success' }}
-    uses: zyx1121/.github/.github/workflows/passed.yml@feat/passed-tree
+    uses: zyx1121/.github/.github/workflows/passed.yml@main
     permissions:
       contents: read
       actions: read
