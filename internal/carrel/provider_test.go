@@ -400,3 +400,28 @@ func merge2(a, b map[string]string) map[string]string {
 	}
 	return a
 }
+
+// An account with only a password comes back from a revoke with it (#1787).
+func TestApproveLetsARevokedAccountInWithItsPassword(t *testing.T) {
+	app, client := providerSite(t)
+	s := app.Platform.Store
+	path, password := authorizeQuery(str(obj(client["client"])["client_id"]), url.Values{}), "correct horse battery"
+	// Another admin: nobody revokes their own account.
+	admin := D{"sub": "acct-other", "username": "other", "admin": true, "projects": []string{}}
+	call := func(tool string, args D) D { return app.Call(t.Context(), tool, args, admin) }
+	if r := call("account_revoke", D{"username": "alice"}); obj(r["account"])["state"] != accountRevoked {
+		t.Fatalf("revoke: %v", r)
+	}
+	if code, _, _ := passwordSignIn(t, app, path, password); code != 400 {
+		t.Fatalf("a revoked account signs in: %d", code)
+	}
+	if r := call("account_approve", D{"username": "alice", "dry_run": true}); obj(r["account"])["state"] != accountActive || accountByName(s, "alice")["state"] != accountRevoked {
+		t.Fatalf("dry run: %v", r)
+	}
+	if r := call("account_approve", D{"username": "alice"}); obj(r["account"])["state"] != accountActive || r["changed"] != true {
+		t.Fatalf("approve: %v", r)
+	}
+	if code, back, _ := passwordSignIn(t, app, path, password); code != 200 || back.Query().Get("code") == "" {
+		t.Fatalf("sign in after approve: %d %s", code, back.String())
+	}
+}

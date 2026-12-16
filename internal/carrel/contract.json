@@ -7411,7 +7411,7 @@
     },
     {
       "name": "account_approve",
-      "description": "Admin: let in a person who signed up and waits (state pending), or a revoked account again. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys; a site with an issuer answers unsupported with issuer_admin_url, where people are added to its groups.",
+      "description": "Admin: let a revoked account sign in again, with the passkey or password it had. If it had neither, its state becomes invited: account_create makes it a new link. It also lets in an account in state pending, which only a site from before sign-up was removed has. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys; a site with an issuer answers unsupported with issuer_admin_url, where people are added to its groups.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7440,7 +7440,7 @@
     },
     {
       "name": "account_reject",
-      "description": "Admin: turn down a pending sign-up. The username stays taken. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys; a site with an issuer answers unsupported with issuer_admin_url, where people are added to its groups.",
+      "description": "Admin: turn down an account in state pending, which only a site from before sign-up was removed has. The username stays taken. To stop any other account use account_revoke. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys; a site with an issuer answers unsupported with issuer_admin_url, where people are added to its groups.",
       "inputSchema": {
         "type": "object",
         "properties": {
