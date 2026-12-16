@@ -56,3 +56,22 @@ go test -race ./plugins/backup/
 ```
 
 The tests run the plugin against a fake PVE API over TLS.
+
+## Notes for admins
+
+- Each backup's note is `carrel-backup <site> <allocation id> <run key>`. Never remove such a
+  backup by hand while its machine has a schedule; `backup_disable` removes them all.
+- Nothing sweeps backups whose schedule record is gone (after `plugin_record_delete`, or a
+  restore of an older control plane). List the backup storage, find notes whose allocation id no
+  machine has (`machine_get` with `detail=full` shows `allocation_id`), and remove those by hand.
+- The plugin removes the state file of a finished run after 30 days, once a day.
+- The plugin does not wait for a Proxmox Backup Server's verification. A backup that failed it is
+  removed at the next run, and the 7 newest of the others stay.
+- A machine with a schedule cannot be deleted, frozen, moved or given a larger disk until its owner
+  runs `backup_disable`. A restore is refused while the machine has snapshots.
+- A removal Proxmox refuses with 400, 401 or 403 fails the run at once; fix the token, then run
+  `backup_disable` again.
+- The token no longer holds `Sys.Audit` on the node. After you upgrade the plugin on every node,
+  run the configure script once on any node; it removes the old `/nodes` ACLs and the
+  `CarrelBackupNode` role. An older plugin still asks for `Sys.Audit` in its Probe, so upgrade it
+  first.

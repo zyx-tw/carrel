@@ -4,7 +4,7 @@ A carrel plugin that runs a member's job on a GPU cluster and tells them when it
 The member describes the job; they never see the cluster's scheduler or the storage behind their
 files. The first backend is Slurm, as on the NYCU HPC.
 
-It follows the [plugin guide](../../docs/plugins.md) and plugin contract 2 in
+It follows the [plugin guide](../../docs/site/plugins/write-a-plugin.md) and plugin contract 2 in
 [`proto/plugin/v1/plugin.proto`](../../proto/plugin/v1/plugin.proto).
 
 ## How a job goes
