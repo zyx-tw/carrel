@@ -27,6 +27,9 @@ except those that use [shared keys](share-machines.md).
 `ssh_key_list` shows each key with an `id`, and `ssh_key_delete` takes it in `ssh_key_id`. The key
 stays on the machines that have it already: remove it there from `~/.ssh/authorized_keys`.
 
+When you give a key in the request for a machine, only that machine gets it. Without one, the machine gets your saved keys,
+or else the keys that your site [fetches for you](../operate/ssh-access.md#fetch-keys-from-your-portal).
+
 ## Get back in when no key works
 
 You lost the private key, or `~/.ssh/authorized_keys` is empty.

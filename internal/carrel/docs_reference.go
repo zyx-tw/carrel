@@ -77,7 +77,7 @@ var configGroups = []configGroup{
 		{"domain", "Required. The DNS zone carrel names hosts under: a tenant gets `*.<tenant>.<domain>`. A lower-case DNS name.", "v0.19.0"},
 		{"domain_is_public_suffix", "Set it when `domain` is on the Public Suffix List. Each tenant's name is then its own registered domain at Let's Encrypt, with its own certificate limits.", "v0.34.0"},
 		{"public_host", "The name people reach SSH ports and the jump host at. A lower-case DNS name.", "v0.19.0"},
-		{"site", "A short name for this site, one DNS label of at most 32 characters. It tags the DNS records carrel owns. Use the same name in the site file.", "v0.12.0"},
+		{"site", "A short name for this site, one DNS label of at most 32 characters. It tags the DNS records carrel owns. Use the same name in the site file. Two sites that share a DNS zone need different names. Do not change it later: carrel would not know its own records any more.", "v0.12.0"},
 		{"site_aliases", "Names this site had before. Carrel rewrites stored records that carry one of them when it starts. None may name a configured site.", "v0.64.0"},
 		{"organization", "Whose accounts sign in, as the pages say it. Left out, it is `WinLab`. An empty string shows Carrel alone.", "v0.47.0"},
 		{"theme", "The look of the pages: `zyx`, `winlab`, the absolute path of a theme file, or the theme itself as an object. See [Themes](../operate/themes.md).", "v0.68.0"},
