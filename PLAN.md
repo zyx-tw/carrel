@@ -1260,7 +1260,9 @@ QEMU guest agent, security updates, curl, rsync and growpart. It excludes Node, 
 compilers. The existing `debian-13` and `ubuntu-24.04` VM images retain their prepared development
 environment and default to `small` (2 vCPU / 2048 MiB / 20 GiB). `medium` and `large` remain
 4/8192/40 and 8/16384/80. Explicit size/resource fields override defaults without changing the
-image. Catalog image metadata declares environment, default_size and default_swap_mb. New CTs
+image. Catalog image metadata declares environment, default_size and default_swap_mb. Each node
+reports the images it has in its inventory: `catalog_get` leaves out one that no node has, says
+`vendor` for one that was not prepared, and placement skips a node without the image (#1823). New CTs
 use their existing minimal distribution images with `tiny` and zero swap.
 
 ### 7.4 CT defaults

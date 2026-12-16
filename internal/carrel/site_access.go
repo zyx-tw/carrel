@@ -201,9 +201,13 @@ func (e *Execution) catalogTenant(w, a D) D {
 // the rule. With no tenant the open sites are usable. A request site that t
 // cannot use yet points at the request tool.
 func (e *Execution) catalogSites(t D) []D {
-	list := e.P.sites()
-	for _, s := range list {
+	list, sites := e.P.sites(), e.P.Sites()
+	for i, s := range list {
 		name := str(s["name"])
+		if len(sites) > 1 {
+			// images at the top is what holds on every site.
+			s["images"] = e.siteImages(sites[i])
+		}
 		mode := e.siteAccessOf(name).Mode
 		usable := mode == siteOpen || (t != nil && e.siteOpenTo(name, t))
 		access := D{"mode": mode, "usable": usable}

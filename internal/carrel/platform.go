@@ -121,6 +121,8 @@ type Platform struct {
 	netboxKick    chan struct{}
 	inventoryMu   sync.Mutex
 	inventories   map[string]*ObservationCache
+	imagesMu      sync.Mutex
+	images        map[string]nodeImages // by the node's target (node_images.go)
 	Operations    *Operations
 	ctx           context.Context
 	cancel        context.CancelFunc

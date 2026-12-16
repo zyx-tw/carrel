@@ -154,12 +154,16 @@ func (p *Platform) invalidateInventory() {
 // fetchInventory reads a node's inventory and checks that the node behind
 // the SSH target is the one configured (issue #45): a swapped alias would
 // otherwise place machines on the wrong node.
-func fetchInventory(ctx context.Context, b Backend, n nodeRef) (any, error) {
-	v, err := b.Call(ctx, D{"op": "inventory"}, n.Target)
+func (p *Platform) fetchInventory(ctx context.Context, n nodeRef) (any, error) {
+	v, err := p.Backend.Call(ctx, D{"op": "inventory"}, n.Target)
 	if err != nil {
 		return nil, err
 	}
-	return v, checkInventoryNode(v, n)
+	if err := checkInventoryNode(v, n); err != nil {
+		return v, err
+	}
+	p.noteImages(n, v)
+	return v, nil
 }
 
 func checkInventoryNode(v any, n nodeRef) error {
@@ -177,12 +181,13 @@ func (e *Execution) nodeCapacity(node nodeRef, proposed D, cached bool) D {
 	if cached {
 		var err error
 		inventory, at, err = e.P.inventoryCache(node.Target).Get(e.Ctx, 2*time.Second, func(ctx context.Context) (any, error) {
-			return fetchInventory(ctx, e.P.Backend, node)
+			return e.P.fetchInventory(ctx, node)
 		})
 		must(err)
 	} else {
 		inventory = e.Call(D{"op": "inventory"}, node.Target)
 		must(checkInventoryNode(inventory, node))
+		e.P.noteImages(node, inventory)
 	}
 	return summarize(obj(inventory), reservations, snapshots, at, node.OwnerHost)
 }
@@ -230,7 +235,7 @@ func (e *Execution) inventories(nodes []nodeRef, cached bool) ([]any, []time.Tim
 		go func() {
 			defer wg.Done()
 			failures[i] = attempt(func() {
-				fetch := func(ctx context.Context) (any, error) { return fetchInventory(ctx, e.P.Backend, n) }
+				fetch := func(ctx context.Context) (any, error) { return e.P.fetchInventory(ctx, n) }
 				var err error
 				if cached {
 					inventories[i], times[i], err = e.P.inventoryCache(n.Target).Get(ctx, 2*time.Second, fetch)
@@ -412,6 +417,11 @@ func (e *Execution) admits(c D, cpu, memory, disk float64, proposed D, snapshot 
 // Nothing is reserved; apply places again inside its own admission check.
 // A machine never leaves its site (PLAN 8.4).
 func (e *Execution) Place(s site, cpu, memory, disk float64, skip ...string) (nodeRef, D) {
+	return e.PlaceNew(s, cpu, memory, disk, nil, skip...)
+}
+
+// PlaceNew is Place for machines made from an image, which the node must have.
+func (e *Execution) PlaceNew(s site, cpu, memory, disk float64, machines []D, skip ...string) (nodeRef, D) {
 	nodes := []nodeRef{}
 	for _, n := range s.refs() {
 		if !e.drained(n.Name) && !contains(skip, n.Name) {
@@ -423,6 +433,9 @@ func (e *Execution) Place(s site, cpu, memory, disk float64, skip ...string) (no
 	}
 	if len(nodes) == 1 && len(s.Nodes) == 1 {
 		admission, _ := e.admitOn(nodes[0], cpu, memory, disk, nil, false)
+		if refusal := e.P.imageRefusal(s, nodes[0], machines); refusal != nil {
+			panic(refusal)
+		}
 		return nodes[0], admission
 	}
 	// Fresh reads of every node at once; a node that cannot be read or does
@@ -430,7 +443,9 @@ func (e *Execution) Place(s site, cpu, memory, disk float64, skip ...string) (no
 	inventories, times, failures := e.inventories(nodes, false)
 	var best nodeRef
 	var admission D
-	var refusal any
+	// lacking is said only when no node refused for another reason: a node
+	// that is full or away may have the image, and the request can wait for it.
+	var refusal, lacking any
 	most := -1.0
 	for i, n := range nodes {
 		var accepted, c D
@@ -460,9 +475,16 @@ func (e *Execution) Place(s site, cpu, memory, disk float64, skip ...string) (no
 			refusal = moreTelling(refusal, f)
 			continue
 		}
+		if f := e.P.imageRefusal(s, n, machines); f != nil {
+			lacking = f
+			continue
+		}
 		if left := num(obj(obj(c["allocatable"])["memory_gib"])["remaining"]) - memory/1024; left > most {
 			best, admission, most = n, accepted, left
 		}
+	}
+	if most < 0 && refusal == nil {
+		panic(lacking)
 	}
 	if most < 0 {
 		panic(refusal)
