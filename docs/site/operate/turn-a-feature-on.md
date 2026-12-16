@@ -24,7 +24,7 @@ A minimal install runs the core alone. This page lists every optional feature an
 | IPv6 | `ipv6` in the site file, `ipv6_prefix` in `config.json`, the same prefix | A routed prefix (/32 to /52), and a WireGuard peer that routes it |
 | [Freeze](install-plugins.md), snapshots and backups | `plugins` in the site file | For freeze and backups, a Proxmox VE storage that holds backups |
 | [Image import](image-import.md) | `fetch` in both files | Nothing |
-| Services | `service_hosts` in `config.json` | A machine that runs `carrel-svcd`. No script installs one yet ([#1795](https://github.com/zyx-tw/carrel/issues/1795)) |
+| [Services](install-a-service-host.md) | `service_host` in the site file, `service_hosts` in `config.json`. One command sets both | Nested virtualization on the first exit node |
 | [Service keys](service-keys.md), for environments and webhooks | `service_env_key` in `config.json` | Nothing |
 | [Control plane backup host](back-up-the-control-plane.md) | `backup_target` in the site file | A host outside the cluster that takes SSH |
 | [Agent certificates](connect-nodes.md#use-certificates-in-place-of-tokens) | `agent_identity` in the site file | A step-ca with a JWK provisioner |

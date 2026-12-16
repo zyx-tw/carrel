@@ -76,5 +76,6 @@ Before step 4 of the replacement, swap the two keys and run `$reseal` again.
 
 ## Related
 
+- [Install a service host](install-a-service-host.md)
 - [config.json reference](../reference/config.md)
 - [Use Carrel from a program](../use/automate.md), for webhooks

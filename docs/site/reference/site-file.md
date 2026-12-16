@@ -70,6 +70,7 @@ names the script to run again when that alone is not enough.
 | `agent_identity` | [Certificates](../operate/connect-nodes.md#use-certificates-in-place-of-tokens) for those nodes, in place of tokens |
 | `plugins` | [Plugins](../operate/install-plugins.md): `name`, `version`, `url`, `sha256`, and optionally `network`, `env_file`, `memory_max`, `cpu_quota` and `tasks_max` |
 | `fetch` | `true` makes the container for [image import](../operate/image-import.md). Also set it in `config.json` |
+| `service_host` | `true` opens the firewall for the [service host](../operate/install-a-service-host.md), virtual machine 104. `install-service-host.py` sets it |
 | `backup_target` | [The host for backups](../operate/back-up-the-control-plane.md) of the control plane: `address`, `port` and `host_key` |
 | `apt_mirrors` | Package mirrors for new machines: `debian` and `ubuntu`. Security updates of Debian still come from Debian |
 | `ssh_keys_only` | `true` turns off passwords for SSH on every node |
