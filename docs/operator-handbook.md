@@ -480,8 +480,9 @@ and powers off instead. Take the stick out, then turn the machine on.
 
 A minimal install runs the core alone. Each row below is one optional feature: the setting that
 switches it on, what to run after it, what it needs from outside carrel and how to check it. While
-a feature is off, `catalog_get` says so with a reason and a `turn_on` that names its row here:
-site features under `sites[].features`, control plane features under `control_plane`.
+a feature is off, `catalog_get` gives the reason under `unavailable`: site features in
+`sites[].features`, control plane features in `control_plane`. With `detail=full` each feature also
+has a `turn_on` that names its row here.
 
 What to run is one of 2 things:
 
@@ -497,7 +498,7 @@ What to run is one of 2 things:
 | DNS provider and ACME | `cloudflare_zone` and `cloudflare_token` in `config.json`, both or neither | Restart carrel | A Cloudflare zone that holds `domain`, and a token that edits its DNS | `sites[].features.site_names` is available, and the log has no `dns_provider_off` |
 | Look of the web pages | `theme` in `config.json`: `zyx` (the default), `winlab` or the path of your own theme file (see [Themes](#themes)) | Restart carrel | Nothing | The sign-in, machine and consent pages show the lab's colors and font |
 | Public entry | `public` in the site file and `public_address` in `config.json`: ports, public addresses and domains for members. Without them the site answers only on the first exit node's underlay address (see [No public address](../sites/example/README.md#no-public-address)). `no_gateway` in both files turns the gateway off | `deploy-go.py --host`, then restart carrel | A public IPv4 address with its gateway and VLAN; for names, the DNS provider or a placed certificate | `sites[].features.public_entry` and `sites[].features.domains` are available, and `curl https://<name>/healthz` answers |
-| Agent certificates | `agent_identity` in the site file | The steps in [Certificate sign-in](#certificate-sign-in) | A step-ca with a JWK provisioner for the agents | `control_plane.agent_certificates` is available, and `node_list` shows `certificate_expires` per node |
+| Agent certificates | `agent_identity` in the site file | The steps in [Certificate sign-in](#certificate-sign-in) | A step-ca with a JWK provisioner for the agents | `control_plane.agent_certificates` is available, and `node_list` with `node=<name>` shows `certificate_expires` |
 | Control plane backup host | `backup_target` in the site file | `deploy-go.py --host`, then the forced command on the host (see [Install a site](#install-a-site)) | A host outside the cluster that takes SSH | `control_plane.backup_host` is available, and `pct exec 100 -- systemctl start carrel-backup.service` logs `backup_complete` |
 | Freeze | The release's `freeze.tar.gz` under `plugins` in the site file, and `/etc/carrel/plugins/freeze.env` on each node | `scripts/configure-freeze-plugin.py` on each node, then `deploy-go.py --host` (see [The freeze plugin](#the-freeze-plugin)) | A PVE storage for backups, shared on a cluster; a Proxmox Backup Server also verifies them | `sites[].features.machine_freeze` is available |
 | NetBox | `netbox` in `config.json`, with `"enabled": true` | Restart carrel | NetBox 4.5 or later with the cluster, the owner and the `vmid` custom field (see [NetBox sync](#netbox-sync)) | `control_plane.netbox` is available, and `machine_get` shows `netbox.last_synced` |
@@ -854,13 +855,15 @@ binaries and scripts from the archive. `--artifacts` deploys a development build
 `/healthz` then reports `"release": false`.
 
 After a deploy, `node_list` shows the control plane's build (`control_plane`), each node's
-`programs` (the release they came from and node-agent's digest) and `stale_nodes`, the nodes whose
-programs came from another release. A failed upgrade restores the programs on the first exit node
+`version` (the release its programs came from) and `stale_nodes`, the nodes whose programs came
+from another release. `node_list` with `node=<name>` returns everything about one node, such as
+its inventory, agent and plugins; `detail=full` returns that for every node, which is too large
+for most MCP clients. A failed upgrade restores the programs on the first exit node
 only, so the other nodes show up there until the next successful deploy.
 
-`node_list` also shows each node's `inventory.services`: the state of `pve-cluster`, `pvestatd`,
+`node_list` with `node=<name>` also shows the node's `inventory.services`: the state of `pve-cluster`, `pvestatd`,
 `pve-firewall`, `corosync` (on a clustered node) and `proxmox-firewall` (when enabled). A node
-with any of them not `active` has `services_ok: false` and is named in `degraded_nodes`. Start the
+with any of them not `active` has `services_ok: false`, and every `node_list` names it in `degraded_nodes`. Start the
 unit by hand and restart its dependents: a unit that failed on a dependency at boot stays failed.
 
 The `carrel-backup.timer` makes a consistent SQLite backup with config, SSH keys and certificates
@@ -1307,7 +1310,7 @@ Move the backup host to `service_key` first (above): the deploy does not check i
   a release from before #604, does the same.
 
 Consoles (`machine_console_create`) go through the agent too, once the agent says it can stream: its
-claims carry `capabilities: ["stream"]`, and `node_list` shows them under `agent`. The claim hands
+claims carry `capabilities: ["stream"]`, and `node_list` with `node=<name>` shows them under `agent`. The claim hands
 out the console, the agent connects back to `/sites/v1/agent/streams/<id>` with the same token, and
 that connection carries `node-agent.py`'s stdin and stdout. An agent that has not polled in the
 last 90 seconds, or one from before streams, leaves the console on SSH. Restarting the agent cuts
@@ -1370,8 +1373,8 @@ To move a node to certificate sign-in:
    and paste the token. The agent makes a P-256 key, gets the certificate and logs `enrolled`.
 4. Restart the agent (`systemctl restart carrel-agent`) so it presents the certificate at once;
    otherwise it picks it up within the hour.
-5. Add the node to `certificate_nodes` and deploy. `node_list` then shows
-   `certificate_expires` under the node's agent.
+5. Add the node to `certificate_nodes` and deploy. `node_list` with `node=<name>` then
+   shows `certificate_expires` under the node's agent.
 
 To go back to the token, remove the node from `certificate_nodes` and deploy: the token file
 was never removed.
@@ -1516,7 +1519,8 @@ To write one, see [`plugins.md`](plugins.md).
   such as `/tmp` is accepted). A plugin unit must never own `/run/carrel`, for example through
   systemd `RuntimeDirectory=` with `User=`: it could replace `plugins`.
 - Every claim carries a report of each socket: name, version, contract, operations, and whether
-  the node can run it. The report is at most 30 s old. `node_list` shows it per node.
+  the node can run it. The report is at most 30 s old. `node_list` with
+  `node=<name>` shows it.
 - The agent serves the contract revisions in `PluginContracts`, the current and the previous one.
   A plugin built for another revision is reported with a message that names what to install, and
   every call to it is refused with `plugin_refused`.
@@ -1552,7 +1556,8 @@ gone once none does. Clients cache tool lists, so a member may need to reconnect
 - The control plane checks the arguments against the schema before the call is queued, and again
   against the schema of the node that runs it. A schema may not use `$ref` outside itself, or declare
   `tenant`, `idempotency_key`, `dry_run`, `detail` or `wait_seconds`.
-- A core tool's name wins. `catalog_get` lists the plugin tools under `sites[].plugins.tools`. It lists each
+- A core tool's name wins. `catalog_get` lists the plugin tools by plugin under `sites[].plugins.tools`;
+  `detail=full` adds the access and the nodes of each. It lists each
   operation left out, with the reason, under `left_out`.
 - A call is an operation. On the node with the call's machine, or the first undrained node with
   the plugin, it starts the plugin operation with the key `<operation id>-<run>`. It then polls until done,
@@ -1820,7 +1825,7 @@ kind in `plugin_objects` (`freeze/frozen/<vmid>/<vmid>`), which keeps the machin
 - The token needs the privileges that README lists; Probe names any that are missing, and
   `catalog_get` shows the reason under `sites[].features.machine_freeze`.
 - The backup storage may be any PVE storage that holds backups. On a cluster of more than one node
-  it must be shared, or Probe says unsupported. `node_list` shows under the node's `plugins` which
+  it must be shared, or Probe says unsupported. `node_list` with `node=<name>` shows under `agent.plugins` which
   of the 2 a freeze does there: wait for the verification, or go on with none.
 - Each node must list the storage's backups within 3 seconds, or Probe says unsupported there. A
   node that logs `pvestatd: status update time (10.9 seconds)` checks a storage slowly: on NFS, let

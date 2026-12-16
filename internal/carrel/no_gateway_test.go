@@ -102,7 +102,7 @@ func TestNoGatewayOffersNoNames(t *testing.T) {
 		t.Fatalf("domain_delete: %s", encoded(r))
 	}
 	assertOK(t, app.Call(ctx, "service_update", D{"service": "hook", "link": D{"repo": "alice/hook"}}, alice))
-	feature := obj(obj(dicts(app.Call(ctx, "catalog_get", D{}, alice)["sites"])[0]["features"])["domains"])
+	feature := obj(obj(dicts(app.Call(ctx, "catalog_get", D{"detail": "full"}, alice)["sites"])[0]["features"])["domains"])
 	if feature["available"] != false || !strings.Contains(str(feature["reason"]), "no_gateway") {
 		t.Fatalf("%s", encoded(feature))
 	}
@@ -348,7 +348,7 @@ func TestNoGatewayServesSRVNames(t *testing.T) {
 	if failure := obj(obj(app.Call(ctx, "domain_create", D{"machine": "web", "sub": "app", "target_port": 8080}, alice)["operation"])["error"]); failure["feature"] != "domains" {
 		t.Fatalf("sub: %s", encoded(failure))
 	}
-	sites := dicts(app.Call(ctx, "catalog_get", D{}, alice)["sites"])
+	sites := dicts(app.Call(ctx, "catalog_get", D{"detail": "full"}, alice)["sites"])
 	features := obj(sites[0]["features"])
 	if obj(features["srv_names"])["available"] != true || obj(features["domains"])["available"] != false {
 		t.Fatalf("catalog: %s", encoded(features))

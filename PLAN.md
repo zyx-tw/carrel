@@ -316,7 +316,7 @@ a token exchange, which extends it to 90 days, so unused registrations cannot fi
 | | `request_list` | own requests and their state; `all: true` lists every tenant's, for an admin |
 | Catalog | `catalog_get` | platform images with version, end of support date and default flag, the size presets `tiny`, `small`, `medium`, `large`, and the installed environments |
 | Machines | `machine_create` | `kind`, `name`, `image` (platform, `tenant:image:<name>`) or `iso`, `size` or `cpu` + `memory_mb` + `disk_gb`, `networks[]`, `ssh_keys[]`, `packages[]`, `runcmd[]`, `nested_virt`, `swap_mb`, `firmware`, `tpm`, `tags[]` |
-| | `machine_get`, `machine_list` | state, primary address, SSH line, image support status |
+| | `machine_get`, `machine_list` | state, primary address, SSH line, image support status; `machine_list` gives one short row per machine, `detail=full` the rest |
 | | `machine_update` | CPU/RAM may shrink while stopped; disk only grows; `nested_virt` switches a VM's CPU type, effective at the next shutdown and start |
 | | `machine_power` | `start \| stop \| shutdown \| reboot` |
 | | `machine_rebuild` | new `image`; keeps address, ports and domains |
