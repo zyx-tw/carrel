@@ -134,14 +134,14 @@ func renderDoc(src string) renderedDoc {
 
 // productNav is the top right of every main-site page.
 func productNav(who D, current string) string {
-	nav := navLink("/docs", "Docs", current == "/docs") + navLink("/self-host", "Self-host", current == "/self-host") + navLink("/status", "Status", current == "/status")
+	nav := navLink("/docs", "Docs", current == "/docs") + navLink("/self-host", "Self-host", current == "/self-host")
 	if who == nil {
 		return nav + navLink("/signin", "Sign in", false)
 	}
 	if boolean(who["admin"]) {
 		nav += navLink("/admin", "Admin", current == "/admin")
 	}
-	return nav + signOutLink
+	return nav + navLink("/status", "Status", current == "/status") + signOutLink
 }
 
 // visitor is the signed-in person of a public page, or nil. A page that

@@ -107,8 +107,8 @@ const (
 func (a *App) statusRoute(mux *http.ServeMux, p *Platform) {
 	cache := &statusCache{}
 	mux.HandleFunc("GET /status", func(w http.ResponseWriter, r *http.Request) {
-		// A browser gets the page (status_page.go); a program gets the numbers
-		// it always got.
+		// A browser gets the page (status_page.go), behind the sign-in; a
+		// program gets the numbers it always got.
 		w.Header().Set("Vary", "Accept")
 		if a.web != nil && strings.Contains(r.Header.Get("Accept"), "text/html") {
 			a.web.statusSite(w, r, p)

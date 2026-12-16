@@ -6,7 +6,7 @@ import (
 )
 
 // An incident note says what happened in five short parts (#1753). An admin
-// writes it; the status page shows it to everyone.
+// writes it; the status page shows it to every member.
 
 const incidentKind = "incidents"
 

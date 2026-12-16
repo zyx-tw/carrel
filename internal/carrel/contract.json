@@ -3151,7 +3151,7 @@
     },
     {
       "name": "status_get",
-      "description": "Is something broken? The state of each part of each site (control plane, sign-in, machines, public entry, DNS, plugins) with 30 days of uptime, the days that were not whole, and the incident notes. The same as the page at /status.",
+      "description": "Is something broken? The state of each part of each site (control plane, sign-in, machines, public entry, DNS, plugins) with 30 days of uptime, the days that were not whole, and the incident notes. The same as the page at /status, which asks for a sign-in.",
       "inputSchema": {
         "type": "object",
         "properties": {},
@@ -3166,7 +3166,7 @@
     },
     {
       "name": "incident_create",
-      "description": "Admin: publish an incident note on the public status page. Anyone can read it: no names of members, tenants or machines.",
+      "description": "Admin: publish an incident note on the status page. Every member reads it: no names of members, tenants or machines.",
       "inputSchema": {
         "type": "object",
         "properties": {

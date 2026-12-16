@@ -17,6 +17,17 @@ func fakeProbe() healthProbe {
 	}
 }
 
+// statusPageAs opens /status in a browser session of who, or with none.
+func statusPageAs(t *testing.T, p *Platform, who D, accept string) *httptest.ResponseRecorder {
+	t.Helper()
+	headers := map[string]string{"Accept": accept}
+	if who != nil {
+		p.Store.OAuthPut("web", digest("sid"), D{"access": "token", "expires": time.Now().Unix() + 300, "created": time.Now().Unix()}, webSessionTTL)
+		headers["Cookie"] = webCookie + "=sid"
+	}
+	return requestApp(NewApp(p, testVerifier{who: who}), "GET", "/status", "", headers)
+}
+
 func partOf(t *testing.T, p *Platform, at time.Time, id string) partHealth {
 	t.Helper()
 	for _, s := range p.health(at) {
@@ -100,15 +111,11 @@ func TestANodeThatDoesNotAnswerDegradesItsSite(t *testing.T) {
 	if h := partOf(t, p, at, "nodes"); h.State != healthDegraded || !strings.Contains(h.Detail, "carrel02") || h.Uptime != 1 {
 		t.Fatalf("%+v", h)
 	}
-	// The page is public: it never names the node.
-	app := NewApp(p, testVerifier{who: person("alice", false)})
-	r := httptest.NewRequest("GET", "/status", nil)
-	r.Host = strings.TrimPrefix(p.Config.Origin, "https://")
-	r.Header.Set("Accept", "text/html")
-	w := httptest.NewRecorder()
-	app.ServeHTTP(w, r)
-	if body := w.Body.String(); w.Code != 200 || strings.Contains(body, "carrel02") {
-		t.Fatalf("%d %s", w.Code, body)
+	// A member's page never names the node; an admin's does.
+	for _, admin := range []bool{false, true} {
+		if w := statusPageAs(t, p, person("alice", admin), "text/html"); w.Code != 200 || strings.Contains(w.Body.String(), "carrel02") != admin {
+			t.Fatalf("admin %v: %d %s", admin, w.Code, w.Body)
+		}
 	}
 	member := p.Execute(context.Background(), "status_get", D{}, person("alice", false))
 	admin := p.Execute(context.Background(), "status_get", D{}, person("root", true))
@@ -120,8 +127,6 @@ func TestANodeThatDoesNotAnswerDegradesItsSite(t *testing.T) {
 func TestThePageShowsIncidentsAndProgramsKeepTheirJSON(t *testing.T) {
 	p, b := fixture(t)
 	b.call = func(D, string) (any, error) { return baseInventory(), nil }
-	app := NewApp(p, testVerifier{who: person("alice", false)})
-	app.web = &OAuth{Store: p.Store, Origin: p.Config.Origin}
 	p.CheckHealth(context.Background(), fakeProbe(), time.Now(), time.Now())
 	admin := person("root", true)
 	made := p.Execute(context.Background(), "incident_create", D{"title": "Panic <1>", "started_at": "2026-12-16T11:48:00+08:00", "happened": "It broke", "impact": "One call"}, admin)
@@ -133,21 +138,17 @@ func TestThePageShowsIncidentsAndProgramsKeepTheirJSON(t *testing.T) {
 	assertCode(t, p.Execute(context.Background(), "incident_update", D{"incident_id": id, "resolved_at": "2026-12-15T00:00:00Z"}, admin), "invalid")
 	assertCode(t, p.Execute(context.Background(), "incident_create", D{"title": "x", "started_at": "2026-12-16T11:48:00+08:00", "happened": "x", "impact": "x"}, person("alice", false)), "forbidden")
 	assertOK(t, p.Execute(context.Background(), "incident_update", D{"incident_id": id, "cause": "A closed page"}, admin))
-	get := func(accept string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest("GET", "/status", nil)
-		r.Host = strings.TrimPrefix(p.Config.Origin, "https://")
-		r.Header.Set("Accept", accept)
-		w := httptest.NewRecorder()
-		app.ServeHTTP(w, r)
-		return w
-	}
-	page := get("text/html,*/*").Body.String()
+	page := statusPageAs(t, p, person("alice", false), "text/html,*/*").Body.String()
 	for _, want := range []string{"Everything works", "Panic &lt;1&gt;", "A closed page", "still going on", "2026-12-16 03:48 UTC", "Public entry"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("no %q in %s", want, page)
 		}
 	}
-	if w := get("*/*"); !strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") || decode(w.Body.String())["allocated"] == nil {
+	// Without a session the page asks for one.
+	if w := statusPageAs(t, p, nil, "text/html"); w.Code != 303 || w.Header().Get("Location") != "/signin" {
+		t.Errorf("no sign-in asked: %d %s", w.Code, w.Body)
+	}
+	if w := statusPageAs(t, p, nil, "*/*"); !strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") || decode(w.Body.String())["allocated"] == nil {
 		t.Errorf("programs lost their JSON: %s", w.Body)
 	}
 	assertOK(t, p.Execute(context.Background(), "incident_delete", D{"incident_id": id}, admin))

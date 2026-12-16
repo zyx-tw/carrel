@@ -1,6 +1,7 @@
 package carrel
 
 import (
+	"errors"
 	"fmt"
 	"html"
 	"math"
@@ -10,8 +11,9 @@ import (
 )
 
 // The status page at /status (#1753): is something broken, each part of each
-// site over 30 days, and the incident notes. Anyone can read it, so it names
-// no node, tenant or machine.
+// site over 30 days, and the incident notes. It sits behind the site's own
+// sign-in (Loki, 2026-12-16): a member sees the parts, an admin also what a
+// failed check saw, which may name a node.
 
 var stateWords = map[string]string{healthOK: "Working", healthDegraded: "Degraded", healthDown: "Down"}
 
@@ -39,17 +41,28 @@ func statusHeadline(sites []siteHealth) string {
 }
 
 func (o *OAuth) statusSite(w http.ResponseWriter, r *http.Request, p *Platform) {
-	who := o.visitor(r)
+	who, err := D(nil), errors.New("no session")
+	if sessionID(r) != "" {
+		who, err = o.sessionWho(r)
+	}
+	var unavailable IssuerUnavailable
+	if errors.As(err, &unavailable) {
+		// Sign-in itself is down: say so, rather than send the member round.
+		o.statusPage(w, 503, "The sign-in service is not answering", "", `<a class="btn outline" href="/status">Try again</a>`)
+		return
+	}
+	if err != nil {
+		http.Redirect(w, r, "/signin", http.StatusSeeOther)
+		return
+	}
+	admin := boolean(who["admin"])
 	nav := productNav(who, "/status")
 	if !o.Product {
-		nav = navLink("/signin", "Sign in", false)
-		if who != nil {
-			nav = navLink("/", "Machines", false)
-			if boolean(who["admin"]) {
-				nav += navLink("/admin", "Admin", false)
-			}
-			nav += navLink("/status", "Status", true) + signOutLink
+		nav = navLink("/", "Machines", false)
+		if admin {
+			nav += navLink("/admin", "Admin", false)
 		}
+		nav += navLink("/status", "Status", true) + signOutLink
 	}
 	sites := p.health(time.Now())
 	var b strings.Builder
@@ -62,7 +75,7 @@ func (o *OAuth) statusSite(w http.ResponseWriter, r *http.Request, p *Platform) 
 		}
 		fmt.Fprintf(&b, `<section><h2 class="section-title"><span class="name">%s</span></h2><div class="rows">`, e(title))
 		for _, part := range s.Parts {
-			b.WriteString(partRow(part))
+			b.WriteString(partRow(part, admin))
 		}
 		b.WriteString(`</div></section>`)
 	}
@@ -75,11 +88,11 @@ func (o *OAuth) statusSite(w http.ResponseWriter, r *http.Request, p *Platform) 
 		b.WriteString(incidentNote(n))
 	}
 	b.WriteString(`</section></div>`)
-	w.Header().Set("Cache-Control", "private, max-age=15")
+	w.Header().Set("Cache-Control", "no-store")
 	writePage(w, o.Theme, sitePage{Title: "Status", Trail: []crumb{{Label: "Status"}}, Nav: nav, Main: b.String(), Script: "/web/status.js?v=" + webVersion})
 }
 
-func partRow(h partHealth) string {
+func partRow(h partHealth, admin bool) string {
 	e := html.EscapeString
 	var b strings.Builder
 	fmt.Fprintf(&b, `<div class="part"><div class="line"><span class="dot%s" aria-hidden="true"></span><span class="name">%s</span><span class="sub">%s</span><span class="sub num">%s</span></div><div class="cells" aria-hidden="true">`,
@@ -96,7 +109,11 @@ func partRow(h partHealth) string {
 		}
 		fmt.Fprintf(&b, `<i class="%s" title="%s: %s"></i>`, class, d.Date, text)
 	}
-	b.WriteString(`</div></div>`)
+	b.WriteString(`</div>`)
+	if admin && h.Detail != "" {
+		fmt.Fprintf(&b, `<p class="sub">%s</p>`, e(h.Detail))
+	}
+	b.WriteString(`</div>`)
 	return b.String()
 }
 
