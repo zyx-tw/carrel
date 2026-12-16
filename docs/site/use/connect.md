@@ -3,6 +3,7 @@ title: Connect your agent
 description: Add your site's MCP server to Claude Code, Codex or another client, and sign in.
 type: task
 audience: members
+verified: v0.69.0, 2026-12-16
 ---
 
 Carrel has one MCP address for everything. After this page, your agent can create machines and
@@ -27,23 +28,31 @@ publish services for you, with your rights and your quota.
    claude mcp login carrel
    ```
 
-3. Check the name of the application on the page, and allow it.
+3. Check the page in your browser. It names the application that asks, and where you return to. Then
+   sign in, or allow it when you are signed in already.
 
-4. Start a new session, so it loads the tools.
+The terminal prints `Authenticated with "carrel"`.
+
+> [!TIP]
+> On a machine you reach over SSH, add `--no-browser`. The command prints the address. Open it on
+> your own computer and sign in. The last page does not load; copy its address and paste it in the
+> terminal.
 
 ## Codex
 
-1. Add the server:
+1. Add the server. Codex opens the sign-in page at once:
 
    ```sh
    codex mcp add carrel --url https://carrel.example.org/mcp --oauth-client-registration dcr
    ```
 
-2. Sign in:
+2. If you closed that page, or you are on a machine you reach over SSH, sign in with this:
 
    ```sh
-   codex mcp login carrel --oauth-client-registration dcr
+   codex mcp login carrel --oauth-client-registration dcr --no-browser
    ```
+
+   It prints the address to open, and asks for the address you come back to.
 
 ## Another client
 
@@ -55,7 +64,10 @@ The site's admin allows that address first, in `hosted_redirects`.
 
 ## Verify
 
-Ask your agent: "Run whoami on Carrel." The answer has your username, your tenant and what is left of
+`claude mcp list` shows `✔ Connected` beside the server. `codex mcp list` shows `OAuth` in the `Auth`
+column.
+
+Then ask your agent: "Run whoami on Carrel." The answer has your username, your tenant and what is left of
 your quota.
 
 ## Roll back
@@ -64,10 +76,20 @@ Remove the server from the client:
 
 ```sh
 claude mcp remove --scope user carrel
+codex mcp remove carrel
 ```
 
-Then end the application's access in the account page of your identity provider. Signing out of the
-browser alone does not end it.
+The other client and your machines are not changed.
+
+When you lost the computer, removing it there is not possible. Tell your site's admin, and end the
+application's access in the account page of your identity provider if your site uses one.
+
+## If it fails
+
+| What you see | Cause | Fix |
+| --- | --- | --- |
+| `! Needs authentication` in `claude mcp list` | The server is there, but the sign-in did not finish | Run `claude mcp login carrel` again |
+| `Not logged in` in `codex mcp list` | The same, in Codex | Run step 2 of Codex |
 
 ## Limits
 
