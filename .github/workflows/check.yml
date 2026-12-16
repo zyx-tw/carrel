@@ -5,23 +5,115 @@ on:
     branches: [main]
   # release-please.yml dispatches this workflow on the release pull request.
   workflow_dispatch:
+# The jobs run side by side, so the slowest one sets the time. Each keeps its own
+# build cache: setup-go keeps one for all, and the first job to end fills it.
 jobs:
-  go:
+  # A push to main skips what its pull request passed on the same files.
+  passed:
+    if: github.event_name == 'push'
+    uses: zyx1121/.github/.github/workflows/passed.yml@feat/passed-tree
+    permissions:
+      contents: read
+      actions: read
+  lint:
+    needs: passed
+    if: ${{ !cancelled() && needs.passed.outputs.hit != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v6
         with:
           go-version: "1.27.1"
+          cache: false
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-1.27.1-lint-${{ hashFiles('go.sum') }}
+          restore-keys: go-1.27.1-lint-
       - run: test -z "$(gofmt -l cmd internal plugins)"
       - run: go vet ./...
-      # The race detector doubles the test time (127 s against 63 s on the sandbox):
-      # pull requests skip it, every push to main still runs it.
-      - run: go test ${{ github.event_name == 'push' && '-race' || '' }} ./... -count=1
+  test:
+    needs: passed
+    if: ${{ !cancelled() && needs.passed.outputs.hit != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27.1"
+          cache: false
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-1.27.1-test-${{ hashFiles('go.sum') }}
+          restore-keys: go-1.27.1-test-
+      - run: go test ./... -count=1
+  # The control plane calls nodes in parallel goroutines: race-check it on every pull request (#1130).
+  # Its tests run one after another, so each shard takes every sixth one on a runner of its own.
+  race:
+    needs: passed
+    if: ${{ !cancelled() && needs.passed.outputs.hit != 'true' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27.1"
+          cache: false
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-1.27.1-race-${{ hashFiles('go.sum') }}
+          restore-keys: go-1.27.1-race-
+      - run: scripts/race-shard.sh ${{ matrix.shard }} ${{ strategy.job-total }}
+  # The race detector doubles the test time: pull requests run it on the two packages that
+  # need it most, and every push to main runs it on the others, which no pull request did.
+  race-rest:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27.1"
+          cache: false
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-1.27.1-race-rest-${{ hashFiles('go.sum') }}
+          restore-keys: go-1.27.1-race-rest-
+      - run: go list ./... | grep -vE '/(internal/carrel|cmd/carrel-deployd)$' | xargs go test -race -count=1
+  agents:
+    needs: passed
+    if: ${{ !cancelled() && needs.passed.outputs.hit != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27.1"
+          cache: false
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-1.27.1-agents-${{ hashFiles('go.sum') }}
+          restore-keys: go-1.27.1-agents-
       # The agent runs goroutines as root on members' machines: race-check it on every pull request.
       - run: go test -race -count=1 ./cmd/carrel-deployd/
-      # The control plane calls nodes in parallel goroutines: race-check it on every pull request (#1130).
-      - run: go test -race -count=1 ./internal/carrel/
       # The latest release's agent against this control plane (#561).
       - run: |
           mkdir -p /tmp/previous
@@ -41,6 +133,23 @@ jobs:
           grep -q -- '--- PASS: TestThePreviousReleaseAgentRunsANodeCall' /tmp/previous/test.log
         env:
           GH_TOKEN: ${{ github.token }}
+  build:
+    needs: passed
+    if: ${{ !cancelled() && needs.passed.outputs.hit != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27.1"
+          cache: false
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-1.27.1-build-${{ hashFiles('go.sum') }}
+          restore-keys: go-1.27.1-build-
       - run: CGO_ENABLED=0 go build -trimpath -o dist/carrel ./cmd/carrel
       - run: CGO_ENABLED=0 go build -trimpath -o dist/carrel-deployd ./cmd/carrel-deployd
       - run: CGO_ENABLED=0 go build -trimpath -o dist/carrel-entry ./cmd/carrel-entry
@@ -56,6 +165,8 @@ jobs:
   # Every upgrade works (#1567): this build starts on what the 2 newest
   # releases wrote, as a site upgrading one release at a time does.
   upgrade:
+    needs: passed
+    if: ${{ !cancelled() && needs.passed.outputs.hit != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -80,6 +191,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
   python:
+    needs: passed
+    if: ${{ !cancelled() && needs.passed.outputs.hit != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -99,3 +212,12 @@ jobs:
         if: github.event_name != 'pull_request'
       - run: python3 scripts/check-skills.py --base origin/${{ github.base_ref }}
         if: github.event_name == 'pull_request'
+  mark:
+    needs: [lint, test, race, agents, build, upgrade, python]
+    if: ${{ !cancelled() && github.event_name != 'push' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+    uses: zyx1121/.github/.github/workflows/passed.yml@feat/passed-tree
+    permissions:
+      contents: read
+      actions: read
+    with:
+      mark: true
