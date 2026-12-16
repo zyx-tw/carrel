@@ -17,7 +17,9 @@ func snapshotQuotaFixture(t *testing.T) (*Platform, *App, func(tool string, args
 	}
 	app := NewApp(p, nil)
 	who := person("alice", false)
-	return p, app, func(tool string, args D) D { return app.Call(context.Background(), tool, args, who) }
+	return p, app, func(tool string, args D) D {
+		return app.Call(context.Background(), tool, merge(args, D{"detail": "full"}), who)
+	}
 }
 
 func sampleSnapshots(p *Platform, held float64, age time.Duration, available bool) {

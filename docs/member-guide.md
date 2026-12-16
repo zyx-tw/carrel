@@ -185,15 +185,21 @@ live there, and only the owner removes them. Each line names the member who save
 uninstall. Installing it means trusting Carrel with the machine's logins: a key saved in the tenant
 gets in.
 
-Use `whoami` for the running `service.version`, your default tenant, capabilities and all personal/project quotas, including
-used, limit and remaining. `catalog_get` also returns the version, images, size presets and VM/CT restrictions; `capacity_get` reports
+Results are short by default, because each one goes to a model. `detail=full` returns the rest, and
+each tool's description says what that is.
+
+Use `whoami` for the running `service.version`, your default tenant and all personal/project quotas: what each
+tenant uses, `default_limit` once, and in `own_limit` the limits that differ from it. `catalog_get` also returns the version, images, size presets and VM/CT restrictions; `capacity_get` reports
 shared physical capacity and admission headroom without exposing other tenants' machines.
 `quota_get` refreshes one tenant. `memory_mb` and `swap_mb` mean **MiB**; `disk_gb` means **GiB**.
-`plugin_dimensions` names the dimensions plugins add, and `periods` when a monthly one starts again.
+With several sites it shows a site's numbers only where they differ from the totals. `periods` says when a
+monthly dimension starts again; with `detail=full`, `plugin_dimensions` names the dimensions plugins add.
 `plugin_object_list` lists what plugins keep for your machines (jobs, storage), newest first, with
 state, usage, outcome and the facts each plugin reports; the overview page shows the same.
-`machine_get` returns readiness, access rules, SSH and timestamped `runtime` power state/uptime;
-it does not return the raw hypervisor payload. Use `machine_metrics_get` for detailed usage.
+`machine_get` returns power, readiness and SSH. It leaves out what is in order: access rules appear when
+traffic is limited, and network, lab CA and NetBox checks when one needs attention. `detail=full` has them
+always, with timestamped `runtime` power state/uptime, the jump host command and the resize commands;
+it does not return the raw hypervisor payload. Use `machine_metrics_get` for usage in the last hour (last, average and highest; `detail=full` for every sample).
 
 Personal and project tenants default to **8 machines / 8 IPs**, with aggregate limits of 16 vCPU,
 32 GiB RAM and 200 GiB disk. Eight `tiny` VMs use 8 vCPU, 8 GiB RAM and 80 GiB disk. Increasing
@@ -216,8 +222,8 @@ Defaults for domains (10), networks (4), snapshots (4) and snapshot space (200 G
 
 When a preview is wanted, dry-run `machine_create` for one VM, or use the read-only `deployment_plan` for a group of new
 machines, allowed connections and public endpoints. Plans resolve names within the selected tenant and check
-their aggregate quota and capacity. Previews return `quota_before`, `delta`, `quota_after`,
-`requirements` and `ready_to_apply`; they reserve nothing and write no resources. They record an
+their aggregate quota and capacity. Previews return `delta`, `quota_after` for the dimensions that change,
+`requirements` and `ready_to_apply` (`detail=full` adds `quota_before` and every dimension); they reserve nothing and write no resources. They record an
 audit entry. No follow-up list or quota call is needed to establish that a preview did not create anything.
 Missing SSH keys are reported as a requirement, so resource planning can still finish.
 `next_action` identifies missing requirements or directs the agent to `deployment_apply`.
@@ -296,7 +302,7 @@ infrastructure writer and resume automatically. Use `operation_retry` to resume 
 `done` is true once an operation has finished. `operation_cancel` ends an operation that has changed
 nothing yet (still queued, or waiting its turn), and asks a running plugin operation to cancel; `operation_retry` runs it again later.
 In a new conversation, `operation_list` finds the operations an earlier one left: every one that still
-needs attention, however old, then the latest 50 finished. `operation_get` reads one operation by its ID.
+needs attention, however old, then the latest 10 finished (50 with `detail=full`), a row each. `operation_get` reads one operation by its ID.
 If a machine migrated to another node while a plugin operation was unfinished, a retry still waits for the node that ran it, because running it on a second node could run the work twice. When the retry fails with `unsupported`, submit the request again.
 An invalid request with no remaining reservations returns `next_action=revise_request` instead:
 correct the input, preview it and submit a new request. Retrying the old operation repeats its original arguments.
@@ -367,12 +373,12 @@ Snapshots use separate `snapshot_gb` (default 200 GiB) and `snapshots` (default 
 it: a 40 GiB VM with two snapshots that differ from the disk by 3 GiB uses 40 GiB `disk_gb` and
 3 GiB `snapshot_gb`. A new snapshot holds nothing, so it is refused only while the tenant is already
 over its limit; being over it blocks nothing else. Without a measurement from the last 15 minutes each snapshot counts at the size of
-its disk; `snapshot_storage.snapshot_gb_counts` says which applies (`held` or `declared`). Node
+its disk; `snapshot_storage.snapshot_gb_counts` (`quota_get` with `detail=full`) says which applies (`held` or `declared`). Node
 admission counts snapshots the same way, at the bytes they hold now (ZFS `usedbysnapshots`, read
 with every check); a node that does not report it counts each snapshot at the size of its disk. A new
 snapshot is refused when its disk would not fit in the node's physical headroom, or when the node's
-storage is above the admission ceiling. `capacity_get` reports the storage watermark (`ok`,
-`warning` above 70 percent real use, `blocked` above 80, `critical` above 85). `quota_get` and
+storage is above the admission ceiling. `capacity_get` reports the storage watermark when it is not `ok`
+(`warning` above 70 percent real use, `blocked` above 80, `critical` above 85). `quota_get` with `detail=full` and
 `snapshot_list` expose timestamped actual snapshot-retained bytes, sampled from ZFS
 `usedbysnapshots`. Shared blocks are counted once. A node that keeps guests on an LVM thin pool
 does not measure snapshot bytes, so there each snapshot counts at the size of its disk.

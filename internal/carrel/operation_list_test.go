@@ -30,7 +30,7 @@ func TestOperationListKeepsEveryUnfinishedOperation(t *testing.T) {
 	p.Store.Put("operations", "elsewhere", 2, D{"id": "elsewhere", "tenant_n": 2, "tool": "machine_create", "state": "running", "created_at": 500.0, "updated_at": 500.0})
 	app, alice := NewApp(p, nil), person("alice", false)
 
-	all := app.Call(context.Background(), "operation_list", D{}, alice)
+	all := app.Call(context.Background(), "operation_list", D{"detail": "full"}, alice)
 	assertOK(t, all)
 	ids := operationIDs(all)
 	// The 2 that need attention lead, newest first; then the latest 50 finished.

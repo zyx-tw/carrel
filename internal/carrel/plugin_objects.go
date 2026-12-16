@@ -831,6 +831,13 @@ func (e *Execution) pluginLimits(limit, units D) {
 	}
 }
 
+// defaultLimit is the quota of a tenant nobody changed, in Quota's dimensions.
+func (e *Execution) defaultLimit() D {
+	limit := without(DefaultQuota, "images_gb")
+	e.pluginLimits(limit, D{})
+	return limit
+}
+
 // pluginObjectsFreed is what deleting machine m frees of its plugin objects.
 func (e *Execution) pluginObjectsFreed(n int, m D, delta D) {
 	for d, v := range e.pluginFreed(n, e.pluginObjects(n, m["vmid"])) {

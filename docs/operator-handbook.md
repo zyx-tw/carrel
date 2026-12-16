@@ -2158,7 +2158,7 @@ run out. A member has left when the account is disabled or gone, or is in `alumn
 user's groups would make a current member look like an alumnus. Project tenants also need
 `group-by-path` and the group's members, which `view-users` covers. A 404 counts as "gone" only while the
 admin API answers other calls, and any other failure changes nothing for that tenant. Before the first
-deploy that carries the schedule, read the grace fields in `tenant_list`: a grace recorded more than
+deploy that carries the schedule, read the grace fields in `tenant_list` (there only for a tenant in grace): a grace recorded more than
 `alumni_grace_days` ago suspends its tenant on the first pass if Keycloak still says it left. Bring one
 back with `tenant_resume`; its machines stay stopped.
 
@@ -2189,7 +2189,7 @@ of saving a grant it cannot apply. `machine_get` shows the list and whether the 
 edits of the principals file are replaced on the next change, and on a CT a grant logs in as root.
 
 The jump host takes the same certificates on its own user, `ca`, so a member needs no saved key:
-`ssh -J ca@carrel.winlab.tw user@<address>` (`ssh_jump_certificate` in `machine_get`). `jump@` keeps
+`ssh -J ca@carrel.winlab.tw user@<address>` (`ssh_jump_certificate` in `machine_get` with `detail=full`). `jump@` keeps
 taking only keys. A separate user, because the client offers the certificate from `step ssh login`
 before its keys and sshd uses the first line that matches: on `jump@` a certificate line would shut a
 member out of service ports and teammates' machines that their keys open.

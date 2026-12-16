@@ -191,7 +191,7 @@ func TestSummaryPreservesFullDurableResultAndIdempotency(t *testing.T) {
 		}
 	}
 	preview := app.Call(context.Background(), "machine_create", D{"name": "planned", "dry_run": true}, person("alice", false))
-	if preview["quota_before"] == nil || !strings.Contains(string(encoded(preview)), "ssh_public_key") {
+	if after := obj(preview["quota_after"]); preview["quota_before"] != nil || obj(after["remaining"])["vcpu"] == nil || obj(after["used"])["domains"] != nil || !strings.Contains(string(encoded(preview)), "ssh_public_key") {
 		t.Fatal("preview requirements or accounting omitted")
 	}
 	a := D{"name": "other", "idempotency_key": "same-request", "wait_seconds": 0}

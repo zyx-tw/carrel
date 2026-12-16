@@ -201,7 +201,7 @@ func (e *Execution) Dispatch(tool string, a, w D) (D, any) {
 				ts = append(ts, D{"slug": t["slug"], "kind": kind, "status": t["status"], "quota": e.Quota(t, "")})
 			}
 		}
-		return D{"service": merge(D{"name": "carrel"}, Build()), "username": w["username"], "admin": w["admin"], "default_tenant": obj(e.S.Tenant("user:" + str(w["sub"])))["slug"], "onboarding": onboarding, "tenants": ts, "capabilities": e.capabilities()}, nil
+		return D{"service": merge(D{"name": "carrel"}, Build()), "username": w["username"], "admin": w["admin"], "default_tenant": obj(e.S.Tenant("user:" + str(w["sub"])))["slug"], "onboarding": onboarding, "default_limit": e.defaultLimit(), "tenants": ts, "capabilities": e.capabilities()}, nil
 	}
 	t := e.Tenant(w, str(a["tenant"]))
 	if (named("mutations", tool) || tool == "deployment_plan") && t["status"] != "active" {

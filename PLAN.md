@@ -285,7 +285,10 @@ a token exchange, which extends it to 90 days, so unused registrations cannot fi
 
 - `dry_run: true` validates, prices the change against quota and returns what would happen.
   `deployment_apply` has none: `deployment_plan` is its read-only preview.
-- Completed mutations return `quota_after`. Infrastructure changes first return a durable operation;
+- Results are short by default and `detail=full` returns the rest: a list is one row per object, a
+  check is named only when it needs attention, and nothing is repeated. The tool's description says
+  what is left out (#1744, #1751). The site's own pages ask for `detail=full`.
+- Completed mutations return `delta`, and `quota_after` for the dimensions they change. Infrastructure changes first return a durable operation;
   `queued` means accepted, not reserved or complete. Poll `operation_get` and follow `next_action`.
 - Failure returns one of a closed set of codes: `quota_exceeded` (with the dimension),
   `capacity_exhausted` (with the member's idle machines), `not_found`, `conflict`, `forbidden`,
@@ -300,7 +303,7 @@ a token exchange, which extends it to 90 days, so unused registrations cannot fi
   `cleanup_failed` operations stay until their retry releases what they hold.
 - `operation_list` is how an agent in a new conversation finds work an earlier one left. Every
   operation that still needs attention is in its answer, however old: the ones that are not done,
-  and the `cleanup_failed` ones. The latest 50 finished ones follow. `operation_get` reads one
+  and the `cleanup_failed` ones. The latest 10 finished ones follow, 50 with `detail=full`. `operation_get` reads one
   operation and needs `operation_id`; without it the refusal names `operation_list` (#1520).
 - Every call is written to the audit log with arguments, and values named like secrets are masked
   before the write.
@@ -325,7 +328,7 @@ a token exchange, which extends it to 90 days, so unused registrations cannot fi
 | | `machine_console_create` | `machine`; a single-use browser console link, bound to the requester's Keycloak login, valid 15 minutes (section 7.8) |
 | Deployments | `deployment_plan`, `deployment_apply` | `machines`, `connections`, `publications`; optional experiment `networks`, `attachments`. The plan is the read-only preview; apply has no dry run |
 | Operations | `operation_get`, `operation_retry` | `operation_id`; durable job state, endpoints, failure and next action |
-| | `operation_list` | `state: all \| unfinished`; every operation that still needs attention, then the latest 50 finished |
+| | `operation_list` | `state: all \| unfinished`; every operation that still needs attention, then the latest 10 finished (50 with `detail=full`), one row each |
 | | `operation_cancel` | `operation_id`; ends an operation that has changed nothing yet |
 | Networks | `network_create` | `name`, `mode: managed \| raw_l2`, optional `cidr` |
 | | `network_list`, `network_delete` | `network_delete` needs `confirm: <name>` and no attached NIC |
@@ -366,7 +369,7 @@ a token exchange, which extends it to 90 days, so unused registrations cannot fi
 | | `webhook_rotate` | `webhook`; a new secret, the old one also signs for 24 hours |
 | Peering | `peer_create`, `peer_delete`, `peer_list` | `machine`, `port`, `from_tenant` or `from_machine` |
 | Virtual addresses | `vip_create`, `vip_list`, `vip_delete` | `name`, `machines` (section 6.3) |
-| Insight | `machine_metrics_get` | CPU, memory, disk and network from the hypervisor |
+| Insight | `machine_metrics_get` | CPU, memory, disk and network from the hypervisor: last, average and highest of the last hour |
 | | `audit_list` | own calls only |
 | Skills | `skill_list` | name, description, version, verified date |
 | | `skill_get` | `skill`; returns the skill body and its version |

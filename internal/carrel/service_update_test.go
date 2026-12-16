@@ -64,10 +64,10 @@ func TestServiceUpdateChecksEveryPartBeforeItAppliesOne(t *testing.T) {
 	if obj(r["link"])["unlinked"] != "alice/hook" || obj(r["registry"])["cleared"] != nil || obj(r["env"])["url"] == nil || service()["repo"] != nil {
 		t.Fatalf("clear: %s", encoded(r))
 	}
-	// Clearing the environment builds a version, and its accounting is the call's.
+	// Clearing the environment builds a version.
 	r = call(D{"clear": []any{"env"}})
 	assertOK(t, r)
-	if obj(r["env"])["state"] != "building" || r["quota_after"] == nil || service()["state"] != "building" {
+	if obj(r["env"])["state"] != "building" || service()["state"] != "building" {
 		t.Fatalf("clear env: %s", encoded(r))
 	}
 	// Another tenant's member cannot name the service.

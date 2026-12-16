@@ -12,7 +12,7 @@ import (
 // answer to /apps/v1/agent/logs. Nothing is stored here.
 
 const (
-	appLogDefaultLines = 200
+	appLogDefaultLines = 50
 	appLogMaxLines     = 5000
 	appLogMaxBytes     = 1 << 20
 	appLogMaxText      = 16 << 10
@@ -55,7 +55,11 @@ func (e *Execution) appLogs(app D, a D) D {
 			truncated = true
 			break
 		}
-		out = append(out, D{"time": truncate(str(l["time"]), 40), "release": truncate(str(l["release"]), 64), "text": text})
+		line := D{"time": truncate(str(l["time"]), 40), "text": text}
+		if release := str(l["release"]); release != "" {
+			line["release"] = truncate(release, 64)
+		}
+		out = append(out, line)
 	}
 	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
 		out[i], out[j] = out[j], out[i]

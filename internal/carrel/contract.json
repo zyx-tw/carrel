@@ -2,10 +2,20 @@
   "tools": [
     {
       "name": "whoami",
-      "description": "Get exact service.version, identity, default tenant, supported capabilities and every visible tenant's used/limit/remaining quota in one call. Eligible tenants register automatically. No quota_get or deployment previews needed for this overview.",
+      "description": "Get exact service.version, identity, default tenant and every visible tenant's quota in one call: used names only the dimensions in use, and the limit is default_limit except for what own_limit names. Eligible tenants register automatically. No quota_get or deployment previews needed for this overview. catalog_get has the capabilities; detail=full adds them here, with limit and remaining per tenant.",
       "inputSchema": {
         "type": "object",
-        "properties": {},
+        "properties": {
+          "detail": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "full"
+            ],
+            "default": "summary",
+            "description": "summary (default) or full."
+          }
+        },
         "required": [],
         "additionalProperties": false
       },
@@ -17,13 +27,22 @@
     },
     {
       "name": "quota_get",
-      "description": "Refresh one tenant's used/limit/remaining quota, and images_gb with the imported images and ISOs that use it; whoami already includes all visible tenants. With one site the answer names it in site. With several sites, quota holds the tenant totals and sites holds each site's used/limit/remaining for the per-site dimensions (vcpu, memory_mb, disk_gb, frozen_gb, snapshots, snapshot_gb, backups_gb). plugin_dimensions names the dimensions plugins declare and titles their readable names; periods gives when each monthly one starts again.",
+      "description": "Refresh one tenant's used/limit/remaining quota, and images_gb with the imported images and ISOs that use it; whoami already includes all visible tenants. Units are in the names: _gb is GiB, _mb is MiB. With one site the answer names it in site. With several, quota holds the tenant totals; sites holds only the numbers of a site that differ from them, and sites_same_as_quota names the sites where none do. periods gives when each monthly dimension starts again. detail=full adds every site's numbers, units, the plugin dimensions with their titles, and the measured snapshot storage.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "tenant": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          },
+          "detail": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "full"
+            ],
+            "default": "summary",
+            "description": "summary (default) or full."
           }
         },
         "required": [],
@@ -82,7 +101,7 @@
     },
     {
       "name": "capacity_get",
-      "description": "Get live aggregate physical CPU/RAM/storage, admission headroom and policy. Shared capacity is separate from tenant quota; no other tenants' guest details. GPU allocation is unsupported, GPU hardware inventory unknown.",
+      "description": "Get live aggregate physical CPU/RAM/storage and admission headroom. storage_watermark and storage_admission_blocked appear only when storage is short. detail=full adds the admission policy. Shared capacity is separate from tenant quota; no other tenants' guest details. GPU allocation is unsupported, GPU hardware inventory unknown.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -90,6 +109,15 @@
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
             "description": "Report one site's capacity, from catalog_get sites[].name. Omit for every site together."
+          },
+          "detail": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "full"
+            ],
+            "default": "summary",
+            "description": "summary (default) or full."
           }
         },
         "required": [],
@@ -437,7 +465,7 @@
     },
     {
       "name": "machine_list",
-      "description": "List your machines, one short row each: name, kind, recorded state and power, IP, cpu, memory_mb, disk_gb, site and ssh_short (an alias that needs the ssh_config from machine_get on the client). Use when asked to list or when a target is unknown; not before actions on a known name. machine_get has the rest of one machine: live status, readiness, every SSH form, access, resize steps. detail=full returns all of it for every machine.",
+      "description": "List your machines, one short row each: name, kind, recorded state and power, IP, cpu, memory_mb, disk_gb, site and ssh_short (an alias that needs the ssh_config from machine_get on the client). Use when asked to list or when a target is unknown; not before actions on a known name. machine_get has the rest of one machine: live status, readiness, SSH command and config. detail=full returns all of it for every machine.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -478,7 +506,7 @@
     },
     {
       "name": "machine_get",
-      "description": "Show status or connect to a known machine by name in one call. Returns live normalized power state, readiness and SSH configuration. No machine_list or metrics call is needed first. detail=full includes network rules and internal identifiers. A running hypervisor alone does not mean SSH or applications are ready. For connection requests from a local CLI client, merge returned ssh_config while preserving existing entries, verify its tenant-qualified alias with ssh -G, then present ssh_short. Observes power and SSH now; guest report freshness is separate. Stale or previous-boot reports do not prove application health. An imported machine also returns owner_checks: what carrel cannot fix from outside (old keys, guest-exec, host key change, old addresses, resolvers).",
+      "description": "Show status or connect to a known machine by name in one call. Returns live normalized power state, readiness and SSH configuration. No machine_list or metrics call is needed first. Summary leaves out what is in order: access appears only when traffic is limited, network_verification, lab_ca and netbox only when they need attention. detail=full has them always, with the jump host command, runtime and uptime, the resize commands and internal identifiers. A running hypervisor alone does not mean SSH or applications are ready. For connection requests from a local CLI client, merge returned ssh_config while preserving existing entries, verify its tenant-qualified alias with ssh -G, then present ssh_short. Observes power and SSH now; guest report freshness is separate. Stale or previous-boot reports do not prove application health. For an imported machine detail=full also returns owner_checks: what carrel cannot fix from outside (old keys, guest-exec, host key change, old addresses, resolvers).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1232,7 +1260,7 @@
     },
     {
       "name": "machine_metrics_get",
-      "description": "Read hypervisor RRD metrics for the last hour.",
+      "description": "Read hypervisor metrics of the last hour: last, avg and max of each (one number when it did not change). cpu is a fraction of maxcpu, memory and disk are bytes, net and disk rates bytes per second. detail=full returns every sample.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1244,6 +1272,15 @@
           "tenant": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          },
+          "detail": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "full"
+            ],
+            "default": "summary",
+            "description": "summary (default) or full."
           }
         },
         "required": [
@@ -3040,7 +3077,7 @@
     },
     {
       "name": "request_list",
-      "description": "List your tenant's quota, special domain, special port, site and public address requests and their decisions. Admin: all true lists every tenant's requests.",
+      "description": "List your tenant's quota, special domain, special port, site and public address requests and their decisions: every pending one, then a short row for the latest 10 decided. detail=full returns all of them in full. Admin: all true lists every tenant's requests.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3052,6 +3089,15 @@
           "tenant": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          },
+          "detail": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "full"
+            ],
+            "default": "summary",
+            "description": "summary (default) or full."
           }
         },
         "required": [],
@@ -3065,18 +3111,27 @@
     },
     {
       "name": "audit_list",
-      "description": "Read your tenant's latest 100 audit entries (admin: all true reads the whole site's); secrets and guest commands are redacted.",
+      "description": "Read your tenant's latest 30 audit entries (admin: all true reads the whole site's), long arguments cut; detail=full returns the latest 100 in full. Secrets and guest commands are redacted.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "all": {
             "type": "boolean",
             "default": false,
-            "description": "Admin only: the latest 100 entries of every tenant, each with tenant_slug and, for a Carrel account, actor_username. Not combined with tenant."
+            "description": "Admin only: the latest entries of every tenant, each with tenant_slug and, for a Carrel account, actor_username. Not combined with tenant."
           },
           "tenant": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          },
+          "detail": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "full"
+            ],
+            "default": "summary",
+            "description": "summary (default) or full."
           }
         },
         "required": [],
@@ -3090,10 +3145,20 @@
     },
     {
       "name": "tenant_list",
-      "description": "Admin: list tenant registrations.",
+      "description": "Admin: list tenant registrations with what each uses. The limit is default_limit except for what own_limit names. detail=full adds the subject and the whole quota of each.",
       "inputSchema": {
         "type": "object",
-        "properties": {},
+        "properties": {
+          "detail": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "full"
+            ],
+            "default": "summary",
+            "description": "summary (default) or full."
+          }
+        },
         "required": [],
         "additionalProperties": false
       },
@@ -3134,10 +3199,20 @@
     },
     {
       "name": "usage_get",
-      "description": "Admin: allocations and quotas for all tenants.",
+      "description": "Admin: allocations of all tenants, and skill reads. The limit is default_limit except for what own_limit names. detail=full gives the whole quota of each.",
       "inputSchema": {
         "type": "object",
-        "properties": {},
+        "properties": {
+          "detail": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "full"
+            ],
+            "default": "summary",
+            "description": "summary (default) or full."
+          }
+        },
         "required": [],
         "additionalProperties": false
       },
@@ -4123,7 +4198,7 @@
     },
     {
       "name": "app_list",
-      "description": "List apps with agent state and recent releases.",
+      "description": "List apps with agent state, current release and the state of the latest one. app_get has the releases and settings.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4152,7 +4227,7 @@
     },
     {
       "name": "app_get",
-      "description": "Show one app: linked repository, agent state (not_installed, connected, agent_offline), current and previous release, and the last releases with failure logs.",
+      "description": "Show one app: linked repository, agent state (not_installed, connected, agent_offline), current and previous release, and the latest releases, with failure logs. detail=full has every kept release with its run and checksum.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4187,7 +4262,7 @@
     },
     {
       "name": "app_logs_get",
-      "description": "Read the end of a running app's output: what its unit wrote to the journal, each line with its time and the release that wrote it (empty when the agent did not record it). Asks the app's agent on the machine and waits up to 15 seconds for it; an agent installed before app_logs_get existed must be installed again. app_get shows the logs of failed releases.",
+      "description": "Read the end of a running app's output: what its unit wrote to the journal, each line with its time and the release that wrote it (left out when the agent did not record it). Returns the last 50 lines; raise lines for more. Asks the app's agent on the machine and waits up to 15 seconds for it; an agent installed before app_logs_get existed must be installed again. app_get shows the logs of failed releases.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4205,7 +4280,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 5000,
-            "default": 200,
+            "default": 50,
             "description": "Return at most this many lines from the end."
           },
           "tenant": {
@@ -4952,7 +5027,7 @@
     },
     {
       "name": "service_get",
-      "description": "Show one service: state (building, deployed, failed, not_deployed), the settings of its current version, its kept versions with build errors and sizes, and whether its service host is connected. With wait_seconds, waits up to 55 seconds while a build is in progress.",
+      "description": "Show one service: state (building, deployed, failed, not_deployed), the settings of its current version, its latest versions with build errors and sizes, and whether its service host is connected. With wait_seconds, waits up to 55 seconds while a build is in progress. detail=full has every kept version with its own settings, image and run.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4994,7 +5069,7 @@
     },
     {
       "name": "service_logs_get",
-      "description": "Read the end of a service's output: what its instances wrote to standard output and standard error, each line starting with the time it was written. The platform keeps the last 10 MB per service on its host. With build, reads the output of its builds instead, the place to look when a version failed. Asks the service host and waits up to 15 seconds for it.",
+      "description": "Read the end of a service's output: what its instances wrote to standard output and standard error, each line starting with the time it was written. The platform keeps the last 10 MB per service on its host. With build, reads the output of its builds instead, the place to look when a version failed. Returns the last 4 KiB; raise max_bytes for more. Asks the service host and waits up to 15 seconds for it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5016,7 +5091,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1048576,
-            "default": 65536,
+            "default": 4096,
             "description": "Return at most this many bytes from the end."
           },
           "tenant": {
@@ -5127,7 +5202,7 @@
     },
     {
       "name": "service_list",
-      "description": "List the tenant's services with their state and current version.",
+      "description": "List the tenant's services with their state, current version and URLs. service_get has the settings and versions.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5711,6 +5786,15 @@
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
             "description": "Site for the new machines, from catalog_get sites[].name. Omit for the lab's home site (the first in catalog_get); with no home site, omit only while the tenant can use 1 site."
+          },
+          "detail": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "full"
+            ],
+            "default": "summary",
+            "description": "summary (default) or full."
           }
         },
         "required": [],
@@ -6137,7 +6221,7 @@
     },
     {
       "name": "operation_get",
-      "description": "Read one operation by operation_id, waiting up to 55 seconds by default for it to finish (zero for immediate status). No call is needed after a succeeded mutation. Summary preserves next_action, failures, cleanup and pending reservation status; detail=full includes full accounting and identifiers. done is true once the operation has finished, whatever its state. Follow next_action, and poll no faster than poll_after_seconds. To find an operation without its id, use operation_list.",
+      "description": "Read one operation by operation_id, waiting up to 55 seconds by default for it to finish (zero for immediate status). No call is needed after a succeeded mutation. Summary preserves next_action, failures, cleanup and pending reservation status; detail=full includes full accounting, identifiers and the whole machine. done is true once the operation has finished, whatever its state. Follow next_action, and poll no faster than poll_after_seconds. To find an operation without its id, use operation_list.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -6181,7 +6265,7 @@
     },
     {
       "name": "operation_list",
-      "description": "List a tenant's operations: use it in a new conversation to find work an earlier one left running. Every unfinished operation is returned, however old: the ones that are not done, and cleanup_failed ones, which hold resources until operation_retry. The latest 50 finished ones follow, newest first; state=unfinished leaves them out. unfinished is the count of the first group. Continue one with operation_get and its id.",
+      "description": "List a tenant's operations: use it in a new conversation to find work an earlier one left running. Every unfinished operation is returned, however old: the ones that are not done, and cleanup_failed ones, which hold resources until operation_retry. The latest 10 finished ones follow, newest first (detail=full: the latest 50, with results); state=unfinished leaves them out. unfinished is the count of the first group. Each is one row; operation_get has its result. Continue one with operation_get and its id.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7432,7 +7516,7 @@
     "existing_machine_access": true,
     "machine_freeze": false
   },
-  "instructions": "WinLab machines through MCP. Call the tool for the task directly with the known machine name; whoami, catalog_get, quota_get and capacity_get are not prerequisites. Use machine_list only to list or for an ambiguous target. Omit tenant for personal resources. Do not use operator memories, runbooks, hypervisor access or unrelated SSH inspection. dry_run previews; wait_seconds 0 returns the job at once. Toolsets: core, machines (snapshot_*, machine_freeze/thaw), network (domain_*, port_*, peer_*), apps (app_*, runner_*), services; all listed by default, ?toolsets=<names> lists fewer.\nRouting: create -> machine_create; status/connect -> machine_get; start/shutdown/reboot/pause/resume -> machine_power; resize -> machine_update; rename -> machine_rename; no key logs in any more -> machine_access_reset; delete -> machine_delete; park a stopped machine -> machine_freeze, back -> machine_thaw; disk snapshots -> snapshot_*; HTTPS -> domain_create; a name outside *.<tenant>.winlab.tw -> domain_request, then domain_create with name once approved; TCP/UDP -> port_create; a fixed public port such as 25565 -> port_request, then port_create with public_port once approved. Deploy on every push, or any website or service built from a GitHub repository -> app_create (then run its install line over SSH and commit its workflow), not manual SSH copies; status -> app_get. CI jobs on your own machine -> runner_create. A container image that runs only while it has requests -> service_deploy, then service_get with wait_seconds until deployed. Features, images, size presets and quota defaults -> catalog_get. Read the matching skill with skill_get before the first state change.\nIsolation: to let one machine reach another in the same tenant, or to limit what reaches a machine, use deployment_apply with access=[{machine, network_access, confirm: machine_name}] together with connections; restricted permits declared connections and public services, tenant allows same-tenant traffic. peer_create is only for another tenant. Preview only when asked to plan or compare: deployment_plan is the complete preview. Authorized groups go straight to deployment_apply.\nSSH: after creating a machine or connection for a local CLI client, merge the returned ssh_config into the client config, keep existing entries, verify the tenant-qualified alias HostName/User/Port with ssh -G, then present ssh_short. If local file access is unavailable, the user opts out or setup fails, present ssh and say the alias is not installed. Status-only requests need no local edits. Never disable host-key checking or replace unrelated aliases. A creation with no ssh_keys uses the tenant's saved keys, then the creator's key; pass a key inline only when the plan lists ssh_public_key as a requirement, reading only the known default public key. Never read or send private keys or tokens.\nResults: member mutations wait up to 55 seconds. Read operation.state/result/error; succeeded needs no follow-up call. If pending, follow next_action and poll_after_seconds with operation_get. Queued is not reserved or completed; disconnects do not cancel jobs, operation_list finds them. Reuse an idempotency_key for an identical lost submission; operation_retry resumes, revise_request needs corrected arguments. detail=full gives full accounting. A result may carry suggestions: a Carrel feature that fits the task. Follow one that matches the user's goal.\nSafety: shutdown is graceful, stop is forced and needs explicit intent. Deletion is never a substitute for shutdown. Do not shut down running work just to resize without authorization. Required confirmation fields express the user's existing authorization; ask only when intent or target is unclear. VM pause retains RAM, disks and quota; CT pause is unsupported. machine_list state is recorded, machine_get power and SSH are live. not_checked and routing_configured do not verify an application response. Units: MiB for memory_mb and swap_mb, GiB for disk_gb.",
+  "instructions": "WinLab machines through MCP. Call the tool for the task directly with the known machine name; whoami, catalog_get, quota_get and capacity_get are not prerequisites. Use machine_list only to list or for an ambiguous target. Omit tenant for personal resources. Do not use operator memories, runbooks, hypervisor access or unrelated SSH inspection. dry_run previews; wait_seconds 0 returns the job at once. Toolsets: core, machines (snapshot_*, machine_freeze/thaw), network (domain_*, port_*, peer_*), apps (app_*, runner_*), services; all listed by default, ?toolsets=<names> lists fewer.\nRouting: create -> machine_create; status/connect -> machine_get; start/shutdown/reboot/pause/resume -> machine_power; resize -> machine_update; rename -> machine_rename; no key logs in any more -> machine_access_reset; delete -> machine_delete; park a stopped machine -> machine_freeze, back -> machine_thaw; disk snapshots -> snapshot_*; HTTPS -> domain_create; a name outside *.<tenant>.winlab.tw -> domain_request, then domain_create with name once approved; TCP/UDP -> port_create; a fixed public port such as 25565 -> port_request, then port_create with public_port once approved. Deploy on every push, or any website or service built from a GitHub repository -> app_create (then run its install line over SSH and commit its workflow), not manual SSH copies; status -> app_get. CI jobs on your own machine -> runner_create. A container image that runs only while it has requests -> service_deploy, then service_get with wait_seconds until deployed. Features, images, size presets and quota defaults -> catalog_get. Read the matching skill with skill_get before the first state change.\nIsolation: to let one machine reach another in the same tenant, or to limit what reaches a machine, use deployment_apply with access=[{machine, network_access, confirm: machine_name}] together with connections; restricted permits declared connections and public services, tenant allows same-tenant traffic. peer_create is only for another tenant. Preview only when asked to plan or compare: deployment_plan is the complete preview. Authorized groups go straight to deployment_apply.\nSSH: after creating a machine or connection for a local CLI client, merge the returned ssh_config into the client config, keep existing entries, verify the tenant-qualified alias HostName/User/Port with ssh -G, then present ssh_short. If local file access is unavailable, the user opts out or setup fails, present ssh and say the alias is not installed. Status-only requests need no local edits. Never disable host-key checking or replace unrelated aliases. A creation with no ssh_keys uses the tenant's saved keys, then the creator's key; pass a key inline only when the plan lists ssh_public_key as a requirement, reading only the known default public key. Never read or send private keys or tokens.\nResults: member mutations wait up to 55 seconds. Read operation.state/result/error; succeeded needs no follow-up call. If pending, follow next_action and poll_after_seconds with operation_get. Queued is not reserved or completed; disconnects do not cancel jobs, operation_list finds them. Reuse an idempotency_key for an identical lost submission; operation_retry resumes, revise_request needs corrected arguments. detail=full gives the rest. A result may carry suggestions: a Carrel feature that fits the task. Follow one that matches the user's goal.\nSafety: shutdown is graceful, stop is forced and needs explicit intent. Deletion is never a substitute for shutdown. Do not shut down running work just to resize without authorization. Required confirmation fields express the user's existing authorization; ask only when intent or target is unclear. VM pause retains RAM, disks and quota; CT pause is unsupported. machine_list state is recorded, machine_get power and SSH are live. not_checked and routing_configured do not verify an application response. Units: MiB for memory_mb and swap_mb, GiB for disk_gb.",
   "toolsets": {
     "plugins": [],
     "core": [

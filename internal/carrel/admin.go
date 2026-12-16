@@ -28,9 +28,9 @@ func (e *Execution) Admin(tool string, a, w D) D {
 			}
 		}
 		if tool == "usage_get" {
-			return D{"tenants": out, "skills": e.skillUsage()}
+			return D{"default_limit": e.defaultLimit(), "tenants": out, "skills": e.skillUsage()}
 		}
-		return D{"tenants": out}
+		return D{"default_limit": e.defaultLimit(), "tenants": out}
 	case "node_list":
 		nodes := []D{}
 		// Every node's inventory is asked for at once: one at a time, the

@@ -171,7 +171,7 @@ func TestListAgreesWithGetWithoutAVisit(t *testing.T) {
 		if probes != 1 {
 			t.Fatalf("%d probes after a pass and a list", probes)
 		}
-		get := oneMachine(p, "machine_get", D{"machine": "db"})
+		get := oneMachine(p, "machine_get", D{"machine": "db", "detail": "full"})
 		for who, m := range map[string]D{"list": list, "get": get} {
 			r := obj(m["readiness"])
 			if m["state"] != tc.state || m["ssh_ready"] != tc.up || r["ssh_ready"] != tc.up || r["ssh_status"] != tc.status || !fresh(r["ssh_checked_at"]) {

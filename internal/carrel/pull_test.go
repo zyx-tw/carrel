@@ -60,7 +60,7 @@ func TestPullAppBuildsOnTheMachine(t *testing.T) {
 	}
 	got := obj(a.Call(ctx, "app_get", D{"app": "gitea"}, alice)["app"])
 	failed := obj(arr(got["releases"])[0])
-	if got["deploy_key"] != key || failed["state"] != "failed" || failed["sha"] != commit || !strings.Contains(str(failed["log"]), "Error 2") {
+	if got["deploy_key"] != key || failed["state"] != "failed" || failed["sha"] != commit[:12] || !strings.Contains(str(failed["log"]), "Error 2") {
 		t.Fatalf("app_get: %s", encoded(got))
 	}
 	assertCode(t, a.Call(ctx, "app_deploy", D{"app": "gitea", "release": failed["id"]}, alice), "conflict")

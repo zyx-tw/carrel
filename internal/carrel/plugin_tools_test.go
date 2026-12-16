@@ -647,7 +647,7 @@ func TestAPluginResultCannotClaimCarrelKeys(t *testing.T) {
 	f.inline, f.result = nil, forged
 	op := obj(mcpCall(t, alice, "backup_take", D{"machine": "web", "wait_seconds": 5})["operation"])
 	res := obj(op["result"])
-	if op["state"] != "succeeded" || res["ok"] != true || res["error"] != nil || res["kept"] != float64(1) {
+	if op["state"] != "succeeded" || res["ok"] == false || res["error"] != nil || res["kept"] != float64(1) {
 		t.Fatalf("operation: %s", encoded(op))
 	}
 }
