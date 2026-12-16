@@ -27,12 +27,12 @@ A minimal install runs the core alone. This page lists every optional feature an
 | Services | `service_hosts` in `config.json` | A machine that runs `carrel-svcd`. No script installs one yet ([#1795](https://github.com/zyx-tw/carrel/issues/1795)) |
 | [Service keys](service-keys.md), for environments and webhooks | `service_env_key` in `config.json` | Nothing |
 | [Control plane backup host](back-up-the-control-plane.md) | `backup_target` in the site file | A host outside the cluster that takes SSH |
-| [Agent certificates](../../operator-handbook.md#certificate-sign-in) | `agent_identity` in the site file | A step-ca with a JWK provisioner |
+| [Agent certificates](connect-nodes.md#use-certificates-in-place-of-tokens) | `agent_identity` in the site file | A step-ca with a JWK provisioner |
 | [NetBox](../../operator-handbook.md#netbox-sync) | `netbox` in `config.json`, with `"enabled": true` | NetBox 4.5 or later |
-| [Telemetry](../../operator-handbook.md#telemetry) | `telemetry_url` in `config.json` | An OTLP/HTTP collector |
-| [Lab SSH user CA](../../operator-handbook.md#lab-ssh-ca) | `ssh_user_ca` in `config.json` | A CA that signs your members' keys |
-| [Portal keys](../../operator-handbook.md#keys-from-the-portal) | `portal_keys_url` and `portal_keys_token_file` in `config.json` | A portal that serves members' SSH keys |
-| [Alumni schedule](../../operator-handbook.md#lab-ssh-ca) | `keycloak_url` and its 3 keys in `config.json` | A Keycloak client with the role `view-users` |
+| [Telemetry](telemetry.md) | `telemetry_url` in `config.json` | An OTLP/HTTP collector |
+| [Lab SSH user CA](ssh-access.md#accept-certificates) | `ssh_user_ca` in `config.json` | A CA that signs your members' keys |
+| [Portal keys](ssh-access.md#fetch-keys-from-your-portal) | `portal_keys_url` and `portal_keys_token_file` in `config.json` | A portal that serves members' SSH keys |
+| [Alumni schedule](identity-provider.md#stop-the-machines-of-people-who-left) | `keycloak_url` and its 3 keys in `config.json` | A Keycloak client with the role `view-users` |
 
 ## Steps
 

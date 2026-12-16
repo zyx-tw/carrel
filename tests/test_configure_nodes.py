@@ -656,12 +656,12 @@ def test_a_peer_agent_that_never_connects_is_named(tmp_path, monkeypatch):
     assert sum(a[-2].endswith(nodes[2]["address"]) for a in seen) == 3
 
 
-def test_the_handbook_names_the_rotate_files_the_code_reads():
+def test_the_agent_page_names_the_rotate_files_the_code_reads():
     module = load("configure-nodes.py")
-    handbook = (ROOT / "docs/operator-handbook.md").read_text()
-    assert f"`{module.AGENT_ROTATE}`" in handbook
-    assert f"`{module.AGENT_TOKENS}/<node>.rotate`" in handbook
-    assert "bootstrap-platform.py --firewall" in handbook and "8443" in handbook
+    page = (ROOT / "docs/site/operate/connect-nodes.md").read_text()
+    assert f"`{module.AGENT_ROTATE}`" in page
+    assert f"`{module.AGENT_TOKENS}/<node>.rotate`" in page
+    assert "bootstrap-platform.py --firewall" in page and "8443" in page
 
 
 def test_ssh_config_gives_the_gateway_and_backup_the_service_key():

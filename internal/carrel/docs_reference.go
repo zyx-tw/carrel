@@ -26,6 +26,7 @@ var docParts = map[string]func(arg string) string{
 	"http-routes":   func(string) string { return routeReference() },
 	"images":        func(string) string { return imageTable() },
 	"sizes":         func(string) string { return sizeTable() },
+	"error-codes":   func(string) string { return errorReference() },
 }
 
 var docPart = regexp.MustCompile(`(?m)^\{\{([a-z-]+)(?: ([a-z]+))?\}\}$`)

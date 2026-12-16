@@ -66,7 +66,7 @@ To install on a blank machine with no shell, use a
    ```
 
    This site signs people in itself, with [Carrel accounts](../operate/carrel-accounts.md). To use an
-   [identity provider](../../operator-handbook.md#identity-provider) of your own, add `issuer` and `oidc`.
+   [identity provider](../operate/identity-provider.md) of your own, add `issuer` and `oidc`.
 
    If the DNS zone is at Cloudflare, also add `cloudflare_zone` (the zone's ID) and
    `cloudflare_token`. Carrel then writes the DNS record and gets the certificate, and you skip steps
@@ -166,4 +166,4 @@ snapshot before step 5.
 - [Carrel accounts](../operate/carrel-accounts.md)
 - [Upgrade and roll back](../operate/upgrade.md)
 - [config.json reference](../reference/config.md)
-- [The keys of cluster.json](../../../sites/example/README.md#clusterjson)
+- [The keys of cluster.json](../reference/site-file.md)

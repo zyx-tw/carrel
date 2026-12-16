@@ -625,14 +625,15 @@ func TestMetadataUnreadableGaugeIsDocumentedAndAlerted(t *testing.T) {
 		}
 		return string(b)
 	}
-	plan, handbook := read("PLAN.md"), read("docs/operator-handbook.md")
+	plan, page := read("PLAN.md"), read("docs/site/operate/telemetry.md")
 	if !strings.Contains(plan, "| "+gauge+" | ") {
 		t.Fatal("PLAN 9.1 does not list the metadata_unreadable gauge")
 	}
-	for name, doc := range map[string]string{"PLAN.md": plan, "docs/operator-handbook.md": handbook} {
-		if !strings.Contains(doc, "| Thin metadata unreadable | "+gauge+" equal to 1") {
-			t.Fatalf("%s has no alert row for the metadata_unreadable gauge", name)
-		}
+	if !strings.Contains(plan, "| Thin metadata unreadable | "+gauge+" equal to 1") {
+		t.Fatal("PLAN.md has no alert row for the metadata_unreadable gauge")
+	}
+	if !strings.Contains(page, "| "+gauge+" is 1 |") {
+		t.Fatal("the telemetry page has no alert row for the metadata_unreadable gauge")
 	}
 }
 

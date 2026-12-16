@@ -79,4 +79,4 @@ The old password stops working, and every session and agent of `root` has to sig
 
 - [`account_create`](../reference/tools-admin.md#account-create)
 - [`account_revoke`](../reference/tools-admin.md#account-revoke)
-- [Identity provider](../../operator-handbook.md#identity-provider)
+- [Identity provider](identity-provider.md)
