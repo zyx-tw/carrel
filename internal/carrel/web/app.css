@@ -1,27 +1,16 @@
 /* Every page of the site: ui.zyx.tw (zyx-tw/ui registry/zyx/styles/globals.css
-   and DESIGN.md), written out as plain CSS. A theme (theme.go) is a second
-   stylesheet that sets these tokens again. Page layer: no frames, no shadows;
+   and DESIGN.md), written out as plain CSS. The colors, fonts and corner
+   radii come from /web/theme.css, which theme.go writes from the site's theme. Page layer: no frames, no shadows;
    rows part with a line. Window layer (menus): 1px frame and a shadow. */
-@font-face { font-family: "Maple Mono NF CN"; src: url(/fonts/MapleMonoNFCN-Regular.woff2) format("woff2"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "Maple Mono NF CN"; src: url(/fonts/MapleMonoNFCN-SemiBold.woff2) format("woff2"); font-weight: 500 600; font-display: swap; }
 @font-face { font-family: "Noto Sans TC"; src: url(/fonts/noto-sans-tc-consent.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
 
 :root {
-  color-scheme: light;
-  --background: oklch(0.993 0.001 90); --foreground: oklch(0.24 0.012 60);
-  --primary: oklch(0.24 0.012 60); --primary-foreground: oklch(0.993 0.001 90);
-  --muted: oklch(0.962 0.002 90); --muted-foreground: oklch(0.5 0.01 70);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.24 0.012 60 / 12%); --input: oklch(0.24 0.012 60 / 18%); --ring: oklch(0.24 0.012 60);
-  --data-low: oklch(0.72 0.15 150); --data-mid: oklch(0.78 0.15 80); --data-high: oklch(0.68 0.19 25);
   --overlay: var(--background); --overlay-filter: none; --backdrop: oklch(0.24 0.012 60 / 30%); --backdrop-filter: none;
-  --font: "Maple Mono NF CN", "Noto Sans TC", ui-monospace, monospace; --font-mono: var(--font);
   --text-headline: 2.5rem; --leading-headline: 3rem; --text-signin: 2rem; --leading-signin: 2.5rem; --tracking-headline: -.025em;
   --text-small: .875rem; --leading-small: 1.25rem; --leading-body: 1.625rem;
   --label-case: uppercase; --weight-section: 500; --bracket-open: "["; --bracket-close: "]";
   --gutter: .75rem; --bar: calc(var(--gutter) * 2 + 1.75rem); --nav-gap: 1.75rem;
   --page-top: 11rem; --page-bottom: 9rem; --page-wide: 72rem; --page-gap: 5rem;
-  --radius-control: 10px; --radius-inner: 6px; --radius-item: 6px; --radius-menu: 10px; --radius-surface: 10px;
   --shadow-window: 0 12px 32px -8px oklch(0.24 0.012 60 / 18%), 0 4px 8px -4px oklch(0.24 0.012 60 / 10%);
   --ease: cubic-bezier(.22, 1, .36, 1);
 }
@@ -45,6 +34,7 @@ svg { display: block; }
 /* ---- Four corners ---- */
 .corner { position: fixed; z-index: 50; display: flex; align-items: center; gap: 1rem; }
 .corner.tl { top: var(--gutter); left: var(--gutter); gap: .5rem; right: 18rem; min-width: 0; }
+.corner.tl nav { min-width: 0; }
 .corner.tr { top: var(--gutter); right: var(--gutter); }
 .corner.tr nav { display: flex; align-items: center; gap: var(--nav-gap); }
 .corner.tr form { display: contents; }
@@ -52,10 +42,13 @@ svg { display: block; }
   mask-image: linear-gradient(to bottom, #000 35%, transparent); }
 .mark { display: block; outline-offset: 4px; }
 .mark svg { height: 1.25rem; width: auto; transition: transform 200ms var(--ease); }
+.mark img { display: block; height: 1.25rem; width: auto; max-width: 8rem; object-fit: contain; }
 .mark:hover svg { transform: scaleX(-1); }
 .trail { display: flex; gap: .5rem; min-width: 0; }
 .trail li { display: flex; gap: .5rem; min-width: 0; white-space: nowrap; }
 .trail li::before { content: "/"; color: var(--muted-foreground); }
+/* No mark before it: the trail starts with the name. */
+.corner.tl nav:first-child li:first-child::before { content: none; }
 .trail li:last-child span, .trail li:last-child a { overflow: hidden; text-overflow: ellipsis; }
 .cornerlink { position: relative; text-transform: var(--label-case); font-variant-ligatures: none; color: var(--muted-foreground); outline-offset: 4px;
   transition: color 150ms var(--ease); white-space: nowrap; }

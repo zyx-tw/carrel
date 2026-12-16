@@ -856,20 +856,14 @@ func (o *OAuth) exchange(w http.ResponseWriter, r *http.Request, client D, resou
 
 // consentStyle is the look of the pages served without the console's
 // script: ui.zyx.tw's tokens (zyx-tw/ui registry/zyx/styles/globals.css),
-// written out because these pages load no stylesheet. A theme's own
-// stylesheet follows it (theme.inline); the organization's name is a text
-// label in the corner. Maple Mono
-// (SIL OFL 1.1) and a Noto Sans TC subset for the consent page's Chinese
-// come from the site itself.
+// written out because these pages load no stylesheet. The theme's colors,
+// fonts and radii follow it (theme.inline); the organization's name is a
+// text label in the corner. A Noto Sans TC subset for the consent page's
+// Chinese comes from the site itself.
 const consentStyle = `
-@font-face { font-family: "Maple Mono NF CN"; src: url(/fonts/MapleMonoNFCN-Regular.woff2) format("woff2"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "Maple Mono NF CN"; src: url(/fonts/MapleMonoNFCN-SemiBold.woff2) format("woff2"); font-weight: 500 600; font-display: swap; }
 @font-face { font-family: "Noto Sans TC"; src: url(/fonts/noto-sans-tc-consent.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
-:root { color-scheme: light; font-family: var(--font); font-size: 16px; line-height: var(--leading-body);
-  --font: "Maple Mono NF CN", "Noto Sans TC", ui-monospace, monospace; --leading-body: 1.625rem;
-  --background: oklch(0.993 0.001 90); --foreground: oklch(0.24 0.012 60); --muted: oklch(0.962 0.002 90); --muted-foreground: oklch(0.5 0.01 70);
-  --primary: oklch(0.24 0.012 60); --primary-foreground: oklch(0.993 0.001 90); --border: oklch(0.24 0.012 60 / 12%); --input: oklch(0.24 0.012 60 / 18%);
-  --ring: oklch(0.24 0.012 60); --radius-control: 10px; --gutter: .75rem;
+:root { font-family: var(--font); font-size: 16px; line-height: var(--leading-body);
+  --leading-body: 1.625rem; --gutter: .75rem;
   --shadow-window: 0 1px 2px oklch(0.24 0.012 60 / 6%), 0 8px 24px oklch(0.24 0.012 60 / 8%); --ease: cubic-bezier(0.22, 1, 0.36, 1); }
 * { box-sizing: border-box; margin: 0; }
 body { background: var(--background); color: var(--foreground); }

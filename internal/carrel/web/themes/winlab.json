@@ -1,0 +1,41 @@
+{
+  "name": "WinLab",
+  "home": "https://portal.winlab.tw",
+  "owner": "NYCU WinLab",
+  "font": "inter",
+  "font_mono": "jetbrains-mono",
+  "layout": "shell",
+  "radius": { "control": "1rem", "inner": "0.375rem", "item": "1rem", "menu": "1.25rem", "surface": "2.5rem" },
+  "colors": {
+    "light": {
+      "background": "oklch(0.993 0.001 90)",
+      "foreground": "oklch(0.25 0 0)",
+      "primary": "oklch(0.378 0.182 262.5)",
+      "primary-foreground": "oklch(0.985 0 0)",
+      "muted": "oklch(0.962 0.002 90)",
+      "muted-foreground": "oklch(0.52 0 0)",
+      "destructive": "oklch(0.577 0.245 27.325)",
+      "border": "oklch(0.24 0.012 60 / 12%)",
+      "input": "oklch(0.24 0.012 60 / 18%)",
+      "ring": "oklch(0.708 0 0)",
+      "data-low": "oklch(0.52 0.09 185)",
+      "data-mid": "oklch(0.55 0.112 85)",
+      "data-high": "oklch(0.577 0.245 27.325)"
+    },
+    "dark": {
+      "background": "oklch(0.17 0 0)",
+      "foreground": "oklch(0.88 0 0)",
+      "primary": "oklch(0.68 0.168 262.5)",
+      "primary-foreground": "oklch(0.145 0 0)",
+      "muted": "oklch(0.26 0 0)",
+      "muted-foreground": "oklch(0.62 0 0)",
+      "destructive": "oklch(0.704 0.191 22.216)",
+      "border": "oklch(1 0 0 / 10%)",
+      "input": "oklch(1 0 0 / 15%)",
+      "ring": "oklch(0.556 0 0)",
+      "data-low": "oklch(0.78 0.1 185)",
+      "data-mid": "oklch(0.84 0.12 85)",
+      "data-high": "oklch(0.704 0.191 22.216)"
+    }
+  }
+}

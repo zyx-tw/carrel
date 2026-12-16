@@ -43,10 +43,11 @@ func NewApp(p *Platform, verifier IdentityVerifier) *App {
 	origin := strings.TrimRight(p.Config.Origin, "/")
 	issuer := strings.TrimRight(p.Config.Issuer, "/")
 	ep := newEndpoints(issuer)
+	look := siteTheme(p.Config.Theme)
 	// No issuer: Carrel accounts (accounts.go), with Carrel as the issuer.
 	var local *localIssuer
 	if issuer == "" {
-		local = newLocalIssuer(p.Store, origin, p.Config.OIDC.WithDefaults().ClientID, p.Config.TrustedProxy, themes[p.Config.Theme])
+		local = newLocalIssuer(p.Store, origin, p.Config.OIDC.WithDefaults().ClientID, p.Config.TrustedProxy, look)
 		// Carrel Auth (#1615): the same accounts, as an OpenID Provider,
 		// which needs an https issuer.
 		if strings.HasPrefix(origin, "https://") {
@@ -65,7 +66,7 @@ func NewApp(p *Platform, verifier IdentityVerifier) *App {
 	a := &App{Platform: p, verifier: verifier, forges: NewForgeVerifier(p.ciAudience(), p.Config.GitLabIssuers), schemas: map[string]*jsonschema.Schema{}}
 	a.compileSchemas()
 	mux := http.NewServeMux()
-	a.oauthRoutes(mux, origin, issuer, ep, local)
+	a.oauthRoutes(mux, origin, issuer, ep, local, look)
 	a.guestRoutes(mux)
 	a.jumpAccessRoutes(mux)
 	a.appRoutes(mux)
@@ -101,9 +102,9 @@ func (a *App) compileSchemas() {
 		a.schemas[name] = schema
 	}
 }
-func (a *App) oauthRoutes(mux *http.ServeMux, origin, issuer string, ep *endpoints, local *localIssuer) {
+func (a *App) oauthRoutes(mux *http.ServeMux, origin, issuer string, ep *endpoints, local *localIssuer, look *theme) {
 	p := a.Platform
-	oauth := &OAuth{Store: p.Store, Origin: origin, Issuer: issuer, ClientID: p.Config.OIDC.WithDefaults().ClientID, Hosted: []string{}, Verifier: a.verifier, endpoints: ep, HTTP: &http.Client{Timeout: 15 * time.Second, CheckRedirect: noRedirect}, ClientSecretFile: p.Config.OIDC.ClientSecretFile, Organization: p.Config.OrganizationName(), Theme: themes[p.Config.Theme], Product: p.Config.NoMachines, Orgs: p.orgsSection}
+	oauth := &OAuth{Store: p.Store, Origin: origin, Issuer: issuer, ClientID: p.Config.OIDC.WithDefaults().ClientID, Hosted: []string{}, Verifier: a.verifier, endpoints: ep, HTTP: &http.Client{Timeout: 15 * time.Second, CheckRedirect: noRedirect}, ClientSecretFile: p.Config.OIDC.ClientSecretFile, Organization: p.Config.OrganizationName(), Theme: look, Product: p.Config.NoMachines, Orgs: p.orgsSection}
 	oauth.Hosted = append(oauth.Hosted, p.Config.HostedRedirects...)
 	if local != nil {
 		oauth.local = local
@@ -119,6 +120,8 @@ func (a *App) oauthRoutes(mux *http.ServeMux, origin, issuer string, ep *endpoin
 	mux.Handle("/.well-known/", oauth)
 	mux.HandleFunc("GET /signin", oauth.signIn)
 	mux.HandleFunc("GET /fonts/{name}", serveFont)
+	mux.HandleFunc("GET /web/theme.css", look.serveStyle)
+	mux.HandleFunc("GET /web/logo", look.serveLogo)
 	mux.HandleFunc("GET /web/{name}", serveWebAsset)
 	mux.HandleFunc("POST /signout", oauth.signOut)
 	if p.Config.NoMachines {

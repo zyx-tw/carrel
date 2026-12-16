@@ -145,9 +145,11 @@ type Config struct {
 	// Organization names whose accounts sign in, on pages a person sees:
 	// WinLab when left out, nothing with "" (the main site shows Carrel alone).
 	Organization *string `json:"organization,omitempty"`
-	// Theme is the look of the site's pages (theme.go): zyx when left out,
-	// or winlab.
-	Theme string `json:"theme,omitempty"`
+	// Theme is the look of the site's pages (theme.go): a built-in name (zyx
+	// when left out, or winlab), the absolute path of a theme file, or the
+	// theme itself. A bad one fails -check-config only: a running site logs
+	// it and keeps the default look.
+	Theme json.RawMessage `json:"theme,omitempty"`
 
 	// BackupStorage and FreezeVerifyWait are read and ignored since #720:
 	// the freeze plugin's environment names the storage and the wait. A
@@ -490,8 +492,10 @@ func (c Config) Validate() error {
 	if c.PublicAddress == "" && !c.SSHJump && !c.NoMachines {
 		return errors.New("a site with no public_address needs ssh_jump: its machines have no public SSH port")
 	}
-	if _, ok := themes[c.Theme]; !ok {
-		return fmt.Errorf("theme %q is not one of: %s", c.Theme, themeNames())
+	if CheckingConfig {
+		if _, err := loadTheme(c.Theme); err != nil {
+			return err
+		}
 	}
 	if c.CertificateBudget < 0 || c.CertificateBudget > 50 {
 		return errors.New("certificate_budget must be 1 to 50")
