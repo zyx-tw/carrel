@@ -16,6 +16,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -275,6 +276,13 @@ func main() {
 	server := &http.Server{Addr: *listen, Handler: app, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 1 << 16}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	// A listener that fails ends the process with status 1: systemd starts it
+	// again only after a failure (Restart=on-failure, #1760).
+	var failed atomic.Bool
+	fail := func() {
+		failed.Store(true)
+		stop()
+	}
 	platform.Start()
 	if err := carrel.ServeControl(ctx, carrel.ControlSocket(cfg), app.ControlHandler(filepath.Dir(*configFile))); err != nil {
 		slog.Error("control_socket_failed", "error", err)
@@ -302,9 +310,13 @@ func main() {
 			_ = agents.Close()
 		}()
 		go func() {
-			if err := agents.ListenAndServeTLS(cfg.AgentCertFile, cfg.AgentKeyFile); err != nil && err != http.ErrServerClosed {
+			ln, err := listenWhenUp(ctx, cfg.AgentListen, addressWait, addressRetry)
+			if err == nil {
+				err = agents.ServeTLS(ln, cfg.AgentCertFile, cfg.AgentKeyFile)
+			}
+			if err != nil && err != http.ErrServerClosed && ctx.Err() == nil {
 				slog.Error("agent_listener_failed", "error", err)
-				stop()
+				fail()
 			}
 		}()
 	}
@@ -315,17 +327,22 @@ func main() {
 		// only redeems and stored private sites.
 		// An expired or unreadable certificate turns pairing off, never
 		// the control plane: site_pair then answers unavailable.
-		pairingTLS, err := platform.PairingTLS()
-		var ln net.Listener
-		if err == nil {
-			ln, err = net.Listen("tcp", cfg.PairingListen)
-		}
-		if err != nil {
-			slog.Error("pairing_listener_off", "error", err)
-		} else {
-			servePairing(ctx, stop, platform, ln, pairingTLS)
+		// Beside the rest: an address that is not up yet holds up nothing else.
+		go func() {
+			pairingTLS, err := platform.PairingTLS()
+			var ln net.Listener
+			if err == nil {
+				ln, err = listenWhenUp(ctx, cfg.PairingListen, addressWait, addressRetry)
+			}
+			if err != nil {
+				if ctx.Err() == nil {
+					slog.Error("pairing_listener_off", "error", err)
+				}
+				return
+			}
+			servePairing(ctx, fail, platform, ln, pairingTLS)
 			platform.PairingListening()
-		}
+		}()
 	}
 	slog.Info("carrel_started", "build", carrel.Build())
 	if !cfg.HasDNSProvider() {
@@ -334,15 +351,19 @@ func main() {
 	}
 	if err = server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		slog.Error("http_server_failed", "error", err)
-		stop()
+		fail()
 	}
 	platform.Close()
 	telemetry.Close()
+	if failed.Load() {
+		store.DB.Close()
+		os.Exit(1)
+	}
 }
 
 // servePairing runs the public pairing listener (#1092) until ctx ends. Its
 // connections are capped before the TLS handshake.
-func servePairing(ctx context.Context, stop context.CancelFunc, platform *carrel.Platform, ln net.Listener, cfg *tls.Config) {
+func servePairing(ctx context.Context, fail func(), platform *carrel.Platform, ln net.Listener, cfg *tls.Config) {
 	pairing := &http.Server{Handler: platform.PairingHandler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second,
 		WriteTimeout: 45 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10}
 	go func() {
@@ -352,7 +373,7 @@ func servePairing(ctx context.Context, stop context.CancelFunc, platform *carrel
 	go func() {
 		if err := pairing.Serve(tls.NewListener(carrel.LimitListener(ln, carrel.PairingConnections, carrel.PairingPerSource), cfg)); err != nil && err != http.ErrServerClosed {
 			slog.Error("pairing_listener_failed", "error", err)
-			stop()
+			fail()
 		}
 	}()
 }
