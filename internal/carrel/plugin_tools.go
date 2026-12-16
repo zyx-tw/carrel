@@ -684,7 +684,7 @@ func (e *Execution) prepareRun(node string, op PluginOperation, a D) {
 		fail("unsupported", fmt.Sprintf("Plugin %s on node %s: %s", plug["plugin"], node, problem), D{"recovery": "retry_infrastructure"})
 	}
 	plug["operation_spec"], plug["rewinds"] = PluginOperationSpec(pl, op), op.Rewinds
-	plug["max_run"], plug["dry_run"] = pluginRunLimit(op).Seconds(), op.DryRun
+	plug["max_run"] = pluginRunLimit(op).Seconds()
 	var m D
 	if id := obj(e.Op["machine_target"])["vmid"]; id != nil {
 		if m = e.S.Get("machines", str(id)); m == nil {
@@ -695,6 +695,7 @@ func (e *Execution) prepareRun(node string, op PluginOperation, a D) {
 		e.reservePluginObject(pl, op, a, e.S.TenantN(integer(e.Op["tenant_n"])), m)
 	}
 	if op.Stopped {
+		plug["dry_run"] = op.DryRun
 		e.preparePluginStop(op, m)
 	}
 }
