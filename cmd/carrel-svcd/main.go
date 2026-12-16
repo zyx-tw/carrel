@@ -13,7 +13,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strconv"
@@ -127,10 +126,10 @@ func serve(args []string) error {
 	if *slots < 1 || *slots > maxSlots {
 		return fmt.Errorf("-slots must be 1 to %d", maxSlots)
 	}
-	// Egress clears an instance's old flows with conntrack: without it every
-	// wake would fail later, so the host refuses to start instead (#242).
-	if _, err := exec.LookPath("conntrack"); err != nil {
-		return errors.New("conntrack is not installed; install conntrack-tools (scripts/install-network.py does) and start again")
+	// A host that lacks something would fail at a later wake or build, with a
+	// message that does not name the cause: it refuses to start (#242, #1795).
+	if err := svc.Preflight(c.config("cfn", 0, *slots, 0, true), c.initPath); err != nil {
+		return fmt.Errorf("this host cannot run services; scripts/install-service-host.py sets one up: %w", err)
 	}
 	allowed, err := svc.ParseCallers(list(*callers))
 	if err != nil {
@@ -143,8 +142,8 @@ func serve(args []string) error {
 			return fmt.Errorf("-control needs the host's token: %w", err)
 		}
 		token = strings.TrimSpace(string(content))
-		if token == "" {
-			return fmt.Errorf("%s is empty", *tokenFile)
+		if err := svc.CheckToken(token); err != nil {
+			return fmt.Errorf("the token in %s %w", *tokenFile, err)
 		}
 	}
 

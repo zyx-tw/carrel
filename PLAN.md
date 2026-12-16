@@ -667,7 +667,7 @@ automatically.
 | VMID | `10000 + N * 100 + i`, at most 100 machines per tenant | `11700` to `11799` |
 | Public ports | `20000 + N * 10`, 10 per tenant | `20170` to `20179` |
 | Domains | `<sub>.<slug>.winlab.tw` | `hw1.zyx1121.winlab.tw` |
-| Infra | `10.200.0.0/24`, VMIDs `100` to `199` | Caddy gateway machine `10.200.0.2` |
+| Infra | `10.200.0.0/24`, VMIDs `100` to `199` | Caddy gateway machine `10.200.0.2`, service host `10.200.0.20` |
 | Fetch network | `N = 255`: `10.200.255.0/24`, VNet `t255`, no machines; node `k` uses `.10 + k` | `10.200.255.11` on `carrel01` |
 | Templates | VMIDs `9000` to `9099`, 20 per node | `9000` to `9019` on `carrel01` |
 
@@ -1721,7 +1721,14 @@ Measured from image to `asleep`: 10.4 seconds for a 118 MB image, 33.5 seconds f
   Firecracker process cannot signal or read another.
 - They run on service hosts: platform-owned VMs with nested virtualization in the infra range.
   An escape from a microVM lands in a service host, not on a node. A service host holds one
-  token that reads service versions and nothing else.
+  token that reads service versions and nothing else. `install-service-host.py` makes it on the
+  first exit node (#1795): VM `104`, `10.200.0.20`, cloned from the site's Debian image. The site
+  file's `service_host` opens the infra firewall for it: the control plane's port 8080, what the
+  site publishes (traffic the node translated to a published port) and the internet. Nodes, the
+  site's `protected_addresses` and every tenant network stay closed. Its own Proxmox firewall
+  admits only the gateway, to the router's port 8090, and SSH from the node, and pins its address,
+  because packets between guests on `vmbr98` need not pass the infra rules. No name may point at
+  the router's port: whoever reaches it picks the service with `X-Carrel-Service`.
 - Each instance has its own network namespace. It may reach the internet and public names. Private
   ranges and platform addresses are dropped, so a service reaches a tenant machine through that
   machine's public name or port (open decision 18). IPv6 is dropped. A service host needs
@@ -1837,11 +1844,13 @@ to tenant networks, one instance per `reuse` service.
    enter, so an answer to the router is limited too. An instance holds at most 512
    connections, opens at most 200 new ones a second and sends at most 20,000 packets a second.
    Ended TCP connections and UDP flows time out in 10 to 30 seconds, and the guard trims a
-   slot that still holds more than 3,000 entries. A slot's entries in the host's table are
-   deleted before the slot is used again. The host needs `conntrack` (conntrack-tools). The
-   guard checks every slot's rules every 5 seconds, and `carrel-svcd serve` refuses to start
-   when the host's table differs from the expected one. Still open in this step: the host
-   image, issues #234, #236 and #239 to #243. Measured on
+   slot that still holds more than 3,000 entries. A slot's entries in the host's table are deleted
+   before the slot is used again. The host needs `conntrack` (conntrack-tools); `carrel-svcd
+   serve` refuses to start, and names what is missing, when it lacks a program, libarchive for
+   `mkfs.ext4`, the guest kernel or `/dev/kvm`, or when its token does not start with `cfh_`
+   (#1795). The guard checks every slot's rules every 5 seconds, and `carrel-svcd serve` refuses
+   to start when the host's table differs from the expected one. Still open in this step: issues
+   #234, #236 and #239 to #243. Measured on
    the test host: 40 requests at once to a sleeping `reuse` service all answer 200 from one
    instance, and a stop under 30 `fresh` requests leaves no microVM, namespace, link or cgroup.
 2. The deploy pipeline and the member tools. The host agent is built: `carrel-svcd serve
@@ -1985,7 +1994,8 @@ The installer is a short ordered list of idempotent scripts, each run where it a
 them in order on one host, with `--join <existing node>` to add a node that holds no guests.
 
 - Every node: the site file, `storage` in `node.json`, then `install-network.py`.
-- First exit node: `bootstrap-platform.py` creates CT 100 and CT 101.
+- First exit node: `bootstrap-platform.py` creates CT 100 and CT 101. `install-service-host.py` adds
+  VM 104 on a site with services (section 7.11).
 - Every node: `build-templates.py` imports the prepared images at that node's VMIDs.
 - CT 100: `config.json`, written by an administrator from `sites/<site>/config.example.json`.
 - Workstation: `deploy-go.py --host <first exit node>` stages the release and runs

@@ -353,6 +353,65 @@ OUT ACCEPT -p tcp -dport 443
 """.replace("TENANT_GATEWAYS", "\n".join(f"10.200.{n}.1" for n in range(1, 255)))
 
 
+# The service host (PLAN 7.11): the VM install-service-host.py makes. Its
+# address is not next to the others: 10.200.0.5 is the entry address private
+# sites see (node-agent.py).
+SERVICE_HOST_VMID = 104
+SERVICE_HOST_ADDRESS = "10.200.0.20"
+SERVICE_HOST_PORT = 8090
+
+# Its own firewall. Packets between guests on vmbr98 need not pass the nft
+# rules below, so this is what keeps a service that broke out of its microVM
+# from the other infra guests, and from using their addresses (ipfilter).
+# What is routed, such as tenant networks, infra_nft decides.
+SERVICE_HOST_FIREWALL = f"""[OPTIONS]
+enable: 1
+ipfilter: 1
+macfilter: 1
+dhcp: 0
+ndp: 0
+radv: 0
+policy_in: DROP
+policy_out: ACCEPT
+
+[IPSET ipfilter-net0]
+{SERVICE_HOST_ADDRESS}
+
+[RULES]
+# The router, for the gateway alone, and SSH from the node that manages it.
+IN ACCEPT -source 10.200.0.2 -p tcp -dport {SERVICE_HOST_PORT}
+IN ACCEPT -source 10.200.0.1 -p tcp -dport 22
+OUT ACCEPT -dest 10.200.0.3 -p tcp -dport 8080
+# The gateway's public ports: a service may call the site's published names.
+OUT ACCEPT -dest 10.200.0.2 -p tcp -dport 80
+OUT ACCEPT -dest 10.200.0.2 -p tcp -dport 443
+OUT DROP -dest 10.200.0.0/24
+"""
+
+
+def service_host_rules(config):
+    """What the service host may reach, when the site has one (#1795): the
+    control plane's agent port, what the site publishes, and the internet. Not
+    a tenant's machine by its address, and not a node or another protected
+    host. The private ranges fall to the drop every infra guest has."""
+    if not config.get("service_host"):
+        return []
+    source = f'iifname "vmbr98" ip saddr {SERVICE_HOST_ADDRESS}'
+    return [f"{source} ip daddr 10.200.0.3 tcp dport 8080 accept",
+            f"{source} ct status dnat accept",
+            f"{source} ip daddr {{ {', '.join(service_host_blocked(config))} }} drop",
+            f"{source} ip daddr 10.200.0.0/16 drop"]
+
+
+def service_host_blocked(config):
+    """The addresses that are closed to services on top of the private ranges:
+    every node's, and the site's protected_addresses. The site's public
+    address stays open, since its published names are there."""
+    entries = [n[key] for n in config["nodes"] for key in ("address", "tenant_address") if key in n]
+    networks = [ipaddress.IPv4Network(e) for e in [*entries, *config.get("protected_addresses", [])]]
+    return [str(n) for n in ipaddress.collapse_addresses(networks)]
+
+
 def jump_sshd(site):
     """The jump host's sshd settings. The site file's jump_exempt_sources are
     networks many members share, such as a campus NAT: one mistyped key there
@@ -456,13 +515,14 @@ UNDERLAY
  }
  chain forward {
   type filter hook forward priority -15; policy accept;
-  iifname "vmbr98" ip saddr != { 10.200.0.2, 10.200.0.3, 10.200.0.4 } counter drop
+  iifname "vmbr98" ip saddr != { INFRA_GUESTS } counter drop
   iifname "vmbr98" ip saddr 10.200.0.4 ip daddr 10.200.0.2 meta l4proto { tcp, udp } th dport 53 accept
   iifname "vmbr98" ip saddr 10.200.0.4 ip daddr 10.200.0.3 tcp dport 8080 accept
   iifname "vmbr98" ip saddr 10.200.0.4 ip daddr { 10.200.0.0/24, 10.200.255.0/24 } drop
   iifname "vmbr98" ip saddr 10.200.0.4 ip daddr 10.200.0.0/16 meta l4proto != tcp drop
   iifname "vmbr98" meta nfproto ipv6 drop
   iifname "vmbr98" ct state established,related accept
+SERVICE_HOST
   iifname "vmbr98" ip daddr 10.200.0.0/16 accept
   # The jump host to private sites' machines over their tunnel (PLAN 8.4, #1102): SSH only,
   # as in its own firewall; the 10/8 drop below took it on staging.
@@ -498,6 +558,9 @@ PEER_AGENT
     # The management interface, which carries the infra CTs out (issue #56).
     rules = rules.replace("MANAGEMENT", config.get("management_interface", config["underlay_interface"]))
     rules = rules.replace("UNDERLAY", "\n".join("  " + rule for rule in underlay(config, host)))
+    guests = ["10.200.0.2", "10.200.0.3", "10.200.0.4"] + ([SERVICE_HOST_ADDRESS] if config.get("service_host") else [])
+    rules = rules.replace("INFRA_GUESTS", ", ".join(guests))
+    rules = rules.replace("SERVICE_HOST\n", "".join("  " + rule + "\n" for rule in service_host_rules(config)))
     rules = rules.replace("PEER_SSH\n", "".join("  " + rule + "\n" for rule in peer_ssh(config, host)))
     rules = rules.replace("IMPORT_SOURCES\n", "".join("  " + rule + "\n" for rule in [*import_sources(config), *backup_target(config), *issuer_addresses(config)]))
     rules = rules.replace("INFRA_DROPPED", ", ".join(str(n) for n in INFRA_DROPPED))
@@ -543,6 +606,8 @@ def main():
         infra_firewall(config, host)
         if config.get("ssh_jump"):
             write("/etc/pve/firewall/102.fw", JUMP_FIREWALL, 0o640)  # pmxcfs takes 0640 only
+        if config.get("service_host"):
+            write(f"/etc/pve/firewall/{SERVICE_HOST_VMID}.fw", SERVICE_HOST_FIREWALL, 0o640)
         return
     if not a.admin_key:
         p.error("--admin-key is required")

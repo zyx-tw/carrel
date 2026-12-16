@@ -79,7 +79,7 @@ again in `confirm`.
 | `UNAUTHORIZED: authentication required` | The image does not exist, or it is private. `service_update` with `registry` gives Carrel a sign-in for it |
 | `service was not ready` | The program does not answer on `port`, or it stopped. `service_logs_get` with `"build": true` shows what it printed |
 | `Domains still point at this service` | Delete its names first |
-| `No service host is configured` | The site has no services. Use [a machine](create-a-machine.md) |
+| `No service host is configured` | The site has no services. Use [a machine](create-a-machine.md), or ask an admin to [install a service host](../operate/install-a-service-host.md) |
 
 A version that fails never goes live.
 

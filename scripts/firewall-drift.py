@@ -47,6 +47,9 @@ def differences(site, node, network, bootstrap, root=Path("/")):
         compare("/etc/carrel/infra.nft", bootstrap.infra_nft(site, node), "bootstrap-platform.py --firewall")
         if site.get("ssh_jump"):
             compare("/etc/pve/firewall/102.fw", bootstrap.JUMP_FIREWALL, "bootstrap-platform.py --firewall")
+        if site.get("service_host"):
+            compare(f"/etc/pve/firewall/{bootstrap.SERVICE_HOST_VMID}.fw", bootstrap.SERVICE_HOST_FIREWALL,
+                    "bootstrap-platform.py --firewall")
     return found
 
 
