@@ -33,6 +33,5 @@ main { padding-inline: 1.5rem; }
 /* The menu's links: the current page reads first, the rest are muted. */
 .navmenu .window .cornerlink { color: var(--muted-foreground); }
 .navmenu .window .cornerlink:hover, .navmenu .window .cornerlink[aria-current="page"] { color: var(--foreground); }
-.navmenu .window .cornerlink .label { padding: 0; color: inherit; }
 /* The consent page's header sits where the corners do. */
 header { padding: 0; }
