@@ -1164,6 +1164,11 @@ systemctl disable --now carrel-own carrel-entry
 
 The next reconcile puts them back while the site file still has `own_address`.
 
+`install.sh` also sets `net.ipv4.tcp_early_demux=0` on such a node, so that a guest can open its own
+site's names. It is a setting of the whole host and costs it a little CPU time for each TCP packet.
+Run `install.sh` again after you remove `own_address` to set it back, or
+`sysctl -w net.ipv4.tcp_early_demux=1` at once.
+
 An abuse report about such an address goes to the owner's own provider. The lab can stop the
 publication with `tenant_suspend` or `site_revoke`.
 

@@ -273,7 +273,7 @@ if [[ -n $private && -n $agent_archive ]]; then
 	done
 	# The digests let node_list see the programs are intact (#555); without
 	# them every private site and lab zone reads as stale.
-	run python3 -c 'import hashlib, json, sys; lib, version = sys.argv[1:3]; names = ("node-agent.py", "guest-report.py", "guest-access.py", "carrel-agent"); open(lib + "/release.json", "w").write(json.dumps({"version": version, "sha256": {n: hashlib.sha256(open(lib + "/" + n, "rb").read()).hexdigest() for n in names}}) + "\n")' "$lib" "$agent_version"
+	run python3 -c 'import hashlib, json, os, sys; lib, version = sys.argv[1:3]; names = ("node-agent.py", "guest-report.py", "guest-access.py", "carrel-agent") + (("carrel-entry",) if os.path.exists(lib + "/carrel-entry") else ()); open(lib + "/release.json", "w").write(json.dumps({"version": version, "sha256": {n: hashlib.sha256(open(lib + "/" + n, "rb").read()).hexdigest() for n in names}}) + "\n")' "$lib" "$agent_version"
 	# node-agent reads the PVE API with the reader token. On a lab site
 	# deploy-go.py makes it; a private site has no deploy, so it is made here.
 	run python3 "$unpacked/scripts/configure-reader.py"

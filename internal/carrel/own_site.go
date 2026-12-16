@@ -27,6 +27,22 @@ import (
 // ownSiteKind holds each private site's declared address, by site id.
 const ownSiteKind = "own_addresses"
 
+// ownPaceKind holds when carrel last asked an address for a site, and last
+// hurried a reconcile for it. It outlives the address: a node that names
+// another one at every reply must not make the lab send requests to each.
+const ownPaceKind = "own_address_pace"
+
+// ownPace reports whether what ("probed" or "kicked") may happen again for
+// the site, at most once per ownRetry whatever it declares, and notes it.
+func (e *Execution) ownPace(st site, what string) bool {
+	r, now := e.S.SiteGet(ownPaceKind, str(st.ID)), time.Now()
+	if now.Sub(time.Unix(int64(integer(r[what])), 0)) < ownRetry {
+		return false
+	}
+	e.S.SitePut(ownPaceKind, str(st.ID), merge(r, D{what: now.Unix()}))
+	return true
+}
+
 // The states of a declared address.
 const (
 	ownUnverified  = "unverified"
@@ -152,7 +168,9 @@ func (e *Execution) recordOwnEntry(st site, reply any) (ownSite, bool) {
 	if !had || old.Address != address {
 		o = ownSite{Address: address, Token: randomID() + randomID(), State: ownUnverified, Reason: "Waiting for the node to answer at the address"}
 		// The next pass sends the token; do not wait 5 minutes for it.
-		defer e.P.kickMaintenance()
+		if e.ownPace(st, "kicked") {
+			defer e.P.kickMaintenance()
+		}
 	}
 	o.Error = ""
 	if why := str(report["error"]); why != "" {
@@ -170,7 +188,7 @@ func (e *Execution) recordOwnEntry(st site, reply any) (ownSite, bool) {
 		}
 	}
 	e.putOwnSite(st, o)
-	return o, boolean(report["serving"]) && o.due(time.Now())
+	return o, boolean(report["serving"]) && o.due(time.Now()) && e.ownPace(st, "probed")
 }
 
 // ownRecheck is how often a verified address is asked again, ownRetry how
@@ -358,6 +376,7 @@ func (e *Execution) forgetOwnSite(st site) int {
 		}
 	}
 	e.S.SiteRemove(ownSiteKind, str(st.ID))
+	e.S.SiteRemove(ownPaceKind, str(st.ID))
 	return gone
 }
 

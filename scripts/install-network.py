@@ -727,7 +727,11 @@ WantedBy=multi-user.target
         # The site dropped its ipv6 block: forwarding off before the IPv6 rules go.
         run("sysctl", "-w", "net.ipv6.conf.all.forwarding=0", "net.ipv6.conf.default.forwarding=0")
         forward6_mark.unlink()
-    Path("/etc/sysctl.d/91-carrel-tenants.conf").write_text(
+    tenants_sysctl = Path("/etc/sysctl.d/91-carrel-tenants.conf")
+    if not layout["own_address"] and tenants_sysctl.exists() and "tcp_early_demux" in tenants_sysctl.read_text():
+        # The owner took own_address out: back to the kernel's default now, not at the next boot.
+        run("sysctl", "-w", "net.ipv4.tcp_early_demux=1")
+    tenants_sysctl.write_text(
         "net.ipv4.ip_forward=1\nnet.ipv4.udp_l3mdev_accept=1\nnet.ipv4.conf.default.rp_filter=0\n"
         # The resolver and the readiness relay take TCP from the tenant VRF
         # on a private node; carrel_tenant_host limits what (#1115).

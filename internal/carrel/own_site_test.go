@@ -391,3 +391,35 @@ func TestAPortOpensOnTheTestSitesRange(t *testing.T) {
 		t.Fatal(string(encoded(out)))
 	}
 }
+
+// A node that names another address at every reply, or withdraws and names
+// it again, does not make the lab send a request for each (PLAN 8.4.1).
+func TestAChangingAddressIsAskedOnceAMinute(t *testing.T) {
+	f := newOwnFixture(t)
+	probes, kicks := 0, 0
+	f.p.ownProbe = func(context.Context, string, string) error { probes++; return errors.New("no answer") }
+	kicked := func() {
+		select {
+		case <-f.p.maintainKick:
+			kicks++
+		default:
+		}
+	}
+	kicked()
+	kicks = 0
+	for range 10 {
+		for _, address := range []any{ownTestAddress, "203.0.112.21", "10.1.2.3", nil} {
+			f.report(D{"address": address, "serving": true})
+			kicked()
+		}
+	}
+	if probes != 1 || kicks > 1 {
+		t.Fatalf("%d probes and %d hurried reconciles", probes, kicks)
+	}
+	// A minute later the next one is asked.
+	f.p.Store.SitePut(ownPaceKind, str(f.st.ID), D{"probed": time.Now().Add(-2 * ownRetry).Unix()})
+	f.report(D{"address": ownTestAddress, "serving": true})
+	if probes != 2 {
+		t.Fatal(probes)
+	}
+}

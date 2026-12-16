@@ -161,6 +161,8 @@ IN
 down() { qm stop $VMID 2>/dev/null || true; qm destroy $VMID --purge 2>/dev/null || true; rm -f $AUTO; }
 
 purge() {
+  # With no variables this would be the shared site, VM 900.
+  [[ $DIR == /root/testsite-* && $VMID != 900 ]] || { echo "purge is for a site of your own: set VMID, NAME, SITE and DIR"; exit 1; }
   down
   sed -i "/ $ORIGIN\$/d" /etc/hosts
   rm -f /usr/local/share/ca-certificates/$CA.crt; update-ca-certificates --fresh >/dev/null
