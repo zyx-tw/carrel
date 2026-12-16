@@ -95,7 +95,7 @@ func (e *Execution) orgCreate(a, w D) D {
 		tx.S.SitePut(orgTokenKind, str(org["claim_sha256"]), D{"org": name, "kind": "claim"})
 	})
 	return D{"dry_run": false, "org": orgView(org), "claim_code": code,
-		"next_action": "Give the claim code to whoever installs the box: carrel-setup --claim, or the claim code on the install screen. It binds the box's reports to this organization and changes nothing in how the box signs people in. It is shown only now and works for 7 days. The box keeps its own DNS and its own sign-in."}
+		"next_action": "Give the claim code to whoever installs the box: once the box is installed, carrel-setup --claim takes it. It binds the box's reports to this organization and changes nothing in how the box signs people in. It is shown only now and works for 7 days. The box keeps its own DNS and its own sign-in."}
 }
 
 // orgClaimCreate gives an organization whose box has not used its claim code
@@ -122,7 +122,7 @@ func (e *Execution) orgClaimCreate(a D) D {
 		tx.S.SitePut(orgTokenKind, str(org["claim_sha256"]), D{"org": name, "kind": "claim"})
 	})
 	return D{"org": orgView(org), "claim_code": code,
-		"next_action": "Give the claim code to the person who installs the box: carrel-setup --claim, or the claim code on the install screen. It is shown only now and works for 7 days; the code before it no longer works."}
+		"next_action": "Give the claim code to the person who installs the box: once the box is installed, carrel-setup --claim takes it. It is shown only now and works for 7 days; the code before it no longer works."}
 }
 
 // orgView is an organization as the tools return it: never a digest.

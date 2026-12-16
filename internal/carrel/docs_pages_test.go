@@ -24,13 +24,42 @@ func TestSelfHostIsOneButton(t *testing.T) {
 		t.Fatalf("self-host is more than its button: %s", body)
 	}
 	prompt := selfHostPrompt("https://carrel.test")
-	for _, want := range []string{installImage + ".sha256", "serial", "Never guess", "claim code", "org_create", "/v1/orgs/<organization name>/check", "whoami"} {
+	for _, want := range []string{installImage + ".sha256", "serial", "Never guess", "claim code", "carrel-setup --claim <code>", "/v1/orgs/<organization name>/check", "whoami"} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("the self-host prompt has no %q: %s", want, prompt)
 		}
 	}
 	if !strings.Contains(body, html.EscapeString(prompt)) {
 		t.Fatal("the button does not copy the prompt")
+	}
+}
+
+// The prompt names every question the stick's screen asks, by its label, and
+// gives the claim code to carrel-setup after the install (#1821).
+func TestTheSelfHostPromptMatchesTheStick(t *testing.T) {
+	script, err := os.ReadFile("../../scripts/carrel-installer.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rest, _ := strings.Cut(string(script), "\nFIELDS = [\n")
+	block, _, _ := strings.Cut(rest, "\n]\n")
+	labels := regexp.MustCompile(`(?m)^    \("[a-z_]+", "([^"]+)"`).FindAllStringSubmatch(block, -1)
+	if len(labels) == 0 {
+		t.Fatal("no questions found in scripts/carrel-installer.py")
+	}
+	prompt := selfHostPrompt("https://carrel.test")
+	_, after, _ := strings.Cut(prompt, "Its screen asks for ")
+	asked, _, _ := strings.Cut(after, "It asks for nothing else.")
+	for _, label := range labels {
+		if !strings.Contains(asked, `"`+label[1]+`"`) {
+			t.Fatalf("the prompt does not name the question %q: %s", label[1], asked)
+		}
+	}
+	if n := strings.Count(asked, `"`) / 2; n != len(labels) {
+		t.Fatalf("the prompt names %d questions, the stick asks %d: %s", n, len(labels), asked)
+	}
+	if strings.Index(prompt, "claim code") < strings.Index(prompt, "carrel answers at") {
+		t.Fatal("the prompt asks for the claim code before the install ends")
 	}
 }
 
