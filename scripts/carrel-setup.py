@@ -876,7 +876,7 @@ def root_account(config, first=False, run=None):
         if first:
             say(
                 f"the root account has no password yet: give it one with pct exec {CONTROL} -- /usr/local/bin/carrel "
-                f"-config {CONFIG} -root-password, the password on stdin (the operator handbook, Carrel accounts)"
+                f"-config {CONFIG} -root-password, the password on stdin (the documentation, Carrel accounts)"
             )
         return
     done = (run or subprocess.run)(

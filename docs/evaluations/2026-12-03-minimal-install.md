@@ -20,7 +20,7 @@ load.
 | VM | 1118 `carrel-min`: 8 vCPU (`host`), 16 GiB, 64 GB system disk, 240 GB `local-lvm` | 1119 `one-min`: 8 vCPU (`host`), 16 GiB, 64 GB disk |
 | Starting point | Proxmox VE 9.3.1 (kernel 7.0.14-31-pve) on Debian 13, snapshot `blank-pve` | Ubuntu 26.04.1 LTS (kernel 7.0.0-44-generic) cloud image, snapshot `blank-ubuntu` |
 | Software | carrel v0.31.0, as released | OpenNebula 7.4.1 (`27b39092`) from miniONE (`VERSION='7.4'`, script SHA-256 `69364d6d...f197840`) |
-| Guide | [Minimal install](../operator-handbook.md#minimal-install), as written | miniONE README: `wget .../minione`, `sudo bash minione` |
+| Guide | [Minimal install](../site/install/minimal-install.md), as written | miniONE README: `wget .../minione`, `sudo bash minione` |
 | First machine | `machine_create` over MCP after OAuth sign-in, then the `ssh` line `machine_get` returns | `onetemplate instantiate` of the template miniONE made, then `ssh root@<ip>` from the host |
 
 Each run started from its snapshot. Times are wall clock from the first command to a shell on the

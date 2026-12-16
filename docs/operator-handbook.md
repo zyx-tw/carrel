@@ -1,181 +1,8 @@
 # Operator handbook
 
 For anyone who runs a carrel site: install it, upgrade it, back it up and configure it. Start with
-[Minimal install](#minimal-install); the sections after it are the reference. WinLab's own values
+[Minimal install](site/install/minimal-install.md); the sections after it are the reference. WinLab's own values
 are in [B09](#b09).
-
-## Minimal install
-
-One Proxmox host becomes a site with a working MCP endpoint. Each step ends with a check and the
-output it should print. Do not go on until the check passes.
-
-You need:
-
-- A Proxmox VE host and a root shell on it.
-- Guest storage on that host: a ZFS pool, or an LVM thin pool (`local-lvm`, what the Proxmox
-  installer makes on a disk without ZFS).
-- A public IPv4 address for the host, with its gateway and VLAN.
-- A DNS name for carrel, such as `carrel.example.org`, in a zone you control.
-- An OpenID Connect issuer (such as Keycloak) whose tokens carry a `groups` claim, or none: see
-  [Carrel accounts](#carrel-accounts).
-- Your SSH public key, in a file such as `admin.pub`.
-
-### 1. Get the release
-
-```sh
-tag=v0.30.0
-base=https://github.com/zyx-tw/carrel/releases/download/$tag
-curl -fsSLO $base/carrel-$tag-linux-amd64.tar.gz
-curl -fsSLO $base/SHA256SUMS
-sha256sum -c SHA256SUMS
-tar xzf carrel-$tag-linux-amd64.tar.gz
-```
-
-Check: `sha256sum -c` prints `carrel-v0.30.0-linux-amd64.tar.gz: OK`.
-
-### 2. Write the 2 files
-
-```sh
-raw=https://raw.githubusercontent.com/zyx-tw/carrel/$tag/sites/example
-curl -fsSLO $raw/cluster.json
-curl -fsSLO $raw/config.json
-```
-
-Replace each value with your own. [`sites/example/README.md`](../sites/example/README.md) says what
-each key is. `cluster.json` describes the host and its network; `config.json` is the control
-plane's configuration.
-
-Check:
-
-```sh
-carrel-$tag-linux-amd64/dist/carrel -check-config -config config.json
-```
-
-It prints `{"configuration":"ok"}`. Anything else names the key to fix.
-
-### 3. Name and certificate
-
-Carrel needs a certificate for its own name. Pick one:
-
-- Let carrel do it: add `cloudflare_zone` and `cloudflare_token` to `config.json`. Carrel writes
-  the DNS record and gets the certificate through DNS-01.
-- Do it yourself: point the name at the public address (on a site with
-  [no public address](../sites/example/README.md#no-public-address), at the first exit node's
-  underlay address, in your own DNS), and after step 4 place a certificate
-  (from any certificate authority the members' machines trust) as `fullchain.pem` and `privkey.pem` under
-  `/var/lib/carrel/certificates/live/_origin/` in CT 100 (owner `carrel`, mode 0600 for the key;
-  the directories above it are `carrel`'s too, mode 0700).
-
-The details are under step 4 of [Install a site](#install-a-site). A placed certificate reaches the
-gateway at the next maintenance reconcile.
-
-Check: `getent hosts carrel.example.org` prints the public address. With Cloudflare, run this
-check after step 4.
-
-### 4. Install
-
-First a dry run, which prints each change and makes none:
-
-```sh
-CARREL_DRY_RUN=1 carrel-$tag-linux-amd64/scripts/install.sh --site cluster.json \
-  --admin-key admin.pub --release $tag --config config.json
-```
-
-Check: the last line is `install.sh: <host> is installed.`
-
-Then the same command without `CARREL_DRY_RUN=1`. It sets up the network, creates the control
-plane container (CT 100) and the gateway container (CT 101), imports the default VM image that the
-release carries (checked against `debian-13-minimal.SHA256SUMS`), writes `config.json` into CT 100
-and installs the release.
-
-Check: run the same command again. Its last 2 lines are:
-
-```
-{"version": "0.30.0", "unchanged": true}
-install.sh: <host> is installed.
-```
-
-Running it again is always safe: it repairs what is missing and leaves a healthy site alone.
-
-### 5. Reach it
-
-With a DNS provider, carrel gets its certificate and writes its address record within about a
-minute of the install. Until then the check cannot connect.
-
-Check:
-
-```sh
-curl -s https://carrel.example.org/healthz
-```
-
-It prints `{"modified":false,"release":true,"revision":"...","service":"carrel","status":"ok","version":"0.30.0"}`.
-
-Check that the MCP endpoint asks for sign-in:
-
-```sh
-curl -s -o /dev/null -w '%{http_code}\n' -X POST https://carrel.example.org/mcp
-```
-
-It prints `401`.
-
-### 6. Connect an agent
-
-```sh
-claude mcp add --transport http carrel https://carrel.example.org/mcp
-```
-
-Sign in through your issuer when the client asks. Any MCP client that supports OAuth works the
-same way.
-
-Check: ask the agent to run `whoami`. It answers with your username; a member of
-`oidc.admin_groups` is an admin.
-
-### Carrel accounts
-
-A site with no `issuer` signs people in itself, with Carrel accounts, passwords and passkeys. It
-has no sign-in until the first admin exists.
-
-The first admin is the `root` account. A host installed from the stick gives it the root password
-by itself. To give it a password by hand, run this on the control plane host (on a stick install,
-the Proxmox host, which runs the control plane in CT 100). The command reads the password on
-stdin, so it never shows in `ps` or a shell history:
-
-```sh
-IFS= read -rs pw && printf '%s\n' "$pw" | pct exec 100 -- /usr/local/bin/carrel -config /etc/carrel/config.json -root-password; unset pw
-```
-
-On a control plane that is not in a container, drop `pct exec 100 --`.
-
-Check: it prints the account, with `"username":"root"`, `"state":"active"` and `"admin":true`.
-Then the home page's Sign in takes `root` and that password.
-
-`root` is the site's own account:
-
-- It is always an admin, in the `admins` group.
-- No tool and no admin page button revokes it, makes a new passkey link for it or takes it out of
-  `admins`. `account_create` refuses the name, and nobody can sign up as `root`.
-- Only the command above changes its password. Run it again to set a new one: the old password
-  stops working, and every session and agent token of `root` ends.
-
-`-root-password-hash` does the same with the root password's SHA-crypt hash (`$6$` or `$5$`, as
-`openssl passwd -6` makes it) on stdin, in place of the password.
-
-Invite other people from the admin page, or on the host:
-
-```sh
-carrel -config /etc/carrel/config.json -invite-account alice -admin
-```
-
-It prints a link that is good once, for 48 hours. Opening it sets up a passkey or a password; then
-others can sign up and wait for an admin. Run it again for an account whose owner lost their
-passkey: the new passkey replaces the old ones. A site with an issuer refuses both commands.
-
-### Next
-
-- More nodes: [Install a site](#install-a-site), `install.sh --join`.
-- Upgrades: [Upgrade and rollback](#upgrade-and-rollback).
-- Optional features stay off: [Turn a feature on](#turn-a-feature-on) says how to add each one.
-- A blank machine and no shell: [Install from a stick](#install-from-a-stick).
 
 ## Install from a stick
 
@@ -246,7 +73,7 @@ Boot the machine from the stick. The image starts by itself and asks, one line e
 - **Root password**, typed twice: 12 characters or more. It signs in on the console and over SSH,
   and it is the password of carrel's `root` account.
 
-The site signs people in itself, with [Carrel accounts](#carrel-accounts). The install makes the
+The site signs people in itself, with [Carrel accounts](site/operate/carrel-accounts.md). The install makes the
 `root` account, an admin, with the root password. An external issuer goes through agent mode or
 `carrel-setup --issuer`.
 
@@ -369,7 +196,7 @@ To connect an agent:
   claude mcp add --transport http carrel https://carrel.example.org/mcp
 ```
 
-Then continue with step 6 of [Minimal install](#minimal-install).
+Then [connect an agent](site/use/connect.md).
 
 ### Add the web address later
 
@@ -415,7 +242,7 @@ takes a certificate of your own.
 - `root_password_hash` (`openssl passwd -6`), `root_ssh_keys` or both: one is required. With no
   `issuer`, a `$6$` or `$5$` hash is also the `root` account's password. A yescrypt hash (`$y$`)
   or keys alone leave `root` without one: give it one with `carrel -root-password`
-  ([Carrel accounts](#carrel-accounts)).
+  ([Carrel accounts](site/operate/carrel-accounts.md)).
 - `origin` is optional: without it the host stops after the node side, as
   [Add the web address later](#add-the-web-address-later) expects. With `origin`, give
   `cloudflare_token`, or `certificate_pem` and `key_pem` (the PEM text) for a certificate of your
@@ -608,7 +435,7 @@ scripts/install.sh --site sites/<site>/cluster.json --join <first node>
 - `CARREL_DRY_RUN=1` prints each change instead of making it.
 
 With `--release` and `--config`, `install.sh` also does step 4 and installs the release, as in
-[Minimal install](#minimal-install). The steps one by one (PLAN 8.1):
+[Minimal install](site/install/minimal-install.md). The steps one by one (PLAN 8.1):
 
 1. Every node: copy `sites/<site>/cluster.json` to `/etc/carrel/site.json`, set `"storage"` in
    `/etc/carrel/node.json`, then run `scripts/install-network.py`. The site file's
@@ -864,7 +691,7 @@ archive are not handed out again: the backup host keeps the marks (step 3). A si
 archive pairs again. A WARN `site_marks_offsite_failed` means the latest marks have not reached the
 backup host yet; carrel sends them again every hour. When it repeats every hour with an
 `adapter_failed` whose `detail` is `unknown operation`, the backup host runs an older
-`backup-target.py`: install it again (see [Order](#order), step 3).
+`backup-target.py`: install it again (see [Order](#upgrade-the-rest-of-the-site), step 2).
 The `request_approve` result carries `site_marks_offsite` (`status`, `sent_at`, `next_site_id`,
 `next_octet`, `error`): the last copy attempt, so an admin sees a lagging copy without the log.
 
@@ -1119,111 +946,25 @@ machine of the same tenant.
 Not done yet (#1648): a public entry for a zone's machines, and placing a machine by capability
 (such as a GPU).
 
-## Upgrade and rollback
+## Upgrade the rest of the site
 
-### Order
+[Upgrade and roll back](site/operate/upgrade.md) moves the control plane and the nodes of its own
+cluster. Then upgrade each private site and lab zone, one at a time, and check `node_list` for
+`stale_nodes` before the next one. A control plane serves its own agent protocol version and the one
+before it (#561), so an agent one release behind keeps working while its site waits.
 
-1. Upgrade the control plane first, with `deploy-go.py --host <first exit node> --release vX.Y.Z`.
-2. Then upgrade each site's node programs, agents and plugins, one site at a time. Check
-   `node_list` for `stale_nodes` before the next site.
-   - A private site or a lab zone node: on the node, run `install.sh` again with its site file
-     and the new release, as when it was installed:
-     `install.sh --site /etc/carrel/site.json --agent-archive carrel-vX.Y.Z-linux-amd64.tar.gz
-     --agent-sha256 <hex>`. On a paired node it restarts the agent (#1692). Then check that
-     `node_list` shows the node's agent on the new release.
-3. When the release changes `scripts/backup-target.py`, install it again on the backup host, at
+1. On each node of a private site or a lab zone, run `install.sh` again with its site file and the new
+   release, as when it was installed:
+   `install.sh --site /etc/carrel/site.json --agent-archive carrel-vX.Y.Z-linux-amd64.tar.gz
+   --agent-sha256 <hex>`. On a paired node it restarts the agent (#1692). Then check that
+   `node_list` shows the node's agent on the new release.
+2. When the release changes `scripts/backup-target.py`, install it again on the backup host, at
    `/usr/local/lib/carrel/backup-target.py`. Nothing else updates that copy. An older copy refuses
    the newer requests: since #1326 the hourly copy of the site marks fails after the first
    approval, with an ERROR `adapter_failed` (`component` `carrel-backup`, `detail`
    `unknown operation`) and a WARN `site_marks_offsite_failed` every hour (#1726). Check it with
    `git diff <old release> vX.Y.Z -- scripts/backup-target.py`. After the install, the backup host
    has `/var/lib/carrel-backups/site-marks.json` within the hour.
-
-A control plane serves its own agent protocol version and the one before it (#561). So an agent
-one release behind keeps working while its site waits, and a site must not skip a release of the
-control plane.
-
-### The carrel command and automatic upgrades
-
-Every deploy installs root's `carrel` command on the first exit node (`/usr/local/sbin/carrel`,
-#1568) and a timer that runs `carrel upgrade apply --auto` every hour (#1567):
-
-```sh
-carrel status                       # running release, health, upgrade setting, last run
-carrel upgrade check                # the releases that would install next, one at a time
-carrel upgrade apply [--to vX.Y.Z]  # install them, one at a time
-carrel upgrade rollback [--database]  # install-control.py rollback, and hold that release
-carrel tool list                    # the tools, as MCP and the API have them, as root
-carrel tool upgrade_update '{"auto": false}'
-```
-
-An admin signed in on their own computer has the same tools in `carrelctl` (member guide, Command
-line); `carrel tool` is for root on the host, also when the sign-in does not work.
-
-Each command prints for people; `--json` prints one JSON object. `carrel tool` reaches the serving
-carrel in CT 100 through its control socket, as an admin named root; the socket is the carrel
-user's file, mode 0600.
-
-`carrel upgrade apply` never skips a release. For each one it downloads the archive and the
-release's `SHA256SUMS`, refuses an archive that does not match, and runs that release's own
-`deploy-go.py --local`, which copies the database first and puts the previous release back when
-the new one fails its health check.
-
-Automatic upgrades are off until an admin turns them on (`upgrade_update`, or Turn on under
-Upgrades on the admin page). `carrel-setup` turns them on for a site it installs from the image,
-unless an admin chose before; a site deployed by hand, such as B09, stays off. The
-window is the host's local time, 03:00 to 05:00 unless changed. The timer:
-
-- installs one release a run, so a site three releases behind takes three hours;
-- waits while operations are active, and tries again at the next hour;
-- stops after a release fails, or after any rollback (also `install-control.py rollback`), until
-  a person runs `carrel upgrade apply`;
-- writes each run's result where `upgrade_get` and the admin page show it.
-
-The archive is checked against the `SHA256SUMS` of the same GitHub release: this catches a broken
-download, not a release someone with write access to the repository replaced.
-
-A release that migrated the database and then failed its health check leaves a schema the
-previous binary refuses: carrel stays down and the run reports `failed`. Restore the copy taken
-before the upgrade as "What a rollback needs" says; the timer does not do it by itself.
-
-### What a rollback needs
-
-Release N always reads the data release N-1 wrote. Going back from N to N-1 depends on the
-database:
-
-- **N adds no schema migration:** roll back by binaries alone. Deploy N-1 again, or let a failed
-  health check restore it.
-- **N appends to `schemaMigrations`:** N-1 refuses the newer database. Restoring the
-  pre-migration copy (see [Database schema](#database-schema)) loses every write since the upgrade.
-  The release notes of such a release say so.
-
-### Roll back the running release
-
-On the first exit node, run `carrel upgrade rollback`, which runs
-`python3 /var/lib/carrel/<newest go-upgrade-*>/install-control.py rollback` and stops automatic
-upgrades until a person runs `carrel upgrade apply`. It undoes the upgrade that installed the running release:
-
-- It picks the newest stage whose `release.json` matches the installed one and whose previous
-  release differs. A newer upgrade that failed and put the previous release back is skipped, and so
-  is a deploy of the release that was already running.
-- It puts back the previous binary, units, configuration and node programs, and waits for the
-  previous version's health check.
-- When that upgrade migrated the database, it stops and names `--database`. With `--database`, it
-  first unpacks and checks the database copy taken before the upgrade while carrel still runs. Then
-  it stops carrel and puts the copy in place, and every write since is lost. If that step fails,
-  carrel starts again on the running release.
-- It holds the node's deploy lock, so no deploy or second rollback runs beside it. Running it again
-  goes one more upgrade back.
-- Once the previous version is healthy, it runs the previous release's own node step from the
-  newest kept stage of that release whose `configure-nodes.py` matches its recorded hash.
-  `configure-nodes.py` copies the restored node programs and `release.json` to the other nodes and
-  rewrites `config.json`, carrel restarts and must pass the health check again, and every
-  `carrel-agent` restarts on the restored binary and must reach the control plane, as after a
-  deploy. Without such a stage it says so and leaves the other nodes and the agents at the newer
-  release: deploy the previous release again so every node matches.
-- It leaves `carrel-deployd` in CT 100 and `carrel-fetch` in CT 103 at the newer release. Deploy the
-  previous release again when those must match too.
 
 ## Node agent
 

@@ -1,3 +1,17 @@
 {
-  "operator-handbook#themes": "operate/themes"
+  "operator-handbook#themes": "operate/themes",
+  "operator-handbook#minimal-install": "install/minimal-install",
+  "operator-handbook#1-get-the-release": "install/minimal-install#steps",
+  "operator-handbook#2-write-the-2-files": "install/minimal-install#steps",
+  "operator-handbook#3-name-and-certificate": "install/minimal-install#steps",
+  "operator-handbook#4-install": "install/minimal-install#steps",
+  "operator-handbook#5-reach-it": "install/minimal-install#verify",
+  "operator-handbook#6-connect-an-agent": "use/connect",
+  "operator-handbook#next": "install/minimal-install#related",
+  "operator-handbook#carrel-accounts": "operate/carrel-accounts",
+  "operator-handbook#upgrade-and-rollback": "operate/upgrade",
+  "operator-handbook#order": "operate/upgrade#before-you-begin",
+  "operator-handbook#the-carrel-command-and-automatic-upgrades": "operate/upgrade#let-the-site-upgrade-itself",
+  "operator-handbook#what-a-rollback-needs": "operate/upgrade#roll-back",
+  "operator-handbook#roll-back-the-running-release": "operate/upgrade#roll-back"
 }
