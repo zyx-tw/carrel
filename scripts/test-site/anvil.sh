@@ -7,8 +7,10 @@
 #   vm    VM 900 carrel-t1, installed by the Proxmox auto-installer
 #   site  carrel <tag> on carrel-t1 by the handbook's Minimal install
 #   site  <tag>: also writes /root/testsite/carrel-root.pw (root account)
-#   down  destroy VM $VMID, 900 unless set (the bridge stays)
-#   purge down, then the site's name, CA and directory on anvil too
+#   down  destroy the VM (the bridge stays): needs VMID and NAME set, then
+#         the guest's name typed back, or: down --yes-destroy <name>
+#   purge down, then the site's name, CA and directory on anvil too; never
+#         the shared site's directory
 # A second host, such as a member's private site (#1745), is the same VM
 # phase with other values; its own public address is then VLAN 100's .20:
 #   VMID=901 NAME=carrel-p1 IP=10.99.0.21 CORES=4 MEMORY=12288 DISK=60 anvil.sh vm
@@ -19,11 +21,15 @@
 # and member.py (beside this script, copied to /root/testsite) signs test
 # members in and calls tools as them. The first run is on #1648.
 set -euo pipefail
+# Only a VMID the caller gave may be destroyed, never the default below.
+GIVEN_VMID=${VMID:-}
 VMID=${VMID:-900} NAME=${NAME:-carrel-t1} IP=${IP:-10.99.0.11} PUB=${PUB:-198.18.99.10} DIR=${DIR:-/root/testsite}
 SITE=${SITE:-t}
 NODE=${NAME#carrel-} ORIGIN=carrel.$SITE.carrel.test CA=carrel-test-site${DIR#/root/testsite}
+# ROOT is a prefix for the tests.
+ROOT=${ROOT:-}
 CORES=${CORES:-8} MEMORY=${MEMORY:-32768} DISK=${DISK:-160}
-ISO=/var/lib/vz/template/iso/proxmox-ve_9.3-1.iso AUTO=/var/lib/vz/template/iso/$NAME-auto.iso
+ISO=/var/lib/vz/template/iso/proxmox-ve_9.3-1.iso AUTO=$ROOT/var/lib/vz/template/iso/$NAME-auto.iso
 mkdir -p $DIR; cd $DIR
 
 net() {
@@ -158,15 +164,35 @@ IN
   curl -s -o /dev/null -w 'mcp %{http_code}\n' -X POST https://$ORIGIN/mcp
 }
 
-down() { qm stop $VMID 2>/dev/null || true; qm destroy $VMID --purge 2>/dev/null || true; rm -f $AUTO; }
+# confirm_destroy stops unless the caller named the guest twice: its VMID in
+# the environment, and its name typed back or after --yes-destroy. A purge
+# with no VMID once destroyed VM 900 while another task used it (#1745).
+confirm_destroy() {
+  local name typed
+  [[ -n $GIVEN_VMID ]] || { echo "refused: set VMID to the guest to destroy; there is no default" >&2; exit 2; }
+  name=$(qm config "$VMID" 2>/dev/null | sed -n 's/^name: //p') || true
+  [[ -n $name ]] || { echo "refused: no guest $VMID with a name on this host" >&2; exit 2; }
+  [[ $name == "$NAME" ]] || { echo "refused: guest $VMID is $name, but NAME is $NAME" >&2; exit 2; }
+  echo "This destroys guest $VMID, $name, and its disks. There is no backup."
+  if [[ ${1:-} == --yes-destroy ]]; then
+    typed=${2:-}
+  else
+    read -r -p "Type the guest's name to go on: " typed || typed=
+  fi
+  [[ $typed == "$name" ]] || { echo "refused: \"$typed\" is not $name; nothing was destroyed" >&2; exit 2; }
+}
+
+destroy() { qm stop "$VMID" 2>/dev/null || true; qm destroy "$VMID" --purge; rm -f "$AUTO"; }
+
+down() { confirm_destroy "$@"; destroy; }
 
 purge() {
-  # With no variables this would be the shared site, VM 900.
-  [[ $DIR == /root/testsite-* && $VMID != 900 ]] || { echo "purge is for a site of your own: set VMID, NAME, SITE and DIR"; exit 1; }
-  down
-  sed -i "/ $ORIGIN\$/d" /etc/hosts
-  rm -f /usr/local/share/ca-certificates/$CA.crt; update-ca-certificates --fresh >/dev/null
-  cd /root; rm -rf "${DIR:?}"
+  [[ $DIR != /root/testsite ]] || { echo "refused: $DIR is the shared site's directory; set SITE, NAME and DIR of your own" >&2; exit 2; }
+  confirm_destroy "$@"
+  destroy
+  sed -i "/ $ORIGIN\$/d" "$ROOT/etc/hosts"
+  rm -f "$ROOT/usr/local/share/ca-certificates/$CA.crt"; update-ca-certificates --fresh >/dev/null
+  cd /; rm -rf "${DIR:?}"
 }
 
 "$@"
