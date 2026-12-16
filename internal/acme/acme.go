@@ -77,7 +77,9 @@ func (i Issuer) Obtain(ctx context.Context, domain string) ([]byte, []byte, erro
 	if order, err = client.WaitOrder(ctx, order.URI); err != nil {
 		return nil, nil, fmt.Errorf("order not ready: %w", err)
 	}
-	chain, _, err := client.CreateOrderCert(ctx, order.FinalizeURL, csr, true)
+	// The order carries its own address, so a CA that sends no Location header
+	// on finalize is polled there (RFC 8555 does not ask for the header).
+	chain, _, err := client.CreateCertFromOrder(ctx, order, csr, true)
 	if err != nil {
 		return nil, nil, fmt.Errorf("finalize: %w", err)
 	}
