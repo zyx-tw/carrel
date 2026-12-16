@@ -251,7 +251,7 @@ func appendOriginSite(lines []string, certificates map[string]D, origin string, 
 // appendRoutes adds one named handle per route. The route for which
 // catchAll is true becomes the fallback instead, and the fallback is returned.
 func appendRoutes(lines []string, rs []route, catchAll func(route) bool) ([]string, string) {
-	fallback := "  respond 404"
+	fallback := noRoute("  ")
 	for _, r := range rs {
 		upstream := r.forward()
 		if catchAll(r) {
@@ -342,7 +342,7 @@ func appendGrantSites(lines []string, certificates map[string]D, grants map[stri
 // certificates, issued when a name is first asked for, after carrel's ask
 // endpoint agrees (PLAN 6.10): names one or two labels under the base.
 func appendDelegatedSite(lines []string, g domainGrant, rs []route) []string {
-	fallback := "  respond 404"
+	fallback := noRoute("  ")
 	for _, r := range rs {
 		if r.domain["name"] == g.Name {
 			fallback = r.forward()

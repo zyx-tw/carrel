@@ -109,6 +109,15 @@ func (r route) forward() string {
 	return fmt.Sprintf("  reverse_proxy %s:%d", r.address, r.port)
 }
 
+// noRouteHeader marks the gateway's own 404, for a name it has no route for,
+// so a check from outside does not take it for an answer of the machine (#1786).
+const noRouteHeader = "X-Carrel-No-Route"
+
+// noRoute is the Caddy directives of that 404, each line after indent.
+func noRoute(indent string) string {
+	return indent + "header " + noRouteHeader + " 1\n" + indent + "respond 404"
+}
+
 // gatewayConfig returns the gateway's Caddyfile, hosts file and certificate
 // pairs for the desired state. Each source of the state has its own builder
 // (gateway_sources.go); this only calls them in order and renders the result.
@@ -134,7 +143,7 @@ func gatewayConfig(state D, origin string, originBundle D, bundles []D) (string,
 	// Last, for any other name: Caddy keeps certificates it obtained on
 	// demand after their site is gone, and without this site a request for
 	// such a name gets an empty 200 (#166).
-	lines = append(lines, "https:// {", " respond 404", "}")
+	lines = append(lines, "https:// {", noRoute(" "), "}")
 	return strings.Join(lines, "\n") + "\n", hosts, certificates
 }
 
