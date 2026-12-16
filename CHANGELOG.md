@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.72.0](https://github.com/zyx-tw/carrel/compare/v0.71.0...v0.72.0) (2026-12-16)
+
+
+### Features
+
+* pages for apps, services, keys, requests, activity and every plugin, and a machine's settings ([#1771](https://github.com/zyx-tw/carrel/issues/1771)) ([446d2da](https://github.com/zyx-tw/carrel/commit/446d2daf8ed50b64e6be0cc58c8c0c56de52e371))
+* **web:** a console sidebar with a page for each network resource ([#1767](https://github.com/zyx-tw/carrel/issues/1767)) ([0250757](https://github.com/zyx-tw/carrel/commit/02507577daa77c81b9ff8a23ac960d499e4465c4))
+* **web:** an admin page for each kind of the site's things ([#1772](https://github.com/zyx-tw/carrel/issues/1772)) ([53f6547](https://github.com/zyx-tw/carrel/commit/53f6547bcaddee1d2d87f20df6d874ae0502a7ad))
+* **web:** charts of a machine's last hour and a usage table for admins ([#1774](https://github.com/zyx-tw/carrel/issues/1774)) ([fb7e815](https://github.com/zyx-tw/carrel/commit/fb7e815dd106184dcbb8e541386f2610ae1a1c2f))
+
 ## [0.71.0](https://github.com/zyx-tw/carrel/compare/v0.70.0...v0.71.0) (2026-12-16)
 
 
