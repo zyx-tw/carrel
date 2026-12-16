@@ -25,7 +25,8 @@ uv run pytest -q
 python3 -m compileall -q scripts
 ```
 
-A push to `main` also runs `go test -race ./...`. The `alint` check runs the house rules on the
+CI also race-checks `internal/carrel`, in shards (`scripts/race-shard.sh`). A push to `main` race-checks
+the other packages, and skips the checks its pull request passed on the same files. The `alint` check runs the house rules on the
 diff.
 
 ## Pull requests
