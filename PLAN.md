@@ -2531,6 +2531,18 @@ A failed operation is logged at INFO only when the member can fix it: the codes 
 `not_found`, `forbidden`, `quota_exceeded` and `conflict`. `capacity_exhausted` and
 `guest_not_ready` are WARN. Everything else is ERROR: any other code, an error that is not a
 refusal, and any refusal whose `recovery` is `retry_infrastructure` or `contact_administrator`.
+A refusal that says where the tool does work (`recovery` `use_another_site` or `use_issuer`) is
+INFO too, and a call's span is an error only when the same rule says ERROR. A caller who leaves
+before a read is done gets `cancelled`, at INFO: nothing broke.
+
+Every answer has an id (#1753): 32 hex digits, in the `X-Request-Id` header, and as `error_id` in
+every error. It is the trace id of the call's span and log records, and it is in the audit row of
+a failed call. An operation's error id is the operation's own id. The control plane keeps each
+failed call for 30 days, up to 2,000: tool, tenant, code, message and, for a bug, the whole stack,
+never the arguments. `error_get` and the Errors section of the admin page read all of it from the
+id a member quotes. A bug's stack and error text also leave with the log record: they name code,
+not tenants' data.
+
 The sender never blocks the control plane: a full queue drops records, one message leaves at most
 20 times a minute, and its own failures stay on stderr. B09 sends to the sensorium instance its
 alerting service reads.
@@ -2688,7 +2700,8 @@ Built before this list: `operation_list` (#1520). An unfinished operation is alw
 so an agent in a new conversation finds the work an earlier one left running.
 
 Orders 1, 3 and 4 change what leaves the control plane. They keep the rule of 9.1: tool names,
-tenant numbers, codes and durations leave; arguments, results and machine insides do not.
+tenant numbers, codes, durations and a bug's stack leave; arguments, results and machine insides
+do not.
 
 ## 10. Maintenance
 

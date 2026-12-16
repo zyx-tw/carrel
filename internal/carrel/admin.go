@@ -12,6 +12,10 @@ import (
 func (e *Execution) Admin(tool string, a, w D) D {
 	dry := boolean(a["dry_run"])
 	switch tool {
+	case "error_get":
+		return e.errorGet(str(a["error_id"]))
+	case "error_list":
+		return e.errorList(!boolean(a["all"]))
 	case "tenant_list", "usage_get":
 		out := []D{}
 		grace := map[int]D{}

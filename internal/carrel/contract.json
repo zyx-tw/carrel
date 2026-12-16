@@ -3150,6 +3150,50 @@
       }
     },
     {
+      "name": "error_get",
+      "description": "Admin: what the site kept under an error id a member quotes: the failed call (tool, tenant, code, message), the stack when it was a bug, its audit rows and the operation of that id. The id is also the trace id of the span and log records in telemetry. Kept for 30 days.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "error_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "description": "error_id of an error, the X-Request-Id header of an answer, or an operation's id."
+          }
+        },
+        "required": [
+          "error_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "error_list",
+      "description": "Admin: the latest 50 failures that are the site's fault, newest first, each with its error id; all true adds the refusals a caller can fix. error_get has the stack.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "all": {
+            "type": "boolean",
+            "default": false,
+            "description": "Refusals too, such as invalid, not_found and quota_exceeded."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "tenant_list",
       "description": "Admin: list tenant registrations with what each uses. The limit is default_limit except for what own_limit names. detail=full adds the subject and the whole quota of each.",
       "inputSchema": {
@@ -7258,6 +7302,8 @@
     "tenant_suspend",
     "tenant_resume",
     "usage_get",
+    "error_get",
+    "error_list",
     "source_create",
     "machine_import",
     "zone_create",
@@ -7653,6 +7699,8 @@
       "tenant_suspend",
       "tenant_resume",
       "usage_get",
+      "error_get",
+      "error_list",
       "source_create",
       "machine_import",
       "machine_import",

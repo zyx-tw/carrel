@@ -348,11 +348,13 @@ func (o *Operations) apply(id string) {
 		o.later(id, num(op["ready_at"]))
 		return
 	}
-	e := o.p.execution(o.p.ctx)
+	// An operation's failure is quoted by the operation's own id.
+	ctx, _ := withTrace(o.p.ctx, id)
+	e := o.p.execution(ctx)
 	e.Op = op
 	var result D
 	complete := false
-	err := attemptLogged("operation", func() {
+	err := attemptTraced(ctx, "operation", func() {
 		// Stored as running, the job was cut off by a restart, perhaps inside
 		// its tool: what it wrote is unknown, so it can no longer be cancelled.
 		if op["state"] == "running" {
@@ -431,7 +433,7 @@ func (o *Operations) apply(id string) {
 	o.p.wg.Add(1)
 	go func() {
 		defer o.p.wg.Done()
-		problem := attemptLogged("operation_ready", func() {
+		problem := attemptTraced(ctx, "operation_ready", func() {
 			t := e.S.TenantN(integer(op["tenant_n"]))
 			machines := filter(e.S.Objects("machines", integer(t["n"])), func(m D) bool { return m["operation_id"] == id })
 			// Existing machines with attached NICs and snapshot restores also need readiness.
@@ -475,7 +477,7 @@ func (o *Operations) apply(id string) {
 			return
 		}
 		if problem == nil {
-			problem = attemptLogged("operation_finish", func() {
+			problem = attemptTraced(ctx, "operation_finish", func() {
 				t := e.S.TenantN(integer(op["tenant_n"]))
 				result = merge(result, e.runFinish(t))
 				if pub := obj(result["machine"]); pub["name"] != nil && op["tool"] != "machine_freeze" && op["tool"] != "machine_thaw" {
@@ -571,6 +573,9 @@ func (o *Operations) handleError(e *Execution, err any) {
 	if op["tool"] == "machine_freeze" && !pendingFreezeRun(op, "freeze_run") {
 		e.Transaction(func(tx *Execution) { tx.releaseFrozen(str(op["id"])) })
 	}
+	failure := obj(op["error"])
+	op["error"] = merge(failure, D{"error_id": op["id"]})
+	o.p.recordError(str(op["id"]), D{"tool": op["tool"], "actor": obj(op["who"])["sub"], "tenant_n": op["tenant_n"], "code": failure["code"], "message": failure["message"], "fault": failureLevel(err) >= slog.LevelError}, traceOf(e.Ctx).taken())
 	slog.Log(context.Background(), failureLevel(err), "operation_failed", "operation", op["id"], "tool", op["tool"], "code", obj(op["error"])["code"], "error_type", fmt.Sprintf("%T", err))
 	if op["tool"] == "deployment_apply" && textAt(obj(op["args"]), "on_failure", "rollback") == "rollback" {
 		op["state"] = "cleaning_up"
@@ -598,6 +603,11 @@ func failureLevel(err any) slog.Level {
 	case "invalid", "not_found", "forbidden", "quota_exceeded", "conflict":
 		return slog.LevelInfo
 	case "unsupported":
+		// A tool for another kind of site, such as org_list away from the main
+		// site: the answer says where it works.
+		if contains([]string{"use_another_site", "use_issuer"}, failure["recovery"]) {
+			return slog.LevelInfo
+		}
 		// A site with no DNS provider or no gateway chose so. Any other missing
 		// feature may be a fault, a freeze token that lost a privilege
 		// for one, and stays an error.

@@ -65,7 +65,11 @@ var pemBlock = regexp.MustCompile(`-----BEGIN ([A-Z ]+)-----[^-]+-----END [A-Z ]
 // A reconcile's revision digests a state that holds real times.
 var revision = regexp.MustCompile(`"revision":"[0-9a-f]{64}"`)
 
+// An error id is new on every run.
+var errorIDs = regexp.MustCompile(`,\\?"error_id\\?":\\?"[0-9a-f]{32}\\?"|\\?"error_id\\?":\\?"[0-9a-f]{32}\\?",?`)
+
 func normalize(b []byte) string {
+	b = errorIDs.ReplaceAll(b, nil)
 	s := pemBlock.ReplaceAllString(string(b), "<pem $1>")
 	s = revision.ReplaceAllString(s, `"revision":"<digest>"`)
 	s = epoch.ReplaceAllStringFunc(s, func(m string) string {
@@ -620,6 +624,8 @@ func goldenScenario(g *goldenRun) {
 	call("operations", "operation_get", D{}, alice)
 
 	call("audit", "audit_list", D{}, alice)
+	call("errors", "error_list", D{}, admin)
+	call("errors", "error_get", D{"error_id": strings.Repeat("0", 32)}, admin)
 	call("keys", "ssh_key_delete", D{"ssh_key_id": added["id"]}, alice)
 	// Freeze and thaw (issue #190).
 	call("freeze", "machine_freeze", D{"machine": "box", "confirm": "box"}, alice)

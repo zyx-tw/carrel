@@ -81,7 +81,7 @@ func NewApp(p *Platform, verifier IdentityVerifier) *App {
 	a.orgRoutes(mux)
 	a.orgCheckRoute(mux)
 	a.pluginRoutes(mux)
-	a.handler = chain(mux, a.networkGate(origin), originCheck(origin), a.oauthRateLimit, limitBody)
+	a.handler = chain(mux, a.traced, a.networkGate(origin), originCheck(origin), a.oauthRateLimit, limitBody)
 	return a
 }
 
@@ -357,8 +357,15 @@ func clientIP(r *http.Request, proxy string) string {
 }
 func (a *App) Call(ctx context.Context, name string, args, who D) D {
 	start := time.Now()
+	if traceOf(ctx) == nil {
+		ctx, _ = withTrace(ctx, newErrorID())
+	}
 	result := a.call(ctx, name, args, who)
-	a.span(name, args, who, start, result)
+	tool, tenant := a.labels(name, args, who)
+	if !boolean(result["ok"]) {
+		result = a.Platform.callFailed(ctx, tool, tenant, who, result)
+	}
+	a.span(errorID(ctx), tool, tenant, start, result)
 	return result
 }
 
@@ -381,13 +388,9 @@ func (a *App) call(ctx context.Context, name string, args, who D) D {
 	return memberResponse(name, args, a.Platform.Execute(ctx, name, without(args, "detail"), who))
 }
 
-// span reports the call to telemetry: the tool, the caller's tenant number
-// when one can be named, and "ok" or the error code.
-func (a *App) span(tool string, args, who D, start time.Time, result D) {
-	t := a.Platform.Telemetry
-	if t == nil {
-		return
-	}
+// labels are the names a call is counted under: its tool, and the caller's
+// tenant number when one can be named, or 0.
+func (a *App) labels(tool string, args, who D) (string, int) {
 	// A name nobody registered is caller input: one label, not one per guess.
 	// A plugin tool a node listed before keeps its name while no node reports
 	// it: its "unavailable" is the platform's fault, and the name says which
@@ -399,6 +402,18 @@ func (a *App) span(tool string, args, who D, start time.Time, result D) {
 			tool = "unknown"
 		}
 	}
+	tenant := 0
+	_ = attempt(func() { tenant = integer(a.Platform.execution(a.Platform.ctx).Tenant(who, str(args["tenant"]))["n"]) })
+	return tool, tenant
+}
+
+// span reports the call to telemetry: the tool, the tenant and "ok" or the
+// error code, on the trace the error id names.
+func (a *App) span(id, tool string, tenant int, start time.Time, result D) {
+	t := a.Platform.Telemetry
+	if t == nil {
+		return
+	}
 	outcome := "ok"
 	if !boolean(result["ok"]) {
 		outcome = str(obj(result["error"])["code"])
@@ -406,14 +421,12 @@ func (a *App) span(tool string, args, who D, start time.Time, result D) {
 			outcome = "unknown"
 		}
 	}
-	tenant := 0
-	_ = attempt(func() { tenant = integer(a.Platform.execution(a.Platform.ctx).Tenant(who, str(args["tenant"]))["n"]) })
 	var extra []string
 	if tool == "skill_get" && outcome == "ok" {
 		sk := obj(result["skill"])
 		extra = []string{"skill", str(sk["name"]), "skill_version", str(sk["version"])}
 	}
-	t.Span(tool, tenant, start, outcome, extra...)
+	t.Span(id, tool, tenant, start, outcome, isFault(result), extra...)
 }
 func (p *Platform) Start() {
 	// Before anything that can reach a private site (#1237).
@@ -487,6 +500,7 @@ func (p *Platform) Start() {
 				}
 				e.S.PurgeOAuth()
 				e.S.PruneOperations()
+				e.S.PruneErrors()
 			})
 			p.writer.Unlock()
 			if err != nil {
