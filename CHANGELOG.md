@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.73.3](https://github.com/zyx-tw/carrel/compare/v0.73.2...v0.73.3) (2026-12-16)
+
+
+### Bug fixes
+
+* **accounts:** let a revoked account back in with its password ([#1803](https://github.com/zyx-tw/carrel/issues/1803)) ([3192cc8](https://github.com/zyx-tw/carrel/commit/3192cc8a6db379ab2eb4378fb67cb9a7be2d0871))
+* **accounts:** let carrel tool on the host share the root account's tenant ([#1806](https://github.com/zyx-tw/carrel/issues/1806)) ([204d565](https://github.com/zyx-tw/carrel/commit/204d565c3d400e404f9b7f5e54b332a9ab422bf0)), closes [#1792](https://github.com/zyx-tw/carrel/issues/1792)
+* **acme:** get a certificate from a CA that sends no Location header on finalize ([#1796](https://github.com/zyx-tw/carrel/issues/1796)) ([52bec96](https://github.com/zyx-tw/carrel/commit/52bec96e7ea861ec2afbee1612c1c33356e5d3d3))
+* **docs:** error codes, the site file, network problems, node agents, sign-in and telemetry ([#1798](https://github.com/zyx-tw/carrel/issues/1798)) ([67dc43d](https://github.com/zyx-tw/carrel/commit/67dc43d9a119d685e56fbb24ec1045d32b43a91d))
+* **docs:** give features, plugins, image import, the control plane backup and service keys their own pages ([#1797](https://github.com/zyx-tw/carrel/issues/1797)) ([a5af616](https://github.com/zyx-tw/carrel/commit/a5af616c2b26d10a1472f011bd0ceddffe4b1797))
+* **domains:** do not take the gateway's own 404 for an answer of the machine ([#1801](https://github.com/zyx-tw/carrel/issues/1801)) ([9facaed](https://github.com/zyx-tw/carrel/commit/9facaed4db0c2ade71dc5417d97c137b9df990a9))
+* **plugins:** ask before the shutdown whether a plugin refuses, and pass on why ([#1805](https://github.com/zyx-tw/carrel/issues/1805)) ([8a100cc](https://github.com/zyx-tw/carrel/commit/8a100ccbea303f24aeaa44f31c332838ddbd168d))
+
 ## [0.73.2](https://github.com/zyx-tw/carrel/compare/v0.73.1...v0.73.2) (2026-12-16)
 
 
