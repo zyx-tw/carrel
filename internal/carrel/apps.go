@@ -196,7 +196,7 @@ func (e *Execution) AppTool(tool string, a, t D) D {
 		if !dry {
 			app["pending"] = target
 			e.Put("apps", app["id"], n, app)
-			r["state"], r["error"], r["log"] = "pending", nil, nil
+			r["state"], r["error"], r["log"], r["cuts"] = "pending", nil, nil, nil
 			e.Put("releases", r["id"], n, r)
 		}
 		return D{"dry_run": dry, "quota_after": e.Quota(t, ""), "release": publicRelease(r), "state": "pending"}
@@ -523,11 +523,65 @@ func (p *Platform) touchAgent(app D) {
 	p.Store.Put("apps", current["id"], integer(current["tenant_n"]), current)
 }
 
+// maxCutDeploys is how often a deploy may be cut short before its release
+// fails: a release that takes the machine down must not be tried forever.
+const maxCutDeploys = 3
+
+// settleDeploys ends every deploy of the app whose result never came. The
+// agent deploys and polls in one loop, so a release still "deploying" when
+// the agent polls was cut short: the agent or its machine stopped. The last
+// one the agent began is offered again. Any other fails, because deploying
+// it now could replace a newer release.
+func (p *Platform) settleDeploys(ctx context.Context, app D) {
+	p.writer.Lock()
+	defer p.writer.Unlock()
+	e := p.execution(ctx)
+	app = p.Store.Get("apps", str(app["id"]))
+	if app == nil {
+		return
+	}
+	cut := filter(e.Releases(app), func(r D) bool { return r["state"] == "deploying" })
+	if len(cut) == 0 {
+		return
+	}
+	n := integer(app["tenant_n"])
+	last := app["deploying"]
+	app["deploying"] = nil
+	for _, r := range cut {
+		cuts := integer(r["cuts"]) + 1
+		r["cuts"] = cuts
+		switch {
+		case r["id"] != last:
+			r["state"], r["error"] = "failed", "the deploy was cut short and its result is unknown"
+		case str(app["pending"]) != "" && app["pending"] != r["id"]:
+			r["state"], r["error"] = "failed", "the deploy was cut short and a newer one was asked for"
+		case cuts >= maxCutDeploys:
+			r["state"], r["error"] = "failed", fmt.Sprintf("the deploy was cut short %d times: carrel-deployd or the machine stopped during it", cuts)
+		default:
+			r["state"], app["pending"] = "pending", r["id"]
+		}
+	}
+	e.Transaction(func(tx *Execution) {
+		tx.S.Put("apps", app["id"], n, app)
+		for _, r := range cut {
+			tx.S.Put("releases", r["id"], n, r)
+			if r["state"] == "failed" {
+				tx.emit(n, "app.release.failed", D{"app": app["name"], "release": r["id"], "sha": r["sha"], "error": r["error"], "rolled_back": false})
+			}
+		}
+	})
+	p.events.notify()
+	for _, r := range cut {
+		e.S.Log("agent:"+str(app["id"]), n, "app_deploy_cut", D{"app": app["name"], "release": r["id"], "state": r["state"]}, "ok")
+	}
+}
+
 // AgentNext long-polls for a pending release. It returns nil when none
 // arrives within the wait.
 func (p *Platform) AgentNext(ctx context.Context, token string) D {
 	app := p.agentApp(token)
 	p.touchAgent(app)
+	p.settleDeploys(ctx, app)
 	deadline := time.Now().Add(appAgentWait)
 	for {
 		app = p.Store.Get("apps", str(app["id"]))
@@ -545,7 +599,7 @@ func (p *Platform) AgentNext(ctx context.Context, token string) D {
 		if id := str(app["pending"]); id != "" {
 			r := p.Store.Get("releases", id)
 			if r != nil {
-				return D{"release": D{"id": r["id"], "sha": r["sha"], "sha256": r["sha256"], "size": r["size"], "url": p.appOrigin() + "/apps/v1/agent/releases/" + id}}
+				return D{"release": D{"id": r["id"], "sha": r["sha"], "sha256": r["sha256"], "size": r["size"], "url": p.appOrigin() + "/apps/v1/agent/releases/" + id, "previous": app["current"]}}
 			}
 		}
 		// app_logs_get requests ride on the same poll (app_logs.go).
@@ -591,6 +645,15 @@ func (p *Platform) AgentReport(ctx context.Context, token string, body D) D {
 	previous := r["state"]
 	r["state"] = state
 	app["agent_seen_at"] = now()
+	// The deploy settleDeploys offers again when no result follows.
+	if state == "deploying" {
+		app["deploying"] = id
+	} else {
+		r["cuts"] = nil
+		if app["deploying"] == id {
+			app["deploying"] = nil
+		}
+	}
 	switch state {
 	case "deploying":
 		if app["pending"] == id {

@@ -49,6 +49,8 @@ type release struct {
 	SHA    string `json:"sha"`
 	SHA256 string `json:"sha256"`
 	URL    string `json:"url"`
+	// Previous is the release carrel last saw live.
+	Previous string `json:"previous"`
 }
 
 type agent struct {
@@ -248,7 +250,7 @@ func (a *agent) deploy(ctx context.Context, r release) {
 		return
 	}
 	current := filepath.Join(a.root, "current")
-	previous, _ := os.Readlink(current)
+	previous := a.previous(r)
 	// From the switch until the unit runs the new release, current and the
 	// running process disagree: app_logs_get records no invocation then.
 	a.inv.deploying.Lock()
@@ -259,6 +261,12 @@ func (a *agent) deploy(ctx context.Context, r release) {
 		return
 	}
 	if err := a.restartAndCheck(ctx); err != nil {
+		if ctx.Err() != nil {
+			// The agent is stopping: the release did not fail. carrel offers
+			// it again when the agent is back.
+			slog.Info("deploy_cut_short", "release", r.ID)
+			return
+		}
 		log := a.journal()
 		message := err.Error()
 		if previous != "" && swap(current, previous) == nil {
@@ -277,6 +285,26 @@ func (a *agent) deploy(ctx context.Context, r release) {
 	a.report(ctx, r.ID, "live", "", "")
 	a.prune(dir, previous)
 	slog.Info("deploy_live", "release", r.ID)
+}
+
+// previous is the release directory to go back to when r does not come up:
+// the one current points at. After a deploy that was cut short, current
+// points at r itself already; then it is the release carrel last saw live,
+// when this agent still has it whole.
+func (a *agent) previous(r release) string {
+	dir := filepath.Join(a.root, "releases", r.ID)
+	target, _ := os.Readlink(filepath.Join(a.root, "current"))
+	if target != dir || r.Previous == "" || r.Previous == r.ID {
+		return target
+	}
+	last := filepath.Join(a.root, "releases", filepath.Base(r.Previous))
+	if _, err := os.Stat(filepath.Join(a.state, filepath.Base(r.Previous))); err != nil {
+		return target
+	}
+	if info, err := os.Lstat(last); err != nil || !info.IsDir() {
+		return target
+	}
+	return last
 }
 
 // fetch downloads and unpacks a release. A release this agent finished
@@ -551,7 +579,7 @@ func (a *agent) restartAndCheck(ctx context.Context) error {
 	client := &http.Client{Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	deadline := time.Now().Add(a.health)
 	last := "no answer"
-	for time.Now().Before(deadline) {
+	for time.Now().Before(deadline) && ctx.Err() == nil {
 		if exec.CommandContext(ctx, "systemctl", "is-failed", "--quiet", a.unit()).Run() == nil {
 			return errors.New("app process failed")
 		}
