@@ -2060,8 +2060,8 @@ vGPU, not decided) is a node op and a quota dimension added later (section 11.2)
 
 A private site joins through a WireGuard gateway to a lab site, and the lab site treats its traffic
 as external. Its public entry either goes through the lab site's address, which needs an admin's
-approval and can be revoked at the lab gateway, or through the owner's own address, which carrel
-only records. A lab name such as `*.winlab.tw` always needs approval.
+approval and can be revoked at the lab gateway, or through the owner's own address, which the
+owner opens without the lab (8.4.1). A lab name such as `*.winlab.tw` always needs approval.
 
 That gateway carries tenant traffic. The site agent does not need it: it reaches the control plane
 over public HTTPS and pairs with a single-use token, so a site pairs before any tunnel exists
@@ -2134,7 +2134,7 @@ Decided 2026-12-09 (Loki), replacing "lab sites share a stretched `10.200.N.0/24
 | Addresses | `10.<site>.<tenant>.0/24` | the same |
 | Trust | untrusted: the owner has root | trusted like B09 |
 | Who places machines | the owner's personal tenant | any tenant the site's access rule allows |
-| Public ports and names | an admin approves each, or the owner's own address | through the first lab site's address, like B09's own machines |
+| Public ports and names | an admin approves each, or the owner's own address and domain (8.4.1) | through the first lab site's address, like B09's own machines |
 
 Why: a second cluster in another room or building reaches B09 only by routing, so a stretched
 EVPN needs a routed underlay, BGP between clusters and an MTU plan first; the star already runs
@@ -2217,11 +2217,8 @@ of #567 was settled on 2026-11-30:
   octet back, so the pool is spent per member and not per pairing. A second site for one member
   gets the request the refusal already names. Ending a pairing says what happens to the machine
   records and the quota they held.
-- **Organization's own entry** (a direction, not built). A private site can run its own gateway
-  for a name the organization holds. The organization adds one wildcard DNS record that points at
-  the site's own address, and the gateway gets each certificate by HTTP validation when a name is
-  first used, as the lab gateway does for a delegated name. No DNS token leaves the organization.
-  carrel records the entry, as it records the organization's own address today.
+- **Organization's own entry** (designed 2026-12-16, issue #1745; not built). A private site serves
+  ports and names on an address and a domain of its own: 8.4.1.
 - **Federation** (a direction; shape decided by Loki 2026-12-05). Each organization that installs
   carrel alone (#570) has a control plane of its own: WinLab is one, and another lab can be the
   next. They meet at a main site, `carrel.zyx.tw` (decided by Loki 2026-12-05), which holds no
@@ -2252,6 +2249,119 @@ of #567 was settled on 2026-11-30:
 A call without `site` is filled in while the tenant can use exactly 1 site. Once it can use 2 or
 more, such a call is refused and the error lists the sites the tenant can use with their access
 rules. A result always names the site that was used (issue #217, decided 2026-11-11).
+
+#### 8.4.1 A private site's own address and domain (issue #1745)
+
+Designed 2026-12-16, not built. The owner of a private site publishes ports and HTTPS names on a
+public IPv4 address of the site's own. The site's node does all of it. The lab approves nothing,
+carries none of the traffic, writes no DNS record and holds no certificate or key for it.
+
+**Who decides.** The owner has root on the node and is the only tenant there, so the owner is the
+authority for the address. Consent is 1 line in the node's site file, which no op can write:
+
+```json
+"own_address": {"address": "<the site's public IPv4>"}
+```
+
+The node must already hold that address on its uplink. Carrel adds no address, route or gateway:
+the owner sets up the host's network, and the uplink's gateway serves the address. The node
+reports the address it read. The control plane never chooses one, and the node refuses a state
+that names another. `port_create` and `domain_create` from the owner's tenant then take effect
+with no request. A lab zone has no `own_address`: its entry is the lab's (#1648).
+
+**Proof of the address.** The control plane makes a random 256 bit token for each site and
+address and sends it to the site over the agent's channel. The node answers
+`http://<address>/.well-known/carrel/site/<token>` with the SHA-256 of the token and the address,
+so a server that echoes its path proves nothing. The control plane fetches that URL: port 80 only,
+no redirect followed, a small answer, a short timeout. It dials only a global IPv4 address that is
+not one of the lab's. Until it reads the right answer, the address is
+`unverified` and nothing is published there. It asks again every hour. A failed check later shows
+as `unreachable` and stops new publications, but removes none: the owner's line may be down, and
+the node keeps serving. A changed address starts over.
+
+**Ports.** `port_create` with `address` set to the site's own verified address, `public_port`,
+`machine`, `port` and `proto` publishes the port. The node DNATs it to the machine and keeps the
+client's address. With any other address, `port_create` only records the entry, as before. The
+node's own ports are never given away, since the address is often the one the host is managed on:
+22, 25, 53, 80, 111, 443, 3128, 8006, 8444, 31300 and the migration ports 60000 to 60050. The
+control plane refuses them and so does the node. Own ports count in no quota; a tenant keeps
+at most 64.
+
+**Names.** `domain_create` with `name`, `address`, `machine` and `target_port` publishes
+`https://<name>` at the site. There is no zone to add and no DNS token to hand over:
+
+1. The owner proves the domain once, with a TXT record `_carrel-owner.<domain>` whose value is
+   `carrel-tenant=<slug>` (the record of 6.10). It covers the domain and every name under it.
+2. The owner points the name, or a wildcard, at the site's address with an A record.
+3. The control plane looks both up in public DNS before it publishes, so a wrong record is a
+   clear refusal and not a failed certificate order.
+
+A name in a zone carrel manages, or on the control plane's own host, is refused: those go through
+the lab. Names are exact; a wildcard name is left for later.
+
+**The site's gateway** is `carrel-entry`, a small program in the release archive beside
+`carrel-agent`. It listens on 80 and 443 of the own address, ends TLS, and proxies a name to its
+machine from the tenant's gateway address. It orders each certificate itself, validated on its own
+port 80 or 443 (HTTP-01 or TLS-ALPN-01), for the names in its file only. Its account and keys stay on the node. It runs as an
+unprivileged user with the one capability to bind low ports. A site that declares no address runs
+no `carrel-entry` and has no rule for one.
+
+**Isolation.** The node's rules live in a table of their own, `carrel_own`, made only from the
+declared publications. The target must be a machine of the owner's on this site, in the tenant's
+`10.O.N.0/24`. The guest firewall admits the published port, as for a lab port, and a name's port
+from the tenant's gateway only. No lab node gets a rule, a route or a peer for any of it.
+`carrel_site` at the exit node is unchanged, so a published guest reaches what it reached before:
+its owner's lab `/24`, under `network_access`, and nothing else in the lab.
+
+**Revoking and failure.**
+
+| Event | What happens |
+|---|---|
+| `site_revoke` | The control plane drops the site's own entries at once. The agent's next poll, with its own certificate, is answered `site_revoked`, and the node then clears the rules, the names and `carrel-entry` itself: within a minute when the node is online, else when its agent returns. |
+| Owner suspended | The next state has no own entry. |
+| Machine deleted | Its own ports and names go with it. |
+| Control plane down | The node keeps serving and renewing certificates. An unknown site or a failed call clears nothing; only `site_revoked` does. |
+| Node restarts | `carrel_own` and `carrel-entry` come back at boot without the control plane. |
+| `own_address` removed from the site file | The next reconcile drops the entry on the node. |
+
+The owner has root, so a revoke is a request to the node, not a lock: an owner can always forward
+ports by hand on their own machine and address. What the lab guarantees is that no lab address,
+name or certificate is involved.
+
+**Threat model.**
+
+| Threat | Answer | What is left |
+|---|---|---|
+| A site declares an address that is not its own | The proof must answer at that address. Nothing is published, shown as an endpoint or accepted for a name before it. Lab addresses, the NetBox pool and non-global ranges are refused before any dial. | Someone who can take an address on its own network segment passes. That is the network's fault to fix; no lab traffic follows it. |
+| The check is used to probe other hosts | 1 fixed port and path, at most 1 try a minute for a site, no redirect followed. The answer tells only verified or not. | The owner learns whether a host serves a token it could not know. |
+| A member publishes a name that belongs to someone else | TXT record with the tenant's slug, and the name must resolve to the site's address. The public CA checks again. | None at the lab: the name never reaches the lab gateway. |
+| A second member uses the first one's address or domain | Both are tied to the tenant that owns the site. Another tenant's call is refused, and another site cannot answer the token. | None. |
+| A domain changes hands | DNS points elsewhere, so no traffic and no renewal follow. | A stale record until `domain_delete`. |
+| Abuse reports reach the lab | Own entries use no lab address, and names under the lab's zones are refused there. The audit log keeps who published what, where and when. | A site may also hold an approved lab port or name. Those stay the lab's to revoke. |
+| The control plane is taken over | It can publish only the owner's machines on this site, on the declared address, never a host port. | It can open a machine to the internet. The owner's limits file (above) is the fix, not built. |
+| A published guest is broken into | Same reach as any guest of that tenant. | It can reach the owner's lab machines that allow the tenant; use `restricted` there. |
+| `carrel-entry` is attacked | Unprivileged, no access to the agent's key or certificate, no shell, a read-only system. | Its own certificates' keys. |
+
+**What stays with the lab.** Names under `winlab.tw` and every managed zone, ports of the lab's
+address, the jump host and the tunnel. They keep the approval of 6.10 and the path over the star.
+
+**Worst case and way back.** The worst case is a rule that takes a host port and locks the owner
+out of SSH or the Proxmox page. Both sides refuse those ports, and a test covers each. On the
+node, `nft delete table ip carrel_own` and `systemctl disable --now carrel-own carrel-entry` undo
+everything, from the console if needed. An older `node-agent.py` ignores the new state, and an
+older control plane sends none. Nothing changes on a lab node.
+
+**Acceptance**, on the nested test site with a second nested Proxmox VE host as the private site:
+
+| Group | Checks |
+|---|---|
+| One way | internet to the port and the name, with a valid certificate; the guest sees the client's address on the port |
+| Both ways | guest to the internet; guest and the owner's lab machine to each other; guest to its own public name |
+| Isolation | an undeclared port, the host's 22 and 8006, another tenant's call, another tenant's lab machine, a lab name on the own address, an address the site does not hold |
+| Recovery | node restart, control plane stopped, revoke with the node online and offline |
+
+**Left out.** An address on a router in front of the node (record only, as before), a site of more
+than 1 node, wildcard names, IPv6 and lab zones.
 
 ### 8.5 Core and optional features
 
