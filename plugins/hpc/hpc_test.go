@@ -11,7 +11,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -165,11 +168,36 @@ func newNode(t *testing.T, f *fakeS3, url string) *rig {
 		Poll: 50 * time.Millisecond, Measure: 50 * time.Millisecond}
 	s := NewServer(t.TempDir(), cfg)
 	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
+	// Both write in the directories above, which are removed after this.
+	t.Cleanup(func() {
+		cancel()
+		s.running.Wait()
+		waitFakeJobs(t, host)
+	})
 	if err := s.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
 	return &rig{s: s, s3: f, ctx: ctx, url: url}
+}
+
+// waitFakeJobs waits until the fake cluster's background jobs have ended:
+// they outlive the plugin, as real ones do.
+func waitFakeJobs(t *testing.T, host *Local) {
+	t.Helper()
+	states, _ := filepath.Glob(filepath.Join(host.Dir, ".slurm", "*", "state"))
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		running := slices.ContainsFunc(states, func(p string) bool {
+			b, _ := os.ReadFile(p)
+			return len(b) == 0 || string(b) == "RUNNING\n"
+		})
+		if !running {
+			return
+		}
+		if time.Now().After(end) {
+			t.Error("a fake job still runs at the end of the test")
+			return
+		}
+	}
 }
 
 // run starts an operation and waits until it is done.
