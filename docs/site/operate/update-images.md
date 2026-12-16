@@ -50,8 +50,7 @@ Each release has the image `debian-13-minimal`.
 ## Make images with development tools
 
 `debian-13` and `ubuntu-24.04` have compilers, Git, Node.js and Docker only when you prepare them. Without that, a
-machine from them is the plain system of its vendor
-([#1823](https://github.com/zyx-tw/carrel/issues/1823)).
+machine from them is the plain system of its vendor, and `catalog_get` says `vendor` for the image.
 
 1. On a computer with Docker and `/dev/kvm`, not on a node, go to a checkout of the repository. Download the image of the
    vendor to a new directory, and check it against the checksums of the vendor:
@@ -81,7 +80,8 @@ machine from them is the plain system of its vendor
 
 ## Verify
 
-`qm list` on the node shows the new template. Make a machine, and look at its tools:
+`qm list` on the node shows the new template. Within a minute, `catalog_get` says `development` for an image with
+development tools. Make a machine, and look at its tools:
 
 > Make a machine called try1 with the image debian-13 on Carrel, and show me the versions of node, git and docker on it.
 

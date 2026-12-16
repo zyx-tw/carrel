@@ -108,7 +108,7 @@ func (e *Execution) Dispatch(tool string, a, w D) (D, any) {
 	}
 	switch tool {
 	case "catalog_get":
-		return D{"service": merge(D{"name": "carrel"}, Build()), "images": Contract["images"], "vm_environment": e.P.Config.VMEnvironment, "sizes": Contract["sizes"], "units": Units, "capabilities": e.capabilities(), "sites": e.catalogSites(e.catalogTenant(w, a)), "control_plane": e.P.controlPlane(), "machine_kinds": D{"vm": "Supports packages, runcmd, health_checks and nested virtualization; use for Docker, Mininet and databases.", "ct": "Lightweight container; packages, runcmd, health_checks and nested virtualization are unsupported. Configure applications over SSH after creation."}}, nil
+		return D{"service": merge(D{"name": "carrel"}, Build()), "images": e.catalogImages(), "vm_environment": e.P.Config.VMEnvironment, "sizes": Contract["sizes"], "units": Units, "capabilities": e.capabilities(), "sites": e.catalogSites(e.catalogTenant(w, a)), "control_plane": e.P.controlPlane(), "machine_kinds": D{"vm": "Supports packages, runcmd, health_checks and nested virtualization; use for Docker, Mininet and databases.", "ct": "Lightweight container; packages, runcmd, health_checks and nested virtualization are unsupported. Configure applications over SSH after creation."}}, nil
 	case "capacity_get":
 		if str(a["site"]) != "" {
 			return D{"capacity": e.Capacity(nil, true, e.siteFor(nil, a))}, nil
@@ -360,7 +360,7 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 		}
 		e.recordSite(at)
 		after := e.Quota(t, at.Name, machineDelta(m))
-		node, admission := e.Place(at, num(m["cpu"]), num(m["memory_mb"]), diskGB(m), others...)
+		node, admission := e.Place(at, num(m["cpu"]), num(m["memory_mb"]), diskGB(m), append(others, e.nodesWithoutImage(at, m)...)...)
 		m = node.record(m)
 		if dry {
 			planned := plannedMachine(m)

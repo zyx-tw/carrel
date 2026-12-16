@@ -3258,18 +3258,49 @@ def guest_memory():
     return out
 
 
+# Each VM image and the VMID of its template when templates.json names none.
+VM_IMAGES = {"debian-13-minimal": None, "debian-13": 9000, "ubuntu-24.04": 9001}
+
+
 def vm_template(image):
-    defaults = {"debian-13-minimal": None, "debian-13": 9000, "ubuntu-24.04": 9001}
-    if image not in defaults:
+    if image not in VM_IMAGES:
         raise ValueError("image not installed")
     path = Path("/etc/carrel/templates.json")
     configured = json.loads(path.read_text()) if path.exists() else {}
-    value = configured.get(image, {"vmid": defaults[image], "prepared": False})
+    value = configured.get(image, {"vmid": VM_IMAGES[image], "prepared": False})
     environment = value.get("environment", "development")
     if image == "debian-13-minimal" and (not value.get("prepared") or environment != "minimal"):
         raise ValueError("prepared Debian minimal template is not installed")
     return {"vmid": integer(value["vmid"], 9000, 9999), "prepared": value.get("prepared") is True,
             "environment": environment}
+
+
+def installed_images(resources):
+    """The images this node can make a machine from, for catalog_get (#1823).
+
+    vm maps each image with a template on this node to its software: what its
+    manifest says when it was prepared, else "vendor", the plain system.
+    ct lists the container templates; it is absent when they cannot be read.
+    """
+    templates = {int(r["vmid"]) for r in resources
+                 if r.get("type") == "qemu" and r.get("node") == NODE and r.get("template") == 1}
+    out = {"vm": {}}
+    for image in VM_IMAGES:
+        try:
+            template = vm_template(image)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue  # not installed, or an entry create would refuse too
+        if template["vmid"] in templates:
+            out["vm"][image] = template["environment"] if template["prepared"] else "vendor"
+    try:
+        # In a child with a deadline, as ct_template reads it: a hard NFS mount
+        # waits for its server forever, and admission waits for this answer.
+        cache = Path(storage_entry(content_storage("vztmpl"))["path"]) / "template" / "cache"
+        held = set(run("ls", cache, timeout=5).splitlines())
+        out["ct"] = [image for image, (name, _) in CT_TEMPLATES.items() if name in held]
+    except (CommandFailure, subprocess.TimeoutExpired, OSError, ValueError, KeyError, TypeError) as e:
+        log_warning(f"container templates not read: {type(e).__name__}")
+    return out
 
 
 def first_firewall(m):
@@ -4909,6 +4940,7 @@ def main():
                 "disk_committed_bytes": sum(v["size"] for v in volumes if v.get("content") in ("images", "rootdir")),
                 "programs": programs_info(),
                 "desired": desired_info(),
+                "images": installed_images(observed["resources"]),
             }
             # Only ZFS says what snapshots alone hold; on a thin pool the
             # control plane counts each at the size of its disk.

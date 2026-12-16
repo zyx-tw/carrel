@@ -86,7 +86,7 @@
     },
     {
       "name": "catalog_get",
-      "description": "Use this for questions about Carrel features, images or the development environment. Get exact service.version, installed images, size presets, VM/CT restrictions, MiB/GiB units and supported capabilities together. Each site lists its available features, the reason for each unavailable one, and its plugin tools by plugin; detail=full adds each feature's tools and how to turn it on, each plugin tool's access and nodes, and image build facts. No deployment preview needed to discover support. Images include environment, default_size and default_swap_mb; minimal and development are distinct prepared images. Creation defaults: debian-13-minimal VM, 1 vCPU, 1 GiB RAM, 10 GiB disk, 1 GiB swap; it has SSH, cloud-init and Python, but no Node, Docker or compilers. For a prepared development VM use image=debian-13 or ubuntu-24.04 (default size=small: 2 vCPU/2 GiB/20 GiB). size=tiny is 1 vCPU/1 GiB/10 GiB; cpu, memory_mb and disk_gb override a preset. New CTs default to Debian 13, tiny, no swap; CTs do not support packages, runcmd, health_checks or nested_virt. ssh_key_create saves a key once for future creation. Default personal/project quota: 8 machines and 8 IPs, 8 vCPU, 16 GiB RAM, 100 GiB disk. Each SSH uses one of 10 tenant public ports, leaving two for extra TCP/UDP publications with eight machines; HTTPS domains use none. Stopped and paused machines keep their reservations. Resize needs quota and node capacity; disk only grows and owner SSH must grow the filesystem.",
+      "description": "Use this for questions about Carrel features, images or the development environment. Get exact service.version, installed images, size presets, VM/CT restrictions, MiB/GiB units and supported capabilities together. Each site lists its available features, the reason for each unavailable one, and its plugin tools by plugin; detail=full adds each feature's tools and how to turn it on, each plugin tool's access and nodes, and image build facts. No deployment preview needed to discover support. Images include environment, default_size and default_swap_mb; minimal and development are distinct prepared images; vendor is the vendor's plain system without development tools, and unknown means no node answered. Images no node has are left out; with several sites, sites[].images says what each has. Creation defaults: debian-13-minimal VM, 1 vCPU, 1 GiB RAM, 10 GiB disk, 1 GiB swap; it has SSH, cloud-init and Python, but no Node, Docker or compilers. For a development VM use image=debian-13 or ubuntu-24.04 (default size=small: 2 vCPU/2 GiB/20 GiB) when its environment here is development; with vendor, install the tools with packages. size=tiny is 1 vCPU/1 GiB/10 GiB; cpu, memory_mb and disk_gb override a preset. New CTs default to Debian 13, tiny, no swap; CTs do not support packages, runcmd, health_checks or nested_virt. ssh_key_create saves a key once for future creation. Default personal/project quota: 8 machines and 8 IPs, 8 vCPU, 16 GiB RAM, 100 GiB disk. Each SSH uses one of 10 tenant public ports, leaving two for extra TCP/UDP publications with eight machines; HTTPS domains use none. Stopped and paused machines keep their reservations. Resize needs quota and node capacity; disk only grows and owner SSH must grow the filesystem.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -186,7 +186,7 @@
     },
     {
       "name": "machine_create",
-      "description": "Create one VM/CT directly when the user asks for a machine. Defaults: Debian 13 minimal VM, 1 vCPU, 1 GiB RAM, 10 GiB disk, 1 GiB swap. Supply an SSH public key inline or use saved keys. No discovery or preview call is required; admission checks run during creation. Waits up to 55 seconds and returns verified readiness and SSH details in operation.result; only call operation_get if still pending. dry_run=true is optional for preview requests. Use VMs for Docker, OVS, Mininet or databases; database={} makes a PostgreSQL VM. CTs do not support packages, runcmd, health_checks or nested_virt. Use deployment_apply for multiple machines, connections or publications. Use the known default public key only if saved keys are unavailable; do not scan unrelated SSH configuration. Successful summary omits quota tables; detail=full retrieves them. For local CLI clients, creation includes merging returned ssh_config while preserving existing entries, verifying its tenant-qualified alias with ssh -G, and presenting ssh_short. Use direct ssh only if client setup is unavailable, excluded or fails. Minimal has no Node, Docker or compilers. Choose image=debian-13 or ubuntu-24.04 for prepared development tools and default size=small (2 vCPU/2 GiB/20 GiB). Explicit size/resource fields override image defaults. CTs default to tiny with no swap. Choose larger resources for builds and Docker stacks.",
+      "description": "Create one VM/CT directly when the user asks for a machine. Defaults: Debian 13 minimal VM, 1 vCPU, 1 GiB RAM, 10 GiB disk, 1 GiB swap. Supply an SSH public key inline or use saved keys. No discovery or preview call is required; admission checks run during creation. Waits up to 55 seconds and returns verified readiness and SSH details in operation.result; only call operation_get if still pending. dry_run=true is optional for preview requests. Use VMs for Docker, OVS, Mininet or databases; database={} makes a PostgreSQL VM. CTs do not support packages, runcmd, health_checks or nested_virt. Use deployment_apply for multiple machines, connections or publications. Use the known default public key only if saved keys are unavailable; do not scan unrelated SSH configuration. Successful summary omits quota tables; detail=full retrieves them. For local CLI clients, creation includes merging returned ssh_config while preserving existing entries, verifying its tenant-qualified alias with ssh -G, and presenting ssh_short. Use direct ssh only if client setup is unavailable, excluded or fails. Minimal has no Node, Docker or compilers. Choose image=debian-13 or ubuntu-24.04 for prepared development tools, where catalog_get shows environment=development, and default size=small (2 vCPU/2 GiB/20 GiB). Explicit size/resource fields override image defaults. CTs default to tiny with no swap. Choose larger resources for builds and Docker stacks.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -201,7 +201,7 @@
             ]
           },
           "image": {
-            "description": "Default VM: debian-13-minimal. Debian/Ubuntu development images remain available. CTs use debian-13 or ubuntu-24.04. Or \"tenant:image:<name>\" for one of this tenant's imported cloud images (image_import); the disk is at least the image's virtual size. (\"tenant:<name>\" still means the same.) An ISO is attached with iso, not here.",
+            "description": "Default VM: debian-13-minimal. VMs also take debian-13 and ubuntu-24.04, with development tools where catalog_get shows environment=development. CTs use debian-13 or ubuntu-24.04. Or \"tenant:image:<name>\" for one of this tenant's imported cloud images (image_import); the disk is at least the image's virtual size. (\"tenant:<name>\" still means the same.) An ISO is attached with iso, not here.",
             "anyOf": [
               {
                 "enum": [
@@ -5903,7 +5903,7 @@
                     "debian-13",
                     "ubuntu-24.04"
                   ],
-                  "description": "Default VM: debian-13-minimal. Debian/Ubuntu development images remain available. CTs use debian-13 or ubuntu-24.04."
+                  "description": "Default VM: debian-13-minimal. VMs also take debian-13 and ubuntu-24.04, with development tools where catalog_get shows environment=development. CTs use debian-13 or ubuntu-24.04."
                 },
                 "size": {
                   "enum": [
@@ -6297,7 +6297,7 @@
                     "debian-13",
                     "ubuntu-24.04"
                   ],
-                  "description": "Default VM: debian-13-minimal. Debian/Ubuntu development images remain available. CTs use debian-13 or ubuntu-24.04."
+                  "description": "Default VM: debian-13-minimal. VMs also take debian-13 and ubuntu-24.04, with development tools where catalog_get shows environment=development. CTs use debian-13 or ubuntu-24.04."
                 },
                 "size": {
                   "enum": [

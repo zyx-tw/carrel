@@ -81,6 +81,49 @@ def test_minimal_requires_its_own_prepared_template(tmp_path, monkeypatch, envir
         module.vm_template("debian-13-minimal")
 
 
+def test_a_node_reports_the_images_it_can_make_machines_from(tmp_path, monkeypatch):
+    """#1823: an image that was not prepared is the vendor's, and one with no template is absent."""
+    module = load_script("node-agent.py")
+    templates = tmp_path / "templates.json"
+    real = Path
+    monkeypatch.setattr(
+        module,
+        "Path",
+        lambda *value: templates if value == ("/etc/carrel/templates.json",) else real(*value),
+    )
+    monkeypatch.setattr(module, "NODE", "pve1")
+    monkeypatch.setattr(module, "content_storage", lambda kind: "local")
+    monkeypatch.setattr(module, "storage_entry", lambda storage: {"type": "dir", "path": "/var/lib/vz"})
+    cache = [module.CT_TEMPLATES["debian-13"][0] + "\n"]
+    monkeypatch.setattr(module, "run", lambda *args, **kwargs: "".join(cache))
+
+    def template(vmid, node="pve1", made=1):
+        return {"type": "qemu", "vmid": vmid, "node": node, "template": made}
+
+    minimal = {"vmid": 9010, "prepared": True, "environment": "minimal"}
+    templates.write_text(json.dumps({"debian-13-minimal": minimal}))
+    # 9001 is on another node, so this one cannot clone it.
+    found = [template(9010), template(9000), template(9001, node="pve2")]
+    assert module.installed_images(found) == {
+        "vm": {"debian-13-minimal": "minimal", "debian-13": "vendor"},
+        "ct": ["debian-13"],
+    }
+    # A VM that is not a template yet is no image, and neither is a lost one.
+    assert module.installed_images([template(9010, made=0)])["vm"] == {}
+    prepared = {"vmid": 9011, "prepared": True, "environment": "development"}
+    templates.write_text(json.dumps({"debian-13-minimal": minimal, "debian-13": prepared}))
+    assert module.installed_images([template(9010), template(9011)])["vm"] == {
+        "debian-13-minimal": "minimal",
+        "debian-13": "development",
+    }
+
+    def away(*args, **kwargs):
+        raise module.subprocess.TimeoutExpired("ls", 5)
+
+    monkeypatch.setattr(module, "run", away)
+    assert "ct" not in module.installed_images([])
+
+
 def test_minimal_preparation_does_not_fetch_development_tools(tmp_path, monkeypatch):
     module = load_script("prepare-template.py")
     source = tmp_path / "vendor.qcow2"

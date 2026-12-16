@@ -154,12 +154,16 @@ func (p *Platform) invalidateInventory() {
 // fetchInventory reads a node's inventory and checks that the node behind
 // the SSH target is the one configured (issue #45): a swapped alias would
 // otherwise place machines on the wrong node.
-func fetchInventory(ctx context.Context, b Backend, n nodeRef) (any, error) {
-	v, err := b.Call(ctx, D{"op": "inventory"}, n.Target)
+func (p *Platform) fetchInventory(ctx context.Context, n nodeRef) (any, error) {
+	v, err := p.Backend.Call(ctx, D{"op": "inventory"}, n.Target)
 	if err != nil {
 		return nil, err
 	}
-	return v, checkInventoryNode(v, n)
+	if err := checkInventoryNode(v, n); err != nil {
+		return v, err
+	}
+	p.noteImages(n, v)
+	return v, nil
 }
 
 func checkInventoryNode(v any, n nodeRef) error {
@@ -177,7 +181,7 @@ func (e *Execution) nodeCapacity(node nodeRef, proposed D, cached bool) D {
 	if cached {
 		var err error
 		inventory, at, err = e.P.inventoryCache(node.Target).Get(e.Ctx, 2*time.Second, func(ctx context.Context) (any, error) {
-			return fetchInventory(ctx, e.P.Backend, node)
+			return e.P.fetchInventory(ctx, node)
 		})
 		must(err)
 	} else {
@@ -230,7 +234,7 @@ func (e *Execution) inventories(nodes []nodeRef, cached bool) ([]any, []time.Tim
 		go func() {
 			defer wg.Done()
 			failures[i] = attempt(func() {
-				fetch := func(ctx context.Context) (any, error) { return fetchInventory(ctx, e.P.Backend, n) }
+				fetch := func(ctx context.Context) (any, error) { return e.P.fetchInventory(ctx, n) }
 				var err error
 				if cached {
 					inventories[i], times[i], err = e.P.inventoryCache(n.Target).Get(ctx, 2*time.Second, fetch)
