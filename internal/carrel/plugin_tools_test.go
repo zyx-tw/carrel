@@ -21,6 +21,8 @@ type fakePlugins struct {
 	// fail, when set, is the backend_code every call fails with; outcome,
 	// when set, is the state an operation ends in instead of succeeded.
 	fail, outcome string
+	// reason, when set, is the plugin's own text with fail.
+	reason string
 	// inline, when set, is the reply to every read and dry run; failure,
 	// when set, is merged into an operation that ends failed.
 	inline, failure D
@@ -46,11 +48,11 @@ func (f *fakePlugins) call(r D, target string) (any, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.fail != "" {
-		return nil, Failure{D{"ok": false, "error": D{"code": "backend_unavailable", "backend_code": f.fail}}}
+		return nil, Failure{D{"ok": false, "error": D{"code": "backend_unavailable", "backend_code": f.fail, "reason": f.reason}}}
 	}
 	key := str(r["idempotency_key"])
 	// A read or a dry run answers done at once, and is not kept.
-	if strings.HasPrefix(key, "inline-") {
+	if strings.HasPrefix(key, "inline-") || boolean(r["dry_run"]) {
 		f.starts = append(f.starts, clone(r))
 		if f.inline != nil {
 			return clone(f.inline), nil

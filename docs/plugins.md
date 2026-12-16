@@ -61,7 +61,9 @@ Each `OperationType` becomes a tool. Its fields decide how carrel treats it:
 - `toolset`: also list the tool under a toolset of the tool contract, such as `machines`.
 - `stopped`: the machine must be stopped while it runs. carrel shuts a running guest down
   first and starts it again after. The plugin must refuse a start whose `machine` does not say
-  `power_state` stopped.
+  `power_state` stopped. With `dry_run` as well, carrel sends a dry run while the guest still
+  runs and shuts it down only if the plugin accepts. So check every other precondition in a dry
+  run, and accept one on a running machine.
 - `rewinds`: the operation may bring the disk back to an earlier state. It must also be
   `stopped`. On a kind with `disk`, carrel refuses it when the machine's resources or NICs
   changed since the object; on another kind, the plugin compares them itself. Before the
@@ -137,7 +139,8 @@ A refused start is a gRPC status. A failed operation is `state: failed` with `er
 `error_code` and `error_details`.
 
 - Refuse with `INVALID_ARGUMENT` or `FAILED_PRECONDITION` only when nothing ran. carrel reads a
-  refused first start as proof that the run never began.
+  refused first start as proof that the run never began. The caller sees the status message, so
+  name the cause and what to do about it.
 - Answer `UNAVAILABLE` when the plugin cannot tell, such as an API that does not answer or a
   state directory it cannot read. carrel asks again with the same key.
 - Give an `error_code` the caller can act on: `invalid`, `conflict`, `not_found`,

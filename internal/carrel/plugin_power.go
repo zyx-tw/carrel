@@ -2,7 +2,8 @@ package carrel
 
 // Machine context and power for plugin operations (#663). A plugin gets the
 // facts of the machine it acts on. An operation that declares stopped runs
-// on a stopped guest: carrel shuts a running one down before the start and,
+// on a stopped guest: carrel asks the plugin whether it would refuse, shuts a
+// running one down before the start and,
 // once the run is known to have ended, starts it again and waits until it
 // is ready. A run whose fate is unknown leaves the guest stopped, so it is
 // never started under a plugin that may still be writing its disk; a retry
@@ -16,6 +17,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 )
 
 // pluginMachineFacts are what a plugin learns of the machine it acts on.
@@ -58,12 +60,6 @@ func (e *Execution) preparePluginStop(op PluginOperation, m D) {
 	}
 	delete(plug, "power_owed")
 	plug["power"] = pw
-	if op.Rewinds && m["ca_sync"] != nil {
-		// Saved before the disk goes back: if a later step fails, the
-		// older principals file it may hold is shown as pending.
-		e.caRestored(m, false)
-		e.Put("machines", m["vmid"], integer(e.Op["tenant_n"]), m)
-	}
 	e.P.Operations.Save(e.Op)
 }
 
@@ -79,6 +75,40 @@ func (e *Execution) resetPower(newRun bool) {
 	delete(plug, "power")
 	if !boolean(prev["restored"]) && boolean(prev["running"]) && boolean(prev["stopping"]) {
 		plug["power_owed"] = true
+	}
+}
+
+// checkBeforeStop asks the plugin, with a dry run, whether it would refuse
+// the operation, before a running guest is shut down for it (#1789). An
+// operation without dry_run is not asked: it would run.
+func (e *Execution) checkBeforeStop(target string) {
+	plug := obj(e.Op["plugin"])
+	pw := obj(plug["power"])
+	if !boolean(plug["dry_run"]) || boolean(plug["start_sent"]) || !boolean(pw["running"]) || boolean(pw["stopping"]) {
+		return
+	}
+	name, node := str(plug["plugin"]), str(plug["node"])
+	request := merge(e.pluginStart(), D{"dry_run": true, "idempotency_key": str(plug["key"]) + "-check"})
+	for started := time.Now(); ; {
+		v, err := e.P.Backend.Call(e.Ctx, request, target)
+		if e.Ctx.Err() != nil {
+			panic(e.Ctx.Err())
+		}
+		if err == nil {
+			if r := obj(v); !boolean(r["done"]) {
+				fail("plugin_failed", fmt.Sprintf("Plugin %s did not answer a dry run at once", name), D{"recovery": "retry_infrastructure"})
+			} else if r["state"] != "succeeded" {
+				pluginFailure(name, r)
+			}
+			return
+		}
+		pluginRefusal(err, name, node)
+		if time.Since(started) > pluginPatience {
+			fail("backend_unavailable", fmt.Sprintf("Plugin %s on node %s did not answer", name, node), D{"recovery": "retry_infrastructure"})
+		}
+		if !sleep(e.Ctx, pluginPoll) {
+			panic(e.Ctx.Err())
+		}
 	}
 }
 

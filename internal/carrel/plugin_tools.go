@@ -368,14 +368,19 @@ var pluginErrorCodes = map[string]bool{"invalid": true, "conflict": true, "not_f
 
 var pluginDetailKey = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 
+// pluginText cuts a plugin's message to MaxPluginText.
+func pluginText(s string) string {
+	if len(s) > MaxPluginText {
+		return strings.ToValidUTF8(s[:MaxPluginText], "")
+	}
+	return s
+}
+
 // pluginFailure fails a plugin operation that ended in state failed. A
 // plugin that names one of pluginErrorCodes is passed through with its own
 // message and details; any other failure is plugin_failed.
 func pluginFailure(name string, r D) {
-	message := textAt(r, "error", "")
-	if len(message) > MaxPluginText {
-		message = strings.ToValidUTF8(message[:MaxPluginText], "")
-	}
+	message := pluginText(textAt(r, "error", ""))
 	code := str(r["error_code"])
 	if !pluginErrorCodes[code] {
 		fail("plugin_failed", fmt.Sprintf("Plugin %s failed: %s", name, message), D{"recovery": "retry_infrastructure"})
@@ -392,13 +397,19 @@ func pluginFailure(name string, r D) {
 	fail(code, message, details)
 }
 
-// pluginRefusal fails a call the agent or the plugin refused before it ran.
-func pluginRefusal(code, name, node string) {
+// pluginRefusal fails a call the agent or the plugin refused before it ran,
+// with the plugin's own reason if it gave one. err is the backend's.
+func pluginRefusal(err any, name, node string) {
+	failure := obj(failureResult(err)["error"])
+	code, reason := str(failure["backend_code"]), pluginText(textAt(failure, "reason", ""))
+	if reason != "" {
+		reason = ": " + reason
+	}
 	switch code {
 	case "invalid":
-		fail("invalid", fmt.Sprintf("Plugin %s refused the arguments", name), D{"recovery": "revise_request"})
+		fail("invalid", fmt.Sprintf("Plugin %s refused the arguments%s", name, reason), D{"recovery": "revise_request"})
 	case "conflict":
-		fail("conflict", fmt.Sprintf("Plugin %s refused the operation in its current state", name), D{"recovery": "revise_request"})
+		fail("conflict", fmt.Sprintf("Plugin %s refused the operation in its current state%s", name, reason), D{"recovery": "revise_request"})
 	case "plugin_refused":
 		fail("unsupported", fmt.Sprintf("Plugin %s does not run on node %s now", name, node), D{"recovery": "retry_infrastructure"})
 	case "not_found", "plugin_error":
@@ -566,7 +577,7 @@ func (e *Execution) pluginInline(pt *pluginTool, a, w, t D) D {
 	}
 	v, err := e.P.Backend.Call(e.Ctx, job, e.P.nodeTarget(node))
 	if err != nil {
-		pluginRefusal(str(obj(failureResult(err)["error"])["backend_code"]), pt.Plugin, node)
+		pluginRefusal(err, pt.Plugin, node)
 		fail("backend_unavailable", fmt.Sprintf("Plugin %s on node %s did not answer", pt.Plugin, node), D{"recovery": "retry_infrastructure"})
 	}
 	r := obj(v)
@@ -673,7 +684,7 @@ func (e *Execution) prepareRun(node string, op PluginOperation, a D) {
 		fail("unsupported", fmt.Sprintf("Plugin %s on node %s: %s", plug["plugin"], node, problem), D{"recovery": "retry_infrastructure"})
 	}
 	plug["operation_spec"], plug["rewinds"] = PluginOperationSpec(pl, op), op.Rewinds
-	plug["max_run"] = pluginRunLimit(op).Seconds()
+	plug["max_run"], plug["dry_run"] = pluginRunLimit(op).Seconds(), op.DryRun
 	var m D
 	if id := obj(e.Op["machine_target"])["vmid"]; id != nil {
 		if m = e.S.Get("machines", str(id)); m == nil {
@@ -716,6 +727,26 @@ func (e *Execution) PerformPlugin() {
 	e.restorePluginPower()
 }
 
+// pluginStart is the start request of the operation's run.
+func (e *Execution) pluginStart() D {
+	plug := obj(e.Op["plugin"])
+	params := without(obj(e.Op["args"]), pluginEnvelope...)
+	r := D{"op": "plugin", "call": "start", "plugin": plug["plugin"], "operation": plug["operation"], "idempotency_key": plug["key"],
+		"params": params, "caller": pluginCaller(obj(e.Op["who"])), "operation_spec": plug["operation_spec"]}
+	if plug["object"] != nil {
+		r["reservation"] = plug["object"]
+	}
+	if id := obj(e.Op["machine_target"])["vmid"]; id != nil {
+		// The plugin gets the machine bound to the caller's tenant by its
+		// VMID, never the name the caller gave.
+		params["machine"] = str(id)
+		if m := e.S.Get("machines", str(id)); m != nil {
+			r["machine"] = pluginMachineFacts(m)
+		}
+	}
+	return r
+}
+
 // runPlugin stops the guest if the operation needs it, then runs the plugin
 // operation to its end. A run that fails brings the guest back when it is
 // known to have ended.
@@ -730,9 +761,10 @@ func (e *Execution) runPlugin() {
 			panic(r)
 		}
 	}()
-	e.stopForPlugin()
 	plug := obj(e.Op["plugin"])
 	target := e.P.nodeTarget(str(plug["node"]))
+	e.checkBeforeStop(target)
+	e.stopForPlugin()
 	job := D{"op": "plugin", "plugin": plug["plugin"], "operation": plug["operation"], "idempotency_key": plug["key"]}
 	name := str(plug["plugin"])
 	var unreachable time.Time
@@ -743,6 +775,14 @@ func (e *Execution) runPlugin() {
 	if first {
 		e.P.writer.Lock()
 		plug["start_sent"] = true
+		if boolean(plug["rewinds"]) {
+			// Saved before the disk goes back: if a later step fails, the
+			// older principals file it may hold is shown as pending.
+			if m := e.S.Get("machines", str(obj(e.Op["machine_target"])["vmid"])); m != nil && m["ca_sync"] != nil {
+				e.caRestored(m, false)
+				e.Put("machines", m["vmid"], integer(e.Op["tenant_n"]), m)
+			}
+		}
 		e.P.Operations.Save(e.Op)
 		e.P.writer.Unlock()
 	}
@@ -750,23 +790,7 @@ func (e *Execution) runPlugin() {
 		for {
 			r := merge(job, D{"call": call})
 			if call == "start" {
-				params := without(obj(e.Op["args"]), pluginEnvelope...)
-				// The plugin gets the machine bound to the caller's tenant
-				// by its VMID, never the name the caller gave.
-				if id := obj(e.Op["machine_target"])["vmid"]; id != nil {
-					params["machine"] = str(id)
-				}
-				r["params"] = params
-				r["caller"] = pluginCaller(obj(e.Op["who"]))
-				r["operation_spec"] = plug["operation_spec"]
-				if plug["object"] != nil {
-					r["reservation"] = plug["object"]
-				}
-				if id := obj(e.Op["machine_target"])["vmid"]; id != nil {
-					if m := e.S.Get("machines", str(id)); m != nil {
-						r["machine"] = pluginMachineFacts(m)
-					}
-				}
+				r = e.pluginStart()
 			}
 			v, err := e.P.Backend.Call(e.Ctx, r, target)
 			if e.Ctx.Err() != nil {
@@ -796,7 +820,7 @@ func (e *Execution) runPlugin() {
 				fail("plugin_failed", fmt.Sprintf("Plugin %s has no record of the operation", name), details)
 			}
 			first = false
-			pluginRefusal(code, name, str(plug["node"]))
+			pluginRefusal(err, name, str(plug["node"]))
 			// Unreachable: the plugin, its agent or the node. Ask again.
 			if unreachable.IsZero() {
 				unreachable = time.Now()

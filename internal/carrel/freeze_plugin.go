@@ -225,7 +225,7 @@ func (e *Execution) freezeCall(node, operation, key string, params, machine D, r
 			case call == "start" && slices.Contains([]string{"invalid", "conflict", "plugin_refused"}, code):
 				// Refused before it ran: nothing was done under the key.
 				ended(nil)
-				pluginRefusal(code, frozenPlugin, node)
+				pluginRefusal(err, frozenPlugin, node)
 			case call == "get" && code == "not_found":
 				fail("plugin_failed", "The freeze plugin has no record of the operation", D{"recovery": "retry"})
 			}

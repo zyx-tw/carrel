@@ -1088,6 +1088,8 @@ what a disk rewind must find unchanged (#663).
 - `stopped`: the guest must be stopped while the operation runs. carrel refuses a paused guest,
   and a machine that is provisioning, deleting, migrating or resizing. It shuts a running guest
   down gracefully before the start. A dry run reports `downtime_expected`.
+- If the operation also declares `dry_run`, carrel sends the plugin a dry run before the shutdown.
+  A refusal ends the operation with the plugin's reason and leaves the guest running.
 - Once the run has ended, carrel starts the guest again if it was running, and waits for a report
   from the new boot. The result says `power_state` and `power_state_restored`.
 - A run whose fate is unknown, such as a plugin that stopped answering, leaves the guest stopped:
