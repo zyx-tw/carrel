@@ -74,14 +74,17 @@ control plane is down. People who did not log in during that time cannot get in 
 
 ## Roll back
 
-Take `ssh_jump` out of both files, restart Carrel, and close the port:
+Take `ssh_jump` out of both files, restart Carrel, and stop the container:
 
 ```sh
 pct exec 100 -- systemctl restart carrel
 python3 scripts/bootstrap-platform.py --firewall
 pct stop 102
 pct set 102 --onboot 0
+carrel tool reconcile_run '{}'
 ```
+
+The last command closes port 22 of the public address. Without it, the port closes at the next regular pass.
 
 A site without a public address cannot turn it off: Carrel would not start.
 
