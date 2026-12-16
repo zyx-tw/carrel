@@ -3,7 +3,7 @@ title: SSH access for members
 description: Put members' keys into new machines by themselves, accept your SSH CA's certificates, and end access.
 type: task
 audience: site admins
-verified: v0.73.0, 2026-12-16
+verified: v0.73.3, 2026-12-17
 ---
 
 A new machine gets the keys that its owner saved in Carrel. Two settings make this easier: Carrel can fetch a key from
@@ -55,6 +55,23 @@ The owner can let other people in, with the user names they sign in with:
 In a [shared tenant](identity-provider.md#share-a-tenant-with-a-group), the principal is `project:<name>` and not a
 user name. Your CA has to put it into the certificates of that group.
 
+## Let admins log in to the nodes with certificates
+
+This is for root on the nodes themselves, and not for machines.
+
+1. Add both keys to the [site file](turn-a-feature-on.md#steps), and apply it with `deploy-go.py`:
+
+   ```json
+   "ssh_keys_only": true,
+   "node_ssh_ca": {"key": "ssh-ed25519 AAAA...", "principals": ["dana"]}
+   ```
+
+   Keep your own key in `authorized_keys` of root: passwords stop working on every node.
+
+2. Log in with a certificate that has one of the principals. Keys keep working beside it.
+
+To add or remove a person, change `principals` and deploy again. A certificate from before works until it ends.
+
 ## Verify
 
 Make a machine with no key in the request. Then log in with the key from the portal, and with a certificate:
@@ -68,7 +85,7 @@ ssh -i id_ed25519 -o CertificateFile=id_ed25519-cert.pub -p 20050 user@carrel.ex
 | You take away | It ends |
 | --- | --- |
 | A person's access with `machine_access_update` and `revoke` | After 15 seconds, at the next login |
-| A key with `ssh_key_delete` | On the jump host at the next login. A machine that has the key keeps it: remove it there from `~/.ssh/authorized_keys` |
+| A key with `ssh_key_delete` | At the next login on the [jump host](jump-host.md), except for the machines that were made with this key. Such a machine keeps it: the owner runs `machine_access_reset` with another key |
 | A person from the CA | When the certificate ends. Let it last 24 hours at most |
 | A person from the portal | Their key stays on the machines that have it |
 
@@ -83,6 +100,7 @@ Take the keys out of `config.json` and restart Carrel. Machines keep the keys an
 | What you see | Do this |
 | --- | --- |
 | `portal_keys_unavailable` in the log | The token file is missing or empty, or the portal refused it |
+| `node_ssh_ca needs ssh_keys_only` in a deploy | Add `ssh_keys_only` too |
 | `Permission denied (publickey)` with a certificate | `ssh-keygen -L -f id_ed25519-cert.pub` shows the principals and the end. The owner's user name has to be there |
 
 ## Related

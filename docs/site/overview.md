@@ -15,13 +15,14 @@ For people with an account on a site, and their agents.
 - [Create a machine](use/create-a-machine.md): from a request to a working SSH login.
 - [Publish a web service](use/publish-a-web-service.md): an `https` address for a program on your machine.
 - [Open a port](use/open-a-port.md): let people outside reach a program on your machine.
-- [Member guide](../member-guide.md): everything else a member can do.
+- [How requests work](concepts/how-requests-work.md): what an answer means, and what your quota counts.
 
 ## Run a site
 
 For the person with root on the Proxmox VE hosts.
 
 - [Minimal install](install/minimal-install.md): 1 host becomes a site.
+- [Install from a USB stick](install/usb-stick.md): a blank machine becomes a site.
 - [Carrel accounts](operate/carrel-accounts.md): invite people and stop an account.
 - [Change the configuration](operate/change-the-configuration.md): edit, check and apply `config.json`.
 - [Themes](operate/themes.md): your lab's name, logo, colors and fonts on the pages.

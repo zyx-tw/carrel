@@ -50,8 +50,8 @@ claude mcp login carrel
 
 | 讀者 | 文件 |
 |------|------|
-| 成員與他們的 agent | [docs/member-guide.md](docs/member-guide.md) |
-| 管理站點的管理者 | [docs/operator-handbook.md](docs/operator-handbook.md) |
+| 成員與他們的 agent | [carrel.zyx.tw/docs](https://carrel.zyx.tw/docs#use-carrel) |
+| 管理站點的管理者 | [carrel.zyx.tw/docs](https://carrel.zyx.tw/docs#run-a-site) |
 | 修改 carrel 的人 | [docs/developer-guide.md](docs/developer-guide.md) 與 [AGENTS.md](AGENTS.md) |
 | 設計與決策 | [PLAN.md](PLAN.md) |
 

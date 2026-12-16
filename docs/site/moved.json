@@ -73,5 +73,16 @@
   "operator-handbook#upgrade-the-rest-of-the-site": "operate/upgrade#limits",
   "operator-handbook#node-agent": "operate/connect-nodes",
   "operator-handbook#pairing-listener": "operate/pair-sites",
-  "operator-handbook#private-site-certificates": "operate/pair-sites"
+  "operator-handbook#private-site-certificates": "operate/pair-sites",
+  "operator-handbook#templates-and-node-configuration": "operate/update-images",
+  "operator-handbook#install-a-site": "install/minimal-install",
+  "operator-handbook#the-jump-host": "operate/jump-host",
+  "operator-handbook#the-first-boot-of-a-vm": "operate/update-images",
+  "operator-handbook#known-limits": "operate/back-up-the-control-plane",
+  "operator-handbook#b09": "install/minimal-install",
+  "member-guide#status-and-connection": "use/connect",
+  "member-guide#everyday-requests": "concepts/how-requests-work",
+  "member-guide#requests-previews-and-operations": "concepts/how-requests-work",
+  "member-guide#when-you-leave-the-lab": "concepts/how-requests-work#when-you-leave",
+  "member-guide#command-line": "use/command-line"
 }

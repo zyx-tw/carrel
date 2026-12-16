@@ -31,8 +31,8 @@ type handbook struct {
 }
 
 var handbooks = []handbook{
-	{"member-guide", "member-guide.md", "Member guide", "The parts of the member guide that have no page of their own yet.", docs.MemberGuide},
-	{"operator-handbook", "operator-handbook.md", "Operator handbook", "The parts of the operator handbook that have no page of their own yet.", docs.OperatorHandbook},
+	{"member-guide", "member-guide.md", "Member guide", "Where the parts of the member guide are now.", docs.MemberGuide},
+	{"operator-handbook", "operator-handbook.md", "Operator handbook", "Where the parts of the operator handbook are now.", docs.OperatorHandbook},
 }
 
 func handbookBySlug(slug string) *handbook {
