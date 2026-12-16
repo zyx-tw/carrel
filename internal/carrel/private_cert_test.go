@@ -84,15 +84,19 @@ func leafOf(t *testing.T, certPEM string) *x509.Certificate {
 
 // claimAs asks h to claim jobs for node with the given client certificate.
 func claimAs(h http.Handler, node string, leaf *x509.Certificate) int {
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, claimRequest(node, leaf))
+	return w.Code
+}
+
+func claimRequest(node string, leaf *x509.Certificate) *http.Request {
 	body := `{"protocol":"v1","session":"s","seq":1,"held":[],"drain":true}`
 	req := httptest.NewRequest("POST", "https://140.113.60.184:8444/sites/v1/agent/claim?node="+node, strings.NewReader(body))
 	req.RemoteAddr = "203.0.113.9:40000"
 	if leaf != nil {
 		req.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{leaf}}
 	}
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, req)
-	return w.Code
+	return req
 }
 
 // After approval the agent sends its redeem again and gets a client

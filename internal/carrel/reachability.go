@@ -41,6 +41,10 @@ func attemptReach(p *Platform, op D) (out D) {
 	_ = attemptLogged("reachability", func() {
 		ctx, cancel := context.WithTimeout(p.ctx, time.Duration(reachTries)*(reachGap+5*time.Second))
 		defer cancel()
+		if boolean(g["own_address"]) {
+			out = reachOwn(ctx, kind, g)
+			return
+		}
 		out = p.reach(ctx, kind, g)
 	})
 	return out
@@ -53,6 +57,36 @@ func defaultReach(ctx context.Context, kind string, g D) D {
 		return reachPort(ctx, publicHost, integer(g["public_port"]), str(g["proto"]), integer(g["port"]))
 	}
 	return reachDomain(ctx, g)
+}
+
+// reachOwn connects to an entry on a site's own address (#1745), and only to
+// the address carrel verified: an entry it merely recorded names any host,
+// and the name's DNS could lead anywhere by now.
+func reachOwn(ctx context.Context, kind string, g D) D {
+	if g["state"] != "ready" {
+		return D{"state": "not_checked", "saw": "carrel opens nothing here, or the site's node has not confirmed it yet"}
+	}
+	address := str(g["address"])
+	if kind == "port" {
+		return reachPort(ctx, address, integer(g["public_port"]), str(g["proto"]), integer(g["port"]))
+	}
+	name := str(g["name"])
+	var err error
+	for range reachTries {
+		dialer := &tls.Dialer{NetDialer: &net.Dialer{Timeout: reachDial}, Config: &tls.Config{ServerName: name, MinVersion: tls.VersionTLS12}}
+		var c net.Conn
+		if c, err = dialer.DialContext(ctx, "tcp4", net.JoinHostPort(address, "443")); err == nil {
+			conn := c.(*tls.Conn)
+			until := conn.ConnectionState().PeerCertificates[0].NotAfter
+			conn.Close()
+			return D{"state": "reachable", "saw": fmt.Sprintf("%s:443 serves a valid certificate for %s until %s", address, name, until.UTC().Format(time.DateOnly))}
+		}
+		if !sleep(ctx, reachGap) {
+			break
+		}
+	}
+	return D{"state": "unreachable", "saw": "no valid certificate for " + name + " at " + address + ":443 yet (" + shortError(err) + ")",
+		"fix": "Open TCP ports 80 and 443 to the node at that address; the node orders the certificate again by itself. Its log is journalctl -u carrel-entry"}
 }
 
 func reachPort(ctx context.Context, host string, public int, proto string, inner int) D {

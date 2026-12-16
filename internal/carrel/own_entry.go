@@ -4,17 +4,19 @@ import (
 	"fmt"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
 
 // A private site's owner may open a machine to the internet on their own
-// address, at their own router (PLAN 8.4, #1102). carrel does nothing on
-// either site for it and asks no one: it only records the entry, so the
-// owner, an agent and port_list know how the machine is reached. The lab's
-// addresses and names are refused, as those go through approval.
+// address. On the address the site declared and carrel verified, the site's
+// node forwards the port (PLAN 8.4.1, #1745). On any other address, such as
+// a router's (#1102), carrel only records the entry, so the owner, an agent
+// and port_list know how the machine is reached. No admin is asked: the
+// lab's addresses and names are refused, as those go through approval.
 
-// ownEntry is such a record. Its ID starts with "own-", which no lab port
+// ownEntry is such an entry; Served says the site's node forwards it. Its ID starts with "own-", which no lab port
 // ID (n-public-proto) does.
 type ownEntry struct {
 	Address    string `json:"address"`
@@ -23,6 +25,7 @@ type ownEntry struct {
 	Port       int    `json:"port"`
 	Proto      string `json:"proto"`
 	PublicPort int    `json:"public_port"`
+	Served     bool   `json:"served,omitempty"`
 	TenantN    int    `json:"tenant_n"`
 	VMID       int    `json:"vmid"`
 }
@@ -36,7 +39,7 @@ var hostnamePattern = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.
 
 func (e *Execution) ownEntries(n int) []ownEntry { return rowsOf[ownEntry](e.S, ownEntryKind, n) }
 
-// ownEntryOpen records an entry on the owner's own address.
+// ownEntryOpen opens or records an entry on the owner's own address.
 func (e *Execution) ownEntryOpen(a, t D) D {
 	dry, n := boolean(a["dry_run"]), integer(t["n"])
 	if a["vip"] != nil || a["machine"] == nil || a["public_port"] == nil {
@@ -51,21 +54,39 @@ func (e *Execution) ownEntryOpen(a, t D) D {
 	if port < 1 || port > 65535 || public < 1 || public > 65535 || (proto != "tcp" && proto != "udp") {
 		fail("invalid", "Give ports from 1 to 65535 and tcp or udp", D{"recovery": "revise_request"})
 	}
+	served := e.requireOwnAddress(n, m, address)
+	if served && ownPortReserved(public) {
+		fail("invalid", fmt.Sprintf("Port %d belongs to the site's host (SSH, the Proxmox page, HTTPS names); choose another public_port", public), D{"recovery": "revise_request"})
+	}
 	vmid := integer(m["vmid"])
-	entry := ownEntry{ID: fmt.Sprintf("own-%d-%d-%s", vmid, public, proto), TenantN: n, VMID: vmid, Address: address, PublicPort: public, Port: port, Proto: proto, CreatedAt: time.Now().Unix()}
+	entry := ownEntry{Served: served, ID: fmt.Sprintf("own-%d-%d-%s", vmid, public, proto), TenantN: n, VMID: vmid, Address: address, PublicPort: public, Port: port, Proto: proto, CreatedAt: time.Now().Unix()}
+	recorded := false
 	for _, x := range e.ownEntries(n) {
+		if served && x.Served && x.Address == address && x.ID != entry.ID && x.PublicPort == public && x.Proto == proto {
+			fail("conflict", "This public port already leads to another machine; close it with port_delete first", D{"recovery": "resolve_prerequisite"})
+		}
 		if x.ID == entry.ID {
 			if x.Address != address || x.Port != port {
 				fail("conflict", "This machine already records another target on this public port; close it with port_delete first", D{"recovery": "resolve_prerequisite"})
 			}
-			return D{"port": e.publicOwnEntry(x, n), "quota_after": e.Quota(t, "")}
+			if x.Served == served {
+				if served && !dry {
+					e.Reconcile()
+				}
+				return D{"port": e.publicOwnEntry(x, n), "quota_after": e.Quota(t, "")}
+			}
+			// Recorded before the address was the site's own, or the other way.
+			recorded, entry.CreatedAt = true, x.CreatedAt
 		}
 	}
-	if len(e.ownEntries(n)) >= ownEntryLimit {
+	if !recorded && len(e.ownEntries(n)) >= ownEntryLimit {
 		fail("quota_exceeded", fmt.Sprintf("At most %d records on your own addresses; close one with port_delete first", ownEntryLimit), D{"recovery": "resolve_prerequisite"})
 	}
 	if !dry {
 		e.Put(ownEntryKind, entry.ID, n, entry)
+		if served {
+			e.Reconcile()
+		}
 	}
 	out := e.publicOwnEntry(entry, n)
 	if dry {
@@ -81,6 +102,9 @@ func (e *Execution) ownEntryClose(a, t D) (D, bool) {
 		if x.ID == str(a["port_id"]) {
 			if !boolean(a["dry_run"]) {
 				e.S.Remove(ownEntryKind, x.ID)
+				if x.Served {
+					e.Reconcile()
+				}
 			}
 			out := e.publicOwnEntry(x, n)
 			out["state"] = "deleted"
@@ -149,6 +173,14 @@ func (e *Execution) publicOwnEntry(x ownEntry, n int) D {
 		"endpoint": fmt.Sprintf("%s:%d", x.Address, x.PublicPort), "verification": "not_checked"}
 	if strings.Contains(x.Address, ":") {
 		out["endpoint"] = fmt.Sprintf("[%s]:%d", x.Address, x.PublicPort)
+	}
+	if x.Served {
+		// The site's node forwards it, once it said so.
+		delete(out, "verification")
+		out["state"] = "configuring"
+		if _, o, ok := e.ownSiteOf(n); ok && slices.Contains(o.Ports, x.ID) {
+			out["state"] = "ready"
+		}
 	}
 	for _, m := range e.S.Objects("machines", n) {
 		if integer(m["vmid"]) == x.VMID {

@@ -1715,7 +1715,7 @@
     },
     {
       "name": "port_create",
-      "description": "Publish a guest TCP/UDP port and return its public endpoint. HTTPS websites should use domain_create or deployment publications. With vip, every machine that may hold the virtual address admits the port. With public_port, the special port the tenant was granted is used instead. A machine on your private site takes a lab port only after port_request; with address, you record a port your own router forwards instead, and port_list shows it under own_address_ports.",
+      "description": "Publish a guest TCP/UDP port and return its public endpoint. HTTPS websites should use domain_create or deployment publications. With vip, every machine that may hold the virtual address admits the port. With public_port, the special port the tenant was granted is used instead. A machine on your private site takes a lab port only after port_request; with address set to the site's own verified address (port_list shows it as own_address), the site's node opens public_port there at once and no admin is asked; with any other address, you record a port your own router forwards. port_list shows both under own_address_ports.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1745,7 +1745,7 @@
             "type": "string",
             "minLength": 2,
             "maxLength": 253,
-            "description": "Your own public IP or host name, for a machine on your private site whose port your router forwards: carrel records the entry (with public_port, the port your router opens) and changes nothing. The lab's addresses and names are refused."
+            "description": "Your own public IP or host name, for a machine on your private site, with public_port. The site's own address (own_address in port_list): the node forwards public_port, except the host's own ports such as 22, 80, 443 and 8006. Another one: carrel records what your router forwards and changes nothing. The lab's addresses and names are refused."
           },
           "vip": {
             "type": "string",
@@ -1875,7 +1875,7 @@
     },
     {
       "name": "domain_create",
-      "description": "Publish HTTPS at <sub>.<tenant>.winlab.tw, or with name at a special domain the tenant was granted (domain_request): the granted name, or for a wildcard grant the catch-all *.<base> or one label under it. Give exactly one of sub and name. Under a delegated grant, publish its catch-all *.<base>; the target serves /.well-known/carrel/ask. Under an srv grant, domain_create writes an SRV record that names carrel.winlab.tw and the public port that forwards to the machine's target_port with the grant's protocol; open that port with port_create first. DNS and TLS are automatic; the operation waits until routing is configured. Application responses require an external check. sub \"*\" is a catch-all: every single-label name under the tenant without its own domain goes to that target, for an ingress controller that routes by Host. The gateway ends TLS and forwards plain HTTP with the original Host header, X-Forwarded-For and X-Forwarded-Proto; WebSockets pass through. With vip instead of machine, the gateway forwards to the virtual address. A service (service_deploy) can be the target in place of a machine and port.",
+      "description": "Publish HTTPS at <sub>.<tenant>.winlab.tw, or with name at a special domain the tenant was granted (domain_request): the granted name, or for a wildcard grant the catch-all *.<base> or one label under it. Give exactly one of sub and name. Under a delegated grant, publish its catch-all *.<base>; the target serves /.well-known/carrel/ask. Under an srv grant, domain_create writes an SRV record that names carrel.winlab.tw and the public port that forwards to the machine's target_port with the grant's protocol; open that port with port_create first. DNS and TLS are automatic; the operation waits until routing is configured. Application responses require an external check. sub \"*\" is a catch-all: every single-label name under the tenant without its own domain goes to that target, for an ingress controller that routes by Host. The gateway ends TLS and forwards plain HTTP with the original Host header, X-Forwarded-For and X-Forwarded-Proto; WebSockets pass through. With vip instead of machine, the gateway forwards to the virtual address. A service (service_deploy) can be the target in place of a machine and port. For a name under your own domain on your private site's own address, give address.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1894,6 +1894,12 @@
             "maxLength": 253,
             "pattern": "^(\\*\\.|_[a-z0-9]([a-z0-9-]{0,13}[a-z0-9])?\\._(tcp|udp)\\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$",
             "description": "A name under one of the tenant's special domain grants, instead of sub."
+          },
+          "address": {
+            "type": "string",
+            "minLength": 7,
+            "maxLength": 15,
+            "description": "The own address of your private site (own_address in port_list): the site's node serves name there with its own certificate, off the lab. Give name, machine and target_port with it. First add an A record from the name to the address, and a TXT record _carrel-owner.<name or a parent domain> with the value carrel-tenant=<your slug>. dry_run returns both records."
           },
           "target_port": {
             "type": "integer",

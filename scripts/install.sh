@@ -108,6 +108,8 @@ if type(private) is not bool:
     sys.exit("private in the site file must be true or false")
 if private and any(k in site for k in ("exit_nodes", "public", "public_entries", "ipv6")):
     sys.exit("a private site must not set exit_nodes, public, public_entries or ipv6")
+if not private and "own_address" in site:
+    sys.exit("own_address is for a private site; a lab site has public")
 # Before the site file is copied: the old public exit's VLAN, routing rules
 # and bound addresses would outlive it (#1252).
 import os
@@ -258,6 +260,14 @@ if [[ -n $private && -n $agent_archive ]]; then
 	agent_version=${agent_version#v} # the version as the lab's release.json holds it
 	run install -d -m 755 "$lib" /var/lib/carrel
 	run install -m 755 "$unpacked/dist/carrel-agent" "$lib/carrel-agent"
+	# The gateway of the site's own address (#1745). It runs only once the
+	# site file has own_address; an archive from before it has none.
+	if [[ -f $unpacked/dist/carrel-entry ]]; then
+		run install -m 755 "$unpacked/dist/carrel-entry" "$lib/carrel-entry"
+		if systemctl is-active --quiet carrel-entry.service; then
+			run systemctl restart carrel-entry.service
+		fi
+	fi
 	for program in node-agent.py guest-report.py guest-access.py; do
 		run install -m 755 "$unpacked/scripts/$program" "$lib/$program"
 	done

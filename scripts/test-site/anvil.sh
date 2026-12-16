@@ -8,12 +8,16 @@
 #   site  carrel <tag> on carrel-t1 by the handbook's Minimal install
 #   site  <tag>: also writes /root/testsite/carrel-root.pw (root account)
 #   down  destroy VM 900 (the bridge stays)
+# A second host, such as a member's private site (#1745), is the same VM
+# phase with other values; its own public address is then VLAN 100's .20:
+#   VMID=901 NAME=carrel-p1 IP=10.99.0.21 CORES=4 MEMORY=12288 DISK=60 anvil.sh vm
 # Then anvil itself pairs as a lab zone by the handbook's "Add a lab zone",
 # and member.py (beside this script, copied to /root/testsite) signs test
 # members in and calls tools as them. The first run is on #1648.
 set -euo pipefail
-VMID=900 NAME=carrel-t1 IP=10.99.0.11 PUB=198.18.99.10 DIR=/root/testsite
-ISO=/var/lib/vz/template/iso/proxmox-ve_9.3-1.iso AUTO=/var/lib/vz/template/iso/carrel-t1-auto.iso
+VMID=${VMID:-900} NAME=${NAME:-carrel-t1} IP=${IP:-10.99.0.11} PUB=198.18.99.10 DIR=/root/testsite
+CORES=${CORES:-8} MEMORY=${MEMORY:-32768} DISK=${DISK:-160}
+ISO=/var/lib/vz/template/iso/proxmox-ve_9.3-1.iso AUTO=/var/lib/vz/template/iso/$NAME-auto.iso
 mkdir -p $DIR; cd $DIR
 
 net() {
@@ -41,15 +45,15 @@ NET
 vm() {
   [[ -f $ISO ]] || { echo "need $ISO"; exit 1; }
   [[ -f root.hash ]] || openssl passwd -6 "$(openssl rand -hex 24)" > root.hash
-  cat > answer.toml <<ANS
+  cat > answer-$NAME.toml <<ANS
 [global]
 keyboard = "en-us"
 country = "tw"
-fqdn = "t1.t.carrel.test"
+fqdn = "${NAME#carrel-}.t.carrel.test"
 mailto = "root@localhost"
 timezone = "Asia/Taipei"
 root-password-hashed = "$(cat root.hash)"
-root-ssh-keys = [$(sed 's/.*/"&"/' /root/.ssh/authorized_keys | grep -v '^""$' | paste -sd,)]
+root-ssh-keys = [$(grep -E '^(ssh-|ecdsa-|sk-)' /root/.ssh/authorized_keys | tr -d '"' | sed 's/.*/"&"/' | paste -sd,)]
 reboot-on-error = false
 
 [network]
@@ -65,10 +69,10 @@ disk-list = ["sda"]
 lvm.swapsize = 4
 lvm.maxroot = 40
 ANS
-  proxmox-auto-install-assistant validate-answer answer.toml
-  [[ -f $AUTO ]] || proxmox-auto-install-assistant prepare-iso $ISO --fetch-from iso --answer-file answer.toml --output $AUTO
-  qm status $VMID >/dev/null 2>&1 || qm create $VMID --name $NAME --ostype l26 --cpu host --cores 8 --memory 32768 \
-    --scsihw virtio-scsi-single --scsi0 local-lvm:160 --net0 virtio,bridge=vmbrt \
+  proxmox-auto-install-assistant validate-answer answer-$NAME.toml
+  [[ -f $AUTO ]] || proxmox-auto-install-assistant prepare-iso $ISO --fetch-from iso --answer-file answer-$NAME.toml --output $AUTO
+  qm status $VMID >/dev/null 2>&1 || qm create $VMID --name $NAME --ostype l26 --cpu host --cores $CORES --memory $MEMORY \
+    --scsihw virtio-scsi-single --scsi0 local-lvm:$DISK --net0 virtio,bridge=vmbrt \
     --cdrom local:iso/$(basename $AUTO) --boot 'order=scsi0;ide2' --onboot 1 --serial0 socket
   qm start $VMID 2>/dev/null || true
   until ssh -o BatchMode=yes -o ConnectTimeout=3 -o StrictHostKeyChecking=accept-new root@$IP pveversion 2>/dev/null; do sleep 15; done

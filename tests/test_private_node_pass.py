@@ -7,6 +7,7 @@ pass with only the Proxmox API and commands stubbed, so a lab-only read
 import json
 from pathlib import Path
 
+import pytest
 from test_pve_operations import pve_api, script
 
 KEY = "K" * 42 + "A="
@@ -174,3 +175,161 @@ def test_a_private_node_ignores_lab_public_addresses(tmp_path, monkeypatch):
     module, *_ = private_node(tmp_path, monkeypatch)
     bound = {"tenant_n": 1, "vmid": 10110, "address": "140.113.60.170", "ports": ["all"]}
     assert module.public_bindings({**STATE, "public_ips": [bound]}) == []
+
+
+OWN = "203.0.112.20"
+TOKEN = "0123456789abcdef" * 4
+
+
+def own_state(**own):
+    machine = {"vmid": 10110, "tenant_n": 1, "ip": "10.7.1.10", "mac": "02:ca:01:00:00:01", "kind": "vm"}
+    entry = {
+        "address": OWN,
+        "token": TOKEN,
+        "ports": [
+            {
+                "id": "own-1",
+                "vmid": 10110,
+                "ip": "10.7.1.10",
+                "port": 25565,
+                "proto": "tcp",
+                "public_port": 25565,
+            }
+        ],
+        "names": [{"name": "app.example.org", "vmid": 10110, "ip": "10.7.1.10", "port": 8080}],
+    }
+    return {**STATE, "machines": [machine], "own_entry": {**entry, **own}}
+
+
+def own_node(tmp_path, monkeypatch, held=OWN, program=True):
+    """A private node whose site file has own_address."""
+    module, calls, _, _ = private_node(tmp_path, monkeypatch)
+    for name in ("OWN_NFT", "OWN_ENTRY", "OWN_ENTRY_PROGRAM"):
+        monkeypatch.setattr(module, name, module.Path(getattr(module, name)))
+    (tmp_path / "etc/systemd/system").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "var/lib/carrel").mkdir(parents=True, exist_ok=True)
+    module.SITE_PREFIX.parent.mkdir(parents=True, exist_ok=True)
+    module.SITE_PREFIX.write_text("10.7.0.0/16")
+    site = json.loads(module.SITE.read_text())
+    module.SITE.write_text(json.dumps({**site, "own_address": {"address": OWN}}))
+    if program:
+        module.OWN_ENTRY_PROGRAM.parent.mkdir(parents=True, exist_ok=True)
+        module.OWN_ENTRY_PROGRAM.write_text("")
+    before = module.run
+
+    def run(*args, **kwargs):
+        if args[:3] == ("ip", "-4", "-j"):
+            calls.append(args)
+            return json.dumps([{"addr_info": [{"local": "192.168.1.2"}, {"local": held}]}])
+        return before(*args, **kwargs)
+
+    monkeypatch.setattr(module, "run", run)
+    return module, calls
+
+
+def test_a_site_serves_its_own_address(tmp_path, monkeypatch):
+    module, calls = own_node(tmp_path, monkeypatch)
+    out = module.own_entry(own_state())
+    assert out == {"address": OWN, "serving": True, "ports": ["own-1"], "names": ["app.example.org"]}
+    rules = module.OWN_NFT.read_text()
+    assert f"ip daddr {OWN} tcp dport 25565 dnat to 10.7.1.10:25565" in rules
+    # Only a guest that comes back in loses its address; a client keeps its own.
+    assert (
+        rules.count("snat to") == 1
+        and f"ip saddr 10.7.0.0/16 ip daddr 10.7.0.0/16 ct status dnat ct original ip daddr {OWN}" in rules
+    )
+    entry = json.loads(module.OWN_ENTRY.read_text())
+    assert entry["names"] == {"app.example.org": "10.7.1.10:8080"} and entry["device"] == "vrf_tenants"
+    assert ("systemctl", "enable", "--now", "carrel-entry") in calls
+    # Nothing changed: the gateway is not touched again.
+    calls.clear()
+    module.own_entry(own_state())
+    assert ("systemctl", "reload-or-restart", "carrel-entry") not in calls
+
+
+def test_a_revoked_or_withdrawn_address_serves_nothing(tmp_path, monkeypatch):
+    module, calls = own_node(tmp_path, monkeypatch)
+    module.own_entry(own_state())
+    # The control plane's state has none (owner suspended, or not known yet).
+    assert module.own_entry(STATE) == {"address": OWN}
+    assert not module.OWN_NFT.exists() and not module.OWN_ENTRY.exists()
+    assert ("nft", "delete", "table", "ip", "carrel_own") in calls
+    assert ("systemctl", "disable", "--now", "carrel-entry") in calls
+    # The owner takes it out of the site file.
+    module.own_entry(own_state())
+    site = json.loads(module.SITE.read_text())
+    del site["own_address"]
+    module.SITE.write_text(json.dumps(site))
+    assert module.own_entry(own_state()) == {"address": None}
+    assert not module.OWN_NFT.exists()
+
+
+@pytest.mark.parametrize(
+    "own",
+    [
+        {
+            "ports": [
+                {"id": "x", "vmid": 10110, "ip": "10.7.1.10", "port": 22, "proto": "tcp", "public_port": 22}
+            ]
+        },
+        {
+            "ports": [
+                {"id": "x", "vmid": 10110, "ip": "10.7.1.10", "port": 22, "proto": "tcp", "public_port": 8006}
+            ]
+        },
+        {
+            "ports": [
+                {
+                    "id": "x",
+                    "vmid": 10110,
+                    "ip": "192.168.1.2",
+                    "port": 22,
+                    "proto": "tcp",
+                    "public_port": 2222,
+                }
+            ]
+        },
+        {
+            "ports": [
+                {"id": "x", "vmid": 999, "ip": "10.7.1.10", "port": 22, "proto": "tcp", "public_port": 2222}
+            ]
+        },
+        {"names": [{"name": "a b;", "vmid": 10110, "ip": "10.7.1.10", "port": 80}]},
+        {"token": "short"},
+    ],
+)
+def test_a_node_refuses_what_its_owner_would_not_want(tmp_path, monkeypatch, own):
+    module, _ = own_node(tmp_path, monkeypatch)
+    out = module.own_entry(own_state(**own))
+    assert out["address"] == OWN and out["error"] and "serving" not in out
+    assert not module.OWN_NFT.exists() and not module.OWN_ENTRY.exists()
+
+
+def test_the_control_plane_cannot_name_the_address(tmp_path, monkeypatch):
+    module, _ = own_node(tmp_path, monkeypatch)
+    assert module.own_entry(own_state(address="203.0.112.99")) == {"address": OWN}
+    assert not module.OWN_NFT.exists()
+
+
+def test_an_address_the_node_does_not_hold_is_not_served(tmp_path, monkeypatch):
+    module, _ = own_node(tmp_path, monkeypatch, held="203.0.112.21")
+    out = module.own_entry(own_state())
+    assert "does not hold" in out["error"] and not module.OWN_NFT.exists()
+
+
+def test_a_node_without_the_gateway_says_so(tmp_path, monkeypatch):
+    module, _ = own_node(tmp_path, monkeypatch, program=False)
+    assert "install.sh" in module.own_entry(own_state())["error"]
+
+
+def test_the_guest_firewall_opens_only_what_is_published(tmp_path, monkeypatch):
+    module, _ = own_node(tmp_path, monkeypatch)
+    state = own_state()
+    rules = module.own_guest_rules(state["machines"][0], state, "10.7.1.1")
+    assert rules == [
+        "IN ACCEPT -p tcp -dport 25565",
+        "IN ACCEPT -source 10.7.1.1 -p tcp -dport 8080",
+    ]
+    assert module.own_guest_rules({"vmid": 10111}, state, "10.7.1.1") == []
+    egress = module.own_guest_egress(state)
+    assert egress[-1] == f"OUT DROP -dest {OWN}" and f"OUT ACCEPT -dest {OWN} -p tcp -dport 443" in egress

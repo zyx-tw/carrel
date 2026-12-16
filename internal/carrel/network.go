@@ -23,6 +23,9 @@ func (e *Execution) NetworkAction(tool string, a, t D) D {
 		if own := e.publicOwnEntries(n); len(own) > 0 {
 			r["own_address_ports"] = own
 		}
+		if own := e.publicOwnSite(n); own != nil {
+			r["own_address"] = own
+		}
 		return r
 	case "peer_list":
 		return D{"peers": e.PublicGrants("peers", n)}

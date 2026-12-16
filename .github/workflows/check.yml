@@ -43,6 +43,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - run: CGO_ENABLED=0 go build -trimpath -o dist/carrel ./cmd/carrel
       - run: CGO_ENABLED=0 go build -trimpath -o dist/carrel-deployd ./cmd/carrel-deployd
+      - run: CGO_ENABLED=0 go build -trimpath -o dist/carrel-entry ./cmd/carrel-entry
       - run: CGO_ENABLED=0 go build -trimpath -o dist/carrel-fetch ./cmd/carrel-fetch
       - run: CGO_ENABLED=0 go build -trimpath -o dist/carrel-svcd ./cmd/carrel-svcd
       - run: CGO_ENABLED=0 go build -trimpath -o dist/carrel-svc-init ./cmd/carrel-svc-init

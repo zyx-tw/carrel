@@ -187,9 +187,12 @@ PRIVATE_NODE_INPUT = [
 ]
 
 
-def tenant_host_nft(underlay, ipv6=False, mtu6=1420, private=False):
+def tenant_host_nft(underlay, ipv6=False, mtu6=1420, private=False, own_address=None):
     rules = "\n".join("  " + rule for rule in underlay)
     own = "".join(f"  {r}\n" for r in PRIVATE_NODE_INPUT) if private else ""
+    if own_address:
+        # The site's names on its own address (#1745), as the internet has them.
+        own += f'  iifname {{ {TENANT_IFACES}, "vrf_tenants" }} ip daddr {own_address} tcp dport {{ 80, 443 }} accept\n'
     # Neighbour discovery between a guest and its anycast gateway: the drops
     # below would take it, and IPv6 has no ARP to fall back on.
     nd = (
@@ -409,6 +412,25 @@ def as_hosts(*address_maps):
     return out
 
 
+def own_address(site):
+    """The public address a private site's owner serves from (PLAN 8.4.1,
+    #1745), or None. The node already holds it: nothing here adds it."""
+    if "own_address" not in site:
+        return None
+    own = site["own_address"]
+    if not isinstance(own, dict) or "address" not in own or set(own) - {"address", "acme_directory"}:
+        raise SystemExit('own_address must be {"address": "<your public IPv4>"}')
+    if len(site["nodes"]) != 1:
+        raise SystemExit("own_address needs a private site with 1 node")
+    try:
+        address = ipaddress.IPv4Address(own["address"])
+    except ValueError:
+        raise SystemExit("own_address.address must be an IPv4 address") from None
+    if any(address in ipaddress.IPv4Network(n) for n in NOT_PUBLIC):
+        raise SystemExit(f"own_address.address {address} is in a private, tenant, loopback or link-local range")
+    return str(address)
+
+
 def site_layout(node, site):
     """Return this node's address, the other nodes' addresses and the exit nodes."""
     addresses = {n["name"]: str(ipaddress.IPv4Address(n["address"])) for n in site["nodes"]}
@@ -428,10 +450,13 @@ def site_layout(node, site):
         exits, cidr = [], None
         protected = as_hosts(addresses, tenant)
         entries = []
+    elif "own_address" in site:
+        raise SystemExit("own_address is for a private site; a lab site has public")
     else:
         exits = site["exit_nodes"]
         if not exits or any(e not in addresses for e in exits):
             raise SystemExit("exit nodes must be site nodes")
+    own = own_address(site) if private else None
     uplink = site.get("uplink_interface")
     if uplink is not None and (type(uplink) is not str or not re.fullmatch(r"[A-Za-z0-9_.@-]{1,15}", uplink)):
         raise SystemExit("uplink_interface must be an interface name")
@@ -479,7 +504,7 @@ def site_layout(node, site):
             # its own uplink (#1252), as a private site's nodes do.
             "entry_snat": not private and cidr is None and node in exits,
             "no_public": not private and cidr is None,
-            "protected": protected, "entries": entries,
+            "protected": protected, "entries": entries, "own_address": own,
             # The first exit node holds the public address and terminates ingress.
             "public": {"interface": f'{site["underlay_interface"]}.{int(site["public"]["vlan"])}',
                        "cidr": str(cidr), "address": str(cidr.ip),
@@ -493,7 +518,7 @@ def rendered_tenant_host(layout):
     return tenant_host_nft(underlay_rules(layout["tenant_interface"], layout["tenant_address"], layout["tenant_peers"],
                                           layout["peer_macs"]),
                            ipv6=bool(layout["ipv6"]), mtu6=layout["ipv6"]["mtu"] if layout["ipv6"] else 1420,
-                           private=layout["private"])
+                           private=layout["private"], own_address=layout["own_address"])
 
 
 def check_underlay(interface, address, node):

@@ -51,7 +51,12 @@ func (p *Platform) agentRoutes(mux *http.ServeMux, allowed func(*http.Request, s
 		// body is read.
 		node := r.URL.Query().Get("node")
 		if !allowed(r, node) {
-			jsonResponse(w, 403, D{"ok": false, "error": D{"code": "forbidden", "message": "Invalid agent token"}})
+			code := "forbidden"
+			if p.revokedAgent(r, node) {
+				// The node drops what it serves on the site's own address.
+				code = "site_revoked"
+			}
+			jsonResponse(w, 403, D{"ok": false, "error": D{"code": code, "message": "Invalid agent token"}})
 			return
 		}
 		var in struct {

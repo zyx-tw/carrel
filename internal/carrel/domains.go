@@ -238,6 +238,9 @@ func (e *Execution) domainList(t D) D {
 	if grants := e.publicGrants(n); len(grants) > 0 {
 		r["special_domains"] = grants
 	}
+	if own := e.publicOwnNames(n); len(own) > 0 {
+		r["own_address_domains"] = own
+	}
 	return r
 }
 
@@ -383,6 +386,10 @@ func (e *Execution) domainPublish(t D, record domainRecord) D {
 }
 
 func (e *Execution) domainAdd(a, t D) D {
+	if a["address"] != nil {
+		// A name on the site's own address, off the lab's gateway (#1745).
+		return e.ownNameAdd(a, t)
+	}
 	dry, n := boolean(a["dry_run"]), integer(t["n"])
 	vmid, vip, service := e.domainTarget(a, t)
 	name, grant := e.domainName(a, t, vmid, vip, service)
@@ -414,6 +421,9 @@ func (e *Execution) domainAdd(a, t D) D {
 }
 
 func (e *Execution) domainRemove(a, t D) D {
+	if out, ok := e.ownNameRemove(a, t); ok {
+		return out
+	}
 	dry, n := boolean(a["dry_run"]), integer(t["n"])
 	domains := e.domains(n)
 	record, found := domainNamed(domains, str(a["domain"]))
