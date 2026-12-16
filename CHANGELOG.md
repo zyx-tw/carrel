@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.73.1](https://github.com/zyx-tw/carrel/compare/v0.73.0...v0.73.1) (2026-12-16)
+
+
+### Bug fixes
+
+* **docs:** pages for the minimal install, accounts, upgrades and web services ([#1788](https://github.com/zyx-tw/carrel/issues/1788)) ([9d88660](https://github.com/zyx-tw/carrel/commit/9d88660a7ef9ac242aa818dc98173d02d8c6758c))
+* refuse an SSH key whose bytes are not a whole key ([#1784](https://github.com/zyx-tw/carrel/issues/1784)) ([88a9a13](https://github.com/zyx-tw/carrel/commit/88a9a135101a5ce93b1700e84a5af25495467b8b))
+* take the first real key as the test site's admin key ([#1781](https://github.com/zyx-tw/carrel/issues/1781)) ([be4fad5](https://github.com/zyx-tw/carrel/commit/be4fad54228cf642099caef667f293189d4f6900)), closes [#1766](https://github.com/zyx-tw/carrel/issues/1766)
+
 ## [0.73.0](https://github.com/zyx-tw/carrel/compare/v0.72.1...v0.73.0) (2026-12-16)
 
 
