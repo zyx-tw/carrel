@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.74.1](https://github.com/zyx-tw/carrel/compare/v0.74.0...v0.74.1) (2026-12-16)
+
+
+### Bug fixes
+
+* **control:** carrel comes back when its address is not up yet at boot ([#1822](https://github.com/zyx-tw/carrel/issues/1822)) ([3a143fb](https://github.com/zyx-tw/carrel/commit/3a143fbdd3827d62345380a941a89187f24724e4)), closes [#1760](https://github.com/zyx-tw/carrel/issues/1760)
+* **docs:** correct the pages after running the last steps ([#1828](https://github.com/zyx-tw/carrel/issues/1828)) ([7b8c5e7](https://github.com/zyx-tw/carrel/commit/7b8c5e7f357a1a6e4aeb7e7292fa6f2683703b07))
+* **docs:** pages for the jump host, images, nodes and requests, and the old handbooks point to them ([#1827](https://github.com/zyx-tw/carrel/issues/1827)) ([e2395eb](https://github.com/zyx-tw/carrel/commit/e2395eb2a11f6afc2681763f0bf99586d08644e5))
+* **docs:** pages to install from a stick, with nobody there, and to connect private sites and zones ([#1824](https://github.com/zyx-tw/carrel/issues/1824)) ([2528dae](https://github.com/zyx-tw/carrel/commit/2528dae5bb3d0abf189a12316469daebdfe090ea))
+* **node:** node state and gateway certificates survive a power loss ([#1818](https://github.com/zyx-tw/carrel/issues/1818)) ([d33ae8e](https://github.com/zyx-tw/carrel/commit/d33ae8ea68e7a2be94c9577da87a83e6412513d5))
+
 ## [0.74.0](https://github.com/zyx-tw/carrel/compare/v0.73.3...v0.74.0) (2026-12-16)
 
 
