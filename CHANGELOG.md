@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.72.1](https://github.com/zyx-tw/carrel/compare/v0.72.0...v0.72.1) (2026-12-16)
+
+
+### Bug fixes
+
+* **web:** the page of a plugin that does not say how its list reads ([#1777](https://github.com/zyx-tw/carrel/issues/1777)) ([d0e51de](https://github.com/zyx-tw/carrel/commit/d0e51de4d0dab2afd05b49e88b163f3ed0eaf0b1))
+
 ## [0.72.0](https://github.com/zyx-tw/carrel/compare/v0.71.0...v0.72.0) (2026-12-16)
 
 
