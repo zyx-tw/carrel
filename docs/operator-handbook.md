@@ -1090,12 +1090,87 @@ over the tunnel from its own address, `10.200.0.2`, which is what the guest sees
 lets the gateway reach the private pool over TCP, and `carrel_site` admits only the approved
 address and port. The site's tunnel carries `10.200.0.2/32` only while it has such a name.
 
-The owner may instead open a machine on their own address, at their own router. carrel only
-records that: `port_create` with `address` (the owner's public IP or host name), `public_port` (the
-port the router opens), `machine`, `port` and `proto` stores a row that `port_list` shows under
-`own_address_ports`. No node, no gateway and no quota sees it. The lab's addresses, private and
-reserved addresses, and names in the zones carrel manages are refused. `port_delete` with the
-row's `own-` ID removes it, and deleting the machine removes it too.
+The owner may instead open a machine on an address of their own:
+
+- On the site's own public address, the node forwards the port or serves the name. See the next
+  section.
+- On any other address, such as a router's, carrel only records the entry: `port_create` with
+  `address` (the public IP or host name), `public_port` (the port the router opens), `machine`,
+  `port` and `proto` stores a row that `port_list` shows under `own_address_ports`. No node, no
+  gateway and no quota sees it.
+
+The lab's addresses, private and reserved addresses, and names in the zones carrel manages are
+refused. `port_delete` with the row's `own-` ID removes it, and deleting the machine removes it too.
+
+#### Serve from the site's own address
+
+A private site whose node holds a public IPv4 address can open ports and serve HTTPS names there
+(PLAN 8.4.1, #1745). No admin approves it, and no traffic or certificate passes the lab. The site
+must have 1 node.
+
+The owner turns it on:
+
+1. Check that the node holds the address: `ip -4 address show` lists it. carrel never adds an
+   address, a route or a gateway. An address that only a router in front holds does not work here.
+2. Check that nothing else on the host listens on TCP 80 or 443 of that address, and that every
+   firewall in front of the host lets TCP 80, 443 and the ports to open in.
+3. Add the address to the site file, then run `install.sh` again with the same arguments, from a
+   release that has `dist/carrel-entry`:
+
+   ```json
+   "own_address": {"address": "<the public IPv4 address>"}
+   ```
+
+4. Wait for `port_list` to show `own_address` with `state: verified`. The control plane fetches a
+   random token from port 80 of the address to prove that this node answers there. It asks again
+   at each maintenance reconcile until it succeeds, then every hour.
+
+Then the owner, or their agent, publishes:
+
+- **A port**: `port_create` with `address`, `public_port`, `machine`, `port` and `proto`. The
+  guest sees the client's own address.
+- **A name**: first add 2 DNS records at the domain's own provider, then call `domain_create` with
+  `name`, `address`, `machine` and `target_port`. `dry_run` returns both records.
+  - An A record from the name to the address, and no AAAA record.
+  - A TXT record at `_carrel-owner.<name>`, or once at `_carrel-owner.<domain>` for every name under
+    it, with the value `carrel-tenant=<tenant slug>`.
+
+The host's own ports are never forwarded: 22, 25, 53, 80, 111, 443, 3128, 8006, 8444, 31300 and
+60000 to 60050. Names in the lab's zones are refused.
+
+On the node, `carrel_own` (nft) forwards the ports and `carrel-entry.service` ends TLS for the names.
+It orders each certificate from Let's Encrypt, keeps the keys in `/var/lib/carrel-entry`, and
+connects to the guest from its gateway address `10.O.N.1`. `acme_directory` beside `address` names
+another ACME directory, whose root the host must trust.
+
+| `own_address` in `port_list` | What to do |
+|---|---|
+| `refused` | The address is private, reserved or the lab's. Correct the site file. |
+| `unverified` | Read `reason`. Open TCP 80 to the node and stop any other server on it. |
+| `unreachable` | It worked before. What is published stays; nothing new is added until it answers. |
+| any, with `node_error` | The node could not apply it. The text says why, such as an address it does not hold. |
+
+A name that does not serve: `journalctl -u carrel-entry` on the node holds the certificate
+authority's answer.
+
+To turn it off, the owner removes `own_address` from the site file: the node stops at the next
+reconcile. `site_revoke` drops the site's ports and names at once, and the node clears its part
+when its agent next asks, within a minute when it is online. By hand, on the node:
+
+```sh
+nft delete table ip carrel_own
+systemctl disable --now carrel-own carrel-entry
+```
+
+The next reconcile puts them back while the site file still has `own_address`.
+
+`install.sh` also sets `net.ipv4.tcp_early_demux=0` on such a node, so that a guest can open its own
+site's names. It is a setting of the whole host and costs it a little CPU time for each TCP packet.
+Run `install.sh` again after you remove `own_address` to set it back, or
+`sysctl -w net.ipv4.tcp_early_demux=1` at once.
+
+An abuse report about such an address goes to the owner's own provider. The lab can stop the
+publication with `tenant_suspend` or `site_revoke`.
 
 A live test on a real NAT'd Proxmox host stays in #570.
 

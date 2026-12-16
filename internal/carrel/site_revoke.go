@@ -47,6 +47,7 @@ func (e *Execution) RevokeSite(a D) D {
 	}
 	must(e.S.PairedSiteState(st.ID, siteRevoked))
 	e.S.SiteRemove(siteKeysKind, str(st.ID))
+	out["own_entries_removed"] = e.forgetOwnSite(*st)
 	// The exit node drops the site's peer and routes now, not at the next
 	// maintenance pass; a failure there is retried by that pass.
 	_ = attempt(func() { e.Reconcile() })

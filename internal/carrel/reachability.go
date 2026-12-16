@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -41,6 +42,10 @@ func attemptReach(p *Platform, op D) (out D) {
 	_ = attemptLogged("reachability", func() {
 		ctx, cancel := context.WithTimeout(p.ctx, time.Duration(reachTries)*(reachGap+5*time.Second))
 		defer cancel()
+		if boolean(g["own_address"]) || strings.HasPrefix(str(g["id"]), "own-") {
+			out = reachOwn(ctx, p, kind, integer(op["tenant_n"]), g)
+			return
+		}
 		out = p.reach(ctx, kind, g)
 	})
 	return out
@@ -53,6 +58,63 @@ func defaultReach(ctx context.Context, kind string, g D) D {
 		return reachPort(ctx, publicHost, integer(g["public_port"]), str(g["proto"]), integer(g["port"]))
 	}
 	return reachDomain(ctx, g)
+}
+
+// reachOwn connects to an entry on a site's own address (#1745), once the
+// site's node has confirmed it, and only to the address carrel verified: an
+// entry carrel merely recorded names any host, and the name's DNS could lead
+// anywhere by now.
+func reachOwn(ctx context.Context, p *Platform, kind string, n int, g D) D {
+	e := p.execution(ctx)
+	current := func() D {
+		if kind == "port" {
+			for _, x := range e.ownEntries(n) {
+				if x.ID == str(g["id"]) && x.Served {
+					return e.publicOwnEntry(x, n)
+				}
+			}
+			return nil
+		}
+		for _, x := range e.ownNames(n) {
+			if x.Name == str(g["name"]) {
+				return e.publicOwnName(x)
+			}
+		}
+		return nil
+	}
+	now := current()
+	if now == nil {
+		return D{"state": "not_checked", "saw": "carrel only records this entry: it opens nothing there"}
+	}
+	for i := 0; now["state"] != "ready"; i++ {
+		if i == reachTries || !sleep(ctx, reachGap) {
+			return D{"state": "pending", "saw": "the site's node has not confirmed it yet", "fix": "Nothing to fix while the site is online: port_list and domain_list show ready once its node serves it"}
+		}
+		if now = current(); now == nil {
+			return D{"state": "not_checked", "saw": "the entry was removed"}
+		}
+	}
+	address := str(now["address"])
+	if kind == "port" {
+		return reachPort(ctx, address, integer(now["public_port"]), str(now["proto"]), integer(now["port"]))
+	}
+	name := str(now["name"])
+	var err error
+	for range reachTries {
+		dialer := &tls.Dialer{NetDialer: &net.Dialer{Timeout: reachDial}, Config: &tls.Config{ServerName: name, MinVersion: tls.VersionTLS12}}
+		var c net.Conn
+		if c, err = dialer.DialContext(ctx, "tcp4", net.JoinHostPort(address, "443")); err == nil {
+			conn := c.(*tls.Conn)
+			until := conn.ConnectionState().PeerCertificates[0].NotAfter
+			conn.Close()
+			return D{"state": "reachable", "saw": fmt.Sprintf("%s:443 serves a valid certificate for %s until %s", address, name, until.UTC().Format(time.DateOnly))}
+		}
+		if !sleep(ctx, reachGap) {
+			break
+		}
+	}
+	return D{"state": "unreachable", "saw": "no valid certificate for " + name + " at " + address + ":443 yet (" + shortError(err) + ")",
+		"fix": "Open TCP ports 80 and 443 to the node at that address; the node orders the certificate again by itself. Its log is journalctl -u carrel-entry"}
 }
 
 func reachPort(ctx context.Context, host string, public int, proto string, inner int) D {

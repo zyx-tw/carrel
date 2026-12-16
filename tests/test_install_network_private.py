@@ -142,3 +142,28 @@ def test_the_exit_node_takes_the_private_site_tunnel():
     nft = mod.public_nft("vmbr0.10", "203.0.113.5")
     assert 'iifname "vmbr0.10" udp dport 31300 accept' in nft
     assert nft.index("udp dport 31300 accept") < nft.index('iifname "vmbr0.10" counter drop')
+
+
+def test_a_private_site_may_name_its_own_address():
+    layout = mod.site_layout("n1", {**ONE, "own_address": {"address": "198.18.99.20"}})
+    assert layout["own_address"] == "198.18.99.20" and layout["public"] is None
+    nft = mod.rendered_tenant_host(layout)
+    accept = "ip daddr 198.18.99.20 tcp dport { 80, 443 } accept"
+    assert nft.index(accept) < nft.index('iifname "vrf_tenants" counter drop')
+    assert "own_address" not in ONE and mod.site_layout("n1", ONE)["own_address"] is None
+
+
+@pytest.mark.parametrize(
+    "site",
+    [
+        {**THREE, "own_address": {"address": "198.18.99.20"}},
+        {**ONE, "own_address": {"address": "192.168.1.2"}},
+        {**ONE, "own_address": {"address": "x"}},
+        {**ONE, "own_address": "198.18.99.20"},
+        {**ONE, "own_address": {"address": "198.18.99.20", "port": 1}},
+        {**LAB, "own_address": {"address": "198.18.99.20"}},
+    ],
+)
+def test_a_bad_own_address_is_refused(site):
+    with pytest.raises(SystemExit, match="own_address"):
+        mod.site_layout("n1", site)

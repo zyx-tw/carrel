@@ -1,10 +1,20 @@
 package carrel
 
+import "strings"
+
 // Called outside the infrastructure writer. The reserved domain and machine
 // bindings persist before slow DNS/ACME work and are checked again on return.
 func (e *Execution) PreparePublication() {
 	op := e.Op
 	if op["tool"] != "deployment_apply" && op["tool"] != "domain_create" {
+		return
+	}
+	if a := obj(op["args"]); op["tool"] == "domain_create" && a["address"] != nil {
+		// A name on a site's own address: no certificate here, but its DNS
+		// is looked up, outside the writer (#1745).
+		t := e.S.TenantN(integer(op["tenant_n"]))
+		e.checkOwnNameDNS(strings.ToLower(strings.TrimSuffix(str(a["name"]), ".")), str(a["address"]), t)
+		e.publicationPrepared = true
 		return
 	}
 	ids := arr(obj(obj(op["deployment"])["grants"])["domains"])

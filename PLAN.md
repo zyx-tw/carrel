@@ -2255,7 +2255,7 @@ rules. A result always names the site that was used (issue #217, decided 2026-11
 
 #### 8.4.1 A private site's own address and domain (issue #1745)
 
-Designed 2026-12-16, not built. The owner of a private site publishes ports and HTTPS names on a
+Designed and built 2026-12-16. The owner of a private site publishes ports and HTTPS names on a
 public IPv4 address of the site's own. The site's node does all of it. The lab approves nothing,
 carries none of the traffic, writes no DNS record and holds no certificate or key for it.
 
@@ -2265,6 +2265,9 @@ authority for the address. Consent is 1 line in the node's site file, which no o
 ```json
 "own_address": {"address": "<the site's public IPv4>"}
 ```
+
+`acme_directory` beside it names another certificate authority than Let's Encrypt, over HTTPS. The
+control plane never sends one.
 
 The node must already hold that address on its uplink. Carrel adds no address, route or gateway:
 the owner sets up the host's network, and the uplink's gateway serves the address. The node
@@ -2280,7 +2283,9 @@ no redirect followed, a small answer, a short timeout. It dials only a global IP
 not one of the lab's. Until it reads the right answer, the address is
 `unverified` and nothing is published there. It asks again every hour. A failed check later shows
 as `unreachable` and stops new publications, but removes none: the owner's line may be down, and
-the node keeps serving. A changed address starts over.
+the node keeps serving. A changed address starts over, but not the pace: a site gets at most 1
+request a minute, whatever it declares. The node says outright when the owner took the address out;
+a reply that does not mention it, from an older node program or a broken pass, withdraws nothing.
 
 **Ports.** `port_create` with `address` set to the site's own verified address, `public_port`,
 `machine`, `port` and `proto` publishes the port. The node DNATs it to the machine and keeps the
@@ -2320,7 +2325,7 @@ its owner's lab `/24`, under `network_access`, and nothing else in the lab.
 
 | Event | What happens |
 |---|---|
-| `site_revoke` | The control plane drops the site's own entries at once. The agent's next poll, with its own certificate, is answered `site_revoked`, and the node then clears the rules, the names and `carrel-entry` itself: within a minute when the node is online, else when its agent returns. |
+| `site_revoke` | The control plane drops the site's own entries at once. The agent's next poll, with its own certificate, is answered `site_revoked`, and the node then clears the rules, the names and `carrel-entry` itself: within a minute when the node is online, else when its agent returns. The certificate may have expired by then: it is checked as of its issue, with the key the site was paired with, and it earns only that answer. |
 | Owner suspended | The next state has no own entry. |
 | Machine deleted | Its own ports and names go with it. |
 | Control plane down | The node keeps serving and renewing certificates. An unknown site or a failed call clears nothing; only `site_revoked` does. |
@@ -2336,7 +2341,7 @@ name or certificate is involved.
 | Threat | Answer | What is left |
 |---|---|---|
 | A site declares an address that is not its own | The proof must answer at that address. Nothing is published, shown as an endpoint or accepted for a name before it. Lab addresses, the NetBox pool and non-global ranges are refused before any dial. | Someone who can take an address on its own network segment passes. That is the network's fault to fix; no lab traffic follows it. |
-| The check is used to probe other hosts | 1 fixed port and path, at most 1 try a minute for a site, no redirect followed. The answer tells only verified or not. | The owner learns whether a host serves a token it could not know. |
+| The check is used to probe other hosts | 1 fixed port and path, at most 1 try a minute for a site even when it keeps changing the address, no redirect followed. The answer tells only verified or not. | The owner learns whether a host serves a token it could not know. |
 | A member publishes a name that belongs to someone else | TXT record with the tenant's slug, and the name must resolve to the site's address. The public CA checks again. | None at the lab: the name never reaches the lab gateway. |
 | A second member uses the first one's address or domain | Both are tied to the tenant that owns the site. Another tenant's call is refused, and another site cannot answer the token. | None. |
 | A domain changes hands | DNS points elsewhere, so no traffic and no renewal follow. | A stale record until `domain_delete`. |
@@ -2353,6 +2358,13 @@ out of SSH or the Proxmox page. Both sides refuse those ports, and a test covers
 node, `nft delete table ip carrel_own` and `systemctl disable --now carrel-own carrel-entry` undo
 everything, from the console if needed. An older `node-agent.py` ignores the new state, and an
 older control plane sends none. Nothing changes on a lab node.
+
+The installer also sets `net.ipv4.tcp_early_demux=0` on a node with `own_address`. Without it a guest
+cannot open its own site's names: after the handshake, early demux matches the guest's packets to the
+gateway's socket while they are still in the VRF, where no route leads to it. The setting covers the
+whole host. Its worst case is a little more CPU time for each TCP packet the host itself receives; no
+packet is filtered or routed differently. `sysctl -w net.ipv4.tcp_early_demux=1` undoes it at once, and
+`install.sh` does so once the site file has no `own_address`.
 
 **Acceptance**, on the nested test site with a second nested Proxmox VE host as the private site:
 

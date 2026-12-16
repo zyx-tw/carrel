@@ -52,9 +52,12 @@ func (e *Execution) reconcileSite(st site, request D) {
 		}
 		e.S.SitePut("reconcile", key, D{"revision": revision, "previous": previous})
 	}
-	e.Call(request, st.first().Target)
+	reply := e.Call(request, st.first().Target)
 	if _, pending := obj(e.S.SiteGet("reconcile", key))["previous"]; pending {
 		e.S.SitePut("reconcile", key, D{"revision": revision})
+	}
+	if own, due := e.recordOwnEntry(st, reply); due {
+		e.proveOwnAddress(st, own)
 	}
 	for _, n := range st.refs()[1:] {
 		if failure := attempt(func() { e.Call(merge(request, D{"first": false}), n.Target) }); failure != nil {

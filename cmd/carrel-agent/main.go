@@ -222,7 +222,7 @@ func (l *limited) Write(p []byte) (int, error) {
 // that finishes during a restart is reported, not swept as lost.
 func (a *agent) loop(stop context.Context) {
 	var wg sync.WaitGroup
-	connected := false
+	connected, cleared := false, false
 	wait := retry
 	a.refreshPlugins(stop)
 	for stop.Err() == nil {
@@ -233,6 +233,9 @@ func (a *agent) loop(stop context.Context) {
 				slog.Warn("claim_failed", "error", err)
 				// A refused token stays refused (a revoked site): back off
 				// instead of asking every few seconds.
+				if errors.Is(err, errSiteRevoked) && !cleared {
+					cleared = a.clearOwnEntry(stop)
+				}
 				if errors.Is(err, errClaimRefused) {
 					wait = min(wait*2, maxRefusedWait)
 				} else {
@@ -242,7 +245,7 @@ func (a *agent) loop(stop context.Context) {
 			}
 			continue
 		}
-		wait = retry
+		wait, cleared = retry, false
 		if !connected {
 			// The control plane took a claim: the installer waits for this.
 			slog.Info("agent_connected", "node", a.cfg.Node)
@@ -338,10 +341,14 @@ func (a *agent) claim(ctx context.Context, drain bool) ([]job, error) {
 		// to install when it no longer serves this protocol.
 		var refusal struct {
 			Error struct {
+				Code    string `json:"code"`
 				Message string `json:"message"`
 			} `json:"error"`
 		}
 		_ = json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&refusal)
+		if resp.StatusCode == http.StatusForbidden && refusal.Error.Code == "site_revoked" {
+			return nil, fmt.Errorf("claim answered %s: %w: %w", resp.Status, errSiteRevoked, errClaimRefused)
+		}
 		if resp.StatusCode == http.StatusForbidden {
 			return nil, fmt.Errorf("claim answered %s: %s: %w", resp.Status, refusal.Error.Message, errClaimRefused)
 		}
@@ -531,6 +538,20 @@ func (a *agent) authorize(req *http.Request) {
 
 // errClaimRefused marks a claim the control plane answered with 403.
 var errClaimRefused = errors.New("claim refused")
+
+// errSiteRevoked marks a claim refused because the site was revoked.
+var errSiteRevoked = errors.New("this site was revoked")
+
+// clearOwnEntry makes the node serve nothing on the site's own address any
+// more (PLAN 8.4.1, #1745): the control plane sends a revoked site no state.
+func (a *agent) clearOwnEntry(ctx context.Context) bool {
+	if out, failed := a.nodeAgent(ctx, []byte(`{"op":"own_entry_clear"}`)); failed {
+		slog.Error("own_entry_clear_failed", "output", strings.TrimSpace(string(out)))
+		return false
+	}
+	slog.Info("own_entry_cleared")
+	return true
+}
 
 func sleep(ctx context.Context, d time.Duration) {
 	select {

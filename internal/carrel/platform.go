@@ -152,6 +152,10 @@ type Platform struct {
 	// issue and lookupTXT replace Let's Encrypt and DNS in tests.
 	issue     func(context.Context, string) ([]byte, []byte, error)
 	lookupTXT func(context.Context, string) ([]string, error)
+	// lookupIP and ownProbe replace DNS and the check of a site's own
+	// address (#1745) in tests.
+	lookupIP func(context.Context, string, string) ([]netip.Addr, error)
+	ownProbe func(ctx context.Context, address, token string) error
 }
 type Execution struct {
 	P                   *Platform

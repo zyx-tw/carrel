@@ -7,13 +7,29 @@
 #   vm    VM 900 carrel-t1, installed by the Proxmox auto-installer
 #   site  carrel <tag> on carrel-t1 by the handbook's Minimal install
 #   site  <tag>: also writes /root/testsite/carrel-root.pw (root account)
-#   down  destroy VM 900 (the bridge stays)
+#   down  destroy the VM (the bridge stays): needs VMID and NAME set, then
+#         the guest's name typed back, or: down --yes-destroy <name>
+#   purge down, then the site's name, CA and directory on anvil too; never
+#         the shared site's directory
+# A second host, such as a member's private site (#1745), is the same VM
+# phase with other values; its own public address is then VLAN 100's .20:
+#   VMID=901 NAME=carrel-p1 IP=10.99.0.21 CORES=4 MEMORY=12288 DISK=60 anvil.sh vm
+# A second test site beside the first, with its own CA, name and addresses:
+#   export VMID=902 NAME=carrel-u1 IP=10.99.0.31 PUB=198.18.99.30 SITE=u DIR=/root/testsite-u
+#   anvil.sh vm; anvil.sh site <tag>; and to remove it all: anvil.sh purge
 # Then anvil itself pairs as a lab zone by the handbook's "Add a lab zone",
 # and member.py (beside this script, copied to /root/testsite) signs test
 # members in and calls tools as them. The first run is on #1648.
 set -euo pipefail
-VMID=900 NAME=carrel-t1 IP=10.99.0.11 PUB=198.18.99.10 DIR=/root/testsite
-ISO=/var/lib/vz/template/iso/proxmox-ve_9.3-1.iso AUTO=/var/lib/vz/template/iso/carrel-t1-auto.iso
+# Only a VMID the caller gave may be destroyed, never the default below.
+GIVEN_VMID=${VMID:-}
+VMID=${VMID:-900} NAME=${NAME:-carrel-t1} IP=${IP:-10.99.0.11} PUB=${PUB:-198.18.99.10} DIR=${DIR:-/root/testsite}
+SITE=${SITE:-t}
+NODE=${NAME#carrel-} ORIGIN=carrel.$SITE.carrel.test CA=carrel-test-site${DIR#/root/testsite}
+# ROOT is a prefix for the tests.
+ROOT=${ROOT:-}
+CORES=${CORES:-8} MEMORY=${MEMORY:-32768} DISK=${DISK:-160}
+ISO=/var/lib/vz/template/iso/proxmox-ve_9.3-1.iso AUTO=$ROOT/var/lib/vz/template/iso/$NAME-auto.iso
 mkdir -p $DIR; cd $DIR
 
 net() {
@@ -41,15 +57,15 @@ NET
 vm() {
   [[ -f $ISO ]] || { echo "need $ISO"; exit 1; }
   [[ -f root.hash ]] || openssl passwd -6 "$(openssl rand -hex 24)" > root.hash
-  cat > answer.toml <<ANS
+  cat > answer-$NAME.toml <<ANS
 [global]
 keyboard = "en-us"
 country = "tw"
-fqdn = "t1.t.carrel.test"
+fqdn = "$NODE.$SITE.carrel.test"
 mailto = "root@localhost"
 timezone = "Asia/Taipei"
 root-password-hashed = "$(cat root.hash)"
-root-ssh-keys = [$(sed 's/.*/"&"/' /root/.ssh/authorized_keys | grep -v '^""$' | paste -sd,)]
+root-ssh-keys = [$(grep -E '^(ssh-|ecdsa-|sk-)' /root/.ssh/authorized_keys | tr -d '"' | sed 's/.*/"&"/' | paste -sd,)]
 reboot-on-error = false
 
 [network]
@@ -65,10 +81,10 @@ disk-list = ["sda"]
 lvm.swapsize = 4
 lvm.maxroot = 40
 ANS
-  proxmox-auto-install-assistant validate-answer answer.toml
-  [[ -f $AUTO ]] || proxmox-auto-install-assistant prepare-iso $ISO --fetch-from iso --answer-file answer.toml --output $AUTO
-  qm status $VMID >/dev/null 2>&1 || qm create $VMID --name $NAME --ostype l26 --cpu host --cores 8 --memory 32768 \
-    --scsihw virtio-scsi-single --scsi0 local-lvm:160 --net0 virtio,bridge=vmbrt \
+  proxmox-auto-install-assistant validate-answer answer-$NAME.toml
+  [[ -f $AUTO ]] || proxmox-auto-install-assistant prepare-iso $ISO --fetch-from iso --answer-file answer-$NAME.toml --output $AUTO
+  qm status $VMID >/dev/null 2>&1 || qm create $VMID --name $NAME --ostype l26 --cpu host --cores $CORES --memory $MEMORY \
+    --scsihw virtio-scsi-single --scsi0 local-lvm:$DISK --net0 virtio,bridge=vmbrt \
     --cdrom local:iso/$(basename $AUTO) --boot 'order=scsi0;ide2' --onboot 1 --serial0 socket
   qm start $VMID 2>/dev/null || true
   until ssh -o BatchMode=yes -o ConnectTimeout=3 -o StrictHostKeyChecking=accept-new root@$IP pveversion 2>/dev/null; do sleep 15; done
@@ -80,11 +96,10 @@ ANS
 # the agent transport and the pairing listener for star sites.
 site() {
   tag=${1:?tag}
-  ORIGIN=carrel.t.carrel.test
   if ! openssl x509 -in ca.pem -noout -ext keyUsage 2>/dev/null | grep -q "Certificate Sign"; then
     rm -f fullchain.pem
     openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 \
-      -subj /CN=carrel-test-site-ca -addext basicConstraints=critical,CA:TRUE \
+      -subj /CN=$CA-ca -addext basicConstraints=critical,CA:TRUE \
       -addext keyUsage=critical,keyCertSign,cRLSign -keyout ca.key -out ca.pem 2>/dev/null
     chmod 600 ca.key
   fi
@@ -95,17 +110,17 @@ site() {
       -extfile <(printf 'subjectAltName=DNS:%s,IP:%s\nextendedKeyUsage=serverAuth\n' $ORIGIN $PUB) -out fullchain.pem 2>/dev/null
     chmod 600 privkey.pem
   fi
-  cp ca.pem /usr/local/share/ca-certificates/carrel-test-site.crt && update-ca-certificates >/dev/null
+  cp ca.pem /usr/local/share/ca-certificates/$CA.crt && update-ca-certificates >/dev/null
   sed -i "/ $ORIGIN\$/d" /etc/hosts; echo "$PUB $ORIGIN" >> /etc/hosts
   [[ -f carrel-root.pw ]] || (umask 077; openssl rand -base64 24 | tr -d '\n' > carrel-root.pw)
   cat > cluster.json <<CL
 {
-  "site": "t",
+  "site": "$SITE",
   "storage": "local-lvm",
   "underlay_interface": "vmbr0",
-  "nodes": [{"name": "t1", "address": "$IP"}],
-  "exit_nodes": ["t1"],
-  "agent_nodes": ["t1"],
+  "nodes": [{"name": "$NODE", "address": "$IP"}],
+  "exit_nodes": ["$NODE"],
+  "agent_nodes": ["$NODE"],
   "pairing_listener": true,
   "public": {"address": "$PUB/24", "gateway": "198.18.99.1", "vlan": 100}
 }
@@ -113,11 +128,11 @@ CL
   cat > config.json <<CF
 {
   "origin": "https://$ORIGIN",
-  "domain": "t.carrel.test",
+  "domain": "$SITE.carrel.test",
   "database": "/var/lib/carrel/carrel.db",
-  "site": "t",
+  "site": "$SITE",
   "public_address": "$PUB",
-  "nodes": [{"name": "t1", "target": "t1"}]
+  "nodes": [{"name": "$NODE", "target": "$NODE"}]
 }
 CF
   head -1 /root/.ssh/authorized_keys > admin.pub
@@ -149,6 +164,35 @@ IN
   curl -s -o /dev/null -w 'mcp %{http_code}\n' -X POST https://$ORIGIN/mcp
 }
 
-down() { qm stop $VMID 2>/dev/null || true; qm destroy $VMID --purge 2>/dev/null || true; rm -f $AUTO; }
+# confirm_destroy stops unless the caller named the guest twice: its VMID in
+# the environment, and its name typed back or after --yes-destroy. A purge
+# with no VMID once destroyed VM 900 while another task used it (#1745).
+confirm_destroy() {
+  local name typed
+  [[ -n $GIVEN_VMID ]] || { echo "refused: set VMID to the guest to destroy; there is no default" >&2; exit 2; }
+  name=$(qm config "$VMID" 2>/dev/null | sed -n 's/^name: //p') || true
+  [[ -n $name ]] || { echo "refused: no guest $VMID with a name on this host" >&2; exit 2; }
+  [[ $name == "$NAME" ]] || { echo "refused: guest $VMID is $name, but NAME is $NAME" >&2; exit 2; }
+  echo "This destroys guest $VMID, $name, and its disks. There is no backup."
+  if [[ ${1:-} == --yes-destroy ]]; then
+    typed=${2:-}
+  else
+    read -r -p "Type the guest's name to go on: " typed || typed=
+  fi
+  [[ $typed == "$name" ]] || { echo "refused: \"$typed\" is not $name; nothing was destroyed" >&2; exit 2; }
+}
+
+destroy() { qm stop "$VMID" 2>/dev/null || true; qm destroy "$VMID" --purge; rm -f "$AUTO"; }
+
+down() { confirm_destroy "$@"; destroy; }
+
+purge() {
+  [[ $DIR != /root/testsite ]] || { echo "refused: $DIR is the shared site's directory; set SITE, NAME and DIR of your own" >&2; exit 2; }
+  confirm_destroy "$@"
+  destroy
+  sed -i "/ $ORIGIN\$/d" "$ROOT/etc/hosts"
+  rm -f "$ROOT/usr/local/share/ca-certificates/$CA.crt"; update-ca-certificates --fresh >/dev/null
+  cd /; rm -rf "${DIR:?}"
+}
 
 "$@"

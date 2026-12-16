@@ -520,6 +520,8 @@ def guest_firewall(m, state, config):
             public = integer(g["public_port"], 1, 65535)
             if g.get("special") and grantable(public) and g["proto"] in ("tcp", "udp"):
                 rules.append(f"OUT ACCEPT -dest {dest} -p {g['proto']} -dport {public}")
+    if base != "10.200":
+        rules += own_guest_egress(state)
     for block in [
         "10.0.0.0/8",
         "172.16.0.0/12",
@@ -544,6 +546,8 @@ def guest_firewall(m, state, config):
             else:
                 # The exit node DNATs only, so the client's address arrives.
                 rules.append(f"IN ACCEPT -p {proto} -dport {port}")
+    if base != "10.200":
+        rules += own_guest_rules(m, state, gateway)
     if binding:
         # The internet reaches a machine with a public address on the ports
         # its owner chose, or on all of them (issue #91).
@@ -1566,6 +1570,225 @@ def lab_peer(state):
     return {"public_key": peer["public_key"], "endpoint": f"{host}:{port}", "allowed": sorted(set(allowed))}
 
 
+# A private site's own public address (PLAN 8.4.1, #1745): the owner names it
+# in the site file, and this node forwards ports and serves names on it.
+OWN_NFT = Path("/etc/carrel/own.nft")
+OWN_ENTRY = Path("/etc/carrel/entry.json")
+OWN_ENTRY_PROGRAM = Path("/usr/local/lib/carrel/carrel-entry")
+# The host's own ports, never forwarded: the address is often the one the
+# owner manages the host on. internal/carrel/own_site.go refuses the same.
+OWN_NEVER_PORTS = {22, 25, 53, 80, 111, 443, 3128, 8006, PAIRING_PORT, SITE_PORT, *range(60000, 60051)}
+OWN_NAME = re.compile(r"([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
+OWN_RULES_UNIT = """[Unit]
+Description=Carrel ports on the private site's own address
+After=network-online.target
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/carrel/own.nft
+[Install]
+WantedBy=multi-user.target
+"""
+OWN_ENTRY_UNIT = """[Unit]
+Description=Carrel HTTPS gateway of the private site's own address
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+[Service]
+ExecStart=/usr/local/lib/carrel/carrel-entry
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=always
+RestartSec=10
+DynamicUser=yes
+StateDirectory=carrel-entry
+StateDirectoryMode=0700
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+MemoryDenyWriteExecute=yes
+SystemCallFilter=@system-service
+InaccessiblePaths=-/etc/pve -/etc/carrel/wg -/var/lib/carrel
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+def own_address():
+    """The public IPv4 address the owner gave this private site, or None, with
+    the ACME directory it uses (None is Let's Encrypt)."""
+    if not private_site() or "own_address" not in site():
+        return None, None
+    own = site()["own_address"]
+    if not isinstance(own, dict) or set(own) - {"address", "acme_directory"}:
+        raise ValueError("own_address takes address and acme_directory")
+    directory = own.get("acme_directory")
+    if directory is not None and not re.fullmatch(r"https://[A-Za-z0-9.:/_-]{1,200}", str(directory)):
+        raise ValueError("invalid acme_directory")
+    return str(ipaddress.IPv4Address(own["address"])), directory
+
+
+def own_entry_wanted(state):
+    """The checked own_entry of the state, or None when there is nothing to
+    serve: no declared address, no state for it yet, or one for another
+    address. The control plane names targets, never the address."""
+    address, _ = own_address()
+    own = state.get("own_entry")
+    if address is None or not own or own.get("address") != address:
+        return None
+    if not re.fullmatch(r"[0-9a-f]{64}", str(own["token"])):
+        raise ValueError("invalid own address token")
+    machines = {m["vmid"]: m for m in state["machines"]}
+    prefix = ipaddress.IPv4Network(f"{tenant_base()}.0.0/16")
+
+    def target(row):
+        m = machines.get(row["vmid"])
+        if m is None or m["ip"] != row["ip"] or ipaddress.IPv4Address(row["ip"]) not in prefix:
+            raise ValueError("own address target is not a machine of this site")
+        return {"vmid": m["vmid"], "ip": str(ipaddress.IPv4Address(row["ip"])), "port": integer(row["port"], 1, 65535)}
+
+    ports, names, seen = [], [], set()
+    for row in own["ports"]:
+        public = integer(row["public_port"], 1, 65535)
+        if row["proto"] not in ("tcp", "udp") or public in OWN_NEVER_PORTS or (row["proto"], public) in seen:
+            raise ValueError("own address port is reserved, repeated or invalid")
+        seen.add((row["proto"], public))
+        ports.append({**target(row), "id": str(row["id"]), "proto": row["proto"], "public": public})
+    for row in own["names"]:
+        if not OWN_NAME.fullmatch(str(row["name"])) or len(row["name"]) > 253 or row["name"] in seen:
+            raise ValueError("own address name is repeated or invalid")
+        seen.add(row["name"])
+        names.append({**target(row), "name": row["name"]})
+    return {"address": address, "token": own["token"], "ports": ports, "names": names}
+
+
+def own_guest_rules(m, state, gateway):
+    """What the guest firewall admits for the site's own address: a forwarded
+    port from anywhere, as on a lab machine, and a name's port from the
+    node's gateway address alone. A bad entry admits nothing here; own_entry
+    reports it."""
+    try:
+        own = own_entry_wanted(state)
+    except (KeyError, TypeError, ValueError):
+        own = None
+    if own is None:
+        return []
+    rules = [f"IN ACCEPT -p {p['proto']} -dport {p['port']}" for p in own["ports"] if p["vmid"] == m["vmid"]]
+    rules += [f"IN ACCEPT -source {gateway} -p tcp -dport {x['port']}" for x in own["names"] if x["vmid"] == m["vmid"]]
+    return sorted(set(rules))
+
+
+def own_guest_egress(state):
+    """A guest reaches its own site's public address as the internet does:
+    the names and the forwarded ports, and nothing else of the host."""
+    try:
+        address, _ = own_address()
+        own = own_entry_wanted(state)
+    except (KeyError, TypeError, ValueError):
+        return []
+    if address is None:
+        return []
+    rules = []
+    if own:
+        rules = [f"OUT ACCEPT -dest {address} -p tcp -dport {port}" for port in (80, 443)]
+        rules += [f"OUT ACCEPT -dest {address} -p {p['proto']} -dport {p['public']}" for p in own["ports"]]
+    return [*rules, f"OUT DROP -dest {address}"]
+
+
+def own_nft(own):
+    """DNAT each published port of the own address to its machine. The client
+    keeps its address; only a guest of this site that comes back to another
+    one takes the public address, so the answer returns through here."""
+    rules = "\n".join(f"  ip daddr {own['address']} {p['proto']} dport {p['public']} dnat to {p['ip']}:{p['port']}" for p in own["ports"])
+    prefix = f"{tenant_base()}.0.0/16"
+    return f"""add table ip carrel_own
+flush table ip carrel_own
+table ip carrel_own {{
+ chain prerouting {{
+  type nat hook prerouting priority dstnat - 5; policy accept;
+{rules}
+ }}
+ chain output {{
+  type nat hook output priority dstnat - 5; policy accept;
+{rules}
+ }}
+ chain postrouting {{
+  type nat hook postrouting priority srcnat - 5; policy accept;
+  ip saddr {prefix} ip daddr {prefix} ct status dnat ct original ip daddr {own['address']} snat to {own['address']}
+ }}
+}}
+"""
+
+
+def own_entry_clear():
+    """Serve nothing on the site's own address any more. Nothing happens on a
+    node that never did."""
+    if OWN_NFT.exists():
+        run("nft", "add", "table", "ip", "carrel_own")
+        run("nft", "delete", "table", "ip", "carrel_own")
+        run("systemctl", "disable", "--now", "carrel-own")
+        OWN_NFT.unlink()
+        OWN_NFT.with_name("own.nft.next").unlink(missing_ok=True)
+    if OWN_ENTRY.exists():
+        run("systemctl", "disable", "--now", "carrel-entry")
+        OWN_ENTRY.unlink()
+
+
+def own_entry(state):
+    """Bring the site's own address to the state (#1745), on a private site's
+    node only. A failure stays here, as in vpn(): what ran keeps running."""
+    if not private_site():
+        return {}
+    out = {}
+    try:
+        address, directory = own_address()
+        if address is None:
+            own_entry_clear()
+            return {"address": None}  # said outright: silence withdraws nothing
+        # Reported first: the control plane sends nothing until it knows it.
+        out["address"] = address
+        held = {i["local"] for x in json.loads(run("ip", "-4", "-j", "address", "show") or "[]") for i in x.get("addr_info", [])}
+        if address not in held:
+            raise ValueError(f"this node does not hold {address}: add it to the uplink first")
+        own = own_entry_wanted(state)
+        if own is None:
+            own_entry_clear()
+            return out
+        if not OWN_ENTRY_PROGRAM.exists():
+            raise CommandFailure("carrel-entry is not installed: run install.sh with this release's archive")
+        rules = own_nft(own)
+        if write(OWN_NFT.with_name("own.nft.next"), rules) or not OWN_NFT.exists():
+            run("nft", "-c", "-f", OWN_NFT.with_name("own.nft.next"))
+        write(OWN_NFT, rules)
+        run("nft", "-f", OWN_NFT)
+        # Readable by the unprivileged gateway: it holds no secret. The token
+        # proves the address only together with serving at that address.
+        changed = write(OWN_ENTRY, json.dumps({
+            "address": address, "token": own["token"], "acme_directory": directory or "", "device": "vrf_tenants",
+            "names": {x["name"]: f"{x['ip']}:{x['port']}" for x in own["names"]},
+        }, sort_keys=True), 0o644)
+        units = [write(f"/etc/systemd/system/{name}.service", unit) for name, unit in (("carrel-own", OWN_RULES_UNIT), ("carrel-entry", OWN_ENTRY_UNIT))]
+        if any(units):
+            run("systemctl", "daemon-reload")
+        run("systemctl", "enable", "carrel-own")
+        # A start reads the new file; a reload sent before the program listens
+        # for it would end it.
+        serving = run("systemctl", "show", "-P", "ActiveState", "carrel-entry") == "active"
+        run("systemctl", "enable", "--now", "carrel-entry")
+        if serving and (changed or any(units)):
+            run("systemctl", "restart" if any(units) else "reload", "carrel-entry")
+        out.update(serving=True, ports=[p["id"] for p in own["ports"]], names=[x["name"] for x in own["names"]])
+    except Exception as e:  # noqa: BLE001 - reported to the control plane
+        out["error"] = f"{type(e).__name__}: {e}"[:300]
+    return out
+
+
 PRIVATE_HOSTS = STATE / "private-hosts"
 
 
@@ -2528,6 +2751,7 @@ WantedBy=multi-user.target
     star = sites(state)
     link = site_link(state)
     names = resolver(state)
+    own = own_entry(state)
     site6 = ipv6(state, v6)
     write(STATE / "vips.json", json.dumps(vip_targets(state)))
     if write("/etc/systemd/system/carrel-vip-probe.service", VIP_PROBE_UNIT):
@@ -2557,6 +2781,8 @@ WantedBy=multi-user.target
         out["lab_link"] = link
     if names:
         out["resolver"] = names
+    if own:
+        out["own_entry"] = own
     if site6:
         out["ipv6"] = site6
     # Last, so a failure above never leaves the node reporting a revision it
@@ -4644,6 +4870,12 @@ def main():
             else:
                 out["thin_metadata_fraction"], out["thin_metadata_readable"] = thin_metadata_fraction(definition)
                 out["thin_snapshots"] = thin_snapshots(definition)
+        elif op == "own_entry_clear":
+            # carrel-agent asks for this itself when the site was revoked.
+            if not private_site():
+                raise ValueError("only a private site has an own address")
+            own_entry_clear()
+            out = {"cleared": True}
         elif op == "vmids_present":
             out = vmids_present(req["vmids"])
         elif op == "probe_ssh":
