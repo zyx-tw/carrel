@@ -490,6 +490,78 @@ func (e *Execution) drained(name string) bool {
 	return boolean(e.S.SiteGet("node", name)["drained"])
 }
 
+// drainedSince is when the node left placement, 0 for one that is in it or
+// that was drained before carrel kept the time and no check has seen yet.
+func (e *Execution) drainedSince(name string) float64 {
+	if r := e.S.SiteGet("node", name); boolean(r["drained"]) {
+		return num(r["drained_at"])
+	}
+	return 0
+}
+
+// roomElsewhere names the open node of the machine's site that has the most
+// memory left after taking it at its new size, or "" when none has room. It
+// reads the nodes' cached inventories: it is a hint, and the move checks again.
+func (e *Execution) roomElsewhere(m, spec D) string {
+	s, best, most := e.P.siteOf(m), "", -1.0
+	from := e.P.nodeOf(m).Name
+	nodes := []nodeRef{}
+	for _, n := range s.refs() {
+		if n.Name != from && !e.drained(n.Name) {
+			nodes = append(nodes, n)
+		}
+	}
+	inventories, times, failures := e.inventories(nodes, true)
+	for i, n := range nodes {
+		if failures[i] != nil || obj(inventories[i])["tenant_route"] == false {
+			continue
+		}
+		proposed := merge(m, spec, D{"node": n.Name})
+		_ = attempt(func() {
+			reservations, snapshots := e.nodeLoad(n, proposed)
+			c := summarize(obj(inventories[i]), reservations, snapshots, times[i], n.OwnerHost)
+			e.admits(c, 0, 0, 0, proposed, false)
+			if left := num(obj(obj(c["allocatable"])["memory_gib"])["remaining"]); left > most {
+				best, most = n.Name, left
+			}
+		})
+	}
+	return best
+}
+
+// admitResize checks a larger machine against its own node. When that node is
+// full and another has room, the refusal says so: the member cannot see the
+// nodes, and an admin can move the machine (#1775).
+func (e *Execution) admitResize(m, spec D, w D) {
+	refusal := attempt(func() { e.Admission(e.P.siteOf(m), e.P.nodeOf(m), 0, 0, 0, merge(m, spec), false) })
+	if refusal == nil {
+		return
+	}
+	f, ok := refusal.(Failure)
+	if !ok || obj(f.Result["error"])["code"] != "capacity_exhausted" || !movable(m) {
+		panic(refusal)
+	}
+	to := e.roomElsewhere(m, spec)
+	if to == "" {
+		panic(refusal)
+	}
+	t := e.S.TenantN(integer(m["tenant_n"]))
+	problem := merge(obj(f.Result["error"]))
+	hint := D{"tool": "machine_migrate", "tenant": t["slug"], "machine": m["name"], "node": to}
+	message := str(problem["message"]) + ". Node " + to + " has room for the new size: "
+	if len(e.pluginHeld(integer(t["n"]), m["vmid"], "migrate")) > 0 {
+		message += "the machine can move there once its snapshots are deleted"
+		hint["blocked_by"] = "snapshots"
+	} else if boolean(w["admin"]) {
+		message += "move the machine there with machine_migrate, then resize it again"
+	} else {
+		message += "ask an admin to move the machine there, then resize it again"
+	}
+	problem["message"] = message
+	problem["details"] = merge(obj(problem["details"]), D{"move": hint})
+	panic(Failure{merge(f.Result, D{"error": problem})})
+}
+
 // record stores the node on a machine.
 func (n nodeRef) record(spec D) D { return merge(spec, D{"node": n.Name}) }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/x509"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"sort"
@@ -28,6 +29,8 @@ const (
 	// How long a plugin call that failed by the site's fault keeps the plugin
 	// degraded.
 	pluginFault = 15 * 60
+	// A drain is for a short job; one left longer keeps room from the members.
+	drainLimit = 24 * 3600
 )
 
 const (
@@ -157,7 +160,7 @@ func (p *Platform) CheckHealth(ctx context.Context, probe healthProbe, at, start
 	}
 	for _, s := range sites {
 		if len(s.Nodes) > 0 {
-			run(s.Name, "nodes", func() (string, string) { return p.nodesHealth(ctx, s) })
+			run(s.Name, "nodes", func() (string, string) { return p.nodesHealth(ctx, s, at) })
 		}
 		switch {
 		case s.NoGateway:
@@ -202,22 +205,61 @@ func answers(status int, err error) (string, string) {
 	return healthOK, ""
 }
 
-func (p *Platform) nodesHealth(ctx context.Context, s site) (string, string) {
+func (p *Platform) nodesHealth(ctx context.Context, s site, at time.Time) (string, string) {
 	refs := s.refs()
-	_, _, failures := p.execution(ctx).inventories(refs, true)
+	e := p.execution(ctx)
+	_, _, failures := e.inventories(refs, true)
 	gone := []string{}
 	for i, f := range failures {
 		if f != nil {
 			gone = append(gone, refs[i].Name)
 		}
 	}
-	switch {
-	case len(gone) == 0:
-		return healthOK, ""
-	case len(gone) == len(refs):
+	if len(gone) == len(refs) {
 		return healthDown, "No answer from " + strings.Join(gone, ", ")
 	}
-	return healthDegraded, "No answer from " + strings.Join(gone, ", ")
+	problems := []string{}
+	if len(gone) > 0 {
+		problems = append(problems, "No answer from "+strings.Join(gone, ", "))
+	}
+	if left := e.leftDrained(refs, at); len(left) > 0 {
+		problems = append(problems, "Drained for more than 24 hours: "+strings.Join(left, ", "))
+	}
+	if len(problems) == 0 {
+		return healthOK, ""
+	}
+	return healthDegraded, strings.Join(problems, ". ")
+}
+
+// leftDrained names the nodes drained for longer than drainLimit and logs one
+// WARN record for each drain, which the alerting service sends on (PLAN 9.3):
+// carrel03 stayed drained for a week and nobody saw it (#1775).
+func (e *Execution) leftDrained(refs []nodeRef, at time.Time) []string {
+	// node_drain and node_undrain write the same record.
+	e.P.writer.Lock()
+	defer e.P.writer.Unlock()
+	t, left := float64(at.Unix()), []string{}
+	for _, n := range refs {
+		r := e.S.SiteGet("node", n.Name)
+		if !boolean(r["drained"]) {
+			continue
+		}
+		if r["drained_at"] == nil {
+			// Drained before carrel kept the time: the clock starts now.
+			e.S.SitePut("node", n.Name, merge(r, D{"drained_at": t}))
+			continue
+		}
+		if t-num(r["drained_at"]) <= drainLimit {
+			continue
+		}
+		left = append(left, n.Name)
+		if !boolean(r["drain_warned"]) {
+			e.S.SitePut("node", n.Name, merge(r, D{"drain_warned": true}))
+			slog.Warn("Node "+n.Name+" has been drained for more than 24 hours: no new machine goes there; run node_undrain if its work is done",
+				"event", "node_left_drained", "node", n.Name, "drained_since", eventTime(num(r["drained_at"])))
+		}
+	}
+	return left
 }
 
 // pluginsHealth checks the plugins of a site: one that was there and no node

@@ -761,12 +761,12 @@ binaries and scripts from the archive. `--artifacts` deploys a development build
 
 After a deploy, `node_list` shows the control plane's build (`control_plane`), each node's
 `version` (the release its programs came from) and `stale_nodes`, the nodes whose programs came
-from another release. `node_list` with `node=<name>` returns everything about one node, such as
-its inventory, agent and plugins; `detail=full` returns that for every node, which is too large
-for most MCP clients. A failed upgrade restores the programs on the first exit node
+from another release. `node_list` with `node=<name>` adds the machines on that node, largest
+first, with their tenant and what holds them there. `detail=full` returns everything, such as the
+inventory, agent and plugins; it is large for one node and too large for most MCP clients for all. A failed upgrade restores the programs on the first exit node
 only, so the other nodes show up there until the next successful deploy.
 
-`node_list` with `node=<name>` also shows the node's `inventory.services`: the state of `pve-cluster`, `pvestatd`,
+`node_list` with `node=<name>` and `detail=full` also shows the node's `inventory.services`: the state of `pve-cluster`, `pvestatd`,
 `pve-firewall`, `corosync` (on a clustered node) and `proxmox-firewall` (when enabled). A node
 with any of them not `active` has `services_ok: false`, and every `node_list` names it in `degraded_nodes`. Start the
 unit by hand and restart its dependents: a unit that failed on a dependency at boot stays failed.
@@ -1293,7 +1293,7 @@ Move the backup host to `service_key` first (above): the deploy does not check i
   a release from before #604, does the same.
 
 Consoles (`machine_console_create`) go through the agent too, once the agent says it can stream: its
-claims carry `capabilities: ["stream"]`, and `node_list` with `node=<name>` shows them under `agent`. The claim hands
+claims carry `capabilities: ["stream"]`, and `node_list` with `node=<name>` and `detail=full` shows them under `agent`. The claim hands
 out the console, the agent connects back to `/sites/v1/agent/streams/<id>` with the same token, and
 that connection carries `node-agent.py`'s stdin and stdout. An agent that has not polled in the
 last 90 seconds, or one from before streams, leaves the console on SSH. Restarting the agent cuts
@@ -1356,8 +1356,8 @@ To move a node to certificate sign-in:
    and paste the token. The agent makes a P-256 key, gets the certificate and logs `enrolled`.
 4. Restart the agent (`systemctl restart carrel-agent`) so it presents the certificate at once;
    otherwise it picks it up within the hour.
-5. Add the node to `certificate_nodes` and deploy. `node_list` with `node=<name>` then
-   shows `certificate_expires` under the node's agent.
+5. Add the node to `certificate_nodes` and deploy. `node_list` with `node=<name>` and
+   `detail=full` then shows `certificate_expires` under the node's agent.
 
 To go back to the token, remove the node from `certificate_nodes` and deploy: the token file
 was never removed.
@@ -1503,7 +1503,7 @@ To write one, see [`plugins.md`](plugins.md).
   systemd `RuntimeDirectory=` with `User=`: it could replace `plugins`.
 - Every claim carries a report of each socket: name, version, contract, operations, and whether
   the node can run it. The report is at most 30 s old. `node_list` with
-  `node=<name>` shows it.
+  `node=<name>` and `detail=full` shows it.
 - The agent serves the contract revisions in `PluginContracts`, the current and the previous one.
   A plugin built for another revision is reported with a message that names what to install, and
   every call to it is refused with `plugin_refused`.
@@ -1809,7 +1809,7 @@ kind in `plugin_objects` (`freeze/frozen/<vmid>/<vmid>`), which keeps the machin
 - The token needs the privileges that README lists; Probe names any that are missing, and
   `catalog_get` shows the reason under `sites[].features.machine_freeze`.
 - The backup storage may be any PVE storage that holds backups. On a cluster of more than one node
-  it must be shared, or Probe says unsupported. `node_list` with `node=<name>` shows under `agent.plugins` which
+  it must be shared, or Probe says unsupported. `node_list` with `node=<name>` and `detail=full` shows under `agent.plugins` which
   of the 2 a freeze does there: wait for the verification, or go on with none.
 - Each node must list the storage's backups within 3 seconds, or Probe says unsupported there. A
   node that logs `pvestatd: status update time (10.9 seconds)` checks a storage slowly: on NFS, let

@@ -225,7 +225,11 @@ func (e *Execution) DrainNode(tool string, a, w D) D {
 	dry := boolean(a["dry_run"])
 	if !dry {
 		// Marked first: a drain that stops halfway is resumed by running it again.
-		e.S.SitePut("node", node.Name, D{"drained": true})
+		// Running it again keeps the first time: that is how long the node has
+		// been out of placement.
+		if !e.drained(node.Name) {
+			e.S.SitePut("node", node.Name, D{"drained": true, "drained_at": now()})
+		}
 	}
 	// Moves still queued have no machine bound yet: match them by name too.
 	moving := map[string]any{}

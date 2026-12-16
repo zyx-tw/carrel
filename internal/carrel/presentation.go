@@ -13,7 +13,7 @@ import (
 // its next step and each tool's description says where the rest is (#1744,
 // #1751). The site's own pages ask for detail=full where they show more.
 func memberResponse(tool string, args, result D) D {
-	if args["detail"] == "full" || tool == "node_list" && args["detail"] == nil && args["node"] != nil {
+	if args["detail"] == "full" {
 		return result
 	}
 	if !boolean(result["ok"]) {
@@ -274,7 +274,7 @@ func nodeListSummary(result D) D {
 }
 
 func nodeSummary(n D) D {
-	r := pick(n, "name", "drained", "error")
+	r := pick(n, "name", "drained", "drained_since", "guests", "error")
 	if agent, ok := n["agent"]; ok {
 		r["connected"] = boolean(obj(agent)["connected"])
 		if boolean(obj(agent)["certificate_expiring"]) {

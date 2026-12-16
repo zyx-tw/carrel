@@ -65,6 +65,12 @@ func (e *Execution) Admin(tool string, a, w D) D {
 		wg.Wait()
 		for i, n := range all {
 			entry := D{"name": n.Name, "target": n.Target, "drained": e.drained(n.Name)}
+			if since := e.drainedSince(n.Name); since > 0 {
+				entry["drained_since"] = eventTime(since)
+			}
+			if a["node"] != nil {
+				entry["guests"] = e.nodeGuests(n)
+			}
 			if e.P.onAgent(n.Name) {
 				// The agent's own report: a node left on another protocol or
 				// release shows here (#561), also when it cannot run inventory.
@@ -140,7 +146,7 @@ func (e *Execution) Admin(tool string, a, w D) D {
 		}
 		if len(nodes) == 1 {
 			out := D{"inventory": nodes[0]["inventory"], "capacity": nodes[0]["capacity"], "control_plane": Build(), "programs": nodes[0]["programs"], "stale_nodes": stale, "lagging_nodes": lagging, "degraded_nodes": degraded}
-			for _, k := range []string{"name", "drained", "agent", "error", "desired_current", "services_ok"} {
+			for _, k := range []string{"name", "drained", "drained_since", "guests", "agent", "error", "desired_current", "services_ok"} {
 				if v, ok := nodes[0][k]; ok {
 					out[k] = v
 				}

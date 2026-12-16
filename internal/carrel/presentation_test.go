@@ -48,12 +48,22 @@ func TestNodeListSummary(t *testing.T) {
 	if len(nodes) != 3 || r["inventory"] != nil || nodes[0]["inventory"] != nil || nodes[0]["drained"] != false || obj(nodes[0]["remaining"])["vcpu"] == nil {
 		t.Fatalf("summary: %s", encoded(r))
 	}
+	small, large := seedMachine(p, "small", 10100), seedMachine(p, "large", 10101)
+	small["node"], large["node"], large["memory_mb"] = "carrel02", "carrel02", 4096
+	p.Store.Put("machines", 10100, 1, small)
+	p.Store.Put("machines", 10101, 1, large)
 	one := call(D{"node": "carrel02"})
-	if one["name"] != "carrel02" || one["inventory"] == nil || one["capacity"] == nil || one["nodes"] != nil {
+	if one["name"] != "carrel02" || one["capacity"] != nil || one["remaining"] == nil || one["nodes"] != nil {
 		t.Fatalf("one node: %s", encoded(one))
 	}
-	if short := call(D{"node": "carrel02", "detail": "summary"}); short["name"] != "carrel02" || short["capacity"] != nil || short["remaining"] == nil {
-		t.Fatalf("one node, summary: %s", encoded(short))
+	if guests := dicts(one["guests"]); len(guests) != 2 || guests[0]["name"] != "large" || num(guests[0]["memory_mb"]) != 4096 || guests[0]["tenant"] == nil {
+		t.Fatalf("its machines, the largest first: %s", encoded(one))
+	}
+	if guests := dicts(call(D{"node": "carrel03"})["guests"]); len(guests) != 0 {
+		t.Fatalf("another node's machines: %v", guests)
+	}
+	if full := call(D{"node": "carrel02", "detail": "full"}); full["inventory"] == nil || full["capacity"] == nil {
+		t.Fatalf("one node, full: %s", encoded(full))
 	}
 	if full := call(D{"detail": "full"}); dicts(full["nodes"])[2]["inventory"] == nil {
 		t.Fatalf("full: %s", encoded(full))
