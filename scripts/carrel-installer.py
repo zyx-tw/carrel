@@ -400,23 +400,16 @@ def check_disk(serial, found):
 
 
 def answer_time(headers):
-    """When the answer was made, from its Date and Age headers, or None. A
-    cache that serves a stored answer sends its age, so a cached Date does
-    not make a correct clock look wrong (review of 2026-12-09)."""
-    date = headers.get("Date") if headers else None
-    if not date:
-        return None
+    """The Date header of an answer, or None. Its Age is not added: GitHub
+    answers a cached file with the current Date and an Age (#1811)."""
     try:
-        at = email.utils.parsedate_to_datetime(date).timestamp()
-    except (TypeError, ValueError):
+        return email.utils.parsedate_to_datetime(headers["Date"]).timestamp()
+    except (KeyError, TypeError, ValueError):
         return None
-    with contextlib.suppress(TypeError, ValueError):
-        at += max(0, int(headers.get("Age") or 0))
-    return at
 
 
 def ask_https(url, timeout=10, opener=None, must_succeed=False):
-    """GET url and return (when the answer was made or None, why it failed or "").
+    """GET url and return (its Date or None, why it failed or "").
     Any HTTP answer means the network got there, except for a URL that
     must succeed (a release file the install fetches), which needs a 2xx."""
     opener = opener or urllib.request.build_opener()
@@ -438,22 +431,20 @@ def ask_https(url, timeout=10, opener=None, must_succeed=False):
 
 
 def check_https(urls, opener=None, pause=time.sleep):
-    """One item for all of urls, and the Date headers the answers gave. A URL
-    that fails is asked once more: the network can still be settling."""
-    dates, failed = [], []
+    """One item for all of urls. A URL that fails is asked once more: the
+    network can still be settling."""
+    failed = []
     for url in urls:
         # The release files are what the install fetches: they must be there.
         must = url.startswith(RELEASES) or url == ARCHIVE_URL
-        date, why = ask_https(url, opener=opener, must_succeed=must)
+        _, why = ask_https(url, opener=opener, must_succeed=must)
         if why:
             pause(5)
-            date, why = ask_https(url, opener=opener, must_succeed=must)
+            _, why = ask_https(url, opener=opener, must_succeed=must)
         if why:
             failed.append((url, why))
-        elif date:
-            dates.append(date)
     if not failed:
-        return item("https", True, f"{len(urls)} of {len(urls)} answered: {', '.join(urls)}"), dates
+        return item("https", True, f"{len(urls)} of {len(urls)} answered: {', '.join(urls)}")
     url, why = failed[0]
     host = urlsplit(url).hostname or url
     if re.fullmatch(r"HTTP \d+", why):
@@ -468,35 +459,39 @@ def check_https(urls, opener=None, pause=time.sleep):
         fix = f"Give this machine a DNS server that resolves {host} (the DHCP server's, or a public one)"
     else:
         fix = f"Allow outbound HTTPS (TCP 443) from this machine to {host}"
-    return item("https", False, f"{url}: {why}", fix), dates
+    return item("https", False, f"{url}: {why}", fix)
 
 
-def check_time(dates, now=None):
-    now = time.time() if now is None else now
-    seen = []
-    for d in dates:
-        if isinstance(d, (int, float)):
-            seen.append(float(d))
+def check_time(opener=None, clock=time.time, pause=time.sleep):
+    """The clock against the newest Date GitHub gives. GitHub can answer a
+    page from a cache with an old Date and no Age, so each question has a
+    query of its own, which no cache holds, and a clock that looks wrong is
+    compared 3 times before it is refused (#1811)."""
+    newest = None
+    for attempt in range(3):
+        if attempt:
+            pause(2)
+        date, _ = ask_https(f"{RELEASES}?clock={time.time_ns()}", opener=opener)
+        if date is None:
             continue
-        with contextlib.suppress(TypeError, ValueError):
-            seen.append(email.utils.parsedate_to_datetime(d).timestamp())
-    if not seen:
+        newest = date if newest is None else max(newest, date)
+        skew = clock() - newest
+        saw = f"the clock is {abs(skew):.0f} s {'ahead' if skew > 0 else 'behind'}"
+        if abs(skew) <= MAX_SKEW:
+            return item("time", True, saw)
+    if newest is None:
         return item(
             "time",
             False,
             "no HTTPS answer gave a date to compare with",
             "Make outbound HTTPS work first (see https)",
         )
-    skew = now - sorted(seen)[len(seen) // 2]
-    saw = f"the clock is {abs(skew):.0f} s {'ahead' if skew > 0 else 'behind'}"
-    if abs(skew) > MAX_SKEW:
-        return item(
-            "time",
-            False,
-            saw,
-            "Set the clock in the firmware setup (UTC), or let this machine reach an NTP server (UDP 123)",
-        )
-    return item("time", True, saw)
+    return item(
+        "time",
+        False,
+        saw,
+        "Set the clock in the firmware setup (UTC), or let this machine reach an NTP server (UDP 123)",
+    )
 
 
 def wait_for_clock(run=subprocess.run, which=shutil.which):
@@ -573,7 +568,7 @@ def host_checks(
     serial=None,
     urls=None,
     found=None,
-    now=None,
+    clock=time.time,
     opener=None,
     virtualization=None,
     proxmox=None,
@@ -583,8 +578,11 @@ def host_checks(
     out = [virtualization() if virtualization else check_virtualization()]
     if serial is not None:
         out.append(check_disk(serial, disks(mounted=True) if found is None else found))
-    https, dates = check_https(urls or contract_urls(), opener=opener, pause=pause)
-    out += [https, check_time(dates, now), proxmox() if proxmox else check_proxmox()]
+    out += [
+        check_https(urls or contract_urls(), opener=opener, pause=pause),
+        check_time(opener=opener, clock=clock, pause=pause),
+        proxmox() if proxmox else check_proxmox(),
+    ]
     return out
 
 
@@ -1494,7 +1492,7 @@ def contract_lines(checks):
     """The failing checks of the host contract, for the failed screen."""
     lines = []
     for c in failing(checks):
-        lines += [f"{c['check']}: {c['saw']}", f"  {c['fix']}"]
+        lines += wrap(f"{c['check']}: {c['saw']}", 72) + ["  " + line for line in wrap(c["fix"], 70)]
     return lines + ["Nothing was erased."]
 
 

@@ -124,7 +124,7 @@ The screen says which step failed and why. Nothing is erased when the first step
 | What you see | Do this |
 | --- | --- |
 | `This machine does not meet the host contract` | The lines below it say what is missing, such as virtualization or HTTPS to GitHub |
-| `time: the clock is ... s behind` | Set the clock in the firmware to UTC. If it is right, try again a little later |
+| `time: the clock is ... s ahead` or `behind` | Set the clock in the firmware to UTC |
 | `Cloudflare refused the token` | Make a new token with both rights, for the zone of the web address |
 | A step after the restart failed | Log in as root. The reason is at the end of `/var/log/carrel-first-boot.log`. Correct it and run `bash /usr/local/lib/carrel-install/first-boot.sh` |
 | `is not a certificate for this name` | The certificate is for another name, or it has ended. Nothing was changed |
