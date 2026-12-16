@@ -41,6 +41,9 @@ hpc_upload
 image_delete
 image_import
 image_list
+incident_create
+incident_delete
+incident_update
 install_create
 install_get
 install_list

@@ -56,6 +56,10 @@ var webExemptions = map[string]string{
 	"skill_list": "Instructions for an agent; people read the documentation.",
 }
 
+// serverPages are the reads a page shows without its script calling them: the
+// server writes the answer into the page.
+var serverPages = map[string]string{"status_get": "GET /status"}
+
 // SurfacesOf is every registered action with what each way in offers of it,
 // the core's first and then the given plugins' operations, each sorted by
 // name.
@@ -67,6 +71,9 @@ func SurfacesOf(plugins ...*pluginpb.DescribeResponse) []ActionSurfaces {
 		// registry, so neither can lack an action the other has.
 		row.API, row.MCP = Surface{State: "full"}, Surface{State: "full"}
 		row.Web = page.offers(row.Name, schema, row.Admin, row.ReadOnly)
+		if serverPages[row.Name] != "" {
+			row.Web = Surface{State: "full"}
+		}
 		if reason := webExemptions[row.Name]; reason != "" && row.Web.State != "full" {
 			row.Web = Surface{State: "exempt", Reason: reason}
 		}

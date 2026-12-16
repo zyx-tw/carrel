@@ -84,3 +84,11 @@ func TestNoPageCallIsUnread(t *testing.T) {
 		t.Errorf("app.js must have one %q line", adminPageMark)
 	}
 }
+
+func TestServerPagesExist(t *testing.T) {
+	for name, route := range serverPages {
+		if _, path, _ := strings.Cut(route, " "); !coreTools[name] || !strings.Contains(string(openAPI), `"`+path+`"`) {
+			t.Errorf("%s is shown by %s: one of them is gone", name, route)
+		}
+	}
+}
