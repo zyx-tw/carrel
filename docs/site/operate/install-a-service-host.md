@@ -100,7 +100,7 @@ Run the command again after the fix. It goes on where it stopped.
 | `nested virtualization is off on this node` | Turn on `nested` for `kvm_intel` or `kvm_amd`, and restart the node |
 | `MiB of memory free, and the service host takes` | Pass a smaller `--memory`, or free some |
 | `this host cannot run services` in the log of `carrel-svcd` | The lines after it name each program or file that is missing. Run the command again |
-| `the control plane holds another key for this host` in that log | The machine was made again. See [Service keys](service-keys.md#if-it-fails) |
+| `this VM has a new key` | The machine was made again. Run the command that the script prints, then let members upload their variables and registry credentials again |
 
 `carrel-svcd` writes its log on the service host:
 

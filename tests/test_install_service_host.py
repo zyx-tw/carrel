@@ -91,6 +91,61 @@ def test_the_drift_check_covers_the_service_hosts_firewall(tmp_path):
     ]
 
 
+def test_without_the_key_another_guests_firewall_is_left_alone(tmp_path, monkeypatch):
+    # Guest 104 can be anything on a site that has no service host (#1795).
+    drift, network, platform = (
+        load("firewall-drift.py"),
+        load("install-network.py"),
+        load("bootstrap-platform.py"),
+    )
+    layout = network.site_layout("n1", SITE)
+    files = {
+        "etc/carrel/tenant-host.nft": network.rendered_tenant_host(layout),
+        "etc/carrel/public.nft": network.public_nft(
+            layout["public"]["interface"], layout["public"]["address"]
+        ),
+        "etc/carrel/infra.nft": platform.infra_nft(SITE, "n1"),
+        "etc/pve/firewall/104.fw": "someone else's",
+    }
+    for path, text in files.items():
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text(text)
+    assert drift.differences(SITE, "n1", network, platform, tmp_path) == []
+
+    written = []
+    (tmp_path / "site.json").write_text(json.dumps(SITE))
+    monkeypatch.setattr(platform, "SITE", tmp_path / "site.json")
+    monkeypatch.setattr(platform.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(platform, "run", lambda *a, **k: "n1")
+    monkeypatch.setattr(platform, "write", lambda path, *a: written.append(str(path)))
+    monkeypatch.setattr(sys, "argv", ["bootstrap-platform.py", "--firewall"])
+    platform.main()
+    assert "/etc/carrel/infra.nft" in written
+    assert not [path for path in written if "104" in path]
+    (tmp_path / "site.json").write_text(json.dumps({**SITE, "service_host": True}))
+    platform.main()
+    assert "/etc/pve/firewall/104.fw" in written
+
+
+def test_a_vm_made_again_names_the_command_that_accepts_its_key(monkeypatch, capsys):
+    module = load("install-service-host.py")
+    monkeypatch.setattr(module.time, "sleep", lambda s: None)
+    pending = json.dumps(
+        {
+            "msg": "the control plane holds another key for this host; an operator must ...",
+            "fingerprint": "SHA256:abc",
+        }
+    )
+    logs = iter(["starting\n", "starting\n" + pending + "\n"])
+    monkeypatch.setattr(module, "ssh", lambda *a, **k: types.SimpleNamespace(stdout=next(logs)))
+    module.report_key("10.200.0.20", "fn1")
+    assert "-trust-service-host-key fn1=SHA256:abc\n" in capsys.readouterr().out
+    registered = types.SimpleNamespace(stdout='{"msg":"host key registered"}')
+    monkeypatch.setattr(module, "ssh", lambda *a, **k: registered)
+    module.report_key("10.200.0.20", "fn1")
+    assert capsys.readouterr().out == ""
+
+
 @pytest.mark.parametrize(
     "name, tags, want",
     [
@@ -241,9 +296,9 @@ def test_the_entry_is_added_once(tmp_path, capsys):
     assert json.loads(path.read_text()) == {**BASE, "service_hosts": [want]}
     assert path.stat().st_mode & 0o777 == 0o640
     assert json.loads((tmp_path / "config.json.before-service-host").read_text()) == BASE
-    assert capsys.readouterr().out == "changed carrel.example.org\n"
+    assert capsys.readouterr().out == "changed carrel.example.org services\n"
     assert configure(tmp_path, None) == []
-    assert capsys.readouterr().out == "unchanged carrel.example.org\n"
+    assert capsys.readouterr().out == "unchanged carrel.example.org services\n"
 
 
 def test_a_site_in_the_sites_list_gets_the_entry_there(tmp_path):

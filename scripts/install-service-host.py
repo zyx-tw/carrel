@@ -142,7 +142,7 @@ if others:
     sys.exit(f"config.json already names the service host {others[0]}, and a site has one. "
              f"Pass --name {others[0]} to put this VM in its place")
 if home.get("service_hosts") == [entry]:
-    print("unchanged", host)
+    print("unchanged", host, entry["name"])
     sys.exit()
 home["service_hosts"] = [entry]
 incoming = path + ".incoming"
@@ -159,7 +159,7 @@ if checked.returncode:
 shutil.copy2(path, path + ".before-service-host")
 shutil.chown(path + ".before-service-host", "root", "carrel")
 os.replace(incoming, path)
-print("changed", host)
+print("changed", host, entry["name"])
 """
 
 
@@ -365,7 +365,7 @@ def provision(address, flags):
     with tempfile.TemporaryDirectory() as temp:
         stage(Path(temp), flags)
         with subprocess.Popen(["tar", "-C", temp, "--owner=0", "--group=0", "-cf", "-", "."], stdout=subprocess.PIPE) as tar:
-            sent = ssh(address, f"sudo rm -rf {remote} && sudo mkdir -m 0700 {remote} && sudo tar -C {remote} -xf -", stdin=tar.stdout)
+            sent = ssh(address, f"sudo rm -rf {remote} && sudo mkdir -m 0700 {remote} && sudo tar -C {remote} -xmf -", stdin=tar.stdout)
         if sent.returncode or tar.returncode:
             raise SystemExit("the files did not reach the service host")
     done = ssh(address, f"sudo bash {remote}/setup.sh && sudo rm -rf {remote}", stdout=subprocess.PIPE, text=True)
@@ -389,17 +389,18 @@ def healthy(host, attempts=30):
 
 
 def configure(entry):
+    """Put the entry in config.json; returns the name that the host has there."""
     done = subprocess.run(["pct", "exec", CT, "--", "python3", "-c", CONFIGURE, json.dumps(entry)],
                           check=False, text=True, capture_output=True)
     if done.returncode:
         raise SystemExit(done.stderr.strip() or "CT 100 did not take the new config.json")
-    state, host = done.stdout.split()
+    state, host, name = done.stdout.split()
     if state == "unchanged":
-        return
+        return name
     say("restarting carrel with the new service_hosts")
     restarted = subprocess.run(["pct", "exec", CT, "--", "systemctl", "restart", "carrel"], check=False).returncode == 0
     if restarted and healthy(host):
-        return
+        return name
     path = "/etc/carrel/config.json"
     subprocess.run(["pct", "exec", CT, "--", "cp", "-p", f"{path}.before-service-host", path], check=False)
     subprocess.run(["pct", "exec", CT, "--", "systemctl", "restart", "carrel"], check=False)
@@ -415,6 +416,32 @@ def wait_connected(router, attempts=12):
         time.sleep(5)
     ssh(address, "sudo journalctl -u carrel-svcd -n 10 --no-pager -o cat")
     raise SystemExit(f"the service host is not ready (its last log lines are above): {tried.stderr.strip()}")
+
+
+def untrusted_key(log):
+    """The fingerprint of the host's key when the control plane holds another
+    one, from what carrel-svcd logged since it started."""
+    for line in log.splitlines():
+        if "holds another key for this host" in line:
+            return json.loads(line)["fingerprint"]
+    return None
+
+
+def report_key(address, name, attempts=6):
+    """A VM that was made again has a new key, and the control plane keeps the
+    old one until an operator says so: name the command."""
+    for _ in range(attempts):
+        log = ssh(address, "sudo journalctl -o cat --no-pager _SYSTEMD_INVOCATION_ID="
+                           "$(systemctl show -P InvocationID carrel-svcd)", capture_output=True, text=True).stdout
+        if "host key registered" in log:
+            return
+        if fingerprint := untrusted_key(log):
+            say("this VM has a new key, so it cannot open the variables and registry credentials that members "
+                "uploaded before. Unless you did so already, accept the key, then let members upload them again:")
+            print(f"  pct exec {CT} -- runuser -u carrel -- /usr/local/bin/carrel -config /etc/carrel/config.json "
+                  f"-trust-service-host-key {name}={fingerprint}", flush=True)
+            return
+        time.sleep(2)
 
 
 def quoted(text):
@@ -454,8 +481,9 @@ def main():
         say("installing the programs on the service host")
         digest = provision(address, serve_flags(site, platform))
         router = f"{address}:{platform.SERVICE_HOST_PORT}"
-        configure({"name": args.name, "router": router, "token_sha256": digest})
+        name = configure({"name": args.name, "router": router, "token_sha256": digest})
         wait_connected(router)
+        report_key(address, name)
     say(f"ready: the service host at {address} takes services")
 
 
