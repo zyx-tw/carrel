@@ -303,40 +303,6 @@ system it had. A finished install starts the new system once; the new system put
 A machine that starts with BIOS has no `BootNext`: a finished install there reports `restarting`
 and powers off instead. Take the stick out, then turn the machine on.
 
-## Turn a feature on
-
-A minimal install runs the core alone. Each row below is one optional feature: the setting that
-switches it on, what to run after it, what it needs from outside carrel and how to check it. While
-a feature is off, `catalog_get` gives the reason under `unavailable`: site features in
-`sites[].features`, control plane features in `control_plane`. With `detail=full` each feature also
-has a `turn_on` that names its row here.
-
-What to run is one of 2 things:
-
-- After a `config.json` edit: on the first exit node, check the file with
-  `pct exec 100 -- /usr/local/bin/carrel -check-config -config /etc/carrel/config.json`, then
-  `pct exec 100 -- systemctl restart carrel`. An unknown key stops carrel, so check first.
-- After a site file edit: `scripts/deploy-go.py --host root@<first exit node> --release vX.Y.Z`
-  from a workstation. It runs `configure-nodes.py` on every node, even on a healthy release.
-  `install.sh` again does not: it changes nothing on a healthy host.
-
-| Feature | Setting | Then run | Needs from outside carrel | Check |
-| --- | --- | --- | --- | --- |
-| DNS provider and ACME | `cloudflare_zone` and `cloudflare_token` in `config.json`, both or neither | Restart carrel | A Cloudflare zone that holds `domain`, and a token that edits its DNS | `sites[].features.site_names` is available, and the log has no `dns_provider_off` |
-| Look of the web pages | `theme` in `config.json`: `zyx` (the default), `winlab` or the path of your own theme file (see [Themes](site/operate/themes.md)) | Restart carrel | Nothing | The sign-in, machine and consent pages show the lab's colors and font |
-| Public entry | `public` in the site file and `public_address` in `config.json`: ports, public addresses and domains for members. Without them the site answers only on the first exit node's underlay address (see [No public address](../sites/example/README.md#no-public-address)). `no_gateway` in both files turns the gateway off | `deploy-go.py --host`, then restart carrel | A public IPv4 address with its gateway and VLAN; for names, the DNS provider or a placed certificate | `sites[].features.public_entry` and `sites[].features.domains` are available, and `curl https://<name>/healthz` answers |
-| Agent certificates | `agent_identity` in the site file | The steps in [Certificate sign-in](#certificate-sign-in) | A step-ca with a JWK provisioner for the agents | `control_plane.agent_certificates` is available, and `node_list` with `node=<name>` shows `certificate_expires` |
-| Control plane backup host | `backup_target` in the site file | `deploy-go.py --host`, then the forced command on the host (see [Install a site](#install-a-site)) | A host outside the cluster that takes SSH | `control_plane.backup_host` is available, and `pct exec 100 -- systemctl start carrel-backup.service` logs `backup_complete` |
-| Freeze | The release's `freeze.tar.gz` under `plugins` in the site file, and `/etc/carrel/plugins/freeze.env` on each node | `scripts/configure-freeze-plugin.py` on each node, then `deploy-go.py --host` (see [The freeze plugin](#the-freeze-plugin)) | A PVE storage for backups, shared on a cluster; a Proxmox Backup Server also verifies them | `sites[].features.machine_freeze` is available |
-| NetBox | `netbox` in `config.json`, with `"enabled": true` | Restart carrel | NetBox 4.5 or later with the cluster, the owner and the `vmid` custom field (see [NetBox sync](#netbox-sync)) | `control_plane.netbox` is available, and `machine_get` shows `netbox.last_synced` |
-| Telemetry | `telemetry_url`, and `telemetry_token_file` for a collector that needs a token, in `config.json` | Restart carrel | An OTLP/HTTP collector (see [Telemetry](#telemetry)) | `control_plane.telemetry` is available, and the collector receives `service.name=carrel` |
-| Lab SSH user CA | `ssh_user_ca` in `config.json` | Restart carrel; a VM made before the CA takes it from `machine_access_reset` | A user CA that signs your members' keys (see [Lab SSH CA](#lab-ssh-ca)) | `control_plane.ssh_user_ca` is available, and a new machine's `machine_get` shows `ssh_user_ca` |
-| Portal keys | `portal_keys_url` and `portal_keys_token_file` in `config.json` | Restart carrel | A portal that serves members' SSH keys (see [Keys from the portal](#keys-from-the-portal)) | `control_plane.portal_keys` is available, and a machine made with no key trusts the member's portal key |
-| Alumni schedule | `keycloak_url`, `keycloak_realm`, `keycloak_client_id` and `keycloak_client_secret_file` in `config.json` | Restart carrel | A confidential Keycloak client with the `view-users` role (see [Lab SSH CA](#lab-ssh-ca)) | `control_plane.alumni_schedule` is available, and the log has no `alumni_check_unknown` |
-| IPv6 | `ipv6` in the site file and `ipv6_prefix` in `config.json`, the same prefix | `deploy-go.py --host`, then restart carrel | A routed IPv6 prefix (/32 to /52) and a WireGuard peer that routes it | `sites[].features.ipv6` is available, and `machine_create` with `ipv6=true` works |
-| Client VPN | On with the public address (the Public entry row) | Nothing | UDP 31001 to 31254 open to the public address upstream | `vpn_client_create` returns a config, and a client completes a handshake |
-| Services | `service_hosts` in `config.json` | Restart carrel | A service host VM that runs `carrel-svcd` | `sites[].features.services` is available, and `service_deploy` reaches `deployed` |
-
 ## Templates and node configuration
 
 Prepared VM templates move operating-system updates and base-package installation out of the member
@@ -598,119 +564,43 @@ only, so the other nodes show up there until the next successful deploy.
 with any of them not `active` has `services_ok: false`, and every `node_list` names it in `degraded_nodes`. Start the
 unit by hand and restart its dependents: a unit that failed on a dependency at boot stays failed.
 
-The `carrel-backup.timer` makes a consistent SQLite backup with config, SSH keys and certificates
-each day and sends it off the cluster to the SSH target `carrel-backup`: `scripts/backup-target.py`,
-a forced command on a host outside the cluster, keeps 14 daily archives under
-`/var/lib/carrel-backups`, mode 0600. The site file names that host, as
-`"backup_target": {"address": "192.0.2.9", "port": 22, "host_key": "ssh-ed25519 AAAA..."}` (the
-host's `/etc/ssh/ssh_host_ed25519_key.pub`); `configure-nodes.py` writes its `carrel-backup` entry
-and pins the key, and replaces a hand-written entry. On a private address, run
-`bootstrap-platform.py --firewall` too. On the host, install the script as
-`/usr/local/lib/carrel/backup-target.py` and give root's `authorized_keys` the line
-`restrict,command="/usr/local/lib/carrel/backup-target.py" <CT 100's /etc/carrel/service_key.pub>`.
-A site without `backup_target` has no backup: each night logs `backup_failed`.
-These are sensitive archives. They do not contain tenant disks and are not a replacement for PBS.
-To restore the control plane (rehearsed on staging, #571):
+[Back up the control plane](site/operate/back-up-the-control-plane.md) sends its data to another host each
+night and restores it.
 
-1. If CT 100 still runs, stop it from writing:
-   `systemctl stop carrel carrel-backup.timer carrel-backup.service`. Copy `/var/lib/carrel`
-   aside, the database with its `-wal` and `-shm` files and `site-marks.json` included.
-   If CT 100 is gone, run `scripts/bootstrap-platform.py --admin-key <public key>` on the first
-   exit node; it creates CT 100 and leaves CT 101 to 103 running.
-2. Copy the newest archive from the backup host into CT 100 and unpack it in a scratch directory.
-   Create the service account if it is missing:
-   `id carrel || useradd --system --home-dir /var/lib/carrel --shell /usr/sbin/nologin carrel`.
-3. Put the files back:
-   - `carrel.db` in `/var/lib/carrel/`, with no `-wal` or `-shm` files beside it;
-   - `etc/carrel/` in `/etc/carrel/`;
-   - `certificates/`, `zones/` and `sources/` in `/var/lib/carrel/`;
-   - each `files/<path>` at `<path>` (the telemetry and portal keys tokens, and the private site CA, see step 5);
-   - on a CT 100 that survived, the `site-marks.json` you copied aside: it is newer than the archive;
-     on a rebuilt CT 100, `/var/lib/carrel-backups/site-marks.json` from the backup host, which
-     carrel sends at start, after each approval, and every hour (#1236). The copy can lag: carrel
-     logs `site_marks_offsite_failed` while it does. If the file is missing, or the last log lines
-     before the loss show that warning, raise the marks by hand before you approve a site: in
-     `/var/lib/carrel/site-marks.json`, set
-     `next_site_id` and `next_octet` above every site id and octet a site agent or NetBox still shows.
-   Then set the ownership: `/var/lib/carrel` and the files under it `carrel:carrel`,
-   `/etc/carrel/config.json` `root:carrel` mode 0640, keys and tokens owned by `carrel`, mode 0600.
-   Create `/var/lib/carrel/restore-in-progress`: the installer then accepts operations the archive
-   caught midway, which only the restored service can finish, and removes the file once healthy.
-   Jobs that had changed nothing, and any `reconcile_run`, are cancelled instead (their owner may
-   have cancelled them since);
-   the installer lists them under `cancelled_by_restore`, and their owners submit them again.
-   An installer older than this file refuses any active operation. With such a release, take an
-   earlier nightly archive with none, or install a release that has the file: it migrates the
-   database as an upgrade would.
-   If the install fails, delete the file by hand before any later upgrade.
-4. A node that lost its own files takes `nodes/<name>/{node.json,templates.json,site.json}` back
-   under `/etc/carrel`, mode 0644 root, before the service starts: a node without its `site.json`
-   fails every reconcile.
-5. If the site has private sites, put the private site CA back with the other files. The marker of
-   step 3 also holds every private site (#1237): the archive may show one active that was revoked
+#### Restore a site that has private sites
+
+The restore on that page needs these steps too:
+
+1. Put the site marks back with the other files: on a CT 100 that survived, the `site-marks.json` you
+   copied aside, which is newer than the archive; on a rebuilt CT 100,
+   `/var/lib/carrel-backups/site-marks.json` from the backup host, which carrel sends at start, after
+   each approval, and every hour (#1236). If the file is missing, or the last log lines before the loss
+   show `site_marks_offsite_failed`, raise the marks by hand before you approve a site: in
+   `/var/lib/carrel/site-marks.json`, set `next_site_id` and `next_octet` above every site id and octet a
+   site agent or NetBox still shows.
+2. If the site has private sites, put the private site CA back with the other files. The file
+   `restore-in-progress` also holds every private site (#1237): the archive may show one active that was revoked
    after it, so the service gives none a peer, a route, an agent sign-in or a certificate until
-   step 8 lifts the hold. A release from before the hold (#1245) has none: install a release
-   that has it in step 6.
-   Before step 6, check on the exit node that `wg show wg-sites peers` prints nothing: a revoke
+   step 5 lifts the hold. A release from before the hold (#1245) has none: install a release
+   that has it before you go on.
+   Before the deploy, check on the exit node that `wg show wg-sites peers` prints nothing: a revoke
    whose exit node update failed may have left a peer, and the hold only stops new ones. Remove
    a leftover with `wg set wg-sites peer <key> remove`.
    While held, a member's call to a machine on a private site fails, and a guest there may lose
    its saved keys until the hold lifts. If the install fails during a restore, the service stays
    stopped: the release it fell back to may not know the hold.
    An archive from before #571 has no `files/`; its private sites must pair again.
-6. Install with `deploy-go.py` the release that made the archive (the newest release on the site
-   at the archive's date), or a newer one, which migrates the database as an upgrade would; for a
-   site with private sites, at least the first release with the hold (#1245). It starts the service on the
-   restored database.
-7. Before anything else:
-   - Check again that the exit node holds no private site peer (step 5).
-   - Run `site_revoke` for every private site revoked after the archive.
-   - Do not run `reconcile_run` yet: it sweeps freeze backups that no record names. A machine
-     frozen after the archive shows as not frozen, and its freeze backup is its only copy. List
-     the protected backups on the site's backup storage, and copy each one that no frozen machine
-     names before the first `reconcile_run`.
-   - Find guests that no machine names: a `tenant-<n>` tag on a VMID that no machine of tenant `<n>`
-     has (`machine_list` with that tenant and `detail=full`, which shows each `vmid`). Those were
-     made after the archive. Let the owner save what they need, then remove them
-     (`pct destroy` or `qm destroy`). A new machine can take such a VMID, and on the same tenant and
-     node carrel would take the old guest for the new machine.
-8. Then run `reconcile_run` with `restore_done: true`, which lifts the hold on private sites. The
-   hold ends only after a pass that every node took and whose exit node applied the sites. A
-   reconcile that fails, or one that lists `release_missed_nodes`, keeps the hold and takes the
-   sites' peers back: fix those nodes and run it again. No private site gets a new certificate
-   until the hold ends.
-   Check that `node_list` shows every node connected and that a member's name and port answer,
-   and create and delete one machine.
+3. A node that lost its own files takes `nodes/<name>/{node.json,templates.json,site.json}` from the
+   archive back under `/etc/carrel`, mode 0644 root, before the service starts.
+4. After the deploy, check again that the exit node holds no private site peer. Run `site_revoke` for
+   every private site revoked after the archive.
+5. `reconcile_run` with `restore_done: true` lifts the hold. It ends only after a pass that every node
+   took and whose exit node applied the sites. A reconcile that fails, or one that lists
+   `release_missed_nodes`, keeps the hold and takes the sites' peers back: fix those nodes and run it
+   again. No private site gets a new certificate until the hold ends.
 
-On staging this took 2 minutes 45 seconds from a destroyed CT 100 to a healthy service, with the
-archive at hand.
-
-A restore loses every change after the archive: machines made or frozen after it (step 7),
-approvals, and revocations of private sites (step 7). Site ids and octets handed out after the
-archive are not handed out again: the backup host keeps the marks (step 3). A site paired after the
-archive pairs again. A WARN `site_marks_offsite_failed` means the latest marks have not reached the
-backup host yet; carrel sends them again every hour. When it repeats every hour with an
-`adapter_failed` whose `detail` is `unknown operation`, the backup host runs an older
-`backup-target.py`: install it again (see [Order](#upgrade-the-rest-of-the-site), step 2).
-The `request_approve` result carries `site_marks_offsite` (`status`, `sent_at`, `next_site_id`,
-`next_octet`, `error`): the last copy attempt, so an admin sees a lagging copy without the log.
-
-While the control plane is down, names over HTTPS, public ports, guests' DNS and outbound traffic
-keep working. The jump host asks the control plane at each login (#1369): a key or certificate it
-got an answer for in the last 30 minutes keeps working for that long, and every other jump login is
-refused until the control plane is back. That includes the minute or so a deploy stops carrel.
-Connections that are already open stay. MCP and every change stop, and node agents retry until it
-is back.
-
-A backup lists the SSH target of a node that did not answer, or whose files exceeded 256 KiB, as
-`missing_nodes`, and the service logs a warning. `carrel -backup` asks the running control service to make the backup, over the
-control socket `/var/lib/carrel/control.sock` (mode 0600, user `carrel`), because only the service
-reaches nodes on the agent transport. When the service does not answer (it is stopped, or stops
-midway), the timer makes the backup
-itself and logs `backup_without_server`; an agent node it cannot reach over SSH is listed in
-`missing_nodes`.
-`/var/lib/carrel` is owned by `carrel:carrel`;
-`/etc/carrel/config.json` is `root:carrel` mode 0640; `node_key` and `service_key` are owned by `carrel`, mode 0600.
+A site paired after the archive pairs again. The `request_approve` result carries `site_marks_offsite`
+(`status`, `sent_at`, `next_site_id`, `next_octet`, `error`): the last copy attempt.
 
 CT 100 has up to 2 SSH keys. `node_key` reaches `node-agent.py` on nodes that still use SSH, and
 exists only while one does (see "The node key" below).
@@ -2129,58 +2019,6 @@ carrel sends no alerts itself. Point an alerting service at the collector's back
 | No backup | `carrel.backup.age` above 93600 (26 hours) is an error |
 | Out of room, guest not up | WARN `operation_failed` with `code` `capacity_exhausted` or `guest_not_ready` |
 | Site silent | no new `carrel.node.reachable` point for 10 minutes; run the alerting outside the site |
-
-## Service environment key
-
-`service_env_key` encrypts service environments and registry credentials. To rotate it:
-
-1. Generate a new key: `openssl rand -base64 32`.
-2. In `/etc/carrel/config.json`, move the current key into `service_env_old_keys` and put the new
-   key in `service_env_key`. Restart carrel.
-3. New uploads are sealed with the new key. Values sealed earlier (every kept version, the rollback
-   target included, and every service's registry credentials) stay sealed with their old key
-   until you re-seal them.
-4. Count what each key still opens: `carrel -reseal-service-values -dry-run`. It prints
-   `{"counts":{"current":N,"old:0":N,"none":N},...}`, where `old:i` is the i-th entry of
-   `service_env_old_keys` (from 0). Then re-seal with `carrel -reseal-service-values`, which
-   changes only values an old key opens, in one transaction. Run it with the same config and
-   database as the service, and take a backup first.
-5. When a key's count is zero, remove it from `service_env_old_keys` and restart carrel. A count
-   under `none` is values no key opens; those fail as below until the member uploads them again.
-
-Copy the old key exactly: a wrong old key passes validation, and the versions it should open fail.
-
-A version no configured key opens fails when a service host builds it: the host reports
-`environment: ... cannot be decrypted with any configured key` (or `registry credentials: ...`),
-and the control plane logs `service_value_open_failed`. The member uploads the environment again
-with `service_update` and `env`, which builds a new version. For registry credentials, the member
-uploads them again with `service_update` and `registry`, then deploys again.
-
-### Service host keys
-
-Each service host's `carrel-svcd` makes its own key on the first start (`/etc/carrel-fn/env.key`)
-and registers the public key. From then on service environments and registry credentials are
-sealed to that key, and
-carrel cannot open them; `-reseal-service-values` counts them under `host` and leaves them alone.
-The first registration seals the host's older values again, then runs `VACUUM` and empties the
-write-ahead log, so the database files keep no copy under `service_env_key`. Backups taken before
-still hold those copies: they open with `service_env_key`, so keep that key as secret as the
-backups until they expire.
-
-After a service host is rebuilt, its agent logs `the control plane holds another key for this
-host` with the new fingerprint, and versions sealed to the old key fail. Check the fingerprint on
-the host's log, then on the control plane run:
-
-```sh
-carrel -trust-service-host-key fn01=SHA256:...
-```
-
-Members then upload each service's environment again with `service_update` and `env`, after the trust:
-an upload before it is sealed to the old key and fails on the rebuilt host.
-
-Rolling carrel or `carrel-svcd` back to a release before host keys is one way for these values: an
-older carrel answers 409 for them, and an older `carrel-svcd` keeps asking for them. Members upload
-the environments again after such a rollback.
 
 ## NetBox sync
 

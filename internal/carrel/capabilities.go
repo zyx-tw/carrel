@@ -17,7 +17,7 @@ type feature struct {
 	// the tool's handler checks that site (requireAt), and the gate before
 	// it only needs some site to have the feature.
 	onMachine bool
-	// row is the row of "Turn a feature on" in docs/operator-handbook.md
+	// row is the row of docs/site/operate/turn-a-feature-on.md
 	// that switches the feature on, or "" for one no setting switches.
 	row string
 }
@@ -43,7 +43,7 @@ var features = []feature{
 			return "The site has no image fetcher (fetch)"
 		}
 		return ""
-	}, false, ""},
+	}, false, "Image import"},
 	// Every published name is served by the HTTPS gateway, a name in an
 	// added zone too. Listing and removing stay open.
 	{"domains", []string{"domain_create", "domain_request", "domain_transfer", "domain_update", "zone_create"}, func(p *Platform, s site) string {
@@ -122,10 +122,10 @@ const noPublicAddress = "The site has no public address (public_address), so not
 // noDNSProvider is why a site cannot publish names under its own domain.
 const noDNSProvider = "The site has no DNS provider (cloudflare_zone, cloudflare_token), so it cannot publish a name under its own domain"
 
-// turnOn names the handbook row that switches a feature on, for an
+// turnOn names the row of the documentation page that switches a feature on, for an
 // operator who reads catalog_get after the minimal install (#1254).
 func turnOn(row string) string {
-	return "Operator handbook, Turn a feature on: " + row
+	return "https://carrel.zyx.tw/docs/operate/turn-a-feature-on, " + row
 }
 
 // sites is what catalog_get shows: each site and, for every feature, whether

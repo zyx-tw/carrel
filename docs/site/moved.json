@@ -21,5 +21,8 @@
   "member-guide#install-from-an-iso": "use/install-from-an-iso",
   "member-guide#environment-sets": "use/environment-sets",
   "member-guide#tools-over-http": "use/automate#call-a-tool",
-  "member-guide#events": "use/automate#read-events-as-a-stream"
+  "member-guide#events": "use/automate#read-events-as-a-stream",
+  "operator-handbook#turn-a-feature-on": "operate/turn-a-feature-on",
+  "operator-handbook#service-environment-key": "operate/service-keys",
+  "operator-handbook#service-host-keys": "operate/service-keys#if-it-fails"
 }
