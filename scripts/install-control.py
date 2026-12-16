@@ -775,6 +775,9 @@ def install(stage, version):
     print(retired.stdout.strip())
     for old in sorted(p for p in stage.parent.glob("go-upgrade-*") if p != stage)[: -(KEEP - 1)]:
         shutil.rmtree(old)
+    # An upgrade runs without install.sh: the new programs are on the disk, the
+    # container's included, before this reports success (#1809).
+    os.sync()
     # After everything the site needs: a jump host that does not answer holds nothing up.
     warn_jump(stage)
 

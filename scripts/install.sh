@@ -378,6 +378,9 @@ if [[ -n $release ]]; then
 	run python3 "$here/deploy-go.py" "${args[@]}"
 fi
 
+# What was installed is on the disk before this says so, the containers' files
+# included: a power loss soon after must not leave empty files (#1809).
+run sync
 echo "install.sh: $node is installed."
 if [[ -n $join && $node != "$first_exit" ]]; then
 	if [[ -z $private ]]; then

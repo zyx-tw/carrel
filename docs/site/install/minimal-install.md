@@ -107,6 +107,7 @@ To install on a blank machine with no shell, use a
      /var/lib/carrel/certificates/live $live
    pct push 100 fullchain.pem $live/fullchain.pem --user carrel --group carrel --perms 0644
    pct push 100 privkey.pem $live/privkey.pem --user carrel --group carrel --perms 0600
+   sync
    carrel tool reconcile_run '{}'
    ```
 
