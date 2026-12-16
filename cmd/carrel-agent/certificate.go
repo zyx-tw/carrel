@@ -25,9 +25,10 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/zyx-tw/carrel/internal/durable"
 )
 
 // renewCheck is how often the agent looks at its certificate. It renews once
@@ -219,51 +220,20 @@ func (a *agent) saveCertificate(chain, key []byte) error {
 	// loadCertificate leaves unused.
 	var staged []string
 	if key != nil {
-		if err := stageFile(a.cfg.KeyFile, key, 0o600); err != nil {
+		if err := durable.Stage(a.cfg.KeyFile, key, 0o600); err != nil {
 			return err
 		}
 		staged = append(staged, a.cfg.KeyFile)
 	}
-	if err := stageFile(a.cfg.CertFile, chain, 0o644); err != nil {
+	if err := durable.Stage(a.cfg.CertFile, chain, 0o644); err != nil {
 		return err
 	}
 	staged = append(staged, a.cfg.CertFile)
-	for _, path := range staged {
-		if err := os.Rename(path+".next", path); err != nil {
-			return err
-		}
+	if err := durable.Commit(staged...); err != nil {
+		return err
 	}
 	a.cert.Store(&pair)
 	return nil
-}
-
-// stageFile writes path.next, to be renamed over path.
-func stageFile(path string, content []byte, mode os.FileMode) error {
-	next := path + ".next"
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	// A fresh file: a .next left behind, or a link planted there, is
-	// removed rather than written through, so the content is never readable
-	// with another mode.
-	if err := os.Remove(next); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	f, err := os.OpenFile(next, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
-	if err != nil {
-		return err
-	}
-	if _, err := f.Write(content); err != nil {
-		f.Close()
-		return err
-	}
-	// The open file, not the path: the umask may have narrowed mode, and a
-	// path could name another file by now.
-	if err := f.Chmod(mode); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
 }
 
 // enroll takes a one-time token for certificate_name, makes a new key and

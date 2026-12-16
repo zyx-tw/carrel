@@ -33,6 +33,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/zyx-tw/carrel/internal/durable"
 )
 
 // pairPoll is how long the agent waits between redeems while the site waits
@@ -125,7 +127,7 @@ func pairKey(path string) (*ecdsa.PrivateKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := replaceFile(path, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}), 0o600); err != nil {
+	if err := durable.Write(path, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}), 0o600); err != nil {
 		return nil, err
 	}
 	return key, nil
@@ -217,13 +219,6 @@ func readOwnSecret(path string) ([]byte, error) {
 		return nil, fmt.Errorf("%s must be a regular file of this user only its owner can read (0600)", path)
 	}
 	return io.ReadAll(io.LimitReader(f, 64<<10))
-}
-
-func replaceFile(path string, content []byte, mode os.FileMode) error {
-	if err := stageFile(path, content, mode); err != nil {
-		return err
-	}
-	return os.Rename(path+".next", path)
 }
 
 // redeemCSR is a certificate request for key. The control plane ignores the
@@ -373,7 +368,7 @@ func (p pairing) finish(out pairAnswer, ca []byte) error {
 		{p.file("private-site.pem"), []byte(out.Certificate), 0o644},
 	}
 	for _, f := range files {
-		if err := replaceFile(f.path, f.content, f.mode); err != nil {
+		if err := durable.Write(f.path, f.content, f.mode); err != nil {
 			return err
 		}
 	}
@@ -382,7 +377,7 @@ func (p pairing) finish(out pairAnswer, ca []byte) error {
 		PairingTokenFile: p.file("pairing-token"), PairingNode: p.Node, GuestRelay: ":8080",
 		SiteKeyFile: "/etc/carrel/wg/site.pub"}
 	raw, _ := json.MarshalIndent(c, "", "  ")
-	if err := replaceFile(p.Config, append(raw, '\n'), 0o600); err != nil {
+	if err := durable.Write(p.Config, append(raw, '\n'), 0o600); err != nil {
 		return err
 	}
 	slog.Info("paired", "node", out.Node, "expires", out.ExpiresAt, "config", p.Config)

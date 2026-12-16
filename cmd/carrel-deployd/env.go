@@ -17,6 +17,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/zyx-tw/carrel/internal/durable"
 )
 
 // Environment sets (#639): this agent makes a key pair on its first start
@@ -59,24 +61,7 @@ func fingerprint(public []byte) string {
 
 // writePrivate replaces path with content, readable by root only.
 func writePrivate(path string, content []byte) error {
-	pending := path + ".next"
-	_ = os.Remove(pending)
-	f, err := os.OpenFile(pending, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return err
-	}
-	if _, err := f.Write(content); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return os.Rename(pending, path)
+	return durable.Write(path, content, 0o600)
 }
 
 // loadEnvKey reads this agent's private key, or makes one on the first
