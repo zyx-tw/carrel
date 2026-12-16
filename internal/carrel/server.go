@@ -135,6 +135,14 @@ func (a *App) oauthRoutes(mux *http.ServeMux, origin, issuer string, ep *endpoin
 		}
 		a.webPage(w, r, oauth)
 	})
+	// The console's page of one kind of resource, such as /r/ports.
+	mux.HandleFunc("GET /r/{kind}", func(w http.ResponseWriter, r *http.Request) {
+		if sessionID(r) == "" {
+			http.Redirect(w, r, "/", 303)
+			return
+		}
+		a.webPage(w, r, oauth)
+	})
 	mux.HandleFunc("GET /m/{name}", func(w http.ResponseWriter, r *http.Request) {
 		if sessionID(r) == "" {
 			http.Redirect(w, r, "/", 303)

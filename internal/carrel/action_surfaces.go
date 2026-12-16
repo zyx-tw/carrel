@@ -125,6 +125,9 @@ func SurfacesOf(plugins ...*pluginpb.DescribeResponse) []ActionSurfaces {
 type pageCall struct {
 	args  []string
 	admin bool // on the admin page
+	// form: the page makes the form from the action's own schema
+	// (console.js), so it sends every argument and every choice.
+	form bool
 }
 
 type pageCalls struct {
@@ -148,6 +151,7 @@ const adminPageMark = "// ---- Admin:"
 var (
 	jsLiteral = regexp.MustCompile(`"([A-Za-z0-9_-]+)"`)
 	jsCall    = regexp.MustCompile(`\bcall\(`)
+	jsAction  = regexp.MustCompile(`\baction\("([a-z0-9_-]+)"`)
 )
 
 func readPages() pageCalls {
@@ -182,6 +186,10 @@ func (p pageCalls) read(src string) {
 		for _, m := range jsLiteral.FindAllStringSubmatch(args[0], -1) {
 			p.calls[m[1]] = append(p.calls[m[1]], pageCall{args: sent, admin: admin >= 0 && at[0] > admin})
 		}
+	}
+	for _, m := range jsAction.FindAllStringSubmatchIndex(src, -1) {
+		name := src[m[2]:m[3]]
+		p.calls[name] = append(p.calls[name], pageCall{form: true, admin: admin >= 0 && m[0] > admin})
 	}
 	for name, sent := range indirectCalls {
 		if at := strings.Index(src, `"`+name+`"`); at >= 0 {
@@ -250,6 +258,9 @@ func (p pageCalls) offers(name string, schema D, admin, readOnly bool) Surface {
 	s := Surface{AdminPage: !admin}
 	sent := map[string]bool{}
 	for _, c := range calls {
+		if c.form && (admin || !c.admin) {
+			return Surface{State: "full"}
+		}
 		s.AdminPage = s.AdminPage && c.admin
 		for _, a := range c.args {
 			sent[a] = true

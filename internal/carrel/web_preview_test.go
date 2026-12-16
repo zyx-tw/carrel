@@ -2,6 +2,7 @@ package carrel
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"os"
 	"testing"
@@ -24,6 +25,10 @@ func TestWebPreview(t *testing.T) {
 		return
 	}
 	p, b := fixture(t)
+	// CARREL_PREVIEW_THEME is the site's theme, such as winlab.
+	if name := os.Getenv("CARREL_PREVIEW_THEME"); name != "" {
+		p.Config.Theme, _ = json.Marshal(name)
+	}
 	p.sshProbe = func(context.Context, D) bool { return true }
 	// CARREL_PREVIEW_SLOW makes inventories slow, to look at the skeletons.
 	if os.Getenv("CARREL_PREVIEW_SLOW") != "" {
@@ -40,15 +45,33 @@ func TestWebPreview(t *testing.T) {
 	}
 	p.wg.Add(1)
 	go p.Operations.Loop()
-	alice := person("alice", true)
+	go (&recorder{p: p}).guests(t.Context())
+	alice := person("alice", os.Getenv("CARREL_PREVIEW_MEMBER") == "") // an admin, or only a member
+	alice["projects"] = []string{"winlab-projects/shared"}             // a second tenant to switch to
 	app := NewApp(p, testVerifier{who: alice})
 	ctx := context.Background()
-	for _, m := range []D{{"name": "web-1", "cpu": 2, "memory_mb": 4096, "disk_gb": 40}, {"name": "db", "cpu": 1, "memory_mb": 2048, "disk_gb": 20}, {"name": "scratch"}, {"name": "gpu-train", "cpu": 8, "memory_mb": 32768, "disk_gb": 200}} {
+	for _, m := range []D{{"name": "web-1", "cpu": 2, "memory_mb": 4096, "disk_gb": 40}, {"name": "db", "cpu": 1, "memory_mb": 2048, "disk_gb": 20}, {"name": "scratch"}, {"name": "gpu-train", "cpu": 8, "memory_mb": 16384, "disk_gb": 80}} {
 		if r := app.Call(ctx, "machine_create", merge(m, D{"wait_seconds": 30, "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPreviewKeyPreviewKeyPreviewKey preview"}}), alice); !boolean(r["ok"]) {
 			t.Fatal(r)
 		}
 	}
 	app.Call(ctx, "machine_power", D{"machine": "scratch", "action": "stop", "wait_seconds": 30}, alice)
+	for _, c := range []struct {
+		tool string
+		args D
+	}{
+		{"port_create", D{"machine": "web-1", "port": 8080, "proto": "tcp"}},
+		{"port_create", D{"machine": "db", "port": 5432, "proto": "tcp"}},
+		{"domain_create", D{"machine": "web-1", "sub": "www", "target_port": 8080}},
+		{"network_create", D{"name": "backend"}},
+		{"peer_create", D{"machine": "db", "port": 5432, "from_tenant": "shared"}},
+		{"vip_create", D{"name": "front", "machines": []any{"web-1", "db"}}},
+		{"vpn_client_create", D{"name": "laptop", "public_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", "hours": 8}},
+	} {
+		if r := app.Call(ctx, c.tool, merge(c.args, D{"wait_seconds": 30}), alice); !boolean(r["ok"]) {
+			t.Logf("%s: %v", c.tool, r)
+		}
+	}
 	servePreview(t, p, app, addr)
 }
 

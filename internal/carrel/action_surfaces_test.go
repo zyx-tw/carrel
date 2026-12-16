@@ -1,6 +1,7 @@
 package carrel
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -46,7 +47,8 @@ func TestThePagesAreReadAsTheyCall(t *testing.T) {
 		"tenant_suspend": {State: "full"}, // named in a conditional
 		"node_undrain":   {State: "full"},
 		"account_reject": {State: "full"}, // through a helper
-		"network_create": {State: "missing"},
+		"network_create": {State: "full"}, // a form made from its schema
+		"app_create":     {State: "missing"},
 		"machine_power":  {State: "partial", Choices: []string{"action=pause", "action=resume"}},
 		"audit_list":     {State: "partial", AdminPage: true},
 		"group_update":   {State: "partial", Arguments: []string{"description"}},
@@ -90,5 +92,63 @@ func TestServerPagesExist(t *testing.T) {
 		if _, path, _ := strings.Cut(route, " "); !coreTools[name] || !strings.Contains(string(openAPI), `"`+path+`"`) {
 			t.Errorf("%s is shown by %s: one of them is gone", name, route)
 		}
+	}
+}
+
+// The sidebar's table names arguments and lists that a tool must have.
+func TestTheSidebarNamesWhatToolsHave(t *testing.T) {
+	src, err := webAssets.ReadFile("web/console.js")
+	must(err)
+	tools := map[string]D{}
+	for _, d := range dicts(Contract["tools"]) {
+		tools[str(d["name"])] = d
+	}
+	has := func(tool, arg string) bool { return obj(obj(tools[tool]["inputSchema"])["properties"])[arg] != nil }
+	for _, m := range regexp.MustCompile(`action\("([a-z0-9_]+)", "[^"]+"(?:, \{ show: \[([^\]]*)\])?`).FindAllStringSubmatch(string(src), -1) {
+		if tools[m[1]] == nil {
+			t.Errorf("no tool %s", m[1])
+		}
+		for _, arg := range jsLiteral.FindAllStringSubmatch(m[2], -1) {
+			if !has(m[1], arg[1]) {
+				t.Errorf("%s has no argument %s", m[1], arg[1])
+			}
+		}
+	}
+	pages := regexp.MustCompile(`(?s)list: action\("([a-z0-9_]+)"\), arg: "([a-z_]+)", field: "([a-z_]+)",\s+row: \((\w)\) => (.*?)\],\n.*?actions: \[(.*?)\] \},\n`).FindAllStringSubmatch(string(src), -1)
+	if len(pages) < 7 {
+		t.Fatalf("read %d pages", len(pages))
+	}
+	listed := len(jsAction.FindAllString(string(src), -1))
+	// What a list gives only to some of its things, so it is not a column.
+	sometimes := map[string][]any{"port_list": {"vip"}, "domain_list": {"vip", "service"}}
+	placed := 0
+	for _, p := range pages {
+		columns := append(arr(obj(tools[p[1]]["output"])["columns"]), sometimes[p[1]]...)
+		read := []string{p[3]}
+		for _, m := range regexp.MustCompile(`\b`+p[4]+`\.([a-z_]+)`).FindAllStringSubmatch(p[5], -1) {
+			read = append(read, m[1])
+		}
+		for _, name := range read {
+			if !contains(columns, name) {
+				t.Errorf("a row reads %s, which %s does not give", name, p[1])
+			}
+		}
+		for _, a := range jsAction.FindAllStringSubmatch(p[0], -1) {
+			placed++
+			if named("admin_tools", p[1]) && !named("admin_tools", a[1]) {
+				t.Errorf("%s is on a page only an admin has", a[1])
+			}
+		}
+		if str(obj(tools[p[1]]["output"])["list"]) == "" {
+			t.Errorf("%s declares no list", p[1])
+		}
+		for _, a := range jsAction.FindAllStringSubmatch(p[6], -1) {
+			if !has(a[1], p[2]) {
+				t.Errorf("%s cannot be told its %s", a[1], p[2])
+			}
+		}
+	}
+	if placed != listed {
+		t.Errorf("%d of %d actions are on a page", placed, listed)
 	}
 }
