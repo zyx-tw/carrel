@@ -41,7 +41,7 @@ func TestTenantImageIsBoundToItsSite(t *testing.T) {
 		t.Fatalf("%+v", recs)
 	}
 
-	keys := []any{"ssh-ed25519 AAAA test"}
+	keys := []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}
 	r = member(p, "machine_create", D{"name": "wrong", "image": "tenant:image:gpuimg", "site": "b09", "ssh_keys": keys, "dry_run": true})
 	f := failure(r)
 	if f["code"] != "invalid" || !strings.Contains(str(f["message"])+str(f["error"]), "gpu") {

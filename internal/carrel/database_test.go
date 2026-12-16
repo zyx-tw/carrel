@@ -13,7 +13,7 @@ import (
 // and checks 5432; the record names the credentials file, never a password.
 func TestADatabaseIsAMachineThatInstallsPostgres(t *testing.T) {
 	p, _ := fixture(t)
-	r := member(p, "machine_create", D{"name": "db", "database": D{"name": "shop"}, "ssh_keys": []any{"ssh-ed25519 AAAA test"}, "dry_run": true})
+	r := member(p, "machine_create", D{"name": "db", "database": D{"name": "shop"}, "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}, "dry_run": true})
 	m := obj(r["machine"])
 	if r["ok"] != true || m["kind"] != "vm" || !contains(arr(m["packages"]), "postgresql") {
 		t.Fatalf("plan: %s", encoded(r))

@@ -221,7 +221,12 @@ def test_an_initrd_this_script_does_not_know_is_refused(tmp_path):
     assert not (tmp_path / "out.iso").exists()
 
 
-AGENT = {"disk_serial": "ZK30MJVP", "root_ssh_keys": ["ssh-ed25519 AAAA test"]}
+AGENT = {
+    "disk_serial": "ZK30MJVP",
+    "root_ssh_keys": [
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDfi0jmLoWN6gbNVlwexNr2qYZo5rUmEXa1EXQZFX79x test"
+    ],
+}
 
 
 def test_an_agent_config_goes_into_the_image_readable_by_its_owner(tmp_path):
@@ -236,7 +241,16 @@ def test_an_agent_config_goes_into_the_image_readable_by_its_owner(tmp_path):
 
 
 def test_an_agent_config_that_names_no_disk_is_refused(tmp_path):
-    run, _ = make(tmp_path, agent=json.dumps({"root_ssh_keys": ["ssh-ed25519 AAAA test"]}))
+    run, _ = make(
+        tmp_path,
+        agent=json.dumps(
+            {
+                "root_ssh_keys": [
+                    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDfi0jmLoWN6gbNVlwexNr2qYZo5rUmEXa1EXQZFX79x test"
+                ]
+            }
+        ),
+    )
     assert run.returncode != 0 and "disk_serial" in run.stderr
     assert not (tmp_path / "out.iso").exists()
 

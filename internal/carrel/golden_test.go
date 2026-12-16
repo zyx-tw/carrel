@@ -519,7 +519,7 @@ func readLines(s string) []string {
 
 func goldenScenario(g *goldenRun) {
 	alice, bob, admin := person("alice", false), person("bob", false), person("root", true)
-	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGold golden"
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGoldAAA golden"
 	call := g.call
 
 	call("start", "whoami", D{}, alice)
@@ -808,8 +808,8 @@ func goldenScenario(g *goldenRun) {
 	call("public", "public_ip_delete", D{}, alice)
 	call("public", "public_ip_list", D{}, alice)
 
-	call("reset", "machine_access_reset", D{"machine": "web", "confirm": "wrong", "ssh_keys": []any{"ssh-ed25519 AAAAreset"}}, alice)
-	call("reset", "machine_access_reset", D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAreset"}, "dry_run": true}, alice)
+	call("reset", "machine_access_reset", D{"machine": "web", "confirm": "wrong", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAresetAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}, alice)
+	call("reset", "machine_access_reset", D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAresetAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}, "dry_run": true}, alice)
 
 	// Last: a started VM stays initializing until its guest reports, and a
 	// later job waiting for a guest would take that report.
@@ -833,7 +833,7 @@ func machineRow(g *goldenRun, n int, name string) D {
 // edgeScenario was written for the review of #82.
 func edgeScenario(g *goldenRun) {
 	alice, bob := person("alice", false), person("bob", false)
-	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGold golden"
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGoldAAA golden"
 	call := g.call
 	call("s", "whoami", D{}, alice)
 	call("s", "whoami", D{}, bob)
@@ -929,7 +929,7 @@ func edgeScenario(g *goldenRun) {
 
 func domainScenario(g *goldenRun) {
 	alice := person("alice", false)
-	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGold golden"
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGoldAAA golden"
 	call := g.call
 	call("s", "ssh_key_create", D{"key": key}, alice)
 	call("s", "machine_create", D{"name": "web"}, alice)

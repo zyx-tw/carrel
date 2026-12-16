@@ -12,7 +12,7 @@ import (
 func TestSiteQuotaAcceptCompute(t *testing.T) {
 	p, _, _ := nodeFixture(t)
 	twoSites(p)
-	keys := []any{"ssh-ed25519 AAAA test"}
+	keys := []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}
 	seedMachine(p, "big", 10100)
 	tenantVCPU(p, 2)
 	create := func(site, name string) D {
@@ -36,7 +36,7 @@ func tenantVCPU(p *Platform, limit int) {
 func TestSiteQuotaAcceptSharedNamesAndPorts(t *testing.T) {
 	p, _, _ := nodeFixture(t)
 	twoSites(p)
-	keys := []any{"ssh-ed25519 AAAA test"}
+	keys := []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}
 	seedMachine(p, "web", 10100)
 	if f := failure(member(p, "machine_create", D{"name": "web", "site": "gpu", "ssh_keys": keys, "dry_run": true})); f["code"] == nil {
 		t.Fatal("a name used on site b09 was free on site gpu")

@@ -171,7 +171,7 @@ func TestANewMachineRecordsHowItSyncsAccess(t *testing.T) {
 	e := p.execution(ctx)
 	p.Config.SSHUserCA = userCATestKey
 	tenant := p.Store.Tenant("user:alice")
-	key := []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIInlineKeyInTheRequest"}
+	key := []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIInlineKeyInTheRequestAAAAAAAAAAAAAAAAAAAAAA"}
 	for kind, want := range map[string]string{"vm": "pull", "ct": "push"} {
 		a := e.withCAPrincipal("machine_create", e.withPortalKeys("machine_create", D{"name": "box", "kind": kind, "ssh_keys": key}, alice), alice)
 		m := e.MachineSpec(tenant, a, false)
@@ -196,7 +196,7 @@ func TestACallerCannotSendCACreated(t *testing.T) {
 	alice := person("alice", false)
 	tenant := p.Store.Tenant("user:alice")
 	for _, kind := range []string{"vm", "ct"} {
-		a := e.withCAPrincipal("machine_create", e.withPortalKeys("machine_create", D{"name": "box", "kind": kind, "ca_created": true, "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIInlineKeyInTheRequest"}}, alice), alice)
+		a := e.withCAPrincipal("machine_create", e.withPortalKeys("machine_create", D{"name": "box", "kind": kind, "ca_created": true, "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIInlineKeyInTheRequestAAAAAAAAAAAAAAAAAAAAAA"}}, alice), alice)
 		if m := e.MachineSpec(tenant, a, false); m["ca_created"] != nil {
 			t.Fatalf("%s: a caller-sent marker reached the record: %s", kind, encoded(m))
 		}

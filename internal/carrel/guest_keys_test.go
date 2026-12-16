@@ -19,8 +19,8 @@ func TestGuestKeysServeEveryGroupMembersSavedKey(t *testing.T) {
 	m := seedMachine(p, "group-box", 10300)
 	m["tenant_n"], m["ip"] = n, "10.200.3.10"
 	p.Store.Put("machines", 10300, n, m)
-	aliceKey := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAlic laptop"
-	bobKey := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBobBobBobBobBobBobBobBobBobBobBobBobBobB"
+	aliceKey := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAlicAAAA laptop"
+	bobKey := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBobBobBobBobBobBobBobBobBobBobBobBobBobBAAA"
 	for who, key := range map[string]string{"alice": aliceKey, "bob": bobKey} {
 		if r := app.Call(ctx, "ssh_key_create", D{"tenant": "shared", "key": key}, groupMember(who)); !boolean(r["ok"]) {
 			t.Fatalf("%s could not save a key: %v", who, r)
@@ -48,7 +48,7 @@ func TestGuestKeysServeEveryGroupMembersSavedKey(t *testing.T) {
 func TestGuestKeysDropOptionsAndUnsafeComments(t *testing.T) {
 	p, _ := fixture(t)
 	m := seedMachine(p, "box", 10100)
-	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAlic"
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAlicAAAA"
 	p.Store.Put("keys", "1-a", 1, D{"id": "a", "key": key, "by": "evil\ncommand=\"sh\""})
 	p.Store.Put("keys", "1-b", 1, D{"id": "b", "key": `command="sh" ` + key})
 	keys := p.execution(context.Background()).GuestKeys(D{"vmid": 10100, "token": "test-token"}, str(m["ip"]))

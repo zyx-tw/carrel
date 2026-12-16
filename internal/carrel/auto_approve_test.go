@@ -29,7 +29,7 @@ func TestAutoApprove(t *testing.T) {
 	runQueue(p)
 	g := &goldenRun{t: t, p: p, app: NewApp(p, nil), rec: rec, tools: map[string]bool{}}
 	alice, bob, admin := person("alice", false), person("bob", false), person("root", true)
-	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGold golden"
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGoldAAA golden"
 	g.call("s", "ssh_key_create", D{"key": key}, alice)
 	g.call("s", "ssh_key_create", D{"key": key}, bob)
 	for _, z := range []D{

@@ -35,6 +35,7 @@ screens use box lines, blocks, √, ● and →, and English only. They write AN
 sequences themselves: ncurses swaps glyphs it doubts for '#' here.
 """
 
+import base64
 import contextlib
 import email.utils
 import http.client
@@ -184,6 +185,24 @@ def issuer_fault(issuer):
     return ""
 
 
+def whole_key(line):
+    """True if line is a type and the base64 of one complete public key: the
+    length-prefixed fields in it end exactly where the data ends (#1770)."""
+    fields = line.split()
+    try:
+        blob = base64.b64decode(fields[1], validate=True)
+    except (IndexError, ValueError):
+        return False
+    parts = []
+    while blob:
+        size = 4 + int.from_bytes(blob[:4], "big")
+        if len(blob) < size:
+            return False
+        parts.append(blob[4:size])
+        blob = blob[size:]
+    return len(parts) > 1 and parts[0] == fields[0].encode()
+
+
 def check_agent(config):
     """What is wrong with an agent config, as a list of reasons: empty when nothing is."""
     if not isinstance(config, dict):
@@ -209,6 +228,10 @@ def check_agent(config):
         not isinstance(keys, list) or not all(isinstance(k, str) and k.strip() for k in keys)
     ):
         problems.append("root_ssh_keys is a list of public keys")
+    else:
+        for key in keys or []:
+            if not whole_key(key):
+                problems.append(f"root_ssh_keys: {key[:40]!r} is not a whole public key")
     if not hashed and not keys:
         problems.append("root_password_hash or root_ssh_keys: without one nobody signs in as root")
     if config.get("issuer") and not config.get("origin"):

@@ -44,6 +44,7 @@ func validateKeys(keys any) {
 			fail("invalid", "Only SSH public keys are accepted")
 		}
 	}
+	requireWholeKeys(ks)
 }
 
 type Platform struct {
@@ -579,7 +580,11 @@ func (e *Execution) machineSpec(t, a D, dry bool) D {
 	spec := merge(obj(obj(Contract["sizes"])[textAt(a, "size", textAt(installed, "default_size", "tiny"))]), pick(a, "cpu", "memory_mb", "disk_gb"))
 	keys := arr(a["ssh_keys"])
 	if len(keys) == 0 {
-		for _, k := range rowsOf[sshKey](e.S, "keys", integer(t["n"])) {
+		saved := rowsOf[sshKey](e.S, "keys", integer(t["n"]))
+		if !(tenantImage && e.tenantImageServesPorts(t, a)) {
+			requireWholeSavedKeys(saved)
+		}
+		for _, k := range saved {
 			keys = append(keys, k.Key)
 		}
 	}

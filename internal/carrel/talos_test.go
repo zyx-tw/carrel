@@ -19,7 +19,7 @@ func TestAVMFromAnImageWithPortsHasNoSSH(t *testing.T) {
 	if f := attempt(func() { e.MachineSpec(tenant, D{"name": "cp1", "image": "tenant:talos"}, false) }); f == nil {
 		t.Fatal("created without a saved key for the tunnel")
 	}
-	p.Store.Put("keys", "1-k", 1, D{"id": "k", "key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAlice"})
+	p.Store.Put("keys", "1-k", 1, D{"id": "k", "key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAliceAAA"})
 	// No keys given: the VM itself takes none.
 	m := e.MachineSpec(tenant, D{"name": "cp1", "image": "tenant:talos", "user_data": config}, false)
 	if !unmanaged(m) || m["public_ssh"] != false || integer(m["swap_mb"]) != 0 || len(arr(m["ssh_keys"])) != 0 || m["user_data"] != config || m["readiness_token"] != nil {
@@ -33,7 +33,7 @@ func TestAVMFromAnImageWithPortsHasNoSSH(t *testing.T) {
 	}
 	for _, bad := range []D{
 		{"name": "x", "image": "tenant:talos", "runcmd": []any{[]any{"true"}}},
-		{"name": "x", "image": "tenant:talos", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAlice"}},
+		{"name": "x", "image": "tenant:talos", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAliceAAA"}},
 		{"name": "x", "image": "tenant:talos", "public_ssh": true},
 		{"name": "x", "image": "tenant:talos", "user_data": strings.Repeat("a", 65537)},
 		{"name": "x", "user_data": "x"},
@@ -139,7 +139,7 @@ func TestAnImageWithPortsStaysOffAPrivateSite(t *testing.T) {
 	tenant := find(e.S.Tenants(), func(t D) bool { return integer(t["n"]) == alice })
 	vol := "rs822rp1:import/carrel-t001-talos-cdcdcdcdcdcd.qcow2"
 	e.S.Put("images", "img1", alice, decode(string(encoded(imageRecord{ID: "img1", TenantN: alice, Name: "talos", Kind: "qcow2", SHA256: strings.Repeat("cd", 32), Size: 300 << 20, VirtualSize: 1 << 30, State: "ready", Volume: vol, Ports: []int{50000, 6443}}))))
-	e.S.Put("keys", "k", alice, D{"id": "k", "key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAlice"})
+	e.S.Put("keys", "k", alice, D{"id": "k", "key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAliceAAA"})
 	plan := func(site string) any {
 		return attempt(func() {
 			e.DeploymentPlan(tenant, D{"site": site, "machines": []any{D{"name": "cp1", "image": "tenant:talos", "user_data": "x"}}})

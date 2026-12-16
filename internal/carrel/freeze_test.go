@@ -191,7 +191,7 @@ func TestFreezeAndThawRoundTrip(t *testing.T) {
 	if f := failure(member(p, "machine_power", D{"machine": "box", "action": "start"})); f["code"] != "conflict" {
 		t.Fatalf("a frozen machine was powered: %s", encoded(f))
 	}
-	if f := failure(member(p, "machine_create", D{"name": "box", "ssh_keys": []any{"ssh-ed25519 AAAA test"}})); f["code"] != "conflict" {
+	if f := failure(member(p, "machine_create", D{"name": "box", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}})); f["code"] != "conflict" {
 		t.Fatalf("the name of a frozen machine was reused: %s", encoded(f))
 	}
 	assertOK(t, member(p, "machine_thaw", D{"machine": "box"}))

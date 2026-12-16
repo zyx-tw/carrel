@@ -135,7 +135,7 @@ func (e *Execution) portalKeys(username string) []any {
 	}
 	keys := []any{}
 	for _, line := range strings.Split(string(body), "\n") {
-		if key := portalKey.FindString(strings.TrimSpace(line)); key != "" && len(keys) < portalKeysMax {
+		if key := portalKey.FindString(strings.TrimSpace(line)); wholeKey(key) && len(keys) < portalKeysMax {
 			keys = append(keys, key)
 		}
 	}

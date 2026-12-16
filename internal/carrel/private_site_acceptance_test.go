@@ -66,7 +66,7 @@ func TestPrivateSiteAcceptance(t *testing.T) {
 	p.sshProbe = func(context.Context, D) bool { return true }
 	runQueue(p)
 	app := NewApp(p, nil)
-	key1 := D{"key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGold golden"}
+	key1 := D{"key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGoldAAA golden"}
 	alice, bob := person("alice", false), person("bob", false)
 	assertOK(t, app.Call(ctx, "ssh_key_create", key1, alice))
 	assertOK(t, app.Call(ctx, "ssh_key_create", key1, bob))

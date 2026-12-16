@@ -67,7 +67,7 @@ func TestEightMachinesFitButTotalsAndPortsStillApply(t *testing.T) {
 	tenant := p.Store.TenantN(1)
 	ports := map[int]bool{}
 	for _, spec := range machines {
-		m, grant := e.AllocateMachine(tenant, e.MachineSpec(tenant, merge(spec, D{"ssh_keys": []any{"ssh-ed25519 AAAA test"}}), true))
+		m, grant := e.AllocateMachine(tenant, e.MachineSpec(tenant, merge(spec, D{"ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}}), true))
 		port := grant.PublicPort
 		if ports[port] {
 			t.Fatal("duplicate SSH port")

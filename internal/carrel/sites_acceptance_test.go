@@ -28,7 +28,7 @@ func TestSitesAcceptance(t *testing.T) {
 		return inner(r, target)
 	}
 	runQueue(p)
-	keys := []any{"ssh-ed25519 AAAA test"}
+	keys := []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}
 
 	t.Run("a create with no site goes to the home site", func(t *testing.T) {
 		r := member(p, "machine_create", D{"name": "nosite", "ssh_keys": keys, "dry_run": true})

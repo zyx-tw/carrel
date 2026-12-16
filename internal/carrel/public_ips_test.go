@@ -14,7 +14,7 @@ func TestGoldenPublicIPs(t *testing.T) { runGolden(t, "public-ips.txt", publicIP
 
 func publicIPScenario(g *goldenRun) {
 	alice, admin := person("alice", false), person("root", true)
-	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGold golden"
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGoldAAA golden"
 	call := g.call
 	g.p.Store.SitePut("public_pool", "netbox", D{"ranges": []any{D{"start": "203.0.113.10/24", "end": "203.0.113.11/24"}}})
 	call("s", "ssh_key_create", D{"key": key}, alice)

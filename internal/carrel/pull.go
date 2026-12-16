@@ -123,7 +123,7 @@ func (p *Platform) ReceiveAgentRelease(ctx context.Context, token, sha string, l
 }
 
 func (p *Platform) reportDeployKey(ctx context.Context, app D, key string) D {
-	if !deployKeyRE.MatchString(key) {
+	if !deployKeyRE.MatchString(key) || !wholeKey(key) {
 		fail("invalid", "deploy_key must be one ssh-ed25519 public key")
 	}
 	p.writer.Lock()

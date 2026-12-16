@@ -63,6 +63,7 @@ func (e *Execution) installCreate(a, w D) D {
 			config[key] = a[key]
 		}
 	}
+	requireWholeKeys(arr(a["root_ssh_keys"]))
 	fill := []string{}
 	if a["root_ssh_keys"] == nil {
 		fill = append(fill, "root_password_hash (openssl passwd -6) or root_ssh_keys")

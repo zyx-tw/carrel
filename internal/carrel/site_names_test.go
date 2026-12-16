@@ -22,7 +22,7 @@ func TestSiteSpecialNames(t *testing.T) {
 	runQueue(p)
 	g := &goldenRun{t: t, p: p, app: NewApp(p, nil), rec: rec, tools: map[string]bool{}}
 	alice, bob, admin := person("alice", false), person("bob", false), person("root", true)
-	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGold golden"
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGoldAAA golden"
 	dns.records["winlab.tw"] = []D{{"id": "apex", "type": "A", "name": "winlab.tw", "content": "216.198.79.1"}}
 	dns.records["www.winlab.tw"] = []D{{"id": "www", "type": "CNAME", "name": "www.winlab.tw", "content": "x.vercel-dns-017.com"}}
 	g.call("s", "ssh_key_create", D{"key": key}, bob)
@@ -89,7 +89,7 @@ func TestZoneApexExact(t *testing.T) {
 	runQueue(p)
 	g := &goldenRun{t: t, p: p, app: NewApp(p, nil), rec: rec, tools: map[string]bool{}}
 	alice, admin := person("alice", false), person("root", true)
-	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGold golden"
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGoldAAA golden"
 	g.call("s", "ssh_key_create", D{"key": key}, alice)
 	if r := g.call("z", "zone_create", D{"name": "lab.example", "token": "zone-token-0123456789abcdef", "tenants": []any{"alice"}}, admin); r["ok"] != true {
 		t.Fatalf("zone_create: %v", r)
@@ -150,7 +150,7 @@ func TestForeignWildcardShadow(t *testing.T) {
 	runQueue(p)
 	g := &goldenRun{t: t, p: p, app: NewApp(p, nil), rec: rec, tools: map[string]bool{}}
 	alice, admin := person("alice", false), person("root", true)
-	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGold golden"
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGoldAAA golden"
 	g.call("s", "ssh_key_create", D{"key": key}, alice)
 	if r := g.call("z", "zone_create", D{"name": "lab.example.net", "token": "zone-token-0123456789abcdef", "tenants": []any{"alice"}}, admin); r["ok"] != true {
 		t.Fatalf("zone_create: %v", r)

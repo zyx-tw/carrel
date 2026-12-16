@@ -10,7 +10,7 @@ import (
 
 func TestJumpKeysOpenOnlyTheirTenantsMachines(t *testing.T) {
 	p, _ := fixture(t)
-	alice, bob := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAlice", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBobBobBobBobBobBobBobBobBobBobBobBobBob"
+	alice, bob := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAliceAAA", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBobBobBobBobBobBobBobBobBobBobBobBobBobAAAA"
 	web := seedMachine(p, "web", 10100)
 	web["ssh_keys"] = []any{alice + " alice@laptop,command=\"sh\""}
 	p.Store.Put("machines", 10100, 1, web)
@@ -58,7 +58,7 @@ func TestSavedKeysAreBounded(t *testing.T) {
 	p, _ := fixture(t)
 	ctx, alice := context.Background(), person("alice", false)
 	for i := range maxSavedKeys + 1 {
-		key := fmt.Sprintf("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI%040d", i)
+		key := fmt.Sprintf("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA%042d", i)
 		r := p.Execute(ctx, "ssh_key_create", D{"key": key}, alice)
 		if (i < maxSavedKeys) != (r["ok"] == true) {
 			t.Fatalf("key %d: %v", i, r)
@@ -70,7 +70,7 @@ func TestMachinesWithoutPublicSSHUseNoPort(t *testing.T) {
 	p, _ := fixture(t)
 	e := p.execution(context.Background())
 	tenant := p.Store.TenantN(1)
-	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAlice"
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAliceAAA"
 	spec := D{"name": "hidden", "public_ssh": false, "ssh_keys": []any{key}}
 	if f := attempt(func() { e.MachineSpec(tenant, spec, false) }); f == nil {
 		t.Fatal("a site without a jump host accepted public_ssh false")
@@ -110,7 +110,7 @@ func TestJumpCertificatesMapEachPrincipalToTheMachinesThatLetItIn(t *testing.T) 
 	p.Store.Put("machines", 10200, 2, project)
 	// Not counted: no CA, another CA, a web image without SSH, being deleted.
 	plain := D{"name": "plain", "vmid": 10201, "tenant_n": 2, "ip": "10.200.2.11", "state": "ready", "ca_principals": []any{"alice"}}
-	other := merge(plain, D{"name": "other", "vmid": 10202, "ip": "10.200.2.12", "ssh_user_ca": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOther"})
+	other := merge(plain, D{"name": "other", "vmid": 10202, "ip": "10.200.2.12", "ssh_user_ca": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOtherAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"})
 	web := merge(plain, D{"name": "web", "vmid": 10203, "ip": "10.200.2.13", "ssh_user_ca": ca, "service_ports": []any{80}})
 	gone := merge(plain, D{"name": "gone", "vmid": 10204, "ip": "10.200.2.14", "ssh_user_ca": ca, "state": "deleting"})
 	for _, m := range []D{plain, other, web, gone} {
@@ -134,7 +134,7 @@ func TestJumpCertificatesMapEachPrincipalToTheMachinesThatLetItIn(t *testing.T) 
 
 func TestAKeyCopiedIntoAMachineRecordOpensOnlyThatMachine(t *testing.T) {
 	p, _ := fixture(t)
-	k := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICopyCopyCopyCopyCopyCopyCopyCopyCopy"
+	k := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICopyCopyCopyCopyCopyCopyCopyCopyCopyAAAAAAA"
 	a := seedMachine(p, "a", 10100)
 	a["ssh_keys"] = []any{k}
 	p.Store.Put("machines", 10100, 1, a)
@@ -157,7 +157,7 @@ func TestAKeyCopiedIntoAMachineRecordOpensOnlyThatMachine(t *testing.T) {
 // of the tenant whose record does not hold it.
 func TestAKeyCopiedIntoTwoMachineRecordsOpensBoth(t *testing.T) {
 	p, _ := fixture(t)
-	k := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITwoTwoTwoTwoTwoTwoTwoTwoTwoTwoTwoTwo"
+	k := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATwoTwoTwoTwoTwoTwoTwoTwoTwoTwoTwoTwoAAAAAA"
 	a := seedMachine(p, "a", 10100)
 	a["ssh_keys"] = []any{k}
 	p.Store.Put("machines", 10100, 1, a)

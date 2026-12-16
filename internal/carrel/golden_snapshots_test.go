@@ -82,7 +82,7 @@ func TestGoldenSnapshots(t *testing.T) {
 
 func snapshotScenario(g *goldenRun, fb *flakyBackend, b *fakeBackend) {
 	alice, bob, admin := person("alice", false), person("bob", false), person("root", true)
-	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGold golden"
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGoldAAA golden"
 	rows := func(step string) {
 		for _, data := range g.p.Store.objectData(pluginObjectRows) {
 			g.lines = append(g.lines, step+" row "+normalize([]byte(data)))

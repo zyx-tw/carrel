@@ -212,7 +212,7 @@ func TestAVMBootsATenantCloudImage(t *testing.T) {
 	tenant := p.Store.TenantN(1)
 	vol := "rs822rp1:import/carrel-t001-noble-cdcdcdcdcdcd.qcow2"
 	p.Store.Put("images", "img2", 1, decode(string(encoded(imageRecord{ID: "img2", TenantN: 1, Name: "noble", Kind: "qcow2", SHA256: strings.Repeat("cd", 32), Size: 600 << 20, VirtualSize: 12 << 30, State: "ready", Volume: vol}))))
-	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAlice"
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAliceAAA"
 	m := e.MachineSpec(tenant, D{"name": "vm1", "image": "tenant:noble", "ssh_keys": []any{key}}, false)
 	if m["import_volume"] != vol || m["import_sha256"] != strings.Repeat("cd", 32) || integer(m["disk_gb"]) != 12 || m["image"] != "tenant:image:noble" {
 		t.Fatal(m)
@@ -267,7 +267,7 @@ func TestACloudImageDiskCountsAgainstTheQuota(t *testing.T) {
 	p, _ := fixture(t)
 	vol := "rs822rp1:import/carrel-t001-big-cdcdcdcdcdcd.qcow2"
 	p.Store.Put("images", "img9", 1, decode(string(encoded(imageRecord{ID: "img9", TenantN: 1, Name: "big", Kind: "qcow2", SHA256: strings.Repeat("cd", 32), Size: 1 << 30, VirtualSize: 500 << 30, State: "ready", Volume: vol}))))
-	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAlice"
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAliceAAA"
 	r := p.Execute(context.Background(), "machine_create", D{"name": "big", "image": "tenant:big", "ssh_keys": []any{key}, "dry_run": true}, person("alice", false))
 	if e := obj(r["error"]); e["code"] != "quota_exceeded" || e["dimension"] != "disk_gb" || num(e["used"]) != 500 {
 		t.Fatal("a 500 GiB image fit a 100 GiB quota", r)

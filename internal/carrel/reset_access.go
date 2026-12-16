@@ -49,7 +49,9 @@ func (e *Execution) ResetAccess(a, w, t D) D {
 	if !resumed {
 		keys = arr(a["ssh_keys"])
 		if len(keys) == 0 {
-			for _, k := range rowsOf[sshKey](e.S, "keys", n) {
+			saved := rowsOf[sshKey](e.S, "keys", n)
+			requireWholeSavedKeys(saved)
+			for _, k := range saved {
 				keys = append(keys, k.Key)
 			}
 			if len(keys) > 20 {
