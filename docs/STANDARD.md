@@ -60,6 +60,7 @@ on a line of its own:
 | `{{tool-index}}`, `{{tools core}}` | Every MCP tool, or the arguments of one group |
 | `{{http-routes}}` | The HTTP addresses |
 | `{{images}}`, `{{sizes}}` | Images and sizes |
+| `{{error-codes}}` | The error codes of the tools |
 | `{{version}}` | This release. It also works inside a sentence |
 
 The explanation of a config key is in `configGroups` in `internal/carrel/docs_reference.go`. A new key

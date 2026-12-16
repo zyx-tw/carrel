@@ -13,18 +13,7 @@ and snapshots, come on when a node reports that plugin.
 
 ## `cluster.json`
 
-| Key | What it is |
-|---|---|
-| `site` | A short name for this site, one DNS label. Use the same name as `site` in `config.json`. |
-| `storage` | The Proxmox storage for guest disks, the same id on every node: a ZFS pool or an LVM thin pool. `local-lvm` is what the Proxmox installer makes on a disk without ZFS. |
-| `underlay_interface` | The bridge on each node that carries the network between nodes. |
-| `nodes` | Each Proxmox node: its host name and its address on the underlay. |
-| `exit_nodes` | The nodes that send the tenants' traffic out, and hold the public address. The first one also holds the control plane. |
-| `public.address` | The public IPv4 address of the first exit node, with its prefix length. Leave out the whole `public` block for a site with no public address. |
-| `public.gateway` | The router for that address. |
-| `public.vlan` | The VLAN on `underlay_interface` that carries the public address. |
-| `tenant_interface` | Optional. A separate device on each node for the tenant network between nodes (EVPN peers, VXLAN), such as `bond0.202` on a faster switch. Leave it out to keep the tenant network on `underlay_interface`. Management, SSH, the agents and the public VLAN stay on `underlay_interface`. |
-| `nodes[].tenant_address` | Each node's address on `tenant_interface`. Every node needs one when `tenant_interface` is set, and none may equal a node `address`. A node `mac` cannot be used with `tenant_interface`. |
+[The site file](../../docs/site/reference/site-file.md) has every key.
 
 ### No public address
 
@@ -55,7 +44,7 @@ A site can run inside your own network, with no public address. Leave out `publi
   `install-network.py` ran: run it again after an address change.
 - A site with `public` cannot drop it in place: `install-network.py` refuses. Reinstall instead.
 - Ports, public addresses, domains for members and the client VPN are off: `catalog_get` says so,
-  and its `turn_on` names the Public entry row of the handbook.
+  and its `turn_on` names the row of the documentation.
 
 ## `config.json`
 

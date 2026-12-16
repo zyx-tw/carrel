@@ -166,4 +166,4 @@ snapshot before step 5.
 - [Carrel accounts](../operate/carrel-accounts.md)
 - [Upgrade and roll back](../operate/upgrade.md)
 - [config.json reference](../reference/config.md)
-- [The keys of cluster.json](../../../sites/example/README.md#clusterjson)
+- [The keys of cluster.json](../reference/site-file.md)
