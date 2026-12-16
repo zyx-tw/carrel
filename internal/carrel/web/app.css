@@ -165,7 +165,7 @@ details[open] > .window { animation: window-in 200ms var(--ease); }
 .window .item:hover, .window .item:focus-visible { background: var(--muted); }
 .window .item .brand { width: 1rem; height: 1rem; flex: none; }
 .window .item .hint { margin-left: auto; padding-left: 1rem; color: var(--muted-foreground); }
-.window .label { padding: .5rem .75rem; color: var(--muted-foreground); }
+.window > .label { padding: .5rem .75rem; color: var(--muted-foreground); }
 .window hr { margin: .25rem -.25rem; height: 1px; background: var(--border); }
 .window .item.danger { color: var(--destructive); }
 
