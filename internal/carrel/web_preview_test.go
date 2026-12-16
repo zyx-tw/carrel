@@ -24,6 +24,14 @@ func TestWebPreview(t *testing.T) {
 		previewPlugin(t, addr)
 		return
 	}
+	// CARREL_PREVIEW_MAIN serves the main site, which has no machines: its
+	// admin registers organizations.
+	if os.Getenv("CARREL_PREVIEW_MAIN") != "" {
+		app, _ := noMachinesApp(t)
+		app.Platform.Config.Orgs = &OrgsConfig{}
+		servePreview(t, app.Platform, app, addr)
+		return
+	}
 	p, b := fixture(t)
 	// CARREL_PREVIEW_THEME is the site's theme, such as winlab.
 	if name := os.Getenv("CARREL_PREVIEW_THEME"); name != "" {

@@ -87,7 +87,7 @@ const groups = [
       actions: [action("webhook_test", "Send a test"), action("webhook_rotate", "New secret"), action("webhook_delete", "Remove")] },
     { path: "/r/activity", title: "Activity", none: "Nothing yet.", list: action("operation_list"), arg: "operation_id", field: "id",
       row: (o) => [`${capital(o.tool)}${o.target ? `: ${o.target}` : ""}`, when(o.created_at), o.state],
-      head: [],
+      head: [action("audit_list", "Audit log"), action("error_get", "Find an error ID")],
       actions: [action("operation_get", "Details"), action("operation_retry", "Try again", { when: (o) => o.state === "failed" }), action("operation_cancel", "Cancel", { when: (o) => !ended(o) })] },
   ] },
 ];
@@ -105,7 +105,83 @@ const settings = [
   { title: "ISO", for: (m) => !ct(m), now: () => "", actions: [action("machine_iso_attach", "Insert", { quiet: true }), action("machine_iso_detach", "Take out")] },
   { title: "Frozen storage", now: (m) => (m.state === "frozen" ? "Parked" : "In use"), actions: [action("machine_freeze", "Park this machine", { quiet: true, when: (m) => m.state !== "frozen" }), action("machine_thaw", "Bring it back", { quiet: true, when: (m) => m.state === "frozen" })] },
 ];
-const pages = groups.flatMap((g) => g.pages);
+
+// ---- Admin: the site's own pages ----
+//
+// args are what the list is asked with, rows takes the things out of an
+// answer that has no plain list, and needs is a mark on the page's body for a
+// tool that works on some sites only.
+const used = (u = {}) => [u.machines && `${u.machines} ${u.machines === 1 ? "machine" : "machines"}`, u.vcpu && `${u.vcpu} vCPU`, u.memory_mb && `${+(u.memory_mb / 1024).toFixed(1)} GiB memory`, u.disk_gb && `${u.disk_gb} GiB disk`].filter(Boolean).join(", ") || "nothing in use";
+const asked = (r) => (r.kind === "quota" ? `${label(r.dimension)} ${r.amount}` : r.kind === "lab_zone" ? `Lab zone ${r.lab_zone}` : [capital(r.kind), r.name || r.public_port || r.port].filter(Boolean).join(" "));
+const waiting = { when: (r) => r.status === "pending" };
+const adminGroups = [
+  { title: "Admin", pages: [
+    { path: "/admin", title: "Overview" },
+    { path: "/admin/requests", title: "Requests", list: action("request_list"), args: { all: true, detail: "full" }, arg: "request_id", field: "id",
+      row: (r) => [`${r.tenant_slug || "Someone"}: ${asked(r)}`, [r.node && `node ${r.node}`, r.key_sha256 && `key ${r.key_sha256}`, r.reason].filter(Boolean).join(", "), r.status],
+      actions: [action("request_approve", "Approve", { ...waiting, show: ["adopt"], quiet: true }), action("request_reject", "Reject", { ...waiting, quiet: true })] },
+  ] },
+  { title: "People", pages: [
+    { path: "/admin/tenants", title: "Tenants", list: action("tenant_list"), arg: "tenant", field: "slug", issuer: true,
+      row: (t) => [t.slug, capital([t.kind === "project" && "project", used(t.used)].filter(Boolean).join(", ")), t.status],
+      head: [action("usage_get", "Usage")],
+      actions: [action("quota_update", "Change a limit", { quiet: true }), action("machine_import", "Import a machine", { preview: true }), action("machine_migrate", "Move a machine"), action("machine_unfence", "Clear a machine's fence", { confirm: "the machine's name" }), action("plugin_record_delete", "Forget a plugin's record", { confirm: "the record's name" }), action("tenant_resume", "Resume", { quiet: true, when: (t) => t.status !== "active" }), action("tenant_suspend", "Suspend", { quiet: true, danger: true, note: "Its machines stop and it cannot change anything until you resume it.", when: (t) => t.status === "active" })] },
+    { path: "/admin/accounts", title: "Accounts", needs: "accounts", list: action("account_list"), arg: "username", field: "username",
+      row: (a) => [a.username, [a.name, a.root ? "Site owner" : a.admin && "Admin", a.email].filter(Boolean).join(", "), a.state],
+      head: [action("account_create", "Invite a person", { show: ["name", "email", "admin"] })],
+      actions: [action("account_approve", "Approve", { quiet: true, when: (a) => ["pending", "revoked"].includes(a.state) }), action("account_reject", "Reject", { quiet: true, when: (a) => a.state === "pending" }), action("account_create", "New sign-in link", { when: (a) => !a.root && ["active", "invited"].includes(a.state) }), action("account_revoke", "Revoke", { quiet: true, danger: true, note: "They and their agents are signed out at once. Their machines keep running.", when: (a) => !a.root && a.state === "active" }), action("account_revoke", "Take the invitation back", { quiet: true, danger: true, note: "The link stops working.", when: (a) => a.state === "invited" })] },
+    { path: "/admin/groups", title: "Groups", needs: "accounts", list: action("group_list"), arg: "group", field: "name",
+      row: (g) => [g.name, [g.project && "Project", g.description, listed(g.members) || "No members"].filter(Boolean).join(", ")],
+      head: [action("group_create", "New group", { show: ["description", "project"], quiet: true })],
+      actions: [action("group_update", "Change", { show: ["add", "remove", "description"], quiet: true }), action("group_delete", "Delete", { when: (g) => !g.builtin })] },
+    { path: "/admin/clients", title: "Sign-in clients", needs: "accounts", list: action("client_list"), arg: "client_id", field: "client_id",
+      row: (c) => [c.name, c.client_id],
+      head: [action("client_create", "New client")],
+      actions: [action("client_delete", "Delete", { note: "It can no longer sign anyone in, and its tokens stop at once." })] },
+    { path: "/admin/organizations", title: "Organizations", needs: "orgs", list: action("org_list"), arg: "org", field: "name",
+      row: (o) => [o.name, o.origin, o.claimed ? "Claimed" : "Not claimed"],
+      head: [action("org_create", "Register")],
+      actions: [action("org_claim_create", "New claim code", { when: (o) => !o.claimed }), action("org_report_approve", "Accept its report key", { quiet: true })] },
+  ] },
+  { title: "Infrastructure", pages: [
+    { path: "/admin/nodes", title: "Nodes", list: action("node_list"), arg: "node", field: "name",
+      // A site with one node gets that node's fields at the top level.
+      rows: (r) => r.nodes || (r.inventory || r.error ? [{ ...r, name: r.name || r.inventory?.node || "This node" }] : []),
+      row: (n) => [n.name, n.error ? n.error.message : [n.version, n.remaining && `${n.remaining.vcpu} vCPU, ${Math.round(n.remaining.memory_gib)} GiB memory, ${Math.round(n.remaining.disk_gib)} GiB disk free`].filter(Boolean).join(", "), n.error ? "error" : n.drained ? "draining" : n.connected === false ? "offline" : "ready"],
+      head: [action("reconcile_run", "Repair the network"), action("platform_power", "Power of every machine", { preview: true, confirm: "the code the preview shows" }), action("source_create", "Add an import source")],
+      actions: [action("node_undrain", "Use it again", { quiet: true, when: (n) => n.drained }), action("node_drain", "Drain", { note: "New machines go elsewhere and its machines move away.", when: (n) => !n.drained })] },
+    { path: "/admin/sites", title: "Sites", list: action("catalog_get"), arg: "site", field: "name", rows: (r) => (r.sites || []).map((s) => ({ ...s, ...s.access })),
+      row: (s) => [s.name, s.mode && { open: "Open to every tenant", limited: "Only the tenants named", request: "On request" }[s.mode]],
+      head: [action("site_revoke", "Revoke a site", { note: "Its nodes are refused from their next request on." })],
+      actions: [action("site_access_update", "Who may use it", { show: ["tenants", "groups"], quiet: true })] },
+    { path: "/admin/zones", title: "DNS zones", list: action("zone_list"), arg: "zone", field: "name",
+      row: (z) => [z.name, Array.isArray(z.open_to) ? `Open to ${listed(z.open_to)}` : z.open_to ? `Open to ${z.open_to}` : ""],
+      head: [action("zone_create", "Add a zone", { show: ["token", "tenants"] })],
+      actions: [action("zone_delete", "Remove")] },
+    { path: "/admin/installs", title: "Installs", list: action("install_list"), arg: "install_id", field: "id",
+      row: (i) => [i.name, [i.disk_serial && `disk ${i.disk_serial}`, i.updated_at && when(i.updated_at)].filter(Boolean).join(", "), i.state],
+      head: [action("install_create", "New install", { show: ["origin", "root_ssh_keys"] })],
+      actions: [action("install_get", "Details")] },
+    { path: "/admin/upgrades", title: "Upgrades", list: action("upgrade_get"), rows: (u) => (u.host ? [u] : []), arg: "", field: "", none: "This site has no host that upgrades itself.",
+      row: (u) => [`Carrel ${u.running?.version || ""}`, [`Automatic upgrades ${u.auto ? "on" : "off"}`, u.window, u.last && `last run ${[u.last.result, u.last.to].filter(Boolean).join(" ").replaceAll("_", " ")}`].filter(Boolean).join(", ")],
+      actions: [action("upgrade_update", "Change", { show: ["auto", "window"], quiet: true })] },
+  ] },
+  { title: "Records", pages: [
+    { path: "/admin/incidents", title: "Incidents", list: action("status_get"), rows: (r) => r.incidents || [], arg: "incident_id", field: "id",
+      row: (i) => [i.title, [when(i.started_at), i.impact].filter(Boolean).join(", "), i.resolved_at ? "resolved" : "ongoing"],
+      head: [action("incident_create", "Publish a note", { show: ["resolved_at", "cause", "fix", "follow_up"], quiet: true })],
+      actions: [action("incident_update", "Change", { show: ["title", "resolved_at", "happened", "impact", "cause", "fix", "follow_up"], quiet: true }), action("incident_delete", "Take it down")] },
+    { path: "/admin/errors", title: "Errors", none: "No errors in the last 30 days.", list: action("error_list"), arg: "error_id", field: "error_id",
+      row: (x) => [x.message || x.code, [x.tool || x.route, x.tenant, when(x.at)].filter(Boolean).join(", "), "failed"],
+      head: [action("error_get", "Find an error ID")],
+      actions: [action("error_get", "Details")] },
+    { path: "/admin/audit", title: "Audit", list: action("audit_list"), args: { all: true, detail: "full" }, arg: "", field: "",
+      row: (e) => [capital(e.tool), [e.actor_username || e.actor || e.tenant_slug, when(e.at)].filter(Boolean).join(", "), e.outcome],
+      head: [action("audit_list", "One tenant's")] },
+  ] },
+];
+const onAdmin = location.pathname === "/admin" || location.pathname.startsWith("/admin/");
+const pages = [...groups, ...adminGroups].flatMap((g) => g.pages);
 
 // Where the choices of an argument come from: a tool, what of its answer, and
 // the arguments of the form it needs.
@@ -118,11 +194,12 @@ const sources = {
   schedule: ["service_get", each("schedules"), ["service"]],
   nic: ["machine_get", (r) => (dig(r, "nics") || []).map((n) => [n.index, n.network_name || `Card ${n.index}`]), ["machine"]],
 };
-for (const p of pages) if (p.arg && !p.arg.endsWith("_id")) sources[p.arg] ||= [p.list.tool, (r, list) => (r[list] || []).map((x) => x[p.field])];
+for (const p of pages) if (p.arg && !p.arg.endsWith("_id")) sources[p.arg] ||= [p.list.tool, (r, list) => (p.rows ? p.rows(r) : r[list] || []).map((x) => x[p.field])];
 // An argument of the same name that means another thing in one tool.
 const own = {
   machine_create: { image: ["catalog_get", each("images")] },
   service_deploy: { service: null, image: null }, env_upload: { env: null }, site_request: { site: null },
+  account_create: { username: null }, group_create: { group: null }, site_revoke: { site: null }, machine_migrate: { from: sources.node },
 };
 
 // dig finds key in an answer, however deep the tool puts it.
@@ -137,17 +214,21 @@ function dig(v, key) {
 }
 
 // The envelope of every change. The page sets the tenant and follows the work.
-const envelope = ["tenant", "idempotency_key", "dry_run", "detail", "wait_seconds"];
+// On the admin pages the tenant is an answer like any other.
+const envelope = [...(onAdmin ? [] : ["tenant"]), "idempotency_key", "dry_run", "detail", "wait_seconds"];
 // What a result says about the call, not about the thing.
-const noise = ["ok", "operation", "operations", "dry_run", "reserved", "resource_changes", "delta", "quota_before", "quota_after", "changed", "site", "readiness", "state", "id", "verification", "poll_after_seconds", "suggestions", "attempts", "backend_code", "component", "recovery", "phase", "next_action_detail", "done", "code"];
-const words = { proto: "Protocol", sub: "Subdomain", cidr: "Address range (CIDR)", vip: "Virtual IP", hours: "Hours it works", public_key: "WireGuard public key", from_tenant: "From account or project", from_machine: "From machine", name: "Name", proxied: "Through Cloudflare", address: "Public IP" };
-const acronyms = /\b(id|ip|ips|ssh|url|cpu|vcpu|dhcp|mtu|iso|gpu|vpn|vip|nic|ca|os|sha256)\b/gi;
+const noise = ["ok", "operation", "operations", "dry_run", "reserved", "resource_changes", "delta", "quota_before", "quota_after", "changed", "site", "readiness", "id", "verification", "poll_after_seconds", "suggestions", "attempts", "backend_code", "component", "recovery", "phase", "next_action_detail", "done", "code", "confirm", "sub", "root"];
+// Names that say nothing without the thing they are of.
+const bare = ["avg", "last", "max", "min", "total", "used", "free", "limit", "remaining", "committed"];
+const words = { proto: "Protocol", sub: "Subdomain", cidr: "Address range (CIDR)", guest: "VMID on the source", happened: "What happened", disk_serial: "Serial of the disk to erase", groups: "Groups", vip: "Virtual IP", hours: "Hours it works", public_key: "WireGuard public key", from_tenant: "From account or project", from_machine: "From machine", name: "Name", proxied: "Through Cloudflare", address: "Public IP" };
+const acronyms = /\b(id|ip|ips|ssh|url|cpu|vcpu|dhcp|mtu|iso|gpu|vpn|vip|nic|ca|os|sha256|vmid)\b/gi;
 const capital = (s) => (s ? (String(s)[0].toUpperCase() + String(s).slice(1).replaceAll("_", " ")).replace(acronyms, (w) => (w.toLowerCase() === "ips" ? "IPs" : w.toLowerCase() === "vcpu" ? "vCPU" : w.toUpperCase())) : "");
 const label = (name) => words[name] || capital(name).replace(/ gb$/, " (GiB)").replace(/ mb$/, " (MiB)");
 const when = (at) => new Date(typeof at === "number" ? at * 1000 : at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-export default function ({ h, call, modal, menu, empty, failed, section, skeleton, tools, to, app }) {
+export default function ({ h, call, modal, menu, empty, failed, section, skeleton, later, tools, to, app }) {
   // A network or a port holds no data, so its tool is not marked destructive.
+  const risky = (a) => a.danger || dangerous(a.tool);
   const dangerous = (name) => /[_-](delete|remove)$/.test(name) || !!tools.all.get(name).annotations?.destructiveHint;
   const offered = (all, list) => (list || []).filter((a) => all.has(a.tool));
 
@@ -184,14 +265,15 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       };
     });
   }
-  const shown = () => groups.map((g, i) => ({ ...g, pages: i ? g.pages : [g.pages[0], ...pluginPages(tools.all), ...g.pages.slice(1)] }));
+  const available = (p) => (!p.list || tools.all.has(p.list.tool)) && (!p.needs || p.needs in document.body.dataset);
+  const shown = () => onAdmin ? adminGroups : groups.map((g, i) => ({ ...g, pages: i ? g.pages : [g.pages[0], ...pluginPages(tools.all), ...g.pages.slice(1)] }));
   const page = (path) => shown().flatMap((g) => g.pages).find((p) => p.path === path);
 
   // sidebar is every page the account has a tool for; on a phone it folds
   // behind a button with the page's name.
   function sidebar(here) {
     const links = () => h("nav", { "aria-label": "Console" }, shown().map((g) => {
-      const open = g.pages.filter((p) => !p.list || tools.all.has(p.list.tool));
+      const open = g.pages.filter(available);
       return open.length ? h("div", h("div.sub", g.title), open.map((p) => h("a", { href: to(p.path), "aria-current": p.path === here && "page" }, p.title))) : null;
     }));
     return [links(), h("details.menu.pick", h("summary.btn.outline", `${page(here)?.title || "Menu"} ▾`), h("div.window", links()))];
@@ -212,20 +294,24 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
   // ---- Results ----
 
   const scalar = (v) => v === null || typeof v !== "object";
-  const said = (name, v) => (typeof v === "boolean" ? (v ? "Yes" : "No") : /(_at|^at|_ts)$/.test(name) && v ? when(v) : String(v));
-  const value = (name, v) => (/^https?:\/\/\S+$/.test(v) ? h("a.link", { href: v, target: "_blank", rel: "noopener" }, v.length > 60 ? "Open" : v) : said(name, v));
+  const said = (name, v) => (typeof v === "boolean" ? (v ? "Yes" : "No") : ((/(_at|^at|_ts)$/.test(name) && v) || /^\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:\d\d)$/.test(v)) ? when(v) : String(v));
+  const value = (name, v) => (/^https?:\/\/\S+$/.test(v) ? h("a.link", { href: v, target: "_blank", rel: "noopener" }, v) : said(name, v));
 
   function long(name, text) {
     const copy = h("button.btn.ghost", { type: "button", onclick: () => navigator.clipboard?.writeText(text).then(() => (copy.textContent = "Copied")) }, "Copy");
-    return h("div.fact-long", h("div.line", h("span.sub", label(name)), copy), h("pre.block", text));
+    return h("div.fact-long", h("div.line", h("span.sub", name), copy), h("pre.block", text));
   }
 
   // facts shows a result: name and value, long text to copy, a list of things
   // as rows.
   function facts(result) {
     const out = [];
-    const add = (name, v) => {
+    const add = (name, v, of = "") => {
+      const title = of && bare.includes(name) ? `${label(of)}, ${name}` : label(name);
+      if (name === "state" && ["succeeded", "ready"].includes(v)) return;
       if (v === null || v === undefined || v === "" || noise.includes(name) || (Array.isArray(v) && !v.length)) return;
+      // A configuration is a file to save, so it stays whole.
+      if (/(^|_)config$/.test(name) && !scalar(v)) return out.push(long(title, JSON.stringify(v, null, 2)));
       // A next step for a program is a tool's name; for a person, a sentence.
       if (name === "next_action" && !/ /.test(v)) return;
       if (Array.isArray(v) && v.every((x) => x && !scalar(x) && Object.values(x).every((y) => scalar(y) || (Array.isArray(y) && y.every(scalar))))) {
@@ -233,12 +319,13 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
           const [first, ...rest] = Object.entries(x).filter(([k, y]) => y !== null && y !== "" && !(Array.isArray(y) && !y.length));
           return h("div.row", h("div.grow", h("div.name", value(...first)), rest.length ? h("div.sub", rest.flatMap(([k, y], i) => [i ? ", " : "", `${label(k)} `, value(k, Array.isArray(y) ? y.join(", ") : y)])) : null));
         }))));
-      } else if (Array.isArray(v) && !v.every(scalar)) out.push(long(name, JSON.stringify(v, null, 2)));
-      else if (!scalar(v) && !Array.isArray(v)) Object.entries(v).forEach(([k, x]) => add(k, x));
+      } else if (Array.isArray(v) && !v.every(scalar)) out.push(long(title, JSON.stringify(v, null, 2)));
+      else if (!scalar(v) && !Array.isArray(v)) Object.entries(v).forEach(([k, x]) => add(k, x, name));
       else {
         const text = Array.isArray(v) ? v.join("\n") : said(name, v);
-        const link = value(name, text);
-        out.push(typeof link !== "string" || !(text.includes("\n") || text.length > 48) ? h("div.row.fact", h("span.sub", label(name)), h("div.grow", link)) : long(name, text));
+        // What is there to be copied: a code, a key, a command, a long address.
+        const prose = /^[A-Z][^\n]* [^\n]* [^\n]*$/.test(text);
+        out.push(/(code|token|secret|command)$/.test(name) || text.includes("\n") || (text.length > 48 && !prose) ? long(title, text) : h("div.row.fact", h("span.sub", title), h("div.grow", value(name, text))));
       }
     };
     Object.entries(result).forEach(([k, v]) => add(k, v));
@@ -264,12 +351,13 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       if (!parts.length) return h("label.check", { title: schema.description }, h("input", { name: path, type: "checkbox", "data-kind": "empty", "data-was": "false" }), h("span", label(name)));
       return h("fieldset", { title: schema.description }, h("legend", label(name)), await Promise.all(parts.map(([k, v]) => input(k, v, { required: required && schema.required?.includes(k), shown: true, tool, given, path: `${path}.${k}` }))));
     }
-    let choices = yesNo ? [["true", "Yes"], ["false", "No"]] : schema.enum?.map((v) => [v, ["tcp", "udp", "vm", "ct"].includes(v) ? upper(v) : capital(v)]);
+    let choices = yesNo ? [["true", "Yes"], ["false", "No"]] : schema.enum?.map((v) => [v, ["tcp", "udp", "vm", "ct"].includes(v) ? upper(v) : label(v)]);
     const source = own[tool]?.[name] !== undefined ? own[tool][name] : sources[name];
     if (!choices && source && !types.includes("array")) {
       const [from, read, needs = []] = source;
       if (tools.all.has(from) && needs.every((n) => n in given)) {
-        const list = await call(from, Object.fromEntries(needs.map((n) => [n, given[n]]))).then((r) => read(r, tools.all.get(from).output?.list), () => []);
+        const whose = given.tenant && tools.all.get(from).inputSchema.properties?.tenant ? ["tenant"] : [];
+        const list = await call(from, Object.fromEntries([...needs, ...whose].map((n) => [n, given[n]]))).then((r) => read(r, tools.all.get(from).output?.list), () => []);
         if (list.length) choices = [...new Map(list.map((x) => (Array.isArray(x) ? x : [x, x])))];
       }
     }
@@ -285,6 +373,9 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       control = h("textarea", { ...common, rows: 3, spellcheck: "false", placeholder: JSON.stringify(shape(schema)), "data-kind": "json" });
     } else if (types.includes("object")) {
       control = h("textarea", { ...common, required: false, rows: 2, spellcheck: "false", placeholder: "name=value", "data-kind": "pairs", "data-always": required ? "yes" : "" });
+    } else if (name.endsWith("_at") && !number) {
+      control = h("input", { ...common, type: "datetime-local", "data-kind": "time" });
+      if (now) now = local(now);
     } else {
       control = schema.maxLength > 1000 ? h("textarea", { ...common, rows: 2, maxlength: schema.maxLength, spellcheck: "false", "data-kind": "text" })
         : h("input", { ...common, type: number ? "number" : "text", min: schema.minimum, max: schema.maximum, step: types.includes("number") ? "any" : undefined,
@@ -305,7 +396,10 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     pairs: (s) => Object.fromEntries(s.split("\n").map((x) => x.trim()).filter(Boolean).map((x) => { const at = x.indexOf("="); return at < 0 ? [x, ""] : [x.slice(0, at).trim(), x.slice(at + 1).trim()]; })),
     json: (s, name) => { try { return JSON.parse(s); } catch { throw new Error(`${label(name)} is not JSON`); } },
     text: (s) => s,
+    time: (s) => new Date(s).toISOString(),
   };
+  // local is a time as a datetime-local input writes it.
+  const local = (at) => { const d = new Date(at); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 
   function read(form) {
     const args = {};
@@ -337,10 +431,25 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     const close = () => { slot.remove(); };
     const status = h("span.sub.status.error", { role: "status" });
     const name = reads ? "Show" : a.label;
-    const submit = h(dangerous(a.tool) ? "button.btn.destructive" : "button.btn.default", { type: "submit" }, name);
+    const submit = h(risky(a) ? "button.btn.destructive" : "button.btn.default", { type: "submit" }, name);
     const result = h("div.rows.result");
     const confirm = names.includes("confirm") && (properties.confirm.type === "boolean" ? h("label.check", h("input", { name: "confirm", type: "checkbox", "data-was": "false", required: required.includes("confirm") }), h("span", "I am sure"))
-      : h("label.named", h("span", subject ? `Type ${subject} to confirm` : "Type its name to confirm"), h("span.field", h("input", { name: "confirm", "data-was": "", "data-kind": "text", required: required.includes("confirm"), autocomplete: "off", autocapitalize: "none", spellcheck: "false" }))));
+      : h("label.named", h("span", a.confirm ? `Type ${a.confirm}` : subject ? `Type ${subject} to confirm` : "Type its name to confirm"), h("span.field", h("input", { name: "confirm", "data-was": "", "data-kind": "text", required: required.includes("confirm"), autocomplete: "off", autocapitalize: "none", spellcheck: "false" }))));
+    // preview asks what the change would do; a code it answers is filled in.
+    const preview = a.preview && h("button.btn.outline", { type: "button", onclick: async () => {
+      status.textContent = "";
+      if (!form.reportValidity()) return;
+      preview.disabled = true;
+      try {
+        const answer = await call(a.tool, { ...read(form), ...given, confirm: undefined, dry_run: true });
+        result.replaceChildren(...facts(answer));
+        const code = form.querySelector('[name="confirm"]');
+        if (typeof answer.confirm === "string" && code) code.value = answer.confirm;
+      } catch (err) {
+        status.textContent = err.message;
+      }
+      preview.disabled = false;
+    } }, "Preview");
     const run = async () => {
       status.textContent = "";
       submit.disabled = true;
@@ -373,8 +482,8 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       submit.disabled = false;
       submit.textContent = name;
     };
-    const form = h("form.inline", { onsubmit: (e) => { e.preventDefault(); run(); } }, reads ? result : null, await controls(main),
-      rest.length ? h("details.options", { open: !main.length && !Object.keys(given).length }, h("summary", reads ? "Options" : "More options"), h("div.stacked", await controls(rest))) : null, confirm, status, !reads || names.length ? submit : null, h("button.btn.ghost", { type: "button", onclick: close }, reads ? "Close" : "Cancel"));
+    const form = h("form.inline", { onsubmit: (e) => { e.preventDefault(); run(); } }, reads ? result : null, a.note && h("p.sub", a.note), await controls(main),
+      rest.length ? h("details.options", { open: !main.length && !Object.keys(given).length }, h("summary", reads ? "Options" : "More options"), h("div.stacked", await controls(rest))) : null, a.preview ? result : null, confirm, status, preview || null, !reads || names.length ? submit : null, h("button.btn.ghost", { type: "button", onclick: close }, reads ? "Close" : "Cancel"));
     modal(slot, subject ? `${a.label}: ${subject}` : a.label, form).addEventListener("close", close);
     if (reads && !main.length && (Object.keys(given).length || !rest.length)) {
       result.replaceChildren(skeleton(3));
@@ -385,11 +494,11 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
 
   // ---- Pages ----
 
-  const dot = (word) => (["failed", "error", "conflict", "expired", "rejected"].includes(word) ? "span.dot.bad" : !word || ["ready", "active", "assigned", "attached", "approved", "deleted", "verified", "succeeded", "ok", "done"].includes(word) ? "span.dot" : ["cancelled", "stopped"].includes(word) ? "span.dot.off" : "span.dot.busy");
+  const dot = (word) => (["failed", "error", "conflict", "expired", "rejected", "revoked", "offline", "denied"].includes(word) ? "span.dot.bad" : !word || ["ready", "active", "assigned", "attached", "approved", "deleted", "verified", "succeeded", "ok", "done", "claimed", "resolved"].includes(String(word).toLowerCase()) ? "span.dot" : ["cancelled", "stopped", "suspended"].includes(word) ? "span.dot.off" : "span.dot.busy");
 
   // act makes the buttons of a list of actions: the first by itself, or all
   // of them in a menu.
-  const entries = (list, given, subject, after, x) => list.map((a) => [a.label, () => open(a, given, subject, after, x), dangerous(a.tool)]);
+  const entries = (list, given, subject, after, x) => list.map((a) => [a.label, () => open(a, given, subject, after, x), risky(a)]);
   function rowMenu(title, items) {
     const d = menu("⋯", items);
     d.firstChild.setAttribute("aria-label", `Actions for ${title}`);
@@ -397,7 +506,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
   }
   function headActions(p, given, after) {
     const [first, ...others] = offered(tools.all, p.head);
-    return [others.length ? menu("More", entries(others, given, "", after)) : null, first && h("button.btn.default", { onclick: () => open(first, given, "", after) }, first.label)];
+    return [others.length ? menu("More", entries(others, given, "", after)) : null, first && h(tools.all.get(first.tool).annotations?.readOnlyHint ? "button.btn.outline" : "button.btn.default", { onclick: () => open(first, given, "", after) }, first.label)];
   }
 
   // resource is the page of one kind: its things and what can be done. A
@@ -405,7 +514,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
   async function resource(p) {
     const reload = () => resource(p);
     const list = h("div", skeleton(3));
-    const given = {};
+    const given = { ...p.args };
     const actions = h("div.actions");
     const head = h("div.hero", h("div.head", h("h1.headline", p.title), actions));
     app.replaceChildren(head, list);
@@ -425,7 +534,8 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       choose.value = given.machine;
       list.before(h("label.named.of", h("span", "Machine"), h("span.field", choose)));
     }
-    actions.replaceChildren(...headActions(p, given, reload).filter(Boolean));
+    const issuer = p.issuer && document.body.dataset.issuerAdmin;
+    actions.replaceChildren(...[issuer && h("a.btn.ghost", { href: issuer, target: "_blank", rel: "noopener" }, "Add people"), ...headActions(p, p.args ? {} : given, reload)].filter(Boolean));
     if (!tool) return list.replaceChildren();
     let result;
     try {
@@ -434,14 +544,33 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       list.replaceChildren(failed(e.message, reload));
       return;
     }
-    const rows = (result[tool.output.list] || []).map((x) => {
+    const rows = things(p, result, p.args ? {} : given, reload);
+    list.replaceChildren(rows.length ? h("div.rows", rows) : empty(nothing(p)));
+  }
+  const nothing = (p) => p.none || `No ${p.title.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())} yet.`;
+
+  // things makes the rows of a list's answer, each with its actions.
+  function things(p, result, given, after, keep = () => true) {
+    const all = p.rows ? p.rows(result) : result[tools.all.get(p.list.tool).output.list] || [];
+    return all.filter(keep).map((x) => {
       const [title, details, state] = p.row(x);
       const mine = offered(tools.all, p.actions).filter((a) => !a.when || a.when(x));
-      const named = p.arg.endsWith("_id") || p.field === "id" ? title : String(x[p.field]);
+      const named = !p.arg || p.arg.endsWith("_id") || p.field === "id" ? title : String(x[p.field]);
+      const args = p.arg ? { ...given, [p.arg]: x[p.field] } : given;
       return h("div.row", h(dot(state)), h("div.grow", h("div.name", title), details && h("div.sub", details)), state && h("span.sub", capital(state)),
-        mine.length ? rowMenu(title, entries(mine, { ...given, [p.arg]: x[p.field] }, named, reload, x)) : null);
+        mine.length ? rowMenu(title, entries(mine, args, named, after, x)) : null);
     });
-    list.replaceChildren(rows.length ? h("div.rows", rows) : empty(p.none || `No ${p.title.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())} yet.`));
+  }
+
+  // brief is a page's first rows as a section of another page, with a link to
+  // the rest. It is null when the account has no tool for it.
+  function brief(path, { keep, most = 5, none, after } = {}) {
+    const p = page(path);
+    if (!available(p)) return null;
+    return later(call(p.list.tool, p.args), (result) => {
+      const rows = things(p, result, {}, after, keep);
+      return section(p.title, h("a.btn.ghost", { href: path }, "Show all"), rows.length ? h("div.rows", rows.slice(0, most)) : empty(none || nothing(p)));
+    }, 3, p.title);
   }
 
   // machineSettings is the section of a machine's page with the rest of what
@@ -456,5 +585,5 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     return rows.length ? section("Settings", null, h("div.rows", rows)) : null;
   }
 
-  return { sidebar, resource, page, machineSettings, headActions };
+  return { sidebar, resource, page, machineSettings, headActions, brief };
 }

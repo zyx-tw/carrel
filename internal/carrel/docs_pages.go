@@ -117,7 +117,7 @@ func productNav(who D, current string) string {
 		return nav + navLink("/signin", "Sign in", false)
 	}
 	if boolean(who["admin"]) {
-		nav += navLink("/admin", "Admin", current == "/admin")
+		nav += navLink("/admin", "Admin", current == "/admin" || strings.HasPrefix(current, "/admin/"))
 	}
 	return nav + navLink("/status", "Status", current == "/status") + signOutLink
 }

@@ -95,7 +95,8 @@ func (a *App) webPage(w http.ResponseWriter, r *http.Request, o *OAuth) {
 		o.productHome(w, "", who)
 		return
 	}
-	if product && r.URL.Path != "/admin" {
+	adminPage := r.URL.Path == "/admin" || strings.HasPrefix(r.URL.Path, "/admin/")
+	if product && !adminPage {
 		http.Redirect(w, r, "/", 303)
 		return
 	}
@@ -103,11 +104,11 @@ func (a *App) webPage(w http.ResponseWriter, r *http.Request, o *OAuth) {
 	nav := productNav(who, r.URL.Path)
 	if !product {
 		nav = ""
-		if r.URL.Path == "/admin" { // the other pages have the sidebar
+		if adminPage { // the other pages have the sidebar
 			nav = navLink("/", "Machines", false)
 		}
 		if admin {
-			nav += navLink("/admin", "Admin", r.URL.Path == "/admin")
+			nav += navLink("/admin", "Admin", adminPage)
 		}
 		nav += navLink("/status", "Status", false) + signOutLink
 	}
@@ -115,6 +116,8 @@ func (a *App) webPage(w http.ResponseWriter, r *http.Request, o *OAuth) {
 	switch {
 	case r.URL.Path == "/admin":
 		trail = append(trail, crumb{Label: "Admin"})
+	case adminPage:
+		trail = append(trail, crumb{Label: "Admin", Href: "/admin"}, crumb{Label: capitalized(strings.ReplaceAll(r.PathValue("kind"), "-", " "))})
 	case strings.HasPrefix(r.URL.Path, "/r/"):
 		// The script has the page's own title (console.js).
 		trail = append(trail, crumb{Label: capitalized(strings.ReplaceAll(r.PathValue("kind"), "-", " "))})
@@ -129,14 +132,13 @@ func (a *App) webPage(w http.ResponseWriter, r *http.Request, o *OAuth) {
 	if product {
 		attrs += ` data-no-machines=""`
 	}
+	if a.Platform.Config.orgsOn() {
+		attrs += ` data-orgs=""`
+	}
 	// The skeleton shows before the script runs; the script replaces it.
 	skeleton := `<div class="skeleton title"></div><div class="rows" aria-hidden="true">` + strings.Repeat(`<div class="skeleton line"></div>`, 4) + `</div>`
-	class := "wide"
-	if !product && r.URL.Path != "/admin" {
-		class += " console"
-		skeleton = `<div class="side"></div><div class="page">` + skeleton + `</div>`
-	}
-	writePage(w, o.Theme, sitePage{Title: "Carrel", Trail: trail, Nav: nav, MainClass: class, Script: "/web/app.js?v=" + webVersion, BodyAttrs: attrs, Main: skeleton})
+	skeleton = `<div class="side"></div><div class="page">` + skeleton + `</div>`
+	writePage(w, o.Theme, sitePage{Title: "Carrel", Trail: trail, Nav: nav, MainClass: "wide console", Script: "/web/app.js?v=" + webVersion, BodyAttrs: attrs, Main: skeleton})
 }
 
 // issuerAdminURL is where an admin adds people to the site's groups: the

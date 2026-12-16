@@ -46,12 +46,12 @@ func TestThePagesAreReadAsTheyCall(t *testing.T) {
 		"machine_list":   {State: "full"},
 		"tenant_suspend": {State: "full"}, // named in a conditional
 		"node_undrain":   {State: "full"},
-		"account_reject": {State: "full"}, // through a helper
+		"account_reject": {State: "full"},
 		"network_create": {State: "full"}, // a form made from its schema
-		"zone_create":    {State: "missing"},
+		"zone_create":    {State: "full"},
 		"machine_power":  {State: "full"}, // every choice is somewhere on the page
-		"audit_list":     {State: "partial", AdminPage: true},
-		"group_update":   {State: "partial", Arguments: []string{"description"}},
+		"audit_list":     {State: "full"}, // a member's own, on Activity
+		"skill_get":      {State: "exempt"},
 	} {
 		got := rows[name].Web
 		if got.State != want.State || got.AdminPage != want.AdminPage || !slices.Equal(got.Arguments, want.Arguments) || !slices.Equal(got.Choices, want.Choices) {
@@ -68,14 +68,10 @@ func TestNoPageCallIsUnread(t *testing.T) {
 	page := readPages()
 	for name := range page.literals {
 		if (coreTools[name] || strings.HasPrefix(name, "snapshot_")) && len(page.calls[name]) == 0 {
-			t.Errorf("a page names %s, but its call is not readable: add it to indirectCalls", name)
+			t.Errorf("a page names %s, but its call is not readable", name)
 		}
 	}
-	for name := range indirectCalls {
-		if !page.literals[name] {
-			t.Errorf("no page names %s any more: remove it from indirectCalls", name)
-		}
-	}
+
 	for name, calls := range page.calls {
 		if !coreTools[name] && !strings.HasPrefix(name, "snapshot_") {
 			t.Errorf("a page calls %s, which is no action (%d places)", name, len(calls))
@@ -114,8 +110,8 @@ func TestTheSidebarNamesWhatToolsHave(t *testing.T) {
 			}
 		}
 	}
-	pages := regexp.MustCompile(`(?s)list: action\("([a-z0-9_]+)"\), arg: "([a-z_]+)", field: "([a-z_]+)",\s+row: \((\w)\) => (.*?)\],\n.*?actions: \[(.*?)\] \},\n`).FindAllStringSubmatch(string(src), -1)
-	if len(pages) < 7 {
+	pages := regexp.MustCompile(`(?s)list: action\("([a-z0-9_]+)"\),(?: args: \{[^}]*\},)? arg: "([a-z_]+)", field: "([a-z_]+)",(?: issuer: true,)?\s+row: \((\w)\) => (.*?)\],\n.*?actions: \[(.*?)\] \},\n`).FindAllStringSubmatch(string(src), -1)
+	if len(pages) < 24 {
 		t.Fatalf("read %d pages", len(pages))
 	}
 	// An action outside these is named and shown nowhere.
@@ -127,11 +123,14 @@ func TestTheSidebarNamesWhatToolsHave(t *testing.T) {
 		}
 	}
 	// What a list gives only to some of its things, so it is not a column.
-	sometimes := map[string][]any{"port_list": {"vip"}, "domain_list": {"vip", "service"}}
+	sometimes := map[string][]any{"port_list": {"vip"}, "domain_list": {"vip", "service"},
+		"account_list": {"name", "root"}, "group_list": {"builtin"}, "error_list": {"route"},
+		// Asked with detail=full.
+		"request_list": {"tenant_slug", "node", "key_sha256"}}
 	for _, p := range pages {
 		columns := append(arr(obj(tools[p[1]]["output"])["columns"]), sometimes[p[1]]...)
 		read := []string{p[3]}
-		for _, m := range regexp.MustCompile(`\b`+p[4]+`\.([a-z_]+)`).FindAllStringSubmatch(p[5], -1) {
+		for _, m := range regexp.MustCompile(`\b`+p[4]+`\.([a-z_0-9]+)`).FindAllStringSubmatch(p[5], -1) {
 			read = append(read, m[1])
 		}
 		for _, name := range read {

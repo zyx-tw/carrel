@@ -128,13 +128,16 @@ func (a *App) oauthRoutes(mux *http.ServeMux, origin, issuer string, ep *endpoin
 		docsPages{look: look, nav: func(r *http.Request) string { return productNav(oauth.visitor(r), "/docs") }}.routes(mux)
 		mux.HandleFunc("GET /self-host", oauth.selfHost)
 	}
-	mux.HandleFunc("GET /admin", func(w http.ResponseWriter, r *http.Request) {
+	admin := func(w http.ResponseWriter, r *http.Request) {
 		if sessionID(r) == "" {
 			http.Redirect(w, r, "/", 303)
 			return
 		}
 		a.webPage(w, r, oauth)
-	})
+	}
+	mux.HandleFunc("GET /admin", admin)
+	// One kind of the site's own things, such as /admin/nodes.
+	mux.HandleFunc("GET /admin/{kind}", admin)
 	// The console's page of one kind of resource, such as /r/ports.
 	mux.HandleFunc("GET /r/{kind}", func(w http.ResponseWriter, r *http.Request) {
 		if sessionID(r) == "" {

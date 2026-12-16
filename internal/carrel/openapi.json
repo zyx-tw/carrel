@@ -283,7 +283,31 @@
     "/admin": {
       "get": {
         "x-carrel-audience": "public",
-        "summary": "The site's admin page: requests, members, capacity, nodes and audit. Without a session it redirects to the home page; the tools refuse a member who is not an admin",
+        "summary": "The site's admin page: what waits for an admin, capacity, nodes and the latest errors. Without a session it redirects to the home page; the tools refuse a member who is not an admin",
+        "responses": {
+          "200": {
+            "description": "The page"
+          },
+          "303": {
+            "description": "To the home page, to sign in"
+          }
+        }
+      }
+    },
+    "/admin/{kind}": {
+      "get": {
+        "x-carrel-audience": "public",
+        "summary": "The admin page for one kind of the site's things, such as nodes or tenants. Without a session it redirects to the home page; the tools refuse a member who is not an admin",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "The page"

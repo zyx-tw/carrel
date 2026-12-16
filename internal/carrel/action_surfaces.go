@@ -134,16 +134,6 @@ type pageCalls struct {
 	literals map[string]bool
 }
 
-// indirectCalls are the tools a page calls through a helper that takes the
-// tool's name or an argument's name as a value, with the arguments it sends.
-// A test fails when a script names a tool whose arguments are unknown.
-var indirectCalls = map[string][]string{
-	"account_approve": {"username"},
-	"account_reject":  {"username"},
-	"account_revoke":  {"username"},
-	"group_update":    {"group", "add", "remove"},
-}
-
 // adminPageMark starts the part of app.js that only the admin page runs.
 const adminPageMark = "// ---- Admin:"
 
@@ -190,11 +180,7 @@ func (p pageCalls) read(src string) {
 		name := src[m[2]:m[3]]
 		p.calls[name] = append(p.calls[name], pageCall{form: true, admin: admin >= 0 && m[0] > admin})
 	}
-	for name, sent := range indirectCalls {
-		if at := strings.Index(src, `"`+name+`"`); at >= 0 {
-			p.calls[name] = append(p.calls[name], pageCall{args: sent, admin: admin >= 0 && at > admin})
-		}
-	}
+
 }
 
 // jsSplit cuts src at its top-level commas, up to the bracket that closes
