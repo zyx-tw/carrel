@@ -174,7 +174,7 @@ func TestRunsToolsAfterLogin(t *testing.T) {
 	if err != nil || out != "webhook_secret: once\n" || !strings.Contains(progress, "operation_get --operation_id web") {
 		t.Fatalf("create: %q %q %v", out, progress, err)
 	}
-	sent := f.calls[len(f.calls)-2]
+	sent := f.calls[len(f.calls)-3]
 	if key, _ := sent["idempotency_key"].(string); !strings.HasPrefix(key, "carrelctl-") {
 		t.Fatalf("no idempotency key: %v", sent)
 	}
