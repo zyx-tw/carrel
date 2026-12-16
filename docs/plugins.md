@@ -113,7 +113,7 @@ Contract 2 (#1698) lets an object be charged what it used, not only what its cre
 - Set `final` once the object will use no more, such as a job that ended. carrel stops asking.
   An object that holds space outside the node, such as an S3 scratch area, never sets it.
 - Give each quota dimension a `title`, the name people read on the overview page and in
-  `quota_get` `titles`, such as "GPU hours": at most 40 characters, in English like the rest of the
+  `quota_get` `titles` (with `detail=full`), such as "GPU hours": at most 40 characters, in English like the rest of the
   page, with no unit in it (the value shows the unit). Without one the page shows the name.
 - Add `fields` for what the object's owner should see beside its usage, such as a job's status,
   its queue, when it should start and where its results are: at most 8, keys in lower snake case,

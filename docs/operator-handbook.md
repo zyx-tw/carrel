@@ -579,7 +579,7 @@ scripts/install.sh --site sites/<site>/cluster.json --join <first node>
     metadata sets the disk watermark. Grow it with `lvextend --poolmetadatasize` before it
     reaches 80 percent.
     When `lvs` gives no valid reading, growth stays blocked, `thin_metadata_used` is left out and
-    `thin_metadata_readable` is `false`; telemetry sends `carrel.node.storage.metadata_unreadable`.
+    `thin_metadata_readable` is `false` (in `capacity_get` with `detail=full`); telemetry sends `carrel.node.storage.metadata_unreadable`.
     Run `lvs` on the node to find out why.
 - `--join` runs `pvecm add <node> --use_ssh 1` once, on a host with no guests.
   - Root on the joining host must reach `root@<node>` by that name without a prompt: its key in the
@@ -1567,8 +1567,9 @@ once, as they read carrel's own rows. The records are in the `plugin_objects` ro
 - A dimension marked `measured` counts, once the nodes have sampled the tenant's storage, what
   the tenant's disk objects hold, as `snapshot_gb` does. A create then adds nothing yet, and a
   tenant already over the limit gets no more. Without a fresh sample it counts what was charged.
-- An object operation answers as a core action does. carrel adds `delta`, `quota_before` and
-  `quota_after`, the record under the kind's name (`snapshot`), the list under its plural
+- An object operation answers as a core action does. carrel adds `delta`,
+  `quota_after` for the dimensions that change (`detail=full` gives every dimension and
+  `quota_before`), the record under the kind's name (`snapshot`), the list under its plural
   (`snapshots`) and, for a kind charged to a measured dimension, the storage sample under
   `<kind>_storage` with `<dimension>_counts` (`held` or `declared`). A kind whose keys would be
   carrel's own is left out.
@@ -2165,7 +2166,7 @@ list Carrel answers, so a change lands within 15 seconds while the VM runs; a CT
 file with `pct push` when the grants change, so the CT must be running. The machine record keeps
 `ca_sync` (`pull` or `push`); a machine created before it has no puller, and the tool says so instead
 of saving a grant it cannot apply. `machine_get` shows the list and whether the machine has it
-(`lab_ca.applied`). A grant needs no new certificate (the username is in every member's), hand
+(`lab_ca.applied`); a machine with no grant and nothing to fix shows `lab_ca` only with `detail=full`. A grant needs no new certificate (the username is in every member's), hand
 edits of the principals file are replaced on the next change, and on a CT a grant logs in as root.
 
 The jump host takes the same certificates on its own user, `ca`, so a member needs no saved key:
