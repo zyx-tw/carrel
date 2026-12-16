@@ -70,6 +70,8 @@ type pluginTool struct {
 	// The object the operation acts on, and its declaration as the first
 	// node reports it (pluginObjectSpec).
 	ObjectKind, ObjectEffect, Spec string
+	// Output is how its result reads as a table, or nil.
+	Output *ActionOutput
 	// Dims are the quota dimensions the operation's object kind charges.
 	Dims []string
 	// MaxRun is the longest an operation of this tool may run.
@@ -170,7 +172,7 @@ func (p *Platform) pluginRegistryOf(nodes []NodeConfig) (map[string]*pluginTool,
 					kind, _ := pl.kind(op.ObjectKind)
 					tools[name] = &pluginTool{Dims: pluginKindDims(kind), MaxRun: pluginRunLimit(op), Name: name, Plugin: pl.Name, Operation: op.Name, Description: op.Description,
 						Schema: op.Params, Member: op.Member, ReadOnly: op.ReadOnly, Destructive: op.Destructive,
-						Idempotent: op.Idempotent, Toolset: op.Toolset, ObjectKind: op.ObjectKind, ObjectEffect: op.ObjectEffect,
+						Idempotent: op.Idempotent, Output: op.Output, Toolset: op.Toolset, ObjectKind: op.ObjectKind, ObjectEffect: op.ObjectEffect,
 						Spec: pluginObjectSpec(pl, op), Nodes: []string{n.Name}}
 				}
 			}

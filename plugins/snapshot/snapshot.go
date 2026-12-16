@@ -93,7 +93,7 @@ func Describe() *pluginpb.DescribeResponse {
 					"Restores the previous power state and checks guest readiness. Brief downtime is expected.",
 				ParamsSchema: `{"type":"object","properties":{` + machineSchema + `,` + nameSchema + `,"confirm":{"type":"string","pattern":"^[a-z][a-z0-9-]{1,31}$"}},` +
 					`"required":["machine","name","confirm"],"additionalProperties":false}`}, "use"),
-			object(&pluginpb.OperationType{Name: "list", ReadOnly: true,
+			object(&pluginpb.OperationType{Name: "list", ReadOnly: true, OutputList: "snapshots", OutputColumns: []string{"name", "state", "disk_gb"},
 				Description:  "List managed snapshots.",
 				ParamsSchema: `{"type":"object","properties":{` + machineSchema + `},"required":["machine"],"additionalProperties":false}`}, "list"),
 		}}

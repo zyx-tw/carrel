@@ -38,12 +38,22 @@ const (
 	// and a kind's charges.
 	MaxPluginKinds  = 8
 	MaxPluginSchema = 8 << 10
+	// MaxOutputColumns bounds an operation's output_columns.
+	MaxOutputColumns = 12
 	// MaxPluginText bounds a version, a description or a reason.
 	MaxPluginText = 1 << 10
 	// MaxPluginReport bounds the whole report as JSON, well inside a claim
 	// (maxAgentClaim) beside the ids the agent holds.
 	MaxPluginReport = 256 << 10
 )
+
+// ActionOutput is the list in an action's result and the fields of a row in
+// the order to show them, as "output" in contract.json and output_list and
+// output_columns in a plugin's description (#1754).
+type ActionOutput struct {
+	List    string   `json:"list"`
+	Columns []string `json:"columns"`
+}
 
 type PluginOperation struct {
 	Name        string          `json:"name"`
@@ -71,6 +81,8 @@ type PluginOperation struct {
 	// MaxSeconds: the longest the operation may run. Zero, a negative
 	// value or one above carrel's maximum means the carrel maximum.
 	MaxSeconds int `json:"max_seconds,omitempty"`
+	// Output is how a result that lists things reads as a table, or nil.
+	Output *ActionOutput `json:"output,omitempty"`
 }
 
 // PluginQuota is a quota dimension a plugin's objects are charged to.

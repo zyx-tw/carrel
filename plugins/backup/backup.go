@@ -119,7 +119,7 @@ func Describe() *pluginpb.DescribeResponse {
 					"A running machine is shut down gracefully first and started again after. " +
 					"Refused when the machine's CPU, memory, disk or network changed since the backup.",
 				ParamsSchema: params(scheduleSchema+","+backupSchema+`,"confirm":{"type":"string"}`, "schedule", "backup", "confirm")}, "use"),
-			object(&pluginpb.OperationType{Name: "list", ReadOnly: true,
+			object(&pluginpb.OperationType{Name: "list", ReadOnly: true, OutputList: "backups", OutputColumns: []string{"backup", "size_gb", "verification"},
 				Description:  "List the machine's backups, newest first, by time.",
 				ParamsSchema: params("")}, "list"),
 		}}

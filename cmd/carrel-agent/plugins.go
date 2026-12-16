@@ -131,6 +131,19 @@ func contracts() string {
 	return strings.Join(s, ", ")
 }
 
+// output is how the operation's result reads as a table, or nil when the
+// plugin does not say or says too much.
+func output(op *pluginpb.OperationType) *carrel.ActionOutput {
+	if op.OutputList == "" || len(op.OutputColumns) == 0 || len(op.OutputColumns) > carrel.MaxOutputColumns {
+		return nil
+	}
+	out := &carrel.ActionOutput{List: clip(op.OutputList)}
+	for _, c := range op.OutputColumns {
+		out.Columns = append(out.Columns, clip(c))
+	}
+	return out
+}
+
 // clip cuts s to MaxPluginText as JSON carries it, on a rune boundary.
 func clip(s string) string {
 	if carrel.WireLen(s) <= carrel.MaxPluginText {
@@ -189,7 +202,7 @@ func describeRaw(ctx context.Context, dir, name string) carrel.PluginInfo {
 			Params: json.RawMessage(op.ParamsSchema), Member: op.Member, ReadOnly: op.ReadOnly,
 			Destructive: op.Destructive, Idempotent: op.Idempotent, Toolset: clip(op.Toolset), DryRun: op.DryRun,
 			ObjectKind: clip(op.ObjectKind), ObjectEffect: clip(op.ObjectEffect), ObjectParam: clip(op.ObjectParam),
-			Stopped: op.Stopped, Rewinds: op.Rewinds, Confirm: op.Confirm})
+			Stopped: op.Stopped, Rewinds: op.Rewinds, Confirm: op.Confirm, Output: output(op)})
 	}
 	for _, q := range d.Quota {
 		info.Quota = append(info.Quota, carrel.PluginQuota{Name: clip(q.Name), DefaultLimit: q.DefaultLimit, Unit: clip(q.Unit), Measured: q.Measured,

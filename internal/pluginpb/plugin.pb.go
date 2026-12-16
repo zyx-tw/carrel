@@ -116,7 +116,12 @@ type OperationType struct {
 	// confirm: an operation on an object takes a required string parameter
 	// "confirm" that must repeat the object's name. carrel checks it before
 	// anything changes, as a core rollback does.
-	Confirm       bool `protobuf:"varint,15,opt,name=confirm,proto3" json:"confirm,omitempty"`
+	Confirm bool `protobuf:"varint,15,opt,name=confirm,proto3" json:"confirm,omitempty"`
+	// How a result that lists things reads as a table (#1754): output_list is
+	// the key of the list in the result, output_columns the fields of a row in
+	// the order to show them. The command line and the pages use them.
+	OutputList    string   `protobuf:"bytes,16,opt,name=output_list,json=outputList,proto3" json:"output_list,omitempty"`
+	OutputColumns []string `protobuf:"bytes,17,rep,name=output_columns,json=outputColumns,proto3" json:"output_columns,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -254,6 +259,20 @@ func (x *OperationType) GetConfirm() bool {
 		return x.Confirm
 	}
 	return false
+}
+
+func (x *OperationType) GetOutputList() string {
+	if x != nil {
+		return x.OutputList
+	}
+	return ""
+}
+
+func (x *OperationType) GetOutputColumns() []string {
+	if x != nil {
+		return x.OutputColumns
+	}
+	return nil
 }
 
 // A quota dimension the plugin's objects are charged to. Tenants' quota
@@ -1259,7 +1278,7 @@ var File_plugin_proto protoreflect.FileDescriptor
 const file_plugin_proto_rawDesc = "" +
 	"\n" +
 	"\fplugin.proto\x12\x10carrel.plugin.v1\"\x11\n" +
-	"\x0fDescribeRequest\"\xcb\x03\n" +
+	"\x0fDescribeRequest\"\x93\x04\n" +
 	"\rOperationType\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12#\n" +
 	"\rparams_schema\x18\x02 \x01(\tR\fparamsSchema\x12 \n" +
@@ -1279,7 +1298,10 @@ const file_plugin_proto_rawDesc = "" +
 	"\fobject_param\x18\f \x01(\tR\vobjectParam\x12\x18\n" +
 	"\astopped\x18\r \x01(\bR\astopped\x12\x18\n" +
 	"\arewinds\x18\x0e \x01(\bR\arewinds\x12\x18\n" +
-	"\aconfirm\x18\x0f \x01(\bR\aconfirm\"\xd1\x01\n" +
+	"\aconfirm\x18\x0f \x01(\bR\aconfirm\x12\x1f\n" +
+	"\voutput_list\x18\x10 \x01(\tR\n" +
+	"outputList\x12%\n" +
+	"\x0eoutput_columns\x18\x11 \x03(\tR\routputColumns\"\xd1\x01\n" +
 	"\x0eQuotaDimension\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12#\n" +
 	"\rdefault_limit\x18\x02 \x01(\x01R\fdefaultLimit\x12\x12\n" +

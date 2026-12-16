@@ -217,6 +217,12 @@ func (s *Server) Describe(context.Context, *pluginpb.DescribeRequest) (*pluginpb
 		switch op.Name {
 		case "files", "job-get", "job-list", "cluster":
 			op.ReadOnly, op.Idempotent = true, true
+			switch op.Name {
+			case "files":
+				op.OutputList, op.OutputColumns = "files", []string{"path", "bytes"}
+			case "job-list":
+				op.OutputList, op.OutputColumns = "runs", []string{"name", "status", "outcome", "queue", "gpu_hours", "created"}
+			}
 		case "upload":
 			op.Idempotent = true
 		case "scratch-delete", "job-delete":

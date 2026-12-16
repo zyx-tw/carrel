@@ -93,6 +93,11 @@ message OperationType {
   // "confirm" that must repeat the object's name. carrel checks it before
   // anything changes, as a core rollback does.
   bool confirm = 15;
+  // How a result that lists things reads as a table (#1754): output_list is
+  // the key of the list in the result, output_columns the fields of a row in
+  // the order to show them. The command line and the pages use them.
+  string output_list = 16;
+  repeated string output_columns = 17;
 }
 
 // A quota dimension the plugin's objects are charged to. Tenants' quota
