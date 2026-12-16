@@ -92,8 +92,20 @@ without the plugin.
 | `No node reports the backup plugin now` | The plugin is not installed, or it does not run: `systemctl status carrel-plugin-backup` on the node |
 | The tools are under `left_out` in `catalog_get` | The reason is beside them, such as a missing storage or a right that the token lacks |
 
+## Other plugins
+
+| Plugin | What it adds |
+| --- | --- |
+| [`hpc`](https://github.com/zyx-tw/carrel/blob/main/plugins/hpc/README.md) | Jobs on a GPU cluster with Slurm, and the results in S3 storage |
+| [`meter`](https://github.com/zyx-tw/carrel/blob/main/plugins/meter/README.md) | An example that counts use by the month |
+| [`tag`](https://github.com/zyx-tw/carrel/blob/main/plugins/tag/README.md) | An example that puts tags on machines |
+
+Every plugin has a README with its settings, the rights of its token and notes for admins:
+[`snapshot`](https://github.com/zyx-tw/carrel/blob/main/plugins/snapshot/README.md),
+[`backup`](https://github.com/zyx-tw/carrel/blob/main/plugins/backup/README.md) and
+[`freeze`](https://github.com/zyx-tw/carrel/blob/main/plugins/freeze/README.md).
+
 ## Related
 
-- [The freeze plugin](../../operator-handbook.md#the-freeze-plugin), in detail
-- [The HPC plugin](../../operator-handbook.md#the-hpc-plugin)
-- [Write a plugin](../../plugins.md)
+- [Plugin problems](../troubleshooting/plugins.md)
+- [Write a plugin](../plugins/write-a-plugin.md)

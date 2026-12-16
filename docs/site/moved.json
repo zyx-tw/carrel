@@ -34,5 +34,18 @@
   "operator-handbook#signals": "operate/telemetry#what-carrel-sends",
   "operator-handbook#from-an-error-id-to-its-cause": "operate/telemetry#find-the-cause-of-an-error",
   "operator-handbook#status-page-and-incident-notes": "operate/telemetry#tell-members-about-an-outage",
-  "operator-handbook#alerts-worth-having": "operate/telemetry#alerts"
+  "operator-handbook#alerts-worth-having": "operate/telemetry#alerts",
+  "operator-handbook#plugins": "operate/install-plugins",
+  "operator-handbook#plugin-tools": "plugins/contract#operations",
+  "operator-handbook#plugin-objects": "plugins/contract#objects-and-quota",
+  "operator-handbook#plugin-operations-on-a-machine": "troubleshooting/plugins",
+  "operator-handbook#installing-plugins": "operate/install-plugins#steps",
+  "operator-handbook#the-snapshot-plugin": "operate/install-plugins",
+  "operator-handbook#database-schema": "operate/upgrade#roll-back",
+  "operator-handbook#rolling-back-to-a-release-before-the-snapshot-plugin": "operate/upgrade#roll-back",
+  "operator-handbook#the-backup-plugin": "operate/install-plugins",
+  "operator-handbook#the-hpc-plugin": "operate/install-plugins#other-plugins",
+  "operator-handbook#the-freeze-plugin": "operate/install-plugins",
+  "operator-handbook#what-a-freeze-does-with-the-backup-storage": "operate/install-plugins#before-you-begin",
+  "operator-handbook#rolling-back-to-a-release-before-the-freeze-plugin": "operate/upgrade#roll-back"
 }
