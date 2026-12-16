@@ -57,8 +57,8 @@ section 7.10.
 
 | Reader | Document |
 |---|---|
-| Members and their agents | [docs/member-guide.md](docs/member-guide.md) |
-| Admins who run a site | [docs/operator-handbook.md](docs/operator-handbook.md) |
+| Members and their agents | [carrel.zyx.tw/docs](https://carrel.zyx.tw/docs#use-carrel) |
+| Admins who run a site | [carrel.zyx.tw/docs](https://carrel.zyx.tw/docs#run-a-site) |
 | People changing carrel | [docs/developer-guide.md](docs/developer-guide.md) and [AGENTS.md](AGENTS.md) |
 | Design and decisions | [PLAN.md](PLAN.md) |
 
@@ -70,7 +70,7 @@ Facts for coding agents and LLM tools. The rules for changing the code are in [A
 - **Type**: service
 - **Interfaces**: MCP `https://carrel.winlab.tw/mcp` (streamable HTTP, OAuth), binaries `carrel`, `carrel-deployd`, `carrel-fetch` and `carrel-svcd`
 - **Install**: `CGO_ENABLED=0 go build -trimpath -o dist/carrel ./cmd/carrel`
-- **Run**: a site host runs `carrel` with its config, as [docs/operator-handbook.md](docs/operator-handbook.md) shows
+- **Run**: a site host runs `carrel` with its config, as [Minimal install](https://carrel.zyx.tw/docs/install/minimal-install) shows
 - **Verify**: `go test ./... -count=1`
 - **Config**: one JSON config per site (`-config`). The operator handbook lists its keys.
 - **Secrets**: the site's keys, tokens and database, on the site host. Never in the repo.

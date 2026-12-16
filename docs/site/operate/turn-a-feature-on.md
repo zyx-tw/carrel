@@ -19,6 +19,7 @@ A minimal install runs the core alone. This page lists every optional feature an
 | Feature | Setting | It needs |
 | --- | --- | --- |
 | DNS provider and ACME | `cloudflare_zone` and `cloudflare_token` in `config.json` | The zone that holds `domain`, and a token that edits its DNS |
+| [SSH jump host](jump-host.md) | `ssh_jump` in both files | Nothing |
 | Public entry | `public` in the site file, `public_address` in `config.json` | A public IPv4 address with its gateway and VLAN |
 | Client VPN | On with the public entry | UDP ports 31001 to 31254 open to the public address |
 | IPv6 | `ipv6` in the site file, `ipv6_prefix` in `config.json`, the same prefix | A routed prefix (/32 to /52), and a WireGuard peer that routes it |

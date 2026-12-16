@@ -675,7 +675,7 @@ def warn_jump(stage):
         problem = f"the check did not run: {type(error).__name__}"
     if problem:
         print(f"WARNING: the jump host (CT 102) gets no answer from the control plane ({problem}). Every login "
-              "through the jump host is refused until it does. See 'SSH jump host' in docs/operator-handbook.md.",
+              "through the jump host is refused until it does. See https://carrel.zyx.tw/docs/operate/jump-host.",
               file=sys.stderr)
 
 
