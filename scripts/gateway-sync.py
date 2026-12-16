@@ -9,6 +9,7 @@ sync is {"op": "sync", "hosts"}. Which of the 2 shapes is accepted is a fact of 
 container, whether Caddy is installed, and never the caller's choice (issue #991).
 """
 
+import contextlib
 import fcntl
 import hashlib
 import json
@@ -17,6 +18,7 @@ import re
 import shutil
 import subprocess
 import sys
+import syslog
 from pathlib import Path
 
 HOSTS = Path("/etc/carrel-hosts")
@@ -30,17 +32,49 @@ def run(*args):
     subprocess.run(args, check=True, capture_output=True, text=True, timeout=60)
 
 
-def write(path, content):
+def holds(path, content):
+    """Whether the file has this content. An empty one is named in the journal
+    of this container: a power loss leaves it, and this sync writes it again (#1809)."""
+    if not path.exists():
+        return False
+    held = path.read_bytes()
+    if content and not held.strip(b"\0"):
+        with contextlib.suppress(OSError):
+            syslog.openlog("carrel-gateway-sync", 0, syslog.LOG_DAEMON)
+            syslog.syslog(syslog.LOG_WARNING, f"{path} was empty; it is written again")
+    return held == content.encode()
+
+
+def sync_directory(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def write(path, content, mode=0o644, group=None):
+    """Replace a file whole, and have it on the disk before returning: without
+    the fsync a power loss soon after leaves the new name with no bytes (#1809)."""
     pending = path.with_name(path.name + ".carrel-next")
-    pending.write_text(content)
-    pending.chmod(0o644)
+    pending.unlink(missing_ok=True)
+    # Created with its mode from the start: a key is never world-readable.
+    with os.fdopen(os.open(pending, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode), "w") as stream:
+        stream.write(content)
+        stream.flush()
+        os.fchmod(stream.fileno(), mode)
+        if group:
+            shutil.chown(pending, "root", group)
+        os.fsync(stream.fileno())
     pending.replace(path)
+    sync_directory(path.parent)
 
 
 def private_directory(path):
     path.mkdir(mode=0o750, parents=True, exist_ok=True)
     path.chmod(0o750)
     shutil.chown(path, "root", "caddy")
+    sync_directory(path.parent)
 
 
 def certificates(bundles):
@@ -62,14 +96,8 @@ def certificates(bundles):
         private_directory(CERTS / name)
         for file in ("fullchain", "privkey"):
             path = CERTS / name / (file + ".pem")
-            if not path.exists() or path.read_text() != pair[file]:
-                pending = path.with_name(path.name + ".carrel-next")
-                pending.unlink(missing_ok=True)
-                # Created 0640 from the start: a key is never world-readable.
-                with os.fdopen(os.open(pending, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o640), "w") as stream:
-                    stream.write(pair[file])
-                shutil.chown(pending, "root", "caddy")
-                pending.replace(path)
+            if not holds(path, pair[file]):
+                write(path, pair[file], 0o640, "caddy")
             digest.update((name + file + pair[file]).encode())
     stale = [p for p in CERTS.iterdir() if p.is_dir() and p.name not in bundles]
     return digest.hexdigest(), stale
@@ -78,7 +106,7 @@ def certificates(bundles):
 def status():
     """Receipts of the hosts and routes, and a digest of each certificate held."""
     result = {
-        name: (STATE / (name + ".sha256")).read_text() if (STATE / (name + ".sha256")).exists() else None
+        name: (STATE / (name + ".sha256")).read_text(errors="replace") if (STATE / (name + ".sha256")).exists() else None
         for name in ("hosts", "caddy")
     }
     held = {}
@@ -114,8 +142,8 @@ def apply(state):
         content = state[name]
         digest = hashlib.sha256((content + (cert_digest if name == "caddy" else "")).encode()).hexdigest()
         receipt = STATE / (name + ".sha256")
-        changed = not path.exists() or path.read_text() != content
-        applied = receipt.exists() and receipt.read_text() == digest
+        changed = not holds(path, content)
+        applied = holds(receipt, digest)
         if changed or not applied:
             if name == "caddy":
                 pending = path.with_name(path.name + ".carrel-validate")

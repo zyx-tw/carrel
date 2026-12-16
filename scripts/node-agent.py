@@ -656,16 +656,73 @@ def pool_adopt():
     return moved
 
 
+def sync_directory(path):
+    """Make the names in a directory durable: a rename is not until then."""
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def write(path, data, mode=0o640):
+    """Replace a file whole, and have it on the disk before returning: without
+    the fsync a power loss soon after leaves the new name with no bytes (#1809)."""
     p = Path(path)
-    if p.exists() and p.read_text() == data:
-        return False
+    content = data.encode()
+    if p.exists():
+        held = p.read_bytes()
+        if held == content:
+            return False
+        if content and not held.strip(b"\0"):
+            log_warning(f"state file {p} was empty; it is written again")
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_name(p.name + ".tmp")
-    tmp.write_text(data)
-    tmp.chmod(mode)
+    with tmp.open("wb") as f:
+        f.write(content)
+        os.fchmod(f.fileno(), mode)
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(tmp, p)
+    sync_directory(p.parent)
     return True
+
+
+def read_state(path, default=None):
+    """The JSON of a state file this program wrote, or default when there is
+    none. An empty or unreadable one counts as none, and the journal says
+    which: the next reconcile writes it again, so it must not stop it (#1809)."""
+    try:
+        return json.loads(Path(path).read_bytes())
+    except FileNotFoundError:
+        return default
+    except ValueError:
+        log_warning(f"state file {path} is empty or unreadable; the next reconcile writes it again")
+        return default
+
+
+def wireguard_key(path):
+    """The private key in path, made once and only ever readable by root. An
+    empty file holds no key, so a new one is made. The reconcile reports its
+    public half; a client configured with the lost key needs the new one."""
+    if path.exists():
+        private = path.read_bytes().strip(b"\0 \n").decode()
+        if private:
+            return private
+        log_warning(f"WireGuard key {path} is empty; a new one is made")
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # The key first: a failed genkey leaves no file behind.
+    private = run("wg", "genkey")
+    pending = path.with_name(path.name + ".next")
+    pending.unlink(missing_ok=True)
+    # Created 0600, so it is never readable in between.
+    with os.fdopen(os.open(pending, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+        f.write(private + "\n")
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(pending, path)
+    sync_directory(path.parent)
+    return private
 
 
 def integer(value, lo, hi):
@@ -903,7 +960,7 @@ def public_addresses(bindings):
     another machine, loses its tracked connections too: a NAT mapping outlives
     the rules that made it."""
     iface = public_interface()
-    old = json.loads(PUBLIC_IPS.read_text()) if PUBLIC_IPS.exists() else {}
+    old = read_state(PUBLIC_IPS, {})
     if isinstance(old, list):
         old = dict.fromkeys(old, "")
     # Tracked before they are added, so an address added before a failure
@@ -928,8 +985,9 @@ def public_addresses_release():
     file is the record; without one there is nothing to drop."""
     if not PUBLIC_IPS.exists():
         return
-    old = json.loads(PUBLIC_IPS.read_text())
+    old = read_state(PUBLIC_IPS, {})
     if not old:
+        write(PUBLIC_IPS, "{}")
         return
     if "public" not in site() or not Path(f"/sys/class/net/{public_interface()}").exists():
         # The interface went with the role, or with the site's public
@@ -1419,12 +1477,7 @@ def site_apply(state):
         return {"zone_error": zone_error} if zone_error else {}
     if not shutil.which("wg"):
         raise CommandFailure("wireguard-tools is not installed on the exit node")
-    if not SITE_KEY.exists():
-        VPN_KEYS.mkdir(mode=0o700, parents=True, exist_ok=True)
-        private = run("wg", "genkey")
-        with os.fdopen(os.open(SITE_KEY, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
-            f.write(private + "\n")
-    private = SITE_KEY.read_text().strip()
+    private = wireguard_key(SITE_KEY)
     if not (NET / dev).exists():
         run("ip", "link", "add", dev, "type", "wireguard")
     run("ip", "link", "set", dev, "master", "vrf_tenants", "mtu", str(VPN_MTU))
@@ -1524,12 +1577,7 @@ def nameserver(n):
 def site_key():
     """The private site's WireGuard key, made once (0600), with its public half
     in site.pub, which carrel-agent reports for the exit node's peer (#1108)."""
-    if not SITE_OWN_KEY.exists():
-        VPN_KEYS.mkdir(mode=0o700, parents=True, exist_ok=True)
-        private = run("wg", "genkey")
-        with os.fdopen(os.open(SITE_OWN_KEY, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
-            f.write(private + "\n")
-    private = SITE_OWN_KEY.read_text().strip()
+    private = wireguard_key(SITE_OWN_KEY)
     public = run("wg", "pubkey", input=private)
     if not SITE_OWN_PUB.exists() or SITE_OWN_PUB.read_text().strip() != public:
         write(SITE_OWN_PUB, public + "\n", 0o644)
@@ -1886,15 +1934,7 @@ def vpn_apply(tenants):
     out = {}
     for n, peers in sorted(tenants.items()):
         dev = f"wg-t{n:03d}"
-        key = VPN_KEYS / f"t{n:03d}.key"
-        if not key.exists():
-            VPN_KEYS.mkdir(mode=0o700, parents=True, exist_ok=True)
-            # The key first, then a file created 0600: a failed genkey leaves
-            # no empty key behind, and the file is never readable in between.
-            private = run("wg", "genkey")
-            with os.fdopen(os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
-                f.write(private + "\n")
-        private = key.read_text().strip()
+        private = wireguard_key(VPN_KEYS / f"t{n:03d}.key")
         if not Path(f"/sys/class/net/{dev}").exists():
             run("ip", "link", "add", dev, "type", "wireguard")
         run("ip", "link", "set", dev, "master", "vrf_tenants", "mtu", str(VPN_MTU))
@@ -2153,13 +2193,7 @@ def ipv6_apply(v6, addresses):
     run("nft", "-f", "/etc/carrel/v6.nft")
     if not shutil.which("wg"):
         raise CommandFailure("wireguard-tools is not installed on the exit node")
-    key = VPN_KEYS / "v6.key"
-    if not key.exists():
-        VPN_KEYS.mkdir(mode=0o700, parents=True, exist_ok=True)
-        private = run("wg", "genkey")
-        with os.fdopen(os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
-            f.write(private + "\n")
-    private = key.read_text().strip()
+    private = wireguard_key(VPN_KEYS / "v6.key")
     if not Path(f"/sys/class/net/{V6_DEV}").exists():
         run("ip", "link", "add", V6_DEV, "type", "wireguard")
     run("ip", "link", "set", V6_DEV, "master", "vrf_tenants", "mtu", str(v6["mtu"]))
@@ -2460,7 +2494,11 @@ def replay():
         return {"replayed": False, "skipped": "pending reconcile"}
     with (STATE / "node.lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        state = legacy_site_access(json.loads(saved.read_text()))
+        state = read_state(saved)
+        if state is None:
+            # As with a pending reconcile: exit 0, the next reconcile restores it.
+            return {"replayed": False, "skipped": "unreadable desired.json"}
+        state = legacy_site_access(state)
         # Every node runs private_dhcp: it also turns IPv6 off on the private
         # bridges and cleans stale namespaces. Only the first exit node serves;
         # vpn() and ipv6() check public_ingress() themselves.
@@ -2482,12 +2520,13 @@ def replay():
 
 
 def desired_info():
-    """The revision of the stored state and when it was applied (#603)."""
-    path = STATE / "desired-revision.json"
-    try:
-        return json.loads(path.read_text())
-    except (OSError, ValueError):
+    """The revision of the stored state and when it was applied (#603). With the
+    state itself empty or unreadable the node holds no revision, so it shows as
+    lagging until a reconcile writes both again."""
+    saved = STATE / "desired.json"
+    if saved.exists() and read_state(saved) is None:
         return {"revision": None}
+    return read_state(STATE / "desired-revision.json", {"revision": None})
 
 
 def reconcile(state, first=True, revision=None):
@@ -2551,9 +2590,10 @@ def reconcile(state, first=True, revision=None):
     # The prefixes this node has made subnets in (V6_OWNED). Only subnets
     # inside one of them, and outside the current prefix, are taken away: a
     # site that never had an ipv6 block deletes nothing.
-    owned = [ipaddress.IPv6Network(p) for p in json.loads(V6_OWNED.read_text())] if V6_OWNED.exists() else []
+    owned = [ipaddress.IPv6Network(p) for p in read_state(V6_OWNED, [])]
     if v6 and ipaddress.IPv6Network(v6["prefix"]) not in owned:
         owned.append(ipaddress.IPv6Network(v6["prefix"]))
+    if owned or V6_OWNED.exists():
         write(V6_OWNED, json.dumps([str(p) for p in owned]))
     stale = [p for p in owned if not (v6 and str(p) == v6["prefix"])]
     for vnet, subnets in subnets_by_vnet.items():
@@ -2883,8 +2923,7 @@ def vip_probe():
         if Path(__file__).stat().st_mtime != started:
             os.execv(sys.executable, [sys.executable, __file__, "vip-probe"])
         try:
-            path = STATE / "vips.json"
-            vip_probe_once(json.loads(path.read_text()) if path.exists() else [])
+            vip_probe_once(read_state(STATE / "vips.json", []))
         except Exception as e:  # noqa: BLE001 - the loop outlives one bad round
             print(f"vip-probe: {type(e).__name__}", file=sys.stderr)
         if ticks % 10 == 0:
@@ -3232,8 +3271,7 @@ def first_firewall(m):
     none), so the file the reconcile before creation wrote is gone. The grants
     come from the state that reconcile saved here.
     """
-    saved = STATE / "desired.json"
-    state = json.loads(saved.read_text()) if saved.exists() else {}
+    state = read_state(STATE / "desired.json", {})
     grants = {k: state.get(k, []) for k in ("peers", "ports", "domains", "vips")}
     write(f"/etc/pve/firewall/{m['vmid']}.fw", guest_firewall(m, grants, json.loads(CONFIG.read_text())))
 
@@ -4820,8 +4858,9 @@ def main():
             if not re.fullmatch(r"[a-f0-9]{64}", req["request_id"]):
                 raise ValueError("invalid request ID")
             journal = STATE / "requests" / (req["request_id"] + ".json")
-            if journal.exists():
-                print(journal.read_text())
+            done = read_state(journal)
+            if done is not None:
+                print(json.dumps(done))
                 return
         if op == "reconcile":
             try:
@@ -4986,7 +5025,7 @@ if __name__ == "__main__":
         # At boot, after carrel-ports: the addresses the last reconcile held.
         # A private entry (#1252) has no public interface to hold them on.
         if public_ingress():
-            public_addresses(json.loads(PUBLIC_IPS.read_text()) if PUBLIC_IPS.exists() else {})
+            public_addresses(read_state(PUBLIC_IPS, {}))
         sys.exit(0)
     try:
         main()

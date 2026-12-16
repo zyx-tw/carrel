@@ -3884,3 +3884,65 @@ def test_create_never_starts_a_data_disk_branch_without_the_copy(monkeypatch, tm
     with pytest.raises(ValueError, match="no copy of its parent's data disk"):
         module.create(DATA_BRANCH)
     assert not [c for c in calls if c[:2] == ("qm", "start") or "--scsi1" in c]
+
+
+def test_a_state_file_is_on_the_disk_before_it_takes_its_name(tmp_path, monkeypatch):
+    # Issue #1809: renamed without an fsync, a power loss left it with 0 bytes.
+    module = load("node-agent.py")
+    events = []
+    real = module.os.fsync
+    path = tmp_path / "desired.json"
+    monkeypatch.setattr(module.os, "fsync", lambda fd: events.append(path.exists()) or real(fd))
+    assert module.write(path, "{}") is True
+    # The content before the rename, then the directory after it.
+    assert events == [False, True]
+    assert oct(path.stat().st_mode & 0o777) == "0o640"
+    assert module.write(path, "{}") is False
+    assert len(events) == 2
+
+
+@pytest.mark.parametrize("damage", [b"", b"\0\0\0\0", b'{"10.0', b"\xff\xfe"])
+def test_damaged_state_is_named_and_does_not_stop_a_reconcile(tmp_path, monkeypatch, damage):
+    module = load("node-agent.py")
+    said = []
+    monkeypatch.setattr(module, "log_warning", said.append)
+    monkeypatch.setattr(module, "STATE", tmp_path)
+    monkeypatch.setattr(module, "PENDING", tmp_path / "reconcile.pending")
+    monkeypatch.setattr(module, "PUBLIC_IPS", tmp_path / "public-ips.json")
+    monkeypatch.setattr(module, "public_interface", lambda: "vmbr0.60")
+    monkeypatch.setattr(module, "run", lambda *a, **k: "[]")
+    monkeypatch.setattr(module, "conntrack_flush", lambda a: None)
+    public = tmp_path / "public-ips.json"
+
+    public.write_bytes(damage)
+    module.public_addresses({"203.0.113.9": "10.200.1.10"})
+    assert json.loads(public.read_text()) == {"203.0.113.9": "10.200.1.10"}
+    assert str(public) in said[0]
+    # A node that holds no public address writes it again too.
+    public.write_bytes(damage)
+    module.public_addresses_release()
+    assert public.read_text() == "{}"
+
+    # An unreadable desired state: nothing to replay, and no revision reported.
+    (tmp_path / "desired-revision.json").write_text('{"revision": "abc"}')
+    (tmp_path / "desired.json").write_text("{}")
+    assert module.desired_info() == {"revision": "abc"}
+    (tmp_path / "desired.json").write_bytes(damage)
+    said.clear()
+    assert module.desired_info() == {"revision": None}
+    assert module.replay() == {"replayed": False, "skipped": "unreadable desired.json"}
+    assert all(str(tmp_path / "desired.json") in text for text in said) and len(said) == 2
+
+
+def test_an_empty_wireguard_key_is_made_again(tmp_path, monkeypatch):
+    module = load("node-agent.py")
+    made = iter(["first", "second"])
+    monkeypatch.setattr(module, "run", lambda *a, **k: next(made))
+    monkeypatch.setattr(module, "log_warning", lambda text: None)
+    key = tmp_path / "wg" / "t001.key"
+    assert module.wireguard_key(key) == "first"
+    assert module.wireguard_key(key) == "first"
+    assert key.read_text() == "first\n" and oct(key.stat().st_mode & 0o777) == "0o600"
+    key.write_bytes(b"")
+    assert module.wireguard_key(key) == "second"
+    assert key.read_text() == "second\n" and oct(key.stat().st_mode & 0o777) == "0o600"

@@ -155,6 +155,7 @@ live=/var/lib/carrel/certificates/live/_origin
 pct exec 100 -- install -d -o carrel -g carrel -m 0700 /var/lib/carrel/certificates /var/lib/carrel/certificates/live $live
 pct push 100 fullchain.pem $live/fullchain.pem --user carrel --group carrel --perms 0644
 pct push 100 privkey.pem $live/privkey.pem --user carrel --group carrel --perms 0600
+sync
 IN
   $T "pct exec 100 -- /usr/local/bin/carrel -config /etc/carrel/config.json -root-password" < <(cat carrel-root.pw; echo) | grep -o '"state":"[a-z]*"'
   sleep 5

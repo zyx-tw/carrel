@@ -137,3 +137,45 @@ def test_a_gateway_refuses_the_hosts_alone(tmp_path, monkeypatch):
     assert commands == [] and not (tmp_path / "hosts").exists()
     assert module.apply({"hosts": "", "caddy": "{\n}\n"}) == {"changed": ["hosts", "caddy"]}
     assert (str(tmp_path / "caddy"), "validate", "--adapter", "caddyfile") == commands[1][:4]
+
+
+def test_files_emptied_by_a_power_loss_are_named_and_written_again(tmp_path, monkeypatch):
+    # Issue #1809: the receipt survived, the certificates came back with 0 bytes.
+    module = load("gateway-sync.py")
+    commands = resolver(module, tmp_path, monkeypatch, caddy_installed=True)
+    monkeypatch.setattr(module.shutil, "chown", lambda *a: None)
+    said = []
+    monkeypatch.setattr(module.syslog, "syslog", lambda level, text: said.append(text))
+    request = {
+        "hosts": "h\n",
+        "caddy": "{\n}\n",
+        "certificates": {"_origin": {"fullchain": "A", "privkey": "B"}},
+    }
+    module.apply(request)
+    assert said == []
+    pair = [tmp_path / "certs/_origin" / name for name in ("fullchain.pem", "privkey.pem")]
+    for damage in (b"", b"\0\0\0", b"\xff\xfe"):
+        for path in pair:
+            path.write_bytes(damage)
+        commands.clear()
+        module.apply(request)
+        assert [p.read_text() for p in pair] == ["A", "B"]
+        assert oct(pair[1].stat().st_mode & 0o777) == "0o640"
+        # Caddy failed on the empty files: it is started again.
+        assert ("systemctl", "start", "caddy") in commands
+    assert said[:2] == [f"{p} was empty; it is written again" for p in pair]
+    for path in (tmp_path / "hosts", tmp_path / "Caddyfile", tmp_path / "state/caddy.sha256"):
+        path.write_bytes(b"")
+    assert module.apply(request) == {"changed": ["hosts", "caddy"]}
+
+
+def test_a_gateway_file_is_on_the_disk_before_it_takes_its_name(tmp_path, monkeypatch):
+    module = load("gateway-sync.py")
+    events = []
+    real = module.os.fsync
+    path = tmp_path / "Caddyfile"
+    monkeypatch.setattr(module.os, "fsync", lambda fd: events.append(path.exists()) or real(fd))
+    module.write(path, "x")
+    assert path.read_text() == "x"
+    # The content before the rename, then the directory after it.
+    assert events == [False, True]
