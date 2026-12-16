@@ -1776,9 +1776,12 @@ def own_entry(state):
         if any(units):
             run("systemctl", "daemon-reload")
         run("systemctl", "enable", "carrel-own")
+        # A start reads the new file; a reload sent before the program listens
+        # for it would end it.
+        serving = run("systemctl", "show", "-P", "ActiveState", "carrel-entry") == "active"
         run("systemctl", "enable", "--now", "carrel-entry")
-        if changed:
-            run("systemctl", "reload-or-restart", "carrel-entry")
+        if serving and (changed or any(units)):
+            run("systemctl", "restart" if any(units) else "reload", "carrel-entry")
         out.update(serving=True, ports=[p["id"] for p in own["ports"]], names=[x["name"] for x in own["names"]])
     except Exception as e:  # noqa: BLE001 - reported to the control plane
         out["error"] = f"{type(e).__name__}: {e}"[:300]

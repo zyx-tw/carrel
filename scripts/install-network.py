@@ -732,6 +732,10 @@ WantedBy=multi-user.target
         # The resolver and the readiness relay take TCP from the tenant VRF
         # on a private node; carrel_tenant_host limits what (#1115).
         + ("net.ipv4.tcp_l3mdev_accept=1\n" if layout["private"] else "")
+        # A guest that opens its own site's name (#1745) leaves the VRF and
+        # comes back in. With early demux its packets match the gateway's
+        # socket while still in the VRF, where no route leads to it: dropped.
+        + ("net.ipv4.tcp_early_demux=0\n" if layout["own_address"] else "")
     )
     PVE_FIREWALL_SYSCTL.write_text(
         "# Written by carrel: replaces Proxmox's all.rp_filter = 2, see install-network.py\n"

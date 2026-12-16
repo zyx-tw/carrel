@@ -197,6 +197,9 @@ func (e *entry) prepare() {
 }
 
 func run(path, state string) error {
+	// First of all: a HUP with nobody listening ends the program.
+	reload := make(chan os.Signal, 1)
+	signal.Notify(reload, syscall.SIGHUP)
 	c, err := load(path)
 	if err != nil {
 		return err
@@ -225,8 +228,6 @@ func run(path, state string) error {
 	}()
 	slog.Info("entry_started", "address", c.Address, "names", len(c.Names))
 	e.prepare()
-	reload := make(chan os.Signal, 1)
-	signal.Notify(reload, syscall.SIGHUP)
 	for {
 		select {
 		case err := <-failed:

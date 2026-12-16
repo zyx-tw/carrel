@@ -244,7 +244,18 @@ def test_a_site_serves_its_own_address(tmp_path, monkeypatch):
     # Nothing changed: the gateway is not touched again.
     calls.clear()
     module.own_entry(own_state())
-    assert ("systemctl", "reload-or-restart", "carrel-entry") not in calls
+    assert ("systemctl", "reload", "carrel-entry") not in calls
+
+
+def test_the_gateway_is_reloaded_only_when_it_already_runs(tmp_path, monkeypatch):
+    # A reload right after the first start killed it (nested test site, #1745).
+    module, calls = own_node(tmp_path, monkeypatch)
+    module.own_entry(own_state())
+    assert ("systemctl", "reload", "carrel-entry") not in calls
+    before = module.run
+    monkeypatch.setattr(module, "run", lambda *a, **kw: "active" if "ActiveState" in a else before(*a, **kw))
+    module.own_entry(own_state(names=[]))
+    assert ("systemctl", "reload", "carrel-entry") in calls
 
 
 def test_a_revoked_or_withdrawn_address_serves_nothing(tmp_path, monkeypatch):
