@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.69.0](https://github.com/zyx-tw/carrel/compare/v0.68.0...v0.69.0) (2026-12-16)
+
+
+### Features
+
+* **mcp:** short machine_list, node_list and catalog_get by default ([#1748](https://github.com/zyx-tw/carrel/issues/1748)) ([94eee9a](https://github.com/zyx-tw/carrel/commit/94eee9abbfede298ec29d3578b879c1fcf2cd7aa))
+* **web:** a theme as a file of values the site admin writes ([#1743](https://github.com/zyx-tw/carrel/issues/1743)) ([43b6abc](https://github.com/zyx-tw/carrel/commit/43b6abcc760f287c4d54aa3b86f9ded1621ee91d))
+
 ## [0.68.0](https://github.com/zyx-tw/carrel/compare/v0.67.3...v0.68.0) (2026-12-15)
 
 
