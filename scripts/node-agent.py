@@ -1734,6 +1734,7 @@ def own_entry_clear():
         run("nft", "delete", "table", "ip", "carrel_own")
         run("systemctl", "disable", "carrel-own")
         OWN_NFT.unlink()
+        OWN_NFT.with_name("own.nft.next").unlink(missing_ok=True)
     if OWN_ENTRY.exists():
         run("systemctl", "disable", "--now", "carrel-entry")
         OWN_ENTRY.unlink()
