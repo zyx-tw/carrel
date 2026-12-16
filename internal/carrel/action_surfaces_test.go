@@ -1,0 +1,86 @@
+package carrel
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/zyx-tw/carrel/internal/pluginpb"
+)
+
+func surfaces(t *testing.T) map[string]ActionSurfaces {
+	t.Helper()
+	out := map[string]ActionSurfaces{}
+	for _, r := range SurfacesOf(&pluginpb.DescribeResponse{Name: "snapshot", Operations: []*pluginpb.OperationType{
+		{Name: "list", ParamsSchema: `{"type":"object","properties":{"machine":{"type":"string"}},"required":["machine"]}`, Member: true, ReadOnly: true, ObjectEffect: "list"}}},
+		&pluginpb.DescribeResponse{Name: "gone", Operations: []*pluginpb.OperationType{{Name: "list", ParamsSchema: `{"type":"object"}`, ObjectEffect: "list"}}},
+		&pluginpb.DescribeResponse{Name: frozenPlugin, Operations: []*pluginpb.OperationType{{Name: "freeze", ParamsSchema: `{"type":"object"}`}}}) {
+		out[r.Name] = r
+	}
+	return out
+}
+
+func TestEveryRegisteredActionHasItsSurfaces(t *testing.T) {
+	rows := surfaces(t)
+	for name := range coreTools {
+		if rows[name].Toolset == "" {
+			t.Errorf("%s has no row or no toolset", name)
+		}
+	}
+	if len(rows) != len(coreTools)+2 {
+		t.Errorf("%d rows for %d core tools and 2 plugin operations", len(rows), len(coreTools))
+	}
+	if r := rows["gone_list"]; r.Web.State != "partial" || !r.Web.Listed || !r.Admin {
+		t.Errorf("an object list the pages do not call: %+v", r)
+	}
+	if rows["snapshot_list"].Web.State != "full" {
+		t.Errorf("snapshot_list: %+v", rows["snapshot_list"].Web)
+	}
+}
+
+func TestThePagesAreReadAsTheyCall(t *testing.T) {
+	rows := surfaces(t)
+	for name, want := range map[string]Surface{
+		"machine_rename": {State: "full"},
+		"machine_list":   {State: "full"},
+		"tenant_suspend": {State: "full"}, // named in a conditional
+		"node_undrain":   {State: "full"},
+		"account_reject": {State: "full"}, // through a helper
+		"network_create": {State: "missing"},
+		"machine_power":  {State: "partial", Choices: []string{"action=pause", "action=resume"}},
+		"audit_list":     {State: "partial", AdminPage: true},
+		"group_update":   {State: "partial", Arguments: []string{"description"}},
+	} {
+		got := rows[name].Web
+		if got.State != want.State || got.AdminPage != want.AdminPage || !slices.Equal(got.Arguments, want.Arguments) || !slices.Equal(got.Choices, want.Choices) {
+			t.Errorf("%s: %+v, want %+v", name, got, want)
+		}
+	}
+	if a := rows["machine_create"].Web.Arguments; !slices.Contains(a, "image") || slices.Contains(a, "name") || slices.Contains(a, "dry_run") {
+		t.Errorf("machine_create leaves out %v", a)
+	}
+}
+
+// A tool a script names outside a readable call would be counted as missing.
+func TestNoPageCallIsUnread(t *testing.T) {
+	page := readPages()
+	for name := range page.literals {
+		if (coreTools[name] || strings.HasPrefix(name, "snapshot_")) && len(page.calls[name]) == 0 {
+			t.Errorf("a page names %s, but its call is not readable: add it to indirectCalls", name)
+		}
+	}
+	for name := range indirectCalls {
+		if !page.literals[name] {
+			t.Errorf("no page names %s any more: remove it from indirectCalls", name)
+		}
+	}
+	for name, calls := range page.calls {
+		if !coreTools[name] && !strings.HasPrefix(name, "snapshot_") {
+			t.Errorf("a page calls %s, which is no action (%d places)", name, len(calls))
+		}
+	}
+	body, _ := webAssets.ReadFile("web/app.js")
+	if strings.Count(string(body), adminPageMark) != 1 {
+		t.Errorf("app.js must have one %q line", adminPageMark)
+	}
+}
