@@ -2270,10 +2270,11 @@ that names another. `port_create` and `domain_create` from the owner's tenant th
 with no request. A lab zone has no `own_address`: its entry is the lab's (#1648).
 
 **Proof of the address.** The control plane makes a random 256 bit token for each site and
-address and sends it to the site over the agent's channel. The node serves it at
-`http://<address>/.well-known/carrel/site/<token>`. The control plane fetches that URL from the
-internet side: port 80 only, no redirect followed, a small answer, a short timeout. It dials only
-a global IPv4 address that is not one of the lab's. Until it reads the right answer, the address is
+address and sends it to the site over the agent's channel. The node answers
+`http://<address>/.well-known/carrel/site/<token>` with the SHA-256 of the token and the address,
+so a server that echoes its path proves nothing. The control plane fetches that URL: port 80 only,
+no redirect followed, a small answer, a short timeout. It dials only a global IPv4 address that is
+not one of the lab's. Until it reads the right answer, the address is
 `unverified` and nothing is published there. It asks again every hour. A failed check later shows
 as `unreachable` and stops new publications, but removes none: the owner's line may be down, and
 the node keeps serving. A changed address starts over.
@@ -2300,8 +2301,8 @@ the lab. Names are exact; a wildcard name is left for later.
 
 **The site's gateway** is `carrel-entry`, a small program in the release archive beside
 `carrel-agent`. It listens on 80 and 443 of the own address, ends TLS, and proxies a name to its
-machine from the tenant's gateway address. It orders each certificate itself by HTTP validation
-(HTTP-01) for the names in its file only. Its account and keys stay on the node. It runs as an
+machine from the tenant's gateway address. It orders each certificate itself, validated on its own
+port 80 or 443 (HTTP-01 or TLS-ALPN-01), for the names in its file only. Its account and keys stay on the node. It runs as an
 unprivileged user with the one capability to bind low ports. A site that declares no address runs
 no `carrel-entry` and has no rule for one.
 
@@ -2316,8 +2317,7 @@ its owner's lab `/24`, under `network_access`, and nothing else in the lab.
 
 | Event | What happens |
 |---|---|
-| `site_revoke`, node online | The site first gets a state with no own entry and drops the rules, the names and `carrel-entry`. Then it is revoked. The answer says whether the node confirmed. |
-| `site_revoke`, node offline | The records go at once. When the agent returns, the control plane answers `site_revoked` to its valid certificate, and the node clears the entry itself. |
+| `site_revoke` | The control plane drops the site's own entries at once. The agent's next poll, with its own certificate, is answered `site_revoked`, and the node then clears the rules, the names and `carrel-entry` itself: within a minute when the node is online, else when its agent returns. |
 | Owner suspended | The next state has no own entry. |
 | Machine deleted | Its own ports and names go with it. |
 | Control plane down | The node keeps serving and renewing certificates. An unknown site or a failed call clears nothing; only `site_revoked` does. |
@@ -2333,7 +2333,7 @@ name or certificate is involved.
 | Threat | Answer | What is left |
 |---|---|---|
 | A site declares an address that is not its own | The proof must answer at that address. Nothing is published, shown as an endpoint or accepted for a name before it. Lab addresses, the NetBox pool and non-global ranges are refused before any dial. | Someone who can take an address on its own network segment passes. That is the network's fault to fix; no lab traffic follows it. |
-| The check is used to probe other hosts | 1 fixed port and path, at most 1 try a minute for a site, no redirect. The answer tells only verified or not. | The owner learns whether a host serves a token it could not know. |
+| The check is used to probe other hosts | 1 fixed port and path, at most 1 try a minute for a site, no redirect followed. The answer tells only verified or not. | The owner learns whether a host serves a token it could not know. |
 | A member publishes a name that belongs to someone else | TXT record with the tenant's slug, and the name must resolve to the site's address. The public CA checks again. | None at the lab: the name never reaches the lab gateway. |
 | A second member uses the first one's address or domain | Both are tied to the tenant that owns the site. Another tenant's call is refused, and another site cannot answer the token. | None. |
 | A domain changes hands | DNS points elsewhere, so no traffic and no renewal follow. | A stale record until `domain_delete`. |
