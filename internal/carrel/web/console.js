@@ -28,7 +28,7 @@ const groups = [
       head: [action("peer_create", "Allow a connection", { show: ["from_machine"] })],
       actions: [action("peer_delete", "Remove")] },
     { path: "/r/networks", title: "Networks", list: action("network_list"), arg: "network", field: "name",
-      row: (n) => [n.name, [n.cidr, capital(n.mode)].filter(Boolean).join(", "), n.state],
+      row: (n) => [n.name, [n.cidr, capital(n.mode)].filter(Boolean).join(", ")],
       head: [action("network_create", "New network", { show: ["cidr"] })],
       actions: [action("machine_nic_attach", "Attach a machine"), action("network_delete", "Delete")] },
     { path: "/r/virtual-ips", title: "Virtual IPs", list: action("vip_list"), arg: "vip", field: "name",
@@ -106,12 +106,14 @@ export default function ({ h, call, modal, menu, empty, failed, skeleton, tools,
     return out;
   }
 
-  // input is the control of one argument: a choice, a list, JSON or text.
-  async function input(name, schema, required, shown) {
+  // input is the control of one argument: a choice, a list, JSON or text. now
+  // is the value an update changes; without one, an update leaves it alone.
+  async function input(name, schema, { required, shown, update, now }) {
     const common = { name, required };
     const types = [schema.type].flat();
-    if (types.includes("boolean")) return h("label.check", h("input", { name, type: "checkbox", checked: schema.default === true }), h("span", label(name)));
-    let choices = schema.enum?.map((v) => [v, ["tcp", "udp"].includes(v) ? upper(v) : capital(v)]);
+    const yesNo = types.includes("boolean") && (required || update);
+    if (types.includes("boolean") && !yesNo) return h("label.check", h("input", { name, type: "checkbox", checked: schema.default === true }), h("span", label(name)));
+    let choices = yesNo ? [["true", "Yes"], ["false", "No"]] : schema.enum?.map((v) => [v, ["tcp", "udp"].includes(v) ? upper(v) : capital(v)]);
     const source = sources[name];
     if (!choices && source && types.includes("string")) {
       const [tool, field] = source;
@@ -120,8 +122,8 @@ export default function ({ h, call, modal, menu, empty, failed, skeleton, tools,
     }
     let control;
     if (choices) {
-      const first = schema.default ?? (required ? choices[0][0] : "");
-      control = h("select", common, !required && h("option", { value: "" }, shown ? "Choose one" : "None"), choices.map(([v, text]) => h("option", { value: v, selected: v === first }, text)));
+      const first = String(now ?? (update ? "" : schema.default) ?? (required && !yesNo ? choices[0][0] : ""));
+      control = h("select", { ...common, "data-kind": yesNo ? "bool" : "text" }, (!required || !first) && h("option", { value: "" }, update && !required ? "Leave as it is" : shown || required ? "Choose one" : "None"), choices.map(([v, text]) => h("option", { value: v, selected: v === first }, text)));
       control.value = first;
     } else if (types.includes("array") || types.includes("object") || !schema.type) {
       const json = types.includes("object") || (types.includes("array") && schema.items?.type !== "string" && schema.items?.type !== "integer");
@@ -130,8 +132,10 @@ export default function ({ h, call, modal, menu, empty, failed, skeleton, tools,
       const number = types.includes("integer") || types.includes("number");
       control = h("input", { ...common, type: number ? "number" : "text", min: schema.minimum, max: schema.maximum, step: types.includes("number") ? "any" : undefined,
         maxlength: schema.maxLength, autocomplete: "off", autocapitalize: "none", spellcheck: "false", "data-kind": number ? "number" : "text" });
-      if (schema.default !== undefined) control.value = schema.default;
+      if (schema.default !== undefined && !update) control.value = schema.default;
     }
+    if (now !== undefined && !choices) control.value = Array.isArray(now) ? now.join("\n") : typeof now === "object" ? JSON.stringify(now, null, 2) : now;
+    control.dataset.was = update && !required ? control.value : "";
     return h("label.named", h("span", label(name)), h("span.field", control));
   }
 
@@ -144,8 +148,10 @@ export default function ({ h, call, modal, menu, empty, failed, skeleton, tools,
         continue;
       }
       const text = el.value.trim();
-      if (!text) continue;
-      if (el.dataset.kind === "number") args[name] = Number(text);
+      if (text === el.dataset.was.trim()) continue; // empty, or as it was
+      if (el.dataset.kind === "bool") args[name] = text === "true";
+      else if (!text) args[name] = el.dataset.kind === "lines" ? [] : el.dataset.kind === "text" ? "" : null;
+      else if (el.dataset.kind === "number") args[name] = Number(text);
       else if (el.dataset.kind === "lines") args[name] = text.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean).map((s) => (properties[name].items?.type === "integer" ? Number(s) : s));
       else if (el.dataset.kind === "json") {
         // Text stays text where the argument takes more than one shape.
@@ -158,20 +164,20 @@ export default function ({ h, call, modal, menu, empty, failed, skeleton, tools,
 
   // open shows an action's form, runs it and shows what came out of it. given
   // are the arguments the row already answers.
-  async function open(a, given, subject, after) {
+  async function open(a, given, subject, after, row = {}) {
     const tool = tools.all.get(a.tool);
     const { properties = {}, required = [] } = tool.inputSchema;
     const names = Object.keys(properties).filter((n) => !envelope.includes(n) && !(n in given));
     const main = names.filter((n) => (required.includes(n) || a.show?.includes(n)) && n !== "confirm");
     const rest = names.filter((n) => !main.includes(n) && n !== "confirm");
-    const controls = (list) => Promise.all(list.map((n) => input(n, properties[n], required.includes(n), a.show?.includes(n))));
+    const controls = (list) => Promise.all(list.map((n) => input(n, properties[n], { required: required.includes(n), shown: a.show?.includes(n), update: a.tool.endsWith("_update"), now: a.tool.endsWith("_update") ? row[n] : undefined })));
     const danger = dangerous(a.tool);
     const slot = h("div");
     document.body.append(slot); // the page under it is drawn again
     const close = () => { slot.remove(); };
     const status = h("span.sub.status.error", { role: "status" });
     const submit = h(danger ? "button.btn.destructive" : "button.btn.default", { type: "submit" }, a.label);
-    const confirm = names.includes("confirm") && h("label.named", h("span", subject ? `Type ${subject} to confirm` : "Confirm"), h("span.field", h("input", { name: "confirm", required: required.includes("confirm"), autocomplete: "off", autocapitalize: "none", spellcheck: "false" })));
+    const confirm = names.includes("confirm") && h("label.named", h("span", subject ? `Type ${subject} to confirm` : "Confirm"), h("span.field", h("input", { name: "confirm", "data-was": "", required: required.includes("confirm"), autocomplete: "off", autocapitalize: "none", spellcheck: "false" })));
     const form = h("form.inline", {
       onsubmit: async (e) => {
         e.preventDefault();
@@ -223,7 +229,7 @@ export default function ({ h, call, modal, menu, empty, failed, skeleton, tools,
     const rows = (result[key] || []).map((x) => {
       const [title, details, state] = page.row(x);
       const subject = String(x[page.field]);
-      const actions = offered(tools.all, page.actions).map((a) => [a.label, () => open(a, { [page.arg]: x[page.field] }, page.arg.endsWith("_id") ? title : subject, reload), dangerous(a.tool)]);
+      const actions = offered(tools.all, page.actions).map((a) => [a.label, () => open(a, { [page.arg]: x[page.field] }, page.arg.endsWith("_id") ? title : subject, reload, x), dangerous(a.tool)]);
       return h("div.row", h(dot(state)), h("div.grow", h("div.name", title), details && h("div.sub", details)), state && h("span.sub", capital(state)),
         actions.length ? rowMenu(title, actions) : null);
     });
