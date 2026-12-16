@@ -3,6 +3,7 @@
   {"title": "Use Carrel", "pages": ["use/connect", "use/create-a-machine", "use/change-a-machine", "use/snapshots-and-backups", "use/saved-keys", "use/share-machines", "use/networks", "use/publish-a-web-service", "use/open-a-port", "use/deploy-an-app", "use/environment-sets", "use/services", "use/install-from-an-iso", "use/automate", "use/command-line", "member-guide"]},
   {"title": "Install a site", "pages": ["install/minimal-install"]},
   {"title": "Run a site", "pages": ["operate/change-the-configuration", "operate/carrel-accounts", "operate/identity-provider", "operate/ssh-access", "operate/upgrade", "operate/turn-a-feature-on", "operate/connect-nodes", "operate/install-plugins", "operate/image-import", "operate/install-a-service-host", "operate/back-up-the-control-plane", "operate/service-keys", "operate/telemetry", "operate/themes", "operator-handbook"]},
+  {"title": "Write plugins", "pages": ["plugins/write-a-plugin", "plugins/contract"]},
   {"title": "Reference", "pages": ["reference/config", "reference/site-file", "reference/images-and-sizes", "reference/tools", "reference/tools-core", "reference/tools-machines", "reference/tools-network", "reference/tools-apps", "reference/tools-services", "reference/tools-admin", "reference/http", "reference/errors"]},
-  {"title": "Fix a problem", "pages": ["troubleshooting/network-and-ssh", "troubleshooting/configuration"]}
+  {"title": "Fix a problem", "pages": ["troubleshooting/network-and-ssh", "troubleshooting/configuration", "troubleshooting/plugins"]}
 ]
