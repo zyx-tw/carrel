@@ -43,6 +43,9 @@ verified: v0.69.0, 2026-12-16
 3. Run the rollback.
 4. Write the release and the day in `verified`.
 
+`scripts/test-site/anvil.sh` makes the nested test site. `scripts/test-site/dns.py` gives it a DNS
+provider, for the pages that need names and certificates.
+
 A page whose steps did not run has no `verified`, and the tests refuse it.
 
 ## Generated parts

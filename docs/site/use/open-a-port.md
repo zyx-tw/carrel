@@ -9,8 +9,7 @@ verified: v0.69.0, 2026-12-16
 Use this for anything that is not a website: a database client, a game server, a custom protocol. The
 site gives your port a public number, and passes what arrives there to your machine.
 
-For a website, give the port a name and HTTPS instead. The
-[member guide](../../member-guide.md#everyday-requests) has the request.
+For a website, [give the port a name and HTTPS](publish-a-web-service.md) instead.
 
 ## Before you begin
 

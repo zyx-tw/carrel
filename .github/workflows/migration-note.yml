@@ -1,5 +1,5 @@
 # A release that adds a schema migration cannot be rolled back by binaries
-# alone (operator handbook, Upgrade and rollback). A pull request that appends
+# alone (docs/site/operate/upgrade.md). A pull request that appends
 # to schemaMigrations must say how its rollback works, in a line of its body
 # that starts with "Rollback:" (#767).
 name: migration-note

@@ -257,7 +257,7 @@ the same reason.
 ## Backups
 
 The nightly backup of the control plane keeps the theme file and its logo with the configuration. See
-[Upgrade and rollback](../../operator-handbook.md#upgrade-and-rollback).
+[Upgrade and roll back](upgrade.md#roll-back).
 
 ## Related
 
