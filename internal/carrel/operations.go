@@ -328,8 +328,7 @@ func (o *Operations) cancelPlugin(op D) {
 		}
 		fail("conflict", fmt.Sprintf("Plugin %s did not cancel the operation; it is %s", name, state), D{"plugin_state": state, "recovery": "revise_request"})
 	}
-	code := str(obj(failureResult(err)["error"])["backend_code"])
-	pluginRefusal(code, name, str(plug["node"]))
+	pluginRefusal(err, name, str(plug["node"]))
 	fail("backend_unavailable", fmt.Sprintf("Plugin %s on node %s did not answer the cancel", name, plug["node"]), D{"recovery": "retry_infrastructure"})
 }
 

@@ -318,3 +318,50 @@ func TestAnOldNodeAgentStillStartsTheGuest(t *testing.T) {
 		t.Fatalf("old agent: %s, calls %v", encoded(r), g.seen())
 	}
 }
+
+// A plugin that honours dry_run is asked before the shutdown: a refusal
+// leaves the guest running and reaches the caller with its reason (#1789).
+func TestARefusedOperationDoesNotStopTheGuest(t *testing.T) {
+	p, f, g := withRewindPlugin(t, "running")
+	asked := rewindPlugin()
+	asked[0].Operations[0].DryRun = true
+	reportPlugins(p, asked)
+	m := p.Store.Get("machines", "10100")
+	m["ca_sync"], m["ca_applied"] = "push", []any{"alice"}
+	p.Store.Put("machines", 10100, 1, m)
+	set := func(code, reason string) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.fail, f.reason = code, reason
+	}
+	set("conflict", "the machine has 1 snapshots; delete them first")
+	r := member(p, "disks_rewind", D{"machine": "web", "wait_seconds": 10})
+	e := failure(r)
+	if e["code"] != "conflict" || e["recovery"] != "revise_request" ||
+		e["message"] != "Plugin disks refused the operation in its current state: the machine has 1 snapshots; delete them first" {
+		t.Fatalf("refused: %s", encoded(r))
+	}
+	if want := []string{"status", "plugin:running", "firewall"}; !equal(g.seen(), want) {
+		t.Fatalf("calls %v, want %v", g.seen(), want)
+	}
+	if m := p.Store.Get("machines", "10100"); m["state"] != "ready" || m["plugin_fence"] != nil || !equal(m["ca_applied"], []any{"alice"}) {
+		t.Fatalf("the machine changed: %s", encoded(m))
+	}
+
+	// A plugin that does not answer keeps the guest running too.
+	set("plugin_unavailable", "")
+	r = member(p, "disks_rewind", D{"machine": "web", "wait_seconds": 10})
+	if e := failure(r); e["code"] != "backend_unavailable" || e["machine_left_stopped"] != nil || contains(g.seen(), "shutdown") {
+		t.Fatalf("unreachable: %s, calls %v", encoded(r), g.seen())
+	}
+
+	// A retry of it runs once the plugin accepts.
+	set("", "")
+	id := str(obj(r["operation"])["id"])
+	p.Operations.Retry(p.Store.TenantN(1), id, person("alice", false))
+	awaitState(t, p, id, "succeeded")
+	calls := g.seen()
+	if want := []string{"plugin:running", "shutdown", "plugin:stopped", "firewall", "start", "principals"}; !equal(calls[len(calls)-len(want):], want) {
+		t.Fatalf("calls %v, want the last to be %v", calls, want)
+	}
+}

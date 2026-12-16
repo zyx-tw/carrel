@@ -88,7 +88,7 @@ shows:
 | --- | --- |
 | `confirm must equal snapshot name` | Repeat the name of the snapshot, not of the machine |
 | `does not match pattern` for `name` | Use 2 to 32 lower-case letters, digits and dashes, and start with a letter |
-| `Plugin backup refused the operation in its current state` | The machine has a snapshot, its size changed since the backup, or no backup has that time. Put that right and ask again |
+| `Plugin backup refused the operation in its current state` | Read the cause after the colon: the machine has a snapshot, it changed since the backup, or no backup has that time. Put that right and ask again. The machine was not restarted |
 | `Delete the machine's schedule daily first` | Turn backups off before you delete or freeze the machine |
 
 ## Limits

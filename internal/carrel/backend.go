@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os/exec"
+	"strings"
 	"sync"
 	"time"
 
@@ -70,7 +71,13 @@ func adapterReply(parent, ctx context.Context, request D, target string, started
 			code = str(result["error_code"])
 		}
 		details := D{"code": "backend_unavailable", "message": "Infrastructure action failed; use the operation ID for operator diagnostics", "component": "node_adapter", "backend_code": code, "action": fallback(request, "action", request["op"]), "operation": ctx.Value(operationLogKey{}), "request_id": request["request_id"], "recovery": "retry_infrastructure"}
-		// The adapter's own error text stays in the operator log.
+		// The adapter's own error text stays in the operator log, but for a
+		// plugin's refusal, which is written for the caller (#1789).
+		if request["op"] == "plugin" && (code == "invalid" || code == "conflict") {
+			if reason := strings.TrimPrefix(str(result["error"]), "plugin "+str(request["plugin"])+": "); reason != "" {
+				details["reason"] = reason
+			}
+		}
 		slog.Log(parent, levelUnlessStopping(parent, slog.LevelError), "adapter_failed", "event", "adapter_failed", "component", target, "backend_code", code, "detail", truncate(str(result["error"]), 400), "action", details["action"], "operation", details["operation"], "request_id", details["request_id"], "seconds", time.Since(started).Seconds(), "error_id", errorID(parent))
 		return nil, Failure{D{"ok": false, "error": details}}
 	}

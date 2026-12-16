@@ -48,8 +48,17 @@ func TestPluginErrorCodesReachTheCaller(t *testing.T) {
 		must(os.WriteFile(filepath.Join(dir, "ssh"), []byte("#!/bin/sh\nprintf '%s' '{\"ok\":false,\"error_code\":\""+code+"\",\"error\":\"x\"}'\nexit 1\n"), 0700))
 		t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
 		_, err := (&SSHBackend{Config: "unused"}).Call(context.Background(), D{"op": "plugin", "plugin": "snapshot"}, "carrel-node")
-		if detail := obj(failureResult(err)["error"]); detail["backend_code"] != code {
+		detail := obj(failureResult(err)["error"])
+		if detail["backend_code"] != code {
 			t.Fatalf("%s: %v", code, detail)
+		}
+		// Only a refusal carries the plugin's own text (#1789).
+		want := any(nil)
+		if code == "invalid" || code == "conflict" {
+			want = "x"
+		}
+		if detail["reason"] != want {
+			t.Fatalf("%s: reason %v, want %v", code, detail["reason"], want)
 		}
 	}
 }
