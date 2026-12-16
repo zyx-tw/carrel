@@ -2415,6 +2415,8 @@ sign-in. A member sees the parts; an admin also sees what a failed check saw, su
 does not answer. `status_get` gives an agent the same.
 
 - Carrel checks once a minute. The second failed check in a row counts.
+- DNS shows once a public resolver has found the site's name. A site only the lab's network reaches
+  has no DNS row.
 - Minutes the control plane did not run count as down. Days before the first check stay empty.
 - A plugin is degraded for 15 minutes after a call failed by the site's fault, and down when no
   node reports it. After 7 days it counts as removed and leaves the page.

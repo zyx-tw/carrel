@@ -11,7 +11,7 @@ import (
 
 func fakeProbe() healthProbe {
 	return healthProbe{
-		get:  func(context.Context, string) (int, error) { return 200, nil },
+		get:  func(context.Context, string, string) (int, error) { return 200, nil },
 		dial: func(context.Context, string) error { return nil },
 		look: func(context.Context, string) ([]string, error) { return []string{"192.0.2.1"}, nil },
 	}
@@ -50,7 +50,7 @@ func TestOneFailedCheckIsABlipAndTwoAreDown(t *testing.T) {
 	if h := partOf(t, p, at, "entry"); h.State != healthOK || h.Uptime != 1 || len(h.Days) != healthDays || h.Days[0].State != "" {
 		t.Fatalf("%+v", h)
 	}
-	probe.get = func(_ context.Context, url string) (int, error) {
+	probe.get = func(_ context.Context, url, _ string) (int, error) {
 		if strings.HasSuffix(url, "/healthz") {
 			return 0, errors.New("connection refused")
 		}
@@ -179,5 +179,42 @@ func TestAPluginNoNodeReportsIsDownUntilItIsTakenAsRemoved(t *testing.T) {
 	p.CheckHealth(context.Background(), fakeProbe(), at, start)
 	if p.Store.SiteGet(healthKind, healthID(site, "plugin:hpc")) != nil {
 		t.Fatal("a removed plugin stays on the page")
+	}
+}
+
+func TestANamePublicDNSNeverKnewIsNotBroken(t *testing.T) {
+	p, b := fixture(t)
+	b.call = func(D, string) (any, error) { return baseInventory(), nil }
+	probe := fakeProbe()
+	gone := func(context.Context, string) ([]string, error) { return nil, errors.New("no such host") }
+	found := probe.look
+	probe.look = gone
+	at := time.Now()
+	site := p.home().Name
+	p.CheckHealth(context.Background(), probe, at, at)
+	if h := p.Store.SiteGet(healthKind, healthID(site, "dns")); h != nil {
+		t.Fatalf("a name that is not public counts: %v", h)
+	}
+	probe.look = found
+	p.CheckHealth(context.Background(), probe, at, at)
+	probe.look = gone
+	for range 2 {
+		at = at.Add(time.Minute)
+		p.CheckHealth(context.Background(), probe, at, at)
+	}
+	if h := partOf(t, p, at, "dns"); h.State != healthDown {
+		t.Fatalf("a name that went away: %+v", h)
+	}
+}
+
+func TestTheFirstCheckOfAPartCanBeABlipToo(t *testing.T) {
+	p, b := fixture(t)
+	b.call = func(D, string) (any, error) { return baseInventory(), nil }
+	probe := fakeProbe()
+	probe.get = func(context.Context, string, string) (int, error) { return 502, nil }
+	at := time.Now()
+	p.CheckHealth(context.Background(), probe, at, at)
+	if h := partOf(t, p, at, "entry"); h.State != healthOK {
+		t.Fatalf("%+v", h)
 	}
 }

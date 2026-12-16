@@ -2,6 +2,8 @@ package carrel
 
 import (
 	"context"
+	"crypto/x509"
+	"errors"
 	"net"
 	"net/http"
 	"sort"
@@ -45,20 +47,28 @@ type finding struct{ site, part, state, detail string }
 
 // healthProbe are the checks that leave the control plane; tests set fakes.
 type healthProbe struct {
-	get  func(ctx context.Context, url string) (int, error)
+	// get asks for a URL, at the address when one is given and not where DNS
+	// says: what DNS answers is a check of its own.
+	get  func(ctx context.Context, url, address string) (int, error)
 	dial func(ctx context.Context, address string) error
 	look func(ctx context.Context, host string) ([]string, error)
 }
 
 func netProbe() healthProbe {
-	client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: noRedirect}
 	// A public resolver: what a member's computer finds, not what the lab's
 	// own one answers.
 	resolver := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, network, "1.1.1.1:53")
 	}}
 	return healthProbe{
-		get: func(ctx context.Context, url string) (int, error) {
+		get: func(ctx context.Context, url, address string) (int, error) {
+			transport := &http.Transport{Proxy: http.ProxyFromEnvironment, DisableKeepAlives: true}
+			if address != "" {
+				transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+					return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, network, net.JoinHostPort(address, "443"))
+				}
+			}
+			client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: noRedirect, Transport: transport}
 			req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 			if err != nil {
 				return 0, err
@@ -125,12 +135,17 @@ func (p *Platform) CheckHealth(ctx context.Context, probe healthProbe, at, start
 	}
 	if p.Config.Issuer != "" {
 		run(home, "signin", func() (string, string) {
-			return answers(probe.get(ctx, strings.TrimRight(p.Config.Issuer, "/")+"/.well-known/openid-configuration"))
+			return answers(probe.get(ctx, strings.TrimRight(p.Config.Issuer, "/")+"/.well-known/openid-configuration", ""))
 		})
 	}
 	if host := p.Config.OriginHost(); host != "" {
 		run(home, "dns", func() (string, string) {
 			addresses, err := probe.look(ctx, host)
+			if err != nil && p.Store.SiteGet(healthKind, healthID(home, "dns")) == nil {
+				// Public DNS never knew the name, as on a site that only the
+				// lab's own network reaches: nothing broke.
+				return "", ""
+			}
 			if err != nil {
 				return healthDown, shortError(err)
 			}
@@ -148,7 +163,14 @@ func (p *Platform) CheckHealth(ctx context.Context, probe healthProbe, at, start
 		case s.NoGateway:
 		case s.Name == home && p.Config.OriginHost() != "":
 			run(s.Name, "entry", func() (string, string) {
-				return answers(probe.get(ctx, strings.TrimRight(p.Config.Origin, "/")+"/healthz"))
+				status, err := probe.get(ctx, strings.TrimRight(p.Config.Origin, "/")+"/healthz", s.PublicAddress)
+				var unknown x509.UnknownAuthorityError
+				if errors.As(err, &unknown) {
+					// The entry answered with a certificate of the lab's own
+					// CA, which members trust and this host may not.
+					return healthOK, ""
+				}
+				return answers(status, err)
 			})
 		case s.PublicAddress != "":
 			run(s.Name, "entry", func() (string, string) {
@@ -263,7 +285,7 @@ func (p *Platform) recordHealth(found []finding, at time.Time) {
 		id := healthID(f.site, f.part)
 		h := p.Store.SiteGet(healthKind, id)
 		if h == nil {
-			h = D{"site": f.site, "part": f.part, "state": f.state, "since": t, "days": D{}}
+			h = D{"site": f.site, "part": f.part, "state": healthOK, "since": t, "days": D{}}
 		}
 		days := obj(h["days"])
 		// The control plane cannot check itself while it does not run: the
