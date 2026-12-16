@@ -168,7 +168,7 @@ var configGroups = []configGroup{
 	{"Integrations", []configKey{
 		{"telemetry_url", "An OTLP/HTTP collector for logs, metrics and traces. Left out, nothing leaves the control plane.", ""},
 		{"telemetry_token_file", "A file with a bearer token for the collector. `telemetry_url` must then be https.", ""},
-		{"netbox", "The NetBox sync, an object. It is off until it has `\"enabled\": true`. See [NetBox sync](../../operator-handbook.md#netbox-sync).", ""},
+		{"netbox", "The NetBox sync, an object. It is off until it has `\"enabled\": true`. See [NetBox sync](../operate/netbox.md).", ""},
 		{"report_to", "The main site this site reports its health to: an https origin, or `off`. Left out, it is the main site when `issuer` is the main site's own.", "v0.56.0"},
 		{"report_claim", "The claim code from the main site that names the organization in those reports.", "v0.64.0"},
 		{"orgs", "On a main site, an empty object turns on the register of organizations.", "v0.49.0"},

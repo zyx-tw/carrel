@@ -47,5 +47,10 @@
   "operator-handbook#the-hpc-plugin": "operate/install-plugins#other-plugins",
   "operator-handbook#the-freeze-plugin": "operate/install-plugins",
   "operator-handbook#what-a-freeze-does-with-the-backup-storage": "operate/install-plugins#before-you-begin",
-  "operator-handbook#rolling-back-to-a-release-before-the-freeze-plugin": "operate/upgrade#roll-back"
+  "operator-handbook#rolling-back-to-a-release-before-the-freeze-plugin": "operate/upgrade#roll-back",
+  "operator-handbook#serve-tenants-from-a-public-suffix-base-domain": "operate/public-suffix",
+  "operator-handbook#import-sources": "operate/import-machines",
+  "operator-handbook#roll-back-an-imported-machine": "operate/import-machines#roll-back",
+  "operator-handbook#netbox-sync": "operate/netbox",
+  "operator-handbook#database-machines": "use/databases"
 }
