@@ -45,7 +45,7 @@ func jumpAccessCall(p *Platform, body D, token, source string) (code int, text s
 
 func TestJumpAccessAnswersOnlyForTheOfferedKey(t *testing.T) {
 	p, _ := jumpAccessFixture(t)
-	alice, bob := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAlice", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBobBobBobBobBobBobBobBobBobBobBobBobBob"
+	alice, bob := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAliceAAA", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBobBobBobBobBobBobBobBobBobBobBobBobBobAAAA"
 	web := seedMachine(p, "web", 10100)
 	web["ssh_keys"] = []any{alice}
 	p.Store.Put("machines", 10100, 1, web)
@@ -64,7 +64,7 @@ func TestJumpAccessAnswersOnlyForTheOfferedKey(t *testing.T) {
 		t.Fatal(text)
 	}
 	// An unknown key gets nothing.
-	if code, text = ask("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIUnknownUnknownUnknownUnknownUnknownUnknown"); code != 200 || text != "" {
+	if code, text = ask("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAUnknownUnknownUnknownUnknownUnknownUnknown"); code != 200 || text != "" {
 		t.Fatal(code, text)
 	}
 	// A revoked grant is gone on the very next call.
@@ -166,7 +166,7 @@ func TestARemovedSavedKeyOpensNothingAtTheNextLogin(t *testing.T) {
 	p, _ := jumpAccessFixture(t)
 	app := NewApp(p, nil)
 	alice := groupMember("alice")
-	const body = "AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAlic"
+	const body = "AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAlicAAAA"
 	r := app.Call(context.Background(), "ssh_key_create", D{"tenant": "shared", "key": "ssh-ed25519 " + body}, alice)
 	assertOK(t, r)
 	n := integer(p.Store.Tenant("winlab-projects/shared")["n"])

@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-const accessKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAlic"
+const accessKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAlicAAAA"
 
 func accessCall(p *Platform, vmid int, token, source string) (D, any) {
 	var out D

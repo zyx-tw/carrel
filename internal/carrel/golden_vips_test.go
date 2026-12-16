@@ -8,7 +8,7 @@ func TestGoldenVIPs(t *testing.T) { runGolden(t, "vips.txt", vipScenario, false)
 
 func vipScenario(g *goldenRun) {
 	alice, bob := person("alice", false), person("bob", false)
-	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGold golden"
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGoldAAA golden"
 	call := g.call
 	call("s", "ssh_key_create", D{"key": key}, alice)
 	call("s", "machine_create", D{"name": "cp1"}, alice)

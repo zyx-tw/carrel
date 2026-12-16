@@ -65,7 +65,7 @@ func TestSuccessfulDomainAddSuggestsAppLink(t *testing.T) {
 func TestInlineKeySuggestsSavingIt(t *testing.T) {
 	p, _ := fixture(t)
 	e := p.execution(context.Background())
-	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAlice"
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAliceAAA"
 	done := D{"ok": true, "operation": D{"tool": "machine_create", "state": "succeeded"}}
 	e.addSuggestions("machine_create", D{"ssh_keys": []any{key + " laptop"}}, 1, done)
 	if s := dicts(done["suggestions"]); len(s) != 1 || s[0]["tool"] != "ssh_key_create" {

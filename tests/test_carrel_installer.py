@@ -53,12 +53,21 @@ LSBLK = {
 }
 
 
+ROOT_KEY = "AAAAC3NzaC1lZDI1NTE5AAAAIDfi0jmLoWN6gbNVlwexNr2qYZo5rUmEXa1EXQZFX79x"
+
+
 def test_an_agent_config_names_its_disk_and_a_way_in():
     assert installer.check_agent(GOOD) == []
     assert (
-        installer.check_agent({**GOOD, "root_password_hash": None, "root_ssh_keys": ["ssh-ed25519 AAAA x"]})
+        installer.check_agent(
+            {**GOOD, "root_password_hash": None, "root_ssh_keys": [f"ssh-ed25519 {ROOT_KEY} x"]}
+        )
         == []
     )
+    # A key cut short, or of another type than it says, would lock root out (#1770).
+    for bad in (f"ssh-ed25519 {ROOT_KEY[:-12]} x", f"ssh-rsa {ROOT_KEY}", "ssh-ed25519"):
+        problems = installer.check_agent({**GOOD, "root_ssh_keys": [bad]})
+        assert any("not a whole public key" in p for p in problems), bad
     assert any("disk_serial" in p for p in installer.check_agent({"root_password_hash": "$6$a$b"}))
     assert any("disk_serial" in p for p in installer.check_agent({**GOOD, "disk_serial": " "}))
     assert any("nobody signs in" in p for p in installer.check_agent({"disk_serial": "X"}))

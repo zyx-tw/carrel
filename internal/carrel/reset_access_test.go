@@ -38,7 +38,7 @@ func TestResetAccessStoresTheNewFilesAndRestartsARunningVM(t *testing.T) {
 	resetNode(b, "running", &actions)
 	seedMachine(p, "web", 10100)
 	e := p.execution(context.Background())
-	key := "ssh-ed25519 AAAAnew owner@laptop"
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAnewAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA owner@laptop"
 	r := e.ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{key}}, D{"sub": "alice"}, p.Store.TenantN(1))
 	if r["restart"] != true || r["host_keys"] != "kept" {
 		t.Fatal(r)
@@ -79,7 +79,7 @@ func TestResetAccessStoresTheNewMetaOfAPinnedVM(t *testing.T) {
 		return D{}, nil
 	}
 	e := p.execution(context.Background())
-	e.ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAnew owner@laptop"}}, D{"sub": "alice"}, p.Store.TenantN(1))
+	e.ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAnewAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA owner@laptop"}}, D{"sub": "alice"}, p.Store.TenantN(1))
 	if got := e.cloudInitFiles(p.Store.Get("machines", "10100")); got["meta"] != "instance-id: carrel-new\n" {
 		t.Fatal("the record must hold the new meta with the keys", got)
 	}
@@ -90,7 +90,7 @@ func TestResetAccessOnAStoppedVMDoesNotStartIt(t *testing.T) {
 	var actions []D
 	resetNode(b, "stopped", &actions)
 	seedMachine(p, "web", 10100)
-	r := p.execution(context.Background()).ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAnew"}}, D{}, p.Store.TenantN(1))
+	r := p.execution(context.Background()).ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAnewAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}, D{}, p.Store.TenantN(1))
 	if r["restart"] != false || len(actions) != 1 {
 		t.Fatal("a stopped VM takes the keys at its next start", actions)
 	}
@@ -101,7 +101,7 @@ func TestResetAccessDryRunChangesNothing(t *testing.T) {
 	var actions []D
 	resetNode(b, "running", &actions)
 	seedMachine(p, "web", 10100)
-	r := p.execution(context.Background()).ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAnew"}, "dry_run": true}, D{}, p.Store.TenantN(1))
+	r := p.execution(context.Background()).ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAnewAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}, "dry_run": true}, D{}, p.Store.TenantN(1))
 	if r["dry_run"] != true || r["restart"] != true || len(actions) != 0 {
 		t.Fatal(r, actions)
 	}
@@ -119,7 +119,7 @@ func TestResetAccessRefusals(t *testing.T) {
 	iso["guest_management"] = 0
 	p.Store.Put("machines", 10102, 1, iso)
 	e := p.execution(context.Background())
-	key := []any{"ssh-ed25519 AAAAnew"}
+	key := []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAnewAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}
 	for name, a := range map[string]D{
 		"wrong confirm": {"machine": "web", "confirm": "box", "ssh_keys": key},
 		"a CT":          {"machine": "box", "confirm": "box", "ssh_keys": key},
@@ -151,7 +151,7 @@ func TestResetAccessNeverForcesAMachineOff(t *testing.T) {
 	seedMachine(p, "web", 10100)
 	e := p.execution(context.Background())
 	if attempt(func() {
-		e.ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAnew"}}, D{}, p.Store.TenantN(1))
+		e.ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAnewAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}, D{}, p.Store.TenantN(1))
 	}) == nil {
 		t.Fatal("a failed shutdown must fail the reset")
 	}
@@ -183,7 +183,7 @@ func TestResetAccessReadsTheFilesWhenTheNodeReplaysItsAnswer(t *testing.T) {
 		return next(r, target)
 	}
 	seedMachine(p, "web", 10100)
-	p.execution(context.Background()).ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAnew"}}, D{}, p.Store.TenantN(1))
+	p.execution(context.Background()).ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAnewAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}, D{}, p.Store.TenantN(1))
 	if reads != 1 || p.execution(context.Background()).cloudInitFiles(p.Store.Get("machines", "10100"))["user"] != "#cloud-config\n# carrel reset x\n{}" {
 		t.Fatal("the record must hold what the node has", reads)
 	}
@@ -196,18 +196,18 @@ func TestResetAccessBoundsAndDeduplicatesTheMachinesKeys(t *testing.T) {
 	m := seedMachine(p, "web", 10100)
 	full := []any{}
 	for i := 0; i < maxMachineKeys; i++ {
-		full = append(full, "ssh-ed25519 AAAA"+string(rune('a'+i%26))+string(rune('a'+i/26))+" n")
+		full = append(full, "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA"+string(rune('a'+i%26))+string(rune('a'+i/26))+strings.Repeat("A", 40)+" n")
 	}
 	m["ssh_keys"] = full
 	p.Store.Put("machines", 10100, 1, m)
 	e := p.execution(context.Background())
 	// The same key under another comment is not a new key.
-	e.ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAaa other"}}, D{}, p.Store.TenantN(1))
+	e.ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAaaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA other"}}, D{}, p.Store.TenantN(1))
 	if len(arr(p.Store.Get("machines", "10100")["ssh_keys"])) != maxMachineKeys {
 		t.Fatal("a known key was added twice")
 	}
 	if attempt(func() {
-		e.ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAzzz"}}, D{}, p.Store.TenantN(1))
+		e.ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAzzzAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}, D{}, p.Store.TenantN(1))
 	}) == nil {
 		t.Fatal("accepted a 51st key")
 	}
@@ -229,12 +229,12 @@ func TestResetAccessInAnOperationKeepsItsKeysAndResumesTheRestart(t *testing.T) 
 	seedMachine(p, "web", 10100)
 	e := p.execution(context.Background())
 	e.Op = D{"id": "op-reset-1", "tenant_n": 1, "tool": "machine_access_reset"}
-	a := D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAnew"}}
+	a := D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAnewAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}
 	if attempt(func() { e.ResetAccess(a, D{}, p.Store.TenantN(1)) }) == nil {
 		t.Fatal("the failed start must fail the attempt")
 	}
 	first := str(actions[0]["reset_id"])
-	if !equal(actions[0]["ssh_keys"], []any{"ssh-ed25519 AAAAnew"}) || first == "" {
+	if !equal(actions[0]["ssh_keys"], []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAnewAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}) || first == "" {
 		t.Fatal("the first attempt sends its keys and an ID", actions[0])
 	}
 	// The retry finds the VM shut down and still starts it, with the same ID.
@@ -254,7 +254,7 @@ func TestResetAccessLogsANoticeForTheAlerts(t *testing.T) {
 	var actions []D
 	resetNode(b, "stopped", &actions)
 	seedMachine(p, "web", 10100)
-	p.execution(context.Background()).ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAnew"}}, D{"username": "alice"}, p.Store.TenantN(1))
+	p.execution(context.Background()).ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAnewAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}, D{"username": "alice"}, p.Store.TenantN(1))
 	out := buf.String()
 	if !strings.Contains(out, "level=WARN") || !strings.Contains(out, "machine_access_reset") || !strings.Contains(out, "machine=web") || !strings.Contains(out, "actor=alice") {
 		t.Fatal("a reset must leave the WARN notice", out)
@@ -284,7 +284,7 @@ func TestResetAccessRetryResumesAfterTheTenantDeletesItsLastSavedKey(t *testing.
 	e := p.execution(context.Background())
 	e.Op = D{"id": "op-reset-2", "tenant_n": 1, "tool": "machine_access_reset"}
 	a := D{"machine": "web", "confirm": "web"}
-	p.Store.Put("keys", "k1", 1, D{"id": "k1", "key": "ssh-ed25519 AAAAsaved"})
+	p.Store.Put("keys", "k1", 1, D{"id": "k1", "key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAsavedAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"})
 	if attempt(func() { e.ResetAccess(a, D{}, p.Store.TenantN(1)) }) == nil {
 		t.Fatal("the failed start must fail the attempt")
 	}
@@ -292,7 +292,7 @@ func TestResetAccessRetryResumesAfterTheTenantDeletesItsLastSavedKey(t *testing.
 	p.Store.Exec("DELETE FROM objects WHERE kind='keys'")
 	startFails, actions = false, nil
 	r := e.ResetAccess(a, D{}, p.Store.TenantN(1))
-	if r["restart"] != true || actions[0]["reset_id"] == "" || !equal(actions[0]["ssh_keys"], []any{"ssh-ed25519 AAAAsaved"}) {
+	if r["restart"] != true || actions[0]["reset_id"] == "" || !equal(actions[0]["ssh_keys"], []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAsavedAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}) {
 		t.Fatal("the retry must resume with the saved keys", r, actions)
 	}
 }
@@ -304,13 +304,13 @@ func TestResetAccessRetryResumesWithMoreThan20SavedKeys(t *testing.T) {
 	seedMachine(p, "web", 10100)
 	e := p.execution(context.Background())
 	e.Op = D{"id": "op-reset-3", "tenant_n": 1, "tool": "machine_access_reset",
-		"reset": D{"id": "r1", "keys": []any{"ssh-ed25519 AAAAone"}, "restart": false}}
+		"reset": D{"id": "r1", "keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAoneAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}, "restart": false}}
 	for i := 0; i < 21; i++ {
 		id := "k" + string(rune('a'+i))
-		p.Store.Put("keys", id, 1, D{"id": id, "key": "ssh-ed25519 AAAA" + id})
+		p.Store.Put("keys", id, 1, D{"id": id, "key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA" + id + strings.Repeat("A", 40)})
 	}
 	e.ResetAccess(D{"machine": "web", "confirm": "web"}, D{}, p.Store.TenantN(1))
-	if len(actions) != 1 || actions[0]["reset_id"] != "r1" || !equal(actions[0]["ssh_keys"], []any{"ssh-ed25519 AAAAone"}) {
+	if len(actions) != 1 || actions[0]["reset_id"] != "r1" || !equal(actions[0]["ssh_keys"], []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAoneAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}) {
 		t.Fatal(actions)
 	}
 }
@@ -321,17 +321,17 @@ func TestResetAccessTwiceOnAStoppedVMSendsBothKeys(t *testing.T) {
 	resetNode(b, "stopped", &actions)
 	seedMachine(p, "web", 10100)
 	e := p.execution(context.Background())
-	e.ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAa"}}, D{}, p.Store.TenantN(1))
-	e.ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAb"}}, D{}, p.Store.TenantN(1))
-	if !equal(actions[1]["ssh_keys"], []any{"ssh-ed25519 AAAAb", "ssh-ed25519 AAAAa"}) {
+	e.ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}, D{}, p.Store.TenantN(1))
+	e.ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAbAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}, D{}, p.Store.TenantN(1))
+	if !equal(actions[1]["ssh_keys"], []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAbAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}) {
 		t.Fatal("key A must still reach the guest", actions[1]["ssh_keys"])
 	}
 	// A boot consumes the reset: the next one carries only its own key.
 	e.PowerMachine(e.Machine(p.Store.TenantN(1), "web"), D{"action": "start"}, p.Store.TenantN(1))
 	e.PowerMachine(e.Machine(p.Store.TenantN(1), "web"), D{"action": "shutdown"}, p.Store.TenantN(1))
 	actions = nil
-	e.ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAc"}}, D{}, p.Store.TenantN(1))
-	if !equal(actions[0]["ssh_keys"], []any{"ssh-ed25519 AAAAc"}) {
+	e.ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}, D{}, p.Store.TenantN(1))
+	if !equal(actions[0]["ssh_keys"], []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}) {
 		t.Fatal(actions[0]["ssh_keys"])
 	}
 }
@@ -347,7 +347,7 @@ func TestResetAccessOnAStoppedVMNotReadyDoesNotWaitForTheGuest(t *testing.T) {
 			m["state"] = state
 			p.Store.Put("machines", 10100, 1, m)
 			runQueue(p)
-			r := p.Execute(context.Background(), "machine_access_reset", D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAnew"}, "wait_seconds": 0}, person("alice", false))
+			r := p.Execute(context.Background(), "machine_access_reset", D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAnewAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}, "wait_seconds": 0}, person("alice", false))
 			op := awaitState(t, p, str(obj(r["operation"])["id"]), "succeeded")
 			if obj(op["error"])["code"] == "guest_not_ready" || b.count("action") != 1 {
 				t.Fatal("no wait and no start for a stopped VM", op, actions)
@@ -359,7 +359,7 @@ func TestResetAccessOnAStoppedVMNotReadyDoesNotWaitForTheGuest(t *testing.T) {
 const resetTestCA = "ssh-ed25519 AAAAca lab-ca"
 
 func resetCAArgs() D {
-	return D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAnew"}}
+	return D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAnewAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}
 }
 
 func TestResetAccessInstallsTheCAOnAPreCAVM(t *testing.T) {
@@ -476,7 +476,7 @@ func TestResetAccessTwiceOnAStoppedPreCAVMResendsTheCA(t *testing.T) {
 	e.ResetAccess(resetCAArgs(), D{"username": "alice"}, p.Store.TenantN(1))
 	// Another caller, and the CA config gone: the recorded values still go.
 	p.Config.SSHUserCA = ""
-	e.ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAb"}}, D{"username": "bob"}, p.Store.TenantN(1))
+	e.ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAbAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}, D{"username": "bob"}, p.Store.TenantN(1))
 	a := actions[1]
 	if a["ssh_user_ca"] != resetTestCA || a["readiness_token"] != "test-token" || a["ca_principal"] != "alice" {
 		t.Fatal("the second reset must carry the CA", a)
@@ -491,7 +491,7 @@ func TestResetAccessTwiceOnAStoppedPreCAVMResendsTheCA(t *testing.T) {
 		t.Fatal(m)
 	}
 	actions = nil
-	e.ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAc"}}, D{"username": "alice"}, p.Store.TenantN(1))
+	e.ResetAccess(D{"machine": "web", "confirm": "web", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}, D{"username": "alice"}, p.Store.TenantN(1))
 	if actions[0]["ssh_user_ca"] != nil {
 		t.Fatal(actions[0])
 	}

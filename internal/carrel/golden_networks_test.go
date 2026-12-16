@@ -9,7 +9,7 @@ func TestGoldenNetworks(t *testing.T) { runGolden(t, "networks.txt", networkScen
 
 func networkScenario(g *goldenRun) {
 	alice := person("alice", false)
-	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGold golden"
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGoldAAA golden"
 	call := g.call
 	call("s", "ssh_key_create", D{"key": key}, alice)
 	call("s", "machine_create", D{"name": "web"}, alice)

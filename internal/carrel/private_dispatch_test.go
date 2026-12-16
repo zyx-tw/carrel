@@ -46,7 +46,7 @@ func TestAMachineOnAPrivateSiteThroughTheAPI(t *testing.T) {
 	runQueue(p)
 	app := NewApp(p, nil)
 	who := person("alice", false)
-	assertOK(t, app.Call(ctx, "ssh_key_create", D{"key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGold golden"}, who))
+	assertOK(t, app.Call(ctx, "ssh_key_create", D{"key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGoldAAA golden"}, who))
 	r := app.Call(ctx, "machine_create", D{"name": "home", "site": st.Name}, who)
 	assertOK(t, r)
 	// The fake guest never reports its initialization, so the create ends

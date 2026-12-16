@@ -22,7 +22,7 @@ func TestEveryToolHasAnHTTPRoute(t *testing.T) {
 	p, _ := fixture(t)
 	runQueue(p)
 	app := NewApp(p, testVerifier{who: person("alice", false)})
-	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHttpHttpHttpHttpHttpHttpHttpHttpHttpHttpH http"
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHttpHttpHttpHttpHttpHttpHttpHttpHttpHttpHAA http"
 	if code, out := toolCall(t, app, "ssh_key_create", `{"key":"`+key+`"}`); code != 200 || out["ok"] != true {
 		t.Fatalf("ssh_key_create: %d %s", code, encoded(out))
 	}

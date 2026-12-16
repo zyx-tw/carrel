@@ -130,7 +130,7 @@ func TestScopeApplicationWarmup(t *testing.T) {
 				return true
 			}
 			runQueue(p)
-			r := p.Execute(context.Background(), "deployment_apply", D{"machines": []D{{"name": "warming", "ssh_keys": []any{"ssh-ed25519 AAAA test"}}}}, person("alice", false))
+			r := p.Execute(context.Background(), "deployment_apply", D{"machines": []D{{"name": "warming", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}}}}, person("alice", false))
 			op := obj(r["operation"])
 			if healthy {
 				if op["state"] != "succeeded" || len(p.Store.Objects("machines")) != 1 {

@@ -47,7 +47,7 @@ func TestGoldenSpecialDomains(t *testing.T) {
 
 func specialDomainScenario(g *goldenRun, dns *statefulDNS) {
 	alice, bob, admin := person("alice", false), person("bob", false), person("root", true)
-	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGold golden"
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGoldAAA golden"
 	bg := context.Background()
 	flush := func(step string) {
 		dns.mu.Lock()

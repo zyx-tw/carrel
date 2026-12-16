@@ -87,7 +87,7 @@ func TestConcurrentCreatesCountPendingReservations(t *testing.T) {
 	obj(obj(b.inventory["status"])["cpuinfo"])["cpus"] = 1
 	runQueue(p)
 	who := person("alice", false)
-	args := D{"name": "one", "cpu": 3, "wait_seconds": 0, "ssh_keys": []any{"ssh-ed25519 AAAA test"}}
+	args := D{"name": "one", "cpu": 3, "wait_seconds": 0, "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}}
 	one := p.Execute(context.Background(), "machine_create", args, who)
 	assertOK(t, one)
 	awaitState(t, p, str(obj(one["operation"])["id"]), "waiting_for_guest")
@@ -113,7 +113,7 @@ func TestDeploymentFailureCleansOnlyNewResources(t *testing.T) {
 		return D{}, nil
 	}
 	runQueue(p)
-	r := p.Execute(context.Background(), "deployment_apply", D{"machines": []D{{"name": "failed", "ssh_keys": []any{"ssh-ed25519 AAAA test"}}}, "wait_seconds": 0}, person("alice", false))
+	r := p.Execute(context.Background(), "deployment_apply", D{"machines": []D{{"name": "failed", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}}}, "wait_seconds": 0}, person("alice", false))
 	assertOK(t, r)
 	awaitState(t, p, str(obj(r["operation"])["id"]), "rolled_back")
 	if len(p.Store.Objects("machines")) != 1 || !equal(p.Store.Get("machines", "10100"), original) {

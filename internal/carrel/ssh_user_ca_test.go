@@ -16,7 +16,7 @@ func TestANewMachineTrustsTheLabCAForItsCreator(t *testing.T) {
 	spec := func(a D) D {
 		return e.MachineSpec(tenant, e.withCAPrincipal("machine_create", e.withPortalKeys("machine_create", a, alice), alice), false)
 	}
-	key := []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIInlineKeyInTheRequest"}
+	key := []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIInlineKeyInTheRequestAAAAAAAAAAAAAAAAAAAAAA"}
 
 	// No CA configured: the machine is unchanged.
 	if m := spec(D{"name": "box", "ssh_keys": key}); m["ssh_user_ca"] != nil || m["ca_principals"] != nil {

@@ -23,13 +23,13 @@ func seedDatabase(p *Platform, name string, vmid int) D {
 func TestADatabaseBranchCopiesItsParent(t *testing.T) {
 	p, _ := fixture(t)
 	parent := seedDatabase(p, "db", 10101)
-	r := member(p, "machine_create", D{"name": "db-preview", "database": D{"branch_of": "db"}, "ssh_keys": []any{"ssh-ed25519 AAAA test"}, "dry_run": true})
+	r := member(p, "machine_create", D{"name": "db-preview", "database": D{"branch_of": "db"}, "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}, "dry_run": true})
 	planned := obj(r["machine"])
 	if r["ok"] != true || r["site"] != p.siteOf(parent).Name || obj(planned["database"])["name"] != "shop" || obj(planned["database"])["branch_of"] != "db" || integer(planned["disk_gb"]) != 40 {
 		t.Fatalf("plan: %s", encoded(r))
 	}
 	// The record the node agent gets carries the parent, by VMID and marker.
-	m := p.execution(context.Background()).MachineSpec(p.Store.TenantN(1), D{"name": "db-preview", "database": D{"branch_of": "db"}, "ssh_keys": []any{"ssh-ed25519 AAAA test"}}, false)
+	m := p.execution(context.Background()).MachineSpec(p.Store.TenantN(1), D{"name": "db-preview", "database": D{"branch_of": "db"}, "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}}, false)
 	branch := obj(m["branch_of"])
 	if integer(branch["vmid"]) != 10101 || branch["node"] != parent["node"] || branch["marker"] != provisionMarker(parent) || branch["marker"] != provisionMarker(D{"readiness_token": "test-token"}) {
 		t.Fatalf("record: %s", encoded(m))
@@ -54,30 +54,30 @@ func TestDatabaseBranchRefusals(t *testing.T) {
 		{D{"database": D{"branch_of": "db"}, "image": "ubuntu-24.04"}, "invalid"},
 		{D{"database": D{"branch_of": "db"}, "kind": "ct"}, "invalid"},
 	} {
-		a := merge(D{"name": "b", "ssh_keys": []any{"ssh-ed25519 AAAA test"}, "dry_run": true}, c.a)
+		a := merge(D{"name": "b", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}, "dry_run": true}, c.a)
 		if f := failure(member(p, "machine_create", a)); f["code"] != c.code {
 			t.Fatalf("%v: %v", c.a, f)
 		}
 	}
-	plan := D{"machines": []any{D{"name": "b", "database": D{"branch_of": "db"}, "ssh_keys": []any{"ssh-ed25519 AAAA test"}}}}
+	plan := D{"machines": []any{D{"name": "b", "database": D{"branch_of": "db"}, "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}}}}
 	if f := failure(member(p, "deployment_plan", plan)); f["code"] != "invalid" {
 		t.Fatalf("deployment: %v", f)
 	}
 	big := seedDatabase(p, "big", 10104)
 	big["disk_gb"] = 200
 	p.Store.Put("machines", 10104, 1, big)
-	if f := failure(member(p, "machine_create", D{"name": "b", "database": D{"branch_of": "big"}, "ssh_keys": []any{"ssh-ed25519 AAAA test"}, "dry_run": true})); f["code"] != "invalid" {
+	if f := failure(member(p, "machine_create", D{"name": "b", "database": D{"branch_of": "big"}, "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}, "dry_run": true})); f["code"] != "invalid" {
 		t.Fatalf("large parent: %v", f)
 	}
 	p.Store.Put("runners", "runner-1", 1, D{"id": "runner-1", "name": "ci", "tenant_n": 1, "vmid": 10103})
 	busy["state"] = "ready"
 	p.Store.Put("machines", 10103, 1, busy)
-	if f := failure(member(p, "machine_create", D{"name": "b", "database": D{"branch_of": "busy"}, "ssh_keys": []any{"ssh-ed25519 AAAA test"}, "dry_run": true})); f["code"] != "conflict" {
+	if f := failure(member(p, "machine_create", D{"name": "b", "database": D{"branch_of": "busy"}, "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}, "dry_run": true})); f["code"] != "conflict" {
 		t.Fatalf("parent with a runner: %v", f)
 	}
 	// A parent running an app's agent: a copy would share its credential.
 	p.Store.Put("apps", "app-1", 1, D{"id": "app-1", "name": "web", "tenant_n": 1, "vmid": 10101})
-	if f := failure(member(p, "machine_create", D{"name": "b", "database": D{"branch_of": "db"}, "ssh_keys": []any{"ssh-ed25519 AAAA test"}, "dry_run": true})); f["code"] != "conflict" {
+	if f := failure(member(p, "machine_create", D{"name": "b", "database": D{"branch_of": "db"}, "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}, "dry_run": true})); f["code"] != "conflict" {
 		t.Fatalf("parent with an app: %v", f)
 	}
 }
@@ -107,7 +107,7 @@ func TestABranchCopiesItsDiskOutsideTheWriter(t *testing.T) {
 		return D{"status": "running"}, nil
 	}
 	runQueue(p)
-	r := member(p, "machine_create", D{"name": "db-b", "database": D{"branch_of": "db"}, "ssh_keys": []any{"ssh-ed25519 AAAA test"}, "wait_seconds": 0})
+	r := member(p, "machine_create", D{"name": "db-b", "database": D{"branch_of": "db"}, "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}, "wait_seconds": 0})
 	id := str(obj(r["operation"])["id"])
 	select {
 	case <-started:
@@ -156,7 +156,7 @@ func TestAFailedBranchCopyLeavesTheRecordInError(t *testing.T) {
 		return D{"status": "running"}, nil
 	}
 	runQueue(p)
-	r := member(p, "machine_create", D{"name": "db-b", "database": D{"branch_of": "db"}, "ssh_keys": []any{"ssh-ed25519 AAAA test"}, "wait_seconds": 0})
+	r := member(p, "machine_create", D{"name": "db-b", "database": D{"branch_of": "db"}, "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}, "wait_seconds": 0})
 	awaitState(t, p, str(obj(r["operation"])["id"]), "failed")
 	m := find(p.Store.Objects("machines"), func(m D) bool { return m["name"] == "db-b" })
 	if m["state"] != "error" || b.count("create") != 0 {
@@ -182,7 +182,7 @@ func TestJobsOnABranchWaitForItsReadiness(t *testing.T) {
 		return D{"status": "running"}, nil
 	}
 	runQueue(p)
-	r := member(p, "machine_create", D{"name": "db-b", "database": D{"branch_of": "db"}, "ssh_keys": []any{"ssh-ed25519 AAAA test"}, "wait_seconds": 0})
+	r := member(p, "machine_create", D{"name": "db-b", "database": D{"branch_of": "db"}, "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}, "wait_seconds": 0})
 	id := str(obj(r["operation"])["id"])
 	// The job also shows waiting_for_guest right after dispatch, before the
 	// copy runs: wait for the create, which comes after the copy (#1273).
@@ -227,7 +227,7 @@ func TestARetryAfterAFailedCreateProvisionsTheCopy(t *testing.T) {
 		return D{"status": "running"}, nil
 	}
 	runQueue(p)
-	r := member(p, "machine_create", D{"name": "db-b", "database": D{"branch_of": "db"}, "ssh_keys": []any{"ssh-ed25519 AAAA test"}, "wait_seconds": 0})
+	r := member(p, "machine_create", D{"name": "db-b", "database": D{"branch_of": "db"}, "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}, "wait_seconds": 0})
 	id := str(obj(r["operation"])["id"])
 	awaitState(t, p, id, "failed")
 	m := find(p.Store.Objects("machines"), func(m D) bool { return m["name"] == "db-b" })
@@ -296,8 +296,8 @@ func seedDataDatabase(p *Platform, name string, vmid int) D {
 func TestABranchOfADataDiskDatabaseCopiesOnlyTheDataDisk(t *testing.T) {
 	p, _ := fixture(t)
 	parent := seedDataDatabase(p, "db", 10101)
-	plain := obj(member(p, "machine_create", D{"name": "plain", "ssh_keys": []any{"ssh-ed25519 AAAA test"}, "dry_run": true})["machine"])
-	a := D{"name": "db-preview", "database": D{"branch_of": "db"}, "ssh_keys": []any{"ssh-ed25519 AAAA test"}}
+	plain := obj(member(p, "machine_create", D{"name": "plain", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}, "dry_run": true})["machine"])
+	a := D{"name": "db-preview", "database": D{"branch_of": "db"}, "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}}
 	r := member(p, "machine_create", merge(a, D{"dry_run": true}))
 	planned := obj(r["machine"])
 	if r["ok"] != true || integer(planned["disk_gb"]) != integer(plain["disk_gb"]) || integer(planned["disk_gb"]) == 40 || integer(planned["data_disk_gb"]) != 30 {
@@ -321,7 +321,7 @@ func TestABranchOfADataDiskDatabaseCopiesOnlyTheDataDisk(t *testing.T) {
 	}
 	// A parent made before the data disk still branches by its whole disk.
 	seedDatabase(p, "old", 10102)
-	old := p.execution(context.Background()).MachineSpec(p.Store.TenantN(1), D{"name": "old-b", "database": D{"branch_of": "old"}, "ssh_keys": []any{"ssh-ed25519 AAAA test"}}, false)
+	old := p.execution(context.Background()).MachineSpec(p.Store.TenantN(1), D{"name": "old-b", "database": D{"branch_of": "old"}, "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}}, false)
 	if obj(old["branch_of"])["data_disk"] != nil || old["data_disk_gb"] != nil || integer(old["disk_gb"]) != 40 || len(arr(arr(old["runcmd"])[0])) != 6 {
 		t.Fatalf("legacy branch: %s", encoded(old))
 	}
@@ -334,7 +334,7 @@ func TestTheBranchLimitCountsTheDataDisk(t *testing.T) {
 	db := seedDataDatabase(p, "db", 10101)
 	// The spec alone: the tenant's quota is a separate check.
 	refused := func(database D) D {
-		a := D{"name": "b", "database": database, "ssh_keys": []any{"ssh-ed25519 AAAA test"}}
+		a := D{"name": "b", "database": database, "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}}
 		if err := attempt(func() { p.execution(context.Background()).MachineSpec(p.Store.TenantN(1), a, true) }); err != nil {
 			return obj(failureResult(err)["error"])
 		}
@@ -416,7 +416,7 @@ func TestADataDiskBranchCopiesItsDataDiskBeforeCreate(t *testing.T) {
 			return D{"status": "running"}, nil
 		}
 		runQueue(p)
-		r := member(p, "machine_create", D{"name": "db-b", "database": D{"branch_of": "db"}, "ssh_keys": []any{"ssh-ed25519 AAAA test"}, "wait_seconds": 0})
+		r := member(p, "machine_create", D{"name": "db-b", "database": D{"branch_of": "db"}, "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}, "wait_seconds": 0})
 		done := awaitState(t, p, str(obj(r["operation"])["id"]), "succeeded")
 		mu.Lock()
 		got := strings.Join(order, ",")
@@ -451,7 +451,7 @@ func TestAFailedDataDiskCopyLeavesTheRecordInError(t *testing.T) {
 		return D{"status": "running"}, nil
 	}
 	runQueue(p)
-	r := member(p, "machine_create", D{"name": "db-b", "database": D{"branch_of": "db"}, "ssh_keys": []any{"ssh-ed25519 AAAA test"}, "wait_seconds": 0})
+	r := member(p, "machine_create", D{"name": "db-b", "database": D{"branch_of": "db"}, "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}, "wait_seconds": 0})
 	awaitState(t, p, str(obj(r["operation"])["id"]), "failed")
 	m := find(p.Store.Objects("machines"), func(m D) bool { return m["name"] == "db-b" })
 	if m["state"] != "error" || b.count("create") != 0 || b.count("branch_data_copy") != 1 {

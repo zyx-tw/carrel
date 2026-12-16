@@ -233,7 +233,7 @@ func TestQueueCanProvisionAnotherMachineWhileFirstBoots(t *testing.T) {
 	}
 	who := person("alice", false)
 	ctx, cancel := context.WithCancel(context.Background())
-	args := D{"name": "one", "ssh_keys": []any{"ssh-ed25519 AAAA test"}, "wait_seconds": 0}
+	args := D{"name": "one", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}, "wait_seconds": 0}
 	a := p.Execute(ctx, "machine_create", args, who)
 	assertOK(t, a)
 	cancel()
@@ -278,7 +278,7 @@ func TestOwnershipBoundRetryAndDuplicateSubmission(t *testing.T) {
 	if err == nil {
 		t.Fatal("retry accepted replacement")
 	}
-	args := D{"name": "x", "idempotency_key": "stable", "wait_seconds": 0, "ssh_keys": []any{"ssh-ed25519 AAAA test"}}
+	args := D{"name": "x", "idempotency_key": "stable", "wait_seconds": 0, "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}}
 	a := p.Execute(context.Background(), "machine_create", args, person("alice", false))
 	b := p.Execute(context.Background(), "machine_create", args, person("alice", false))
 	assertOK(t, a)

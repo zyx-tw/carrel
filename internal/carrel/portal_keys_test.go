@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-const portalTestKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPortalKeyOfAlice"
+const portalTestKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPortalKeyOfAliceAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 
 // portal stands in for the portal's service route: it serves alice one key
 // with a comment, and counts the reads.
@@ -79,7 +79,7 @@ func TestMachineCreateUsesTheCreatorsPortalKey(t *testing.T) {
 
 	// A key in the request wins, and the portal is not asked.
 	before := reads.Load()
-	r = app.Call(ctx, "machine_create", D{"name": "inline", "dry_run": true, "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIInlineKeyInTheRequest inline"}}, alice)
+	r = app.Call(ctx, "machine_create", D{"name": "inline", "dry_run": true, "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIInlineKeyInTheRequestAAAAAAAAAAAAAAAAAAAAAA inline"}}, alice)
 	assertOK(t, r)
 	if reads.Load() != before {
 		t.Fatal("the portal was read for a request that carries a key")
@@ -97,7 +97,7 @@ func TestSavedKeysComeBeforeThePortal(t *testing.T) {
 	ctx := context.Background()
 	reads := portal(t, p, http.StatusOK)
 	alice := person("alice", false)
-	assertOK(t, app.Call(ctx, "ssh_key_create", D{"key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAsavedKeyOfTheTenant saved"}, alice))
+	assertOK(t, app.Call(ctx, "ssh_key_create", D{"key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAsavedKeyOfTheTenantAAAAAAAAAAAAAAAAAAAA saved"}, alice))
 	e := p.execution(ctx)
 	m := e.MachineSpec(p.Store.Tenant("user:alice"), e.withPortalKeys("machine_create", D{"name": "box"}, alice), false)
 	if keys := string(encoded(m["ssh_keys"])); !strings.Contains(keys, "savedKeyOfTheTenant") || strings.Contains(keys, "PortalKey") {

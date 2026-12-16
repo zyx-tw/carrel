@@ -98,7 +98,7 @@ func TestMachinesRunAndAreAskedOnTheirNode(t *testing.T) {
 	p.wg.Add(1)
 	go p.Operations.Loop()
 	who := person("alice", false)
-	r := p.Execute(context.Background(), "machine_create", D{"name": "web", "ssh_keys": []any{"ssh-ed25519 AAAA test"}, "wait_seconds": 0}, who)
+	r := p.Execute(context.Background(), "machine_create", D{"name": "web", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}, "wait_seconds": 0}, who)
 	assertOK(t, r)
 	deadline := time.Now().Add(3 * time.Second)
 	for {

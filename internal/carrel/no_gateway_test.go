@@ -300,7 +300,7 @@ func TestNoGatewayServesSRVNames(t *testing.T) {
 	}
 	app := NewApp(p, nil)
 	ctx, alice, admin := context.Background(), person("alice", false), person("root", true)
-	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGold golden"
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGoldAAA golden"
 	assertOK(t, app.Call(ctx, "machine_create", D{"name": "web", "image": "debian-13", "size": "small", "ssh_keys": []any{key}}, alice))
 	// A port above 1023 off the sensitive list is approved by carrel itself.
 	port := app.Call(ctx, "port_request", D{"public_port": 25565, "reason": "minecraft"}, alice)
@@ -376,7 +376,7 @@ func TestNoGatewayRefusesNonSRVGrantByName(t *testing.T) {
 			runQueue(p)
 			app := NewApp(p, nil)
 			ctx, alice, admin := context.Background(), person("alice", false), person("root", true)
-			key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGold golden"
+			key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGoldAAA golden"
 			created := app.Call(ctx, "machine_create", D{"name": "web", "image": "debian-13", "size": "small", "ssh_keys": []any{key}}, alice)
 			if state := obj(created["operation"])["state"]; state != "succeeded" {
 				t.Fatalf("machine_create: %s", encoded(created))

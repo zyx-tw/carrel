@@ -565,7 +565,7 @@ func (c Config) Validate() error {
 			return errors.New("portal_keys_url needs portal_keys_token_file")
 		}
 	}
-	if c.SSHUserCA != "" && !sshUserCA.MatchString(c.SSHUserCA) {
+	if c.SSHUserCA != "" && (!sshUserCA.MatchString(c.SSHUserCA) || !wholeKey(c.SSHUserCA)) {
 		return errors.New("ssh_user_ca must be one SSH public key: type and base64, no comment")
 	}
 	if c.KeycloakURL != "" || c.KeycloakRealm != "" || c.KeycloakClientID != "" || c.KeycloakClientSecretFile != "" {

@@ -67,7 +67,7 @@ func TestUnknownPanicInOperationReturnsInternalAndLogsStack(t *testing.T) {
 	}
 	logs := captureLog(t)
 	runQueue(p)
-	r := p.Execute(context.Background(), "machine_create", D{"name": "bang", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAlic laptop"}, "wait_seconds": 0}, person("alice", false))
+	r := p.Execute(context.Background(), "machine_create", D{"name": "bang", "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAlicAAAA laptop"}, "wait_seconds": 0}, person("alice", false))
 	assertOK(t, r)
 	op := awaitState(t, p, str(obj(r["operation"])["id"]), "failed")
 	if code := obj(op["error"])["code"]; code != "internal" {
