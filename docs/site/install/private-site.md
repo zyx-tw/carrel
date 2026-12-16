@@ -151,7 +151,7 @@ but Carrel no longer manages them. To take Carrel off the host, install Proxmox 
 
 | What you see | Do this |
 | --- | --- |
-| `time: the clock is ... s ahead` or `behind` | Correct the clock. If it is right, run the install again |
+| `time: the clock is ... s ahead` or `behind` | Correct the clock, then run the install again |
 | `Unknown site ...; this tenant can use lab, alice` | The name of the site is wrong. The message has the right ones |
 | `/etc/carrel must be a directory of this user that no group or other user can write` | Run `chmod 0755 /etc/carrel`, then pair again with the same token |
 | `must be a ZFS pool (zfspool) or an LVM thin pool (lvmthin)` | Choose another `storage` |

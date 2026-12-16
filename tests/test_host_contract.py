@@ -90,7 +90,7 @@ def test_https_retries_once_and_says_which_layer_failed():
     url = "https://example.test/"
     waits = []
     fine = installer.check_https([url], Opener(), pause=waits.append)
-    assert fine[0]["ok"] and len(fine[1]) == 1 and waits == []
+    assert fine["ok"] and waits == []
     cases = {
         "[Errno -2] Name or service not known": "DNS server",
         "[SSL: CERTIFICATE_VERIFY_FAILED] certificate is not yet valid": "Set the clock",
@@ -98,23 +98,67 @@ def test_https_retries_once_and_says_which_layer_failed():
     }
     for reason, fix in cases.items():
         opener = Opener(fails={url: urllib.error.URLError(reason)})
-        said, dates = installer.check_https([url], opener, pause=waits.append)
+        said = installer.check_https([url], opener, pause=waits.append)
         assert not said["ok"] and fix in said["fix"] and "example.test" in said["saw"], reason
-        assert len(opener.asked) == 2 and dates == []
+        assert len(opener.asked) == 2
     # An HTTP error is still an answer: the network got there.
     refused = urllib.error.HTTPError(
         url, 404, "nope", {"Date": email.utils.formatdate(NOW, usegmt=True)}, None
     )
-    assert installer.check_https([url], Opener(fails={url: refused}), pause=waits.append)[0]["ok"]
+    assert installer.check_https([url], Opener(fails={url: refused}), pause=waits.append)["ok"]
 
 
-def test_time_compares_with_the_middle_date():
-    date = email.utils.formatdate(NOW, usegmt=True)
-    assert installer.check_time([date], now=NOW + 30)["ok"]
-    late = installer.check_time([date], now=NOW + 3600)
-    assert not late["ok"] and "3600 s ahead" in late["saw"] and "NTP" in late["fix"]
-    assert not installer.check_time([], now=NOW)["ok"]
-    assert not installer.check_time(["not a date"], now=NOW)["ok"]
+class Clocked(Opener):
+    """Gives one answer after another, each (how old its Date is, its Age or None)."""
+
+    def __init__(self, *answers):
+        super().__init__()
+        self.answers = list(answers)
+
+    def open(self, request, timeout=None):
+        self.asked.append(request.full_url)
+        old, age = self.answers.pop(0)
+        if old is None:
+            raise urllib.error.URLError("timed out")
+        answer = Answer(email.utils.formatdate(NOW - old, usegmt=True))
+        if age is not None:
+            answer.headers["Age"] = str(age)
+        return answer
+
+
+def clock_check(opener, off=0):
+    return installer.check_time(opener, clock=lambda: NOW + off, pause=lambda s: None)
+
+
+def test_time_compares_with_the_date_of_an_answer():
+    assert clock_check(Opener(), 30)["ok"]
+    ahead = clock_check(Opener(), 3600)
+    assert not ahead["ok"] and "3600 s ahead" in ahead["saw"] and "NTP" in ahead["fix"]
+    behind = clock_check(Opener(), -3600)
+    assert not behind["ok"] and "3600 s behind" in behind["saw"]
+    silent = clock_check(Clocked((None, None), (None, None), (None, None)))
+    assert not silent["ok"] and "no HTTPS answer" in silent["saw"]
+    assert installer.answer_time({"Date": "not a date"}) is None and installer.answer_time({}) is None
+
+
+def test_a_cached_answer_does_not_make_a_correct_clock_wrong():
+    """#1811: GitHub gives a cached file the current Date and an Age, and a
+    cached page an old Date and no Age."""
+    current = Clocked((0, 376))
+    assert clock_check(current)["ok"] and len(current.asked) == 1
+    old = Clocked((156, None), (0, None))
+    assert clock_check(old)["ok"]
+    # No cache holds the answer to a question that was never asked before.
+    assert len(set(old.asked)) == 2 and all(u.startswith(installer.RELEASES + "?") for u in old.asked)
+    # An Age does not hide a clock that is wrong.
+    assert not clock_check(Clocked((0, 376), (0, 378), (0, 380)), 300)["ok"]
+
+
+def test_the_failed_screen_shows_the_whole_fix():
+    bad = clock_check(Opener(), -240)
+    lines = installer.contract_lines([bad])
+    assert all(len(line) <= 72 for line in lines)
+    assert bad["fix"] in " ".join(line.strip() for line in lines)
 
 
 def test_proxmox_is_9_or_the_one_this_image_installs():
@@ -146,7 +190,7 @@ def test_host_checks_list_every_item_and_say_the_failing_ones():
         serial="S1",
         urls=["https://a.test/"],
         found=[disk(size=1)],
-        now=NOW,
+        clock=lambda: NOW,
         opener=Opener(),
         virtualization=ok("virtualization"),
         proxmox=ok("proxmox"),
@@ -347,20 +391,8 @@ def test_an_item_fits_the_sites_300_bytes():
 def test_a_release_file_must_be_there_not_just_answer():
     url = installer.RELEASES + "/download/v1.2.3/SHA256SUMS"
     gone = urllib.error.HTTPError(url, 404, "nope", {"Date": email.utils.formatdate(NOW, usegmt=True)}, None)
-    said, _ = installer.check_https([url], Opener(fails={url: gone}), pause=lambda s: None)
+    said = installer.check_https([url], Opener(fails={url: gone}), pause=lambda s: None)
     assert not said["ok"] and "HTTP 404" in said["saw"] and "published release" in said["fix"]
-
-
-def test_a_cached_date_counts_its_age():
-    class Aged(Opener):
-        def open(self, request, timeout=None):
-            assert request.get_header("Cache-control") == "no-cache"
-            answer = Answer(email.utils.formatdate(NOW - 600, usegmt=True))
-            answer.headers["Age"] = "600"
-            return answer
-
-    said, dates = installer.check_https(["https://example.test/"], Aged(), pause=lambda s: None)
-    assert said["ok"] and installer.check_time(dates, now=NOW)["ok"]
 
 
 def test_the_clock_waits_for_ntp_only_where_chrony_is():
@@ -430,7 +462,7 @@ def test_the_archive_is_part_of_the_contract(monkeypatch):
     monkeypatch.setattr(installer, "ARCHIVE_URL", archive)
     assert archive in installer.contract_urls()
     gone = urllib.error.HTTPError(archive, 404, "nope", {}, None)
-    said, _ = installer.check_https([archive], Opener(fails={archive: gone}), pause=lambda s: None)
+    said = installer.check_https([archive], Opener(fails={archive: gone}), pause=lambda s: None)
     assert not said["ok"] and "HTTP 404" in said["saw"]
 
 
