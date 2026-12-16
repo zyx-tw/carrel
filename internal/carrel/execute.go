@@ -13,9 +13,17 @@ func (p *Platform) Execute(ctx context.Context, tool string, a, w D) (result D) 
 	e := p.execution(ctx)
 	defer func() {
 		if r := recover(); r != nil {
-			logPanic("execute", r, "tool", tool)
+			if callerLeft(ctx, tool, a, r) {
+				slog.Info("caller_left", "tool", tool, "error_id", errorID(ctx), "error", describe(r))
+				r = errCallerLeft
+			}
+			logPanic(ctx, "execute", r, "tool", tool)
 			result = p.failureResult(r)
-			_ = attempt(func() { e.S.Log(str(w["sub"]), nil, tool, a, str(obj(result["error"])["code"])) })
+			logged := a
+			if id := errorID(ctx); id != "" {
+				logged = merge(a, D{"error_id": id})
+			}
+			_ = attempt(func() { e.S.Log(str(w["sub"]), nil, tool, logged, str(obj(result["error"])["code"])) })
 		}
 	}()
 	validateBootstrapArguments(tool, a)

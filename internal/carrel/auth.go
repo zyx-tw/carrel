@@ -253,6 +253,9 @@ func (o *OAuth) allowedRedirect(s string) bool {
 	return u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost" || u.Hostname() == "::1") && u.Port() != "" && matches(`^[0-9]+$`, u.Port()) && integer(u.Port()) > 0 && integer(u.Port()) <= 65535
 }
 func jsonResponse(w http.ResponseWriter, status int, value any) {
+	if result, ok := value.(D); ok && status >= 400 {
+		value = withErrorID(result, w.Header().Get(requestIDHeader))
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_, _ = w.Write(append(encoded(value), '\n'))
@@ -335,7 +338,7 @@ func exchangeError(err error) string {
 func (o *OAuth) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		if p := recover(); p != nil {
-			logPanic("oauth", p, "path", r.URL.Path)
+			logPanic(r.Context(), "oauth", p, "path", r.URL.Path)
 			oauthError(w, "temporarily_unavailable", 503)
 		}
 	}()

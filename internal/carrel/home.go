@@ -66,7 +66,11 @@ func (o *OAuth) statusPage(w http.ResponseWriter, status int, title, command, ac
 	if command != "" {
 		cmd = `<p class="cmd"><span aria-hidden="true">$ </span>` + html.EscapeString(command) + `</p>`
 	}
-	page(w, status, o.Theme, title, `<div class="status-page"><div>`+cmd+`<h1 class="headline">`+html.EscapeString(title)+`</h1></div>`+action+`</div>`)
+	id := ""
+	if v := w.Header().Get(requestIDHeader); v != "" && status >= 500 {
+		id = `<p class="sub">Error ID ` + html.EscapeString(v) + `</p>`
+	}
+	page(w, status, o.Theme, title, `<div class="status-page"><div>`+cmd+`<h1 class="headline">`+html.EscapeString(title)+`</h1>`+id+`</div>`+action+`</div>`)
 }
 
 // notFound is the page for any path the site does not serve.

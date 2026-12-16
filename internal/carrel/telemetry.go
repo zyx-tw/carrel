@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -37,6 +38,9 @@ type Telemetry struct {
 	minute time.Time
 	sent   map[string]int
 }
+
+// traceIDPattern is an OTLP trace id as JSON carries it.
+var traceIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 // telemetryItem is one OTLP log record, metric or span.
 type telemetryItem struct {
@@ -137,21 +141,37 @@ func (t *Telemetry) log(r slog.Record) {
 		return
 	}
 	attrs := []D{}
+	traceID := ""
 	r.Attrs(func(a slog.Attr) bool {
-		attrs = append(attrs, otlpString(a.Key, truncate(fmt.Sprint(a.Value.Resolve().Any()), telemetryValue)))
+		v := fmt.Sprint(a.Value.Resolve().Any())
+		// The record joins the trace of the call or operation it is about.
+		if (a.Key == "error_id" || a.Key == "operation" && traceID == "") && traceIDPattern.MatchString(v) {
+			traceID = v
+		}
+		// A stack is read from its top, where the failing frame is.
+		if a.Key == "stack" {
+			v = firstBytes(v, stackKept)
+		} else {
+			v = truncate(v, telemetryValue)
+		}
+		attrs = append(attrs, otlpString(a.Key, v))
 		return true
 	})
 	severity := 13 // WARN
 	if r.Level >= slog.LevelError {
 		severity = 17
 	}
-	t.enqueue(telemetryItem{body: D{
+	record := D{
 		"timeUnixNano":   strconv.FormatInt(r.Time.UnixNano(), 10),
 		"severityNumber": severity,
 		"severityText":   r.Level.String(),
 		"body":           D{"stringValue": r.Message},
 		"attributes":     attrs,
-	}})
+	}
+	if traceID != "" {
+		record["traceId"] = traceID
+	}
+	t.enqueue(telemetryItem{body: record})
 }
 
 // Gauge queues one reading. attrs are key, value pairs; every point carries
@@ -172,14 +192,18 @@ func (t *Telemetry) Gauge(name, unit string, value float64, attrs ...string) {
 // the call leaves: arguments and results stay out of the trace.
 //
 // extra are more key, value pairs; skill_get passes the skill and its version.
-func (t *Telemetry) Span(tool string, tenant int, start time.Time, outcome string, extra ...string) {
+//
+// id is the call's error id and becomes the trace id. fault marks the span as
+// an error: the service's fault, not a refusal of the caller's input, which
+// keeps status OK and carries its code in carrel.outcome.
+func (t *Telemetry) Span(id, tool string, tenant int, start time.Time, outcome string, fault bool, extra ...string) {
 	if t == nil {
 		return
 	}
-	ids := make([]byte, 24)
-	_, _ = rand.Read(ids)
+	span := make([]byte, 8)
+	_, _ = rand.Read(span)
 	status := D{"code": 1}
-	if outcome != "ok" && !callerRefusal(outcome) {
+	if fault {
 		status = D{"code": 2, "message": outcome}
 	}
 	attrs := []D{otlpString("carrel.tool", tool), otlpString("carrel.outcome", outcome)}
@@ -190,8 +214,8 @@ func (t *Telemetry) Span(tool string, tenant int, start time.Time, outcome strin
 		attrs = append(attrs, otlpString(extra[i], extra[i+1]))
 	}
 	t.enqueue(telemetryItem{span: true, body: D{
-		"traceId":           hex.EncodeToString(ids[:16]),
-		"spanId":            hex.EncodeToString(ids[16:]),
+		"traceId":           id,
+		"spanId":            hex.EncodeToString(span),
 		"name":              tool,
 		"kind":              2, // SERVER
 		"startTimeUnixNano": strconv.FormatInt(start.UnixNano(), 10),
@@ -199,17 +223,6 @@ func (t *Telemetry) Span(tool string, tenant int, start time.Time, outcome strin
 		"attributes":        attrs,
 		"status":            status,
 	}})
-}
-
-// callerRefusal reports whether an error code is an expected refusal of the
-// caller's input, not a fault of the service. Such a span keeps status OK and
-// carries the code in carrel.outcome, so usage_get still counts it.
-func callerRefusal(code string) bool {
-	switch code {
-	case "not_found", "invalid", "forbidden":
-		return true
-	}
-	return false
 }
 
 func (t *Telemetry) enqueue(item telemetryItem) {

@@ -490,8 +490,10 @@ func TestToolCallsBecomeSpans(t *testing.T) {
 		t.Fatal(spans)
 	}
 	// A caller refusal is not a service fault; a real fault still is.
-	if callerRefusal("internal") || callerRefusal("backend_unavailable") || !callerRefusal("not_found") {
-		t.Fatal("callerRefusal misclassifies codes")
+	for code, fault := range map[string]bool{"internal": true, "backend_unavailable": true, "unavailable": true, "not_found": false, "conflict": false, "quota_exceeded": false, "capacity_exhausted": false, "cancelled": false} {
+		if isFault(D{"ok": false, "error": D{"code": code}}) != fault {
+			t.Fatalf("%s: fault is not %v", code, fault)
+		}
 	}
 }
 
@@ -658,4 +660,35 @@ func TestBackupAgeCountsFromTheLastCompleteArchive(t *testing.T) {
 	if len(ages) != 2 || ages[0] < 3590 || ages[0] > 3700 || ages[1] < 30*3600 || ages[1] > 30*3600+100 {
 		t.Fatalf("ages %v", ages)
 	}
+}
+
+// The frame that failed is at the top of a stack, and the record joins the
+// trace its error id names (#1753).
+func TestABugLeavesWithItsWholeStackAndItsTrace(t *testing.T) {
+	p, b := fixture(t)
+	seedMachine(p, "web", 10100)
+	crash(b)
+	c := newCollector(t)
+	tel, _ := telemetryFixture(t, c, slog.NewJSONHandler(io.Discard, nil))
+	p.Telemetry = tel
+	old := slog.Default()
+	slog.SetDefault(slog.New(tel.Handler(slog.NewJSONHandler(io.Discard, nil))))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	r := NewApp(p, nil).Call(context.Background(), "machine_get", D{"machine": "web"}, person("alice", false))
+	id := obj(r["error"])["error_id"]
+	tel.Close()
+	span := walk(c.seen("/v1/traces")[0].body, "resourceSpans", 0, "scopeSpans", 0, "spans", 0)
+	if obj(span)["traceId"] != id || num(walk(span, "status", "code")) != 2 {
+		t.Fatalf("span: %v", span)
+	}
+	for _, l := range arr(walk(c.seen("/v1/logs")[0].body, "resourceLogs", 0, "scopeLogs", 0, "logRecords")) {
+		if walk(l, "body", "stringValue") != "unexpected_panic" {
+			continue
+		}
+		if text := string(encoded(l)); obj(l)["traceId"] != id || !strings.Contains(text, "errors_test.go") {
+			t.Fatalf("log: %s", text)
+		}
+		return
+	}
+	t.Fatal("the bug was not sent")
 }

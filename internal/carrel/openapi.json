@@ -109,6 +109,10 @@
               },
               "message": {
                 "type": "string"
+              },
+              "error_id": {
+                "type": "string",
+                "description": "The id to quote to an admin; also the X-Request-Id header of the answer."
               }
             }
           }

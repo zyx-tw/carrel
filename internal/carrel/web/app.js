@@ -18,7 +18,11 @@ async function call(name, args = {}) {
     throw new Error("Signed out");
   }
   const body = await r.json().catch(() => ({ ok: false, error: { message: `HTTP ${r.status}` } }));
-  if (!body.ok) throw new Error(body.error?.message || "The request failed");
+  if (!body.ok) {
+    // The id is what a person quotes to an admin (error_get finds it).
+    const id = body.error?.error_id || r.headers.get("X-Request-Id");
+    throw new Error((body.error?.message || "The request failed").replace(/\.$/, "") + (id ? `. Error ID ${id}` : ""));
+  }
   return body;
 }
 
@@ -451,10 +455,11 @@ function adminPage() {
     return;
   }
   const audit = later(call("audit_list", { all: true, detail: "full" }), auditSection, 5, "Audit");
+  const errors = later(call("error_list"), errorsSection, 3, "Errors");
   const capacity = later(call("capacity_get", { detail: "full" }).then((r) => r.capacity), capacitySection, 3, "Capacity");
   const nodes = later(call("node_list"), (n) => nodesSection(n, reload), 3, "Nodes");
   const upgrade = later(call("upgrade_get").catch(() => null), (u) => upgradeSection(u, reload) || h("div"), 1);
-  app.replaceChildren(head, h("div.grid", h("div.stack", members, ...own, audit), h("div.stack", capacity, nodes, upgrade)));
+  app.replaceChildren(head, h("div.grid", h("div.stack", members, ...own, audit), h("div.stack", capacity, nodes, errors, upgrade)));
 }
 
 function membersSection(requests, tenants, accounts, reload) {
@@ -542,6 +547,34 @@ function auditSection(audit) {
   return section("Audit", null, entries.length ? h("div.table",
     h("table", h("thead", h("tr", h("th", "Time"), h("th", "Who"), h("th", "Action"), h("th.hide-phone", "Outcome"))), shown),
     entries.length > 10 && h("div.row", h("div.grow"), all)) : empty("No audit entries yet."));
+}
+
+// errorsSection finds a failure by the id a member quotes, and lists the
+// latest that are the site's fault.
+function errorsSection(list) {
+  const slot = h("div");
+  const open = async (id) => {
+    slot.replaceChildren(skeleton(2));
+    try {
+      slot.replaceChildren(errorDetail(await call("error_get", { error_id: id })));
+    } catch (e) {
+      slot.replaceChildren(h("div.rows", h("div.row", h("div.grow.error", e.message))));
+    }
+  };
+  const find = field({ name: "error_id", placeholder: "Error ID", "aria-label": "Error ID", required: true, pattern: "\\s*[0-9a-f]{32}\\s*", autocomplete: "off", spellcheck: "false" }, ".grow");
+  const form = h("form.row", { onsubmit: (e) => { e.preventDefault(); open(find.querySelector("input").value.trim()); } }, find, h("button.btn.outline", { type: "submit" }, "Find"));
+  const rows = (list.errors || []).slice(0, 5).map((x) => h("div.row",
+    h("div.grow", h("div.name", x.tool || x.route || ""), h("div.sub", `${stamp(Date.parse(x.at) / 1000).slice(5)}, ${x.code}`)),
+    h("button.btn.ghost", { onclick: () => open(x.error_id) }, "Details")));
+  return section("Errors", null, form, slot, rows.length ? h("div.rows", rows) : empty("No errors in the last 30 days."));
+}
+
+function errorDetail(r) {
+  const x = r.record || {};
+  const op = r.operation;
+  const facts = [["ID", r.error_id], ["What", x.tool || x.route || op?.tool], ["Who", x.tenant || op?.tenant], ["Code", x.code || op?.error?.code], ["Message", x.message || op?.error?.message], ["Version", x.version], ["Cause", x.bug?.error]];
+  return h("div", h("div.rows", facts.filter(([, v]) => v).map(([k, v]) => h("div.row", h("div.sub", k), h("div.grow", v)))),
+    x.bug?.stack && h("details", h("summary", "Stack"), h("pre.block", x.bug.stack)));
 }
 
 // orgsSection is the main site's register of organizations: each box that
