@@ -235,9 +235,35 @@ func SetRootPassword(store *Store, cfg Config, secret string, hashed bool) (resu
 		endAccountTokens(tx, str(a["sub"]))
 		a["password"], a["state"], a["admin"] = hash, accountActive, true
 		tx.SitePut(accountKind, str(a["sub"]), a)
+		joinRootTenant(tx)
 		result = D{"account": publicAccount(a)}
 	})
 	return result, nil
+}
+
+// joinRootTenant gives the root account the tenant rootCaller made before the
+// account had one, with everything in it: both would take the slug root, and
+// the second to come got none (#1792).
+func joinRootTenant(tx *Store) bool {
+	host := "user:" + str(rootCaller["sub"])
+	own := personalSubject(tx, rootCaller)
+	if own == host || tx.Tenant(own) != nil || tx.Tenant(host) == nil {
+		return false
+	}
+	tx.Exec("UPDATE tenants SET subject=? WHERE subject=?", own, host)
+	return true
+}
+
+// MigrateRootTenant is joinRootTenant at every start, for a site whose root
+// account is older than the rule. It changes nothing once they share a tenant.
+func MigrateRootTenant(s *Store) (joined bool, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			joined, err = false, fmt.Errorf("root tenant migration: %v", r)
+		}
+	}()
+	s.Transaction(func(tx *Store) { joined = joinRootTenant(tx) })
+	return joined, nil
 }
 
 // localIssuer is Carrel as its own issuer.

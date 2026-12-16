@@ -258,8 +258,22 @@ func (e *Execution) Call(r D, target ...string) any {
 func (e *Execution) Transaction(f func(*Execution)) {
 	e.S.Transaction(func(s *Store) { child := *e; child.S = s; f(&child) })
 }
-func subjects(w D) [][2]string {
-	out := [][2]string{{"user:" + str(w["sub"]), str(w["username"])}}
+
+// personalSubject is the subject of w's own tenant. Root on the box
+// (rootCaller) and the site's root account are one person with one tenant, the
+// account's (#1792); rootCaller has its own only while there is no root account.
+func personalSubject(s *Store, w D) string {
+	if w["sub"] == rootCaller["sub"] {
+		if a := accountByName(s, rootAccount); a != nil && boolean(a["root"]) {
+			return "user:" + str(a["sub"])
+		}
+	}
+	return "user:" + str(w["sub"])
+}
+
+// subjects are the tenants w reaches, each as subject and name, its own first.
+func subjects(s *Store, w D) [][2]string {
+	out := [][2]string{{personalSubject(s, w), str(w["username"])}}
 	for _, v := range arr(w["projects"]) {
 		s := str(v)
 		out = append(out, [2]string{s, strings.TrimPrefix(s, projectSubject)})
@@ -269,7 +283,7 @@ func subjects(w D) [][2]string {
 func (e *Execution) Register(w D, name string, overview bool) []D {
 	e.P.registration.Lock()
 	defer e.P.registration.Unlock()
-	ss := subjects(w)
+	ss := subjects(e.S, w)
 	if !overview {
 		if name == "" {
 			ss = ss[:1]
@@ -347,7 +361,7 @@ func (e *Execution) Register(w D, name string, overview bool) []D {
 
 // holdsTenant reports whether identity w reaches tenant n now, and n is active.
 func holdsTenant(s *Store, w D, n int) bool {
-	for _, subject := range subjects(w) {
+	for _, subject := range subjects(s, w) {
 		if t := s.Tenant(subject[0]); t != nil && integer(t["n"]) == n {
 			return t["status"] == "active"
 		}
@@ -356,9 +370,9 @@ func holdsTenant(s *Store, w D, n int) bool {
 }
 
 func (e *Execution) Tenant(w D, name string) D {
-	for _, s := range subjects(w) {
+	for i, s := range subjects(e.S, w) {
 		t := e.S.Tenant(s[0])
-		if t != nil && ((name == "" && s[0] == "user:"+str(w["sub"])) || name == str(t["slug"])) {
+		if t != nil && ((name == "" && i == 0) || name == str(t["slug"])) {
 			return t
 		}
 	}
