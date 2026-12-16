@@ -101,6 +101,18 @@ func TestCommitRenamesTheSetBeforeItSyncsDirectories(t *testing.T) {
 	wantSteps(t, steps, "content key.next=x", "content cert.next=x", "rename key", "rename cert", "dir .", "dir .")
 }
 
+func TestRenameSyncsTheDirectoryAfter(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "upload"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	steps := record(t, root)
+	if err := Rename(filepath.Join(root, "upload"), filepath.Join(root, "release")); err != nil {
+		t.Fatal(err)
+	}
+	wantSteps(t, steps, "rename release", "dir .")
+}
+
 func TestWriteKeepsTheOldFileWhenTheSyncFails(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "key")
 	if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {

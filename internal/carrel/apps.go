@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"time"
 	"unicode/utf8"
+
+	"github.com/zyx-tw/carrel/internal/durable"
 )
 
 // Apps deploy on push (PLAN 7.9). GitHub Actions or GitLab CI uploads a
@@ -418,12 +420,17 @@ func (p *Platform) storeRelease(e *Execution, find func() D, meta D, actor, pin 
 	defer p.reserveUpload(e, app, size)()
 	id := randomID()[:16]
 	dir := filepath.Join(p.appsDir(), str(app["id"]))
-	must(os.MkdirAll(dir, 0700))
+	must(durable.MkdirAll(dir, 0700))
 	tmp, err := os.CreateTemp(dir, ".upload-*")
 	must(err)
 	defer os.Remove(tmp.Name())
 	h := sha256.New()
 	written, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(body, size+1))
+	if err == nil {
+		// On disk before the row names it, so no release is an empty file
+		// after a power loss. Here, not under the writer lock: it is slow.
+		err = tmp.Sync()
+	}
 	closeErr := tmp.Close()
 	if err != nil || closeErr != nil {
 		fail("invalid", "Upload did not complete")
@@ -441,7 +448,7 @@ func (p *Platform) storeRelease(e *Execution, find func() D, meta D, actor, pin 
 	if limit := num(obj(t["quota"])["images_gb"]) * GiB; e.storedBytes(n)+e.imageBytes(n)+float64(written) > limit {
 		fail("quota_exceeded", "Stored releases would exceed images_gb", D{"dimension": "images_gb"})
 	}
-	must(os.Rename(tmp.Name(), p.releasePath(str(app["id"]), id)))
+	must(durable.Rename(tmp.Name(), p.releasePath(str(app["id"]), id)))
 	r := merge(D{"id": id, "app": app["id"], "vmid": app["vmid"], "size": written, "sha256": hex.EncodeToString(h.Sum(nil)), "state": "pending", "created_at": now()}, meta)
 	e.Transaction(func(tx *Execution) {
 		tx.S.Put("releases", id, n, r)

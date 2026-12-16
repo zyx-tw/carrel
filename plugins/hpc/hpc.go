@@ -38,6 +38,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/zyx-tw/carrel/internal/durable"
 	"github.com/zyx-tw/carrel/internal/pluginpb"
 )
 
@@ -281,11 +282,7 @@ func (s *Server) save() error {
 	if err != nil {
 		return err
 	}
-	tmp := s.path() + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, s.path())
+	return durable.Write(s.path(), raw, 0o600)
 }
 
 // Start loads the state and runs the watchers until ctx ends. A submit that

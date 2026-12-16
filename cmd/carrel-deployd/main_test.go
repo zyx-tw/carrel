@@ -153,6 +153,61 @@ func TestFetchPinsTheReleasesDirectoryAndReusesOnlyItsOwnUnpacks(t *testing.T) {
 	}
 }
 
+// The marker says a release is whole, so after a power loss it may only be
+// there when the release is: files on disk, then the rename, then the marker.
+func TestFetchSyncsTheFilesThenTheRenameThenMarks(t *testing.T) {
+	raw, _ := io.ReadAll(archive(t, entry{name: "app/index.js", body: "v1", kind: tar.TypeReg}))
+	sum := sha256.Sum256(raw)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(raw) }))
+	defer srv.Close()
+	base := t.TempDir()
+	a := &agent{cfg: config{Origin: srv.URL, Token: "t"}, root: filepath.Join(base, "app"), state: filepath.Join(base, "state"), http: srv.Client(), uid: os.Getuid(), gid: os.Getgid()}
+	releases := filepath.Join(a.root, "releases")
+	os.MkdirAll(releases, 0o755)
+	// What is there when each sync runs.
+	seen := func() string {
+		s := ""
+		for name, path := range map[string]string{"unpacked": filepath.Join(releases, "r1.unpack", "app", "index.js"), "renamed": filepath.Join(releases, "r1", "app", "index.js")} {
+			if b, _ := os.ReadFile(path); string(b) == "v1" {
+				s += name
+			}
+		}
+		if _, err := os.Stat(filepath.Join(a.state, "r1")); err == nil {
+			s += " marked"
+		}
+		return s
+	}
+	steps := []string{}
+	oldFS, oldDir := syncFS, syncDir
+	t.Cleanup(func() { syncFS, syncDir = oldFS, oldDir })
+	fail := ""
+	hook := func(name string, sync func(*os.File) error) func(*os.File) error {
+		return func(f *os.File) error {
+			steps = append(steps, name+": "+seen())
+			if fail == name {
+				return os.ErrInvalid
+			}
+			return sync(f)
+		}
+	}
+	syncFS, syncDir = hook("files", oldFS), hook("name", oldDir)
+	r := release{ID: "r1", SHA256: hex.EncodeToString(sum[:])}
+	// A sync that fails leaves no marker, so the next deploy fetches again.
+	for _, fail = range []string{"files", "name", ""} {
+		steps = steps[:0]
+		err := a.fetch(context.Background(), r)
+		if (err != nil) != (fail != "") {
+			t.Fatalf("failing %q: %v", fail, err)
+		}
+		if fail != "" && strings.Contains(seen(), "marked") {
+			t.Fatalf("marked although the sync of %s failed", fail)
+		}
+	}
+	if got := strings.Join(append(steps, seen()), ", "); got != "files: unpacked, name: renamed, renamed marked" {
+		t.Fatalf("order: %s", got)
+	}
+}
+
 // A release unpacked by an older agent has no marker; redeploying the live
 // one keeps it, even when the download would fail.
 func TestRedeployKeepsTheLiveReleaseOfAnOlderAgent(t *testing.T) {

@@ -70,6 +70,15 @@ func Commit(paths ...string) error {
 	return nil
 }
 
+// Rename puts from, whose content the caller has synced, in place of to and
+// syncs the directory of to: for a file too large for Write, or a link.
+func Rename(from, to string) error {
+	if err := rename(from, to); err != nil {
+		return err
+	}
+	return SyncDir(filepath.Dir(to))
+}
+
 // SyncDir makes the names in dir durable.
 func SyncDir(dir string) error {
 	d, err := os.Open(dir)
