@@ -2,6 +2,7 @@ package carrel
 
 import (
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -35,6 +36,12 @@ func (e *Execution) Admin(tool string, a, w D) D {
 		// Every node's inventory is asked for at once: one at a time, the
 		// admin page waited for the sum of them (2.3 s on 4 nodes).
 		all := e.P.Nodes()
+		if a["node"] != nil {
+			all = slices.DeleteFunc(slices.Clone(all), func(n nodeRef) bool { return n.Name != str(a["node"]) })
+			if len(all) == 0 {
+				fail("not_found", "No such node", D{"resource": a["node"]})
+			}
+		}
 		inventories := make([]any, len(all))
 		failures := make([]any, len(all))
 		statuses := make([]D, len(all))
@@ -129,7 +136,7 @@ func (e *Execution) Admin(tool string, a, w D) D {
 		}
 		if len(nodes) == 1 {
 			out := D{"inventory": nodes[0]["inventory"], "capacity": nodes[0]["capacity"], "control_plane": Build(), "programs": nodes[0]["programs"], "stale_nodes": stale, "lagging_nodes": lagging, "degraded_nodes": degraded}
-			for _, k := range []string{"agent", "error", "desired_current", "services_ok"} {
+			for _, k := range []string{"name", "drained", "agent", "error", "desired_current", "services_ok"} {
 				if v, ok := nodes[0][k]; ok {
 					out[k] = v
 				}

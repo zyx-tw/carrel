@@ -79,7 +79,7 @@ Oversized arguments are rejected before queueing or reserving resources, includi
 Use the known machine name directly. Normal member work does not need operator memories,
 infrastructure runbooks, hypervisor access, or a preliminary list/quota/catalog call.
 Choose the tenant only for project resources or an explicitly selected account.
-For feature questions, use `catalog_get`. Its `sites` list each site's features (snapshot, machine_freeze, machine_migrate, image_import, domains, srv_names, site_names, services) with `available` and, where missing, the `reason`; a tool of a missing feature fails with `unsupported` and names the sites that have it. If tool discovery is necessary, list names first and
+For feature questions, use `catalog_get`. Its `sites` list each site's features (snapshot, machine_freeze, machine_migrate, image_import, domains, srv_names, site_names, services) as `available` names and, for the missing ones, `unavailable` with the reason (`detail=full` adds each feature's tools); a tool of a missing feature fails with `unsupported` and names the sites that have it. If tool discovery is necessary, list names first and
 inspect only the relevant tool definitions instead of dumping every description and repeated instructions.
 
 | Request | Direct tool call |
@@ -120,8 +120,9 @@ retain those details. Successful deployment summaries omit internal allocation b
 receipts; machine access, declared connections and public endpoints remain. Previews, errors, partial
 cleanup and recovery instructions are preserved.
 `machine_list` reports recorded state without probing on the call: carrel checks the SSH of every
-running machine about once a minute, and the list shows the last answer with its
-`ssh_checked_at`. `machine_get` observes power and SSH now. Guest reports expire after 120 seconds; stale or previous-boot reports become unknown.
+running machine about once a minute, and the list's `state` follows the last
+answer. Each row is short: name, kind, state, power, IP, size, site and `ssh_short`. `machine_get` has
+the rest, and `detail=full` lists it for every machine. `machine_get` observes power and SSH now. Guest reports expire after 120 seconds; stale or previous-boot reports become unknown.
 Live power or an SSH banner alone cannot imply healthy applications. Bootstrap failures remain
 immediate; application checks get a 120-second warm-up window after initialization completes.
 The deadline persists across control restarts. An explicit retry starts a new verification window.
@@ -429,7 +430,7 @@ resize and delete requests for the machine wait while a freeze or a thaw runs.
 A freeze or a thaw copies for minutes to hours without holding carrel's writer lock, so other tenants'
 requests go on. A thaw that is cut off is finished by retrying it (`operation_retry`), on the node where it
 began; `machine_delete` of that machine discards the half-restored one first.
-While no node reports the freeze plugin as supported, `machine_freeze` fails with `unsupported` and `catalog_get` reports `machine_freeze: false` with the plugin's reason under `sites`, such as a missing storage or a token privilege.
+While no node reports the freeze plugin as supported, `machine_freeze` fails with `unsupported` and `catalog_get` lists `machine_freeze` under the site's `features.unavailable` with the plugin's reason, such as a missing storage or a token privilege.
 
 See the [0.3 reliability acceptance](evaluations/2026-10-01-reliability.md) for live recovery,
 networking, snapshot and native Codex test results.

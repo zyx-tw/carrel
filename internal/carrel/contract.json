@@ -57,10 +57,20 @@
     },
     {
       "name": "catalog_get",
-      "description": "Use this for questions about Carrel features, images or the development environment. Get exact service.version, installed images, size presets, VM/CT restrictions, MiB/GiB units and supported capabilities together. No deployment preview needed to discover support. Images include environment, default_size and default_swap_mb; minimal and development are distinct prepared images. Creation defaults: debian-13-minimal VM, 1 vCPU, 1 GiB RAM, 10 GiB disk, 1 GiB swap; it has SSH, cloud-init and Python, but no Node, Docker or compilers. For a prepared development VM use image=debian-13 or ubuntu-24.04 (default size=small: 2 vCPU/2 GiB/20 GiB). size=tiny is 1 vCPU/1 GiB/10 GiB; cpu, memory_mb and disk_gb override a preset. New CTs default to Debian 13, tiny, no swap; CTs do not support packages, runcmd, health_checks or nested_virt. ssh_key_create saves a key once for future creation. Default personal/project quota: 8 machines and 8 IPs, 8 vCPU, 16 GiB RAM, 100 GiB disk. Each SSH uses one of 10 tenant public ports, leaving two for extra TCP/UDP publications with eight machines; HTTPS domains use none. Stopped and paused machines keep their reservations. Resize needs quota and node capacity; disk only grows and owner SSH must grow the filesystem.",
+      "description": "Use this for questions about Carrel features, images or the development environment. Get exact service.version, installed images, size presets, VM/CT restrictions, MiB/GiB units and supported capabilities together. Each site lists its available features, the reason for each unavailable one, and its plugin tools by plugin; detail=full adds each feature's tools and how to turn it on, each plugin tool's access and nodes, and image build facts. No deployment preview needed to discover support. Images include environment, default_size and default_swap_mb; minimal and development are distinct prepared images. Creation defaults: debian-13-minimal VM, 1 vCPU, 1 GiB RAM, 10 GiB disk, 1 GiB swap; it has SSH, cloud-init and Python, but no Node, Docker or compilers. For a prepared development VM use image=debian-13 or ubuntu-24.04 (default size=small: 2 vCPU/2 GiB/20 GiB). size=tiny is 1 vCPU/1 GiB/10 GiB; cpu, memory_mb and disk_gb override a preset. New CTs default to Debian 13, tiny, no swap; CTs do not support packages, runcmd, health_checks or nested_virt. ssh_key_create saves a key once for future creation. Default personal/project quota: 8 machines and 8 IPs, 8 vCPU, 16 GiB RAM, 100 GiB disk. Each SSH uses one of 10 tenant public ports, leaving two for extra TCP/UDP publications with eight machines; HTTPS domains use none. Stopped and paused machines keep their reservations. Resize needs quota and node capacity; disk only grows and owner SSH must grow the filesystem.",
       "inputSchema": {
         "type": "object",
-        "properties": {},
+        "properties": {
+          "detail": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "full"
+            ],
+            "default": "summary",
+            "description": "summary (default) or full."
+          }
+        },
         "required": [],
         "additionalProperties": false
       },
@@ -427,7 +437,7 @@
     },
     {
       "name": "machine_list",
-      "description": "List your machines with specifications, recorded state and SSH commands. Use when asked to list or when a target is unknown; not before actions on a known name. machine_get observes live status for one machine. detail=full includes complete allocation details.",
+      "description": "List your machines, one short row each: name, kind, recorded state and power, IP, cpu, memory_mb, disk_gb, site and ssh_short (an alias that needs the ssh_config from machine_get on the client). Use when asked to list or when a target is unknown; not before actions on a known name. machine_get has the rest of one machine: live status, readiness, every SSH form, access, resize steps. detail=full returns all of it for every machine.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3095,10 +3105,24 @@
     },
     {
       "name": "node_list",
-      "description": "Admin: inspect site inventory and capacity.",
+      "description": "Admin: each node's connection, drain state, program version and remaining capacity, plus the nodes that are stale, lagging or degraded. node=<name> returns that one node in full (inventory, guests, agent, plugins, services, committed and physical capacity); detail=full returns that for every node and is very large.",
       "inputSchema": {
         "type": "object",
-        "properties": {},
+        "properties": {
+          "node": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+            "description": "Only this node, in full unless detail=summary."
+          },
+          "detail": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "full"
+            ],
+            "description": "summary (default without node) or full (default with node)."
+          }
+        },
         "required": [],
         "additionalProperties": false
       },

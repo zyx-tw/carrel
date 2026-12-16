@@ -123,7 +123,7 @@ func TestSiteNamesRefusedWithoutDNSProvider(t *testing.T) {
 		t.Fatalf("%s", encoded(zones))
 	}
 	feature := func() D {
-		return obj(obj(dicts(app.Call(ctx, "catalog_get", D{}, alice)["sites"])[0]["features"])["site_names"])
+		return obj(obj(dicts(app.Call(ctx, "catalog_get", D{"detail": "full"}, alice)["sites"])[0]["features"])["site_names"])
 	}
 	if f := feature(); f["available"] != false || !strings.Contains(str(f["reason"]), "cloudflare_zone") {
 		t.Fatalf("%s", encoded(f))

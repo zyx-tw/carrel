@@ -167,7 +167,7 @@ func TestListAgreesWithGetWithoutAVisit(t *testing.T) {
 		probes := 0
 		p.sshProbe = func(context.Context, D) bool { probes++; return tc.up }
 		p.execution(context.Background()).probeGuests()
-		list := oneMachine(p, "machine_list", D{})
+		list := oneMachine(p, "machine_list", D{"detail": "full"})
 		if probes != 1 {
 			t.Fatalf("%d probes after a pass and a list", probes)
 		}
@@ -191,12 +191,12 @@ func TestListDropsAnOutdatedProbe(t *testing.T) {
 	before := p.Store.Get("machines", "10100")
 	// As PowerMachine and WaitReady leave a machine that rebooted badly.
 	p.Store.Put("machines", 10100, 1, merge(before, D{"ssh_ready": false, "ssh_checked_at": now() - 1}))
-	if m := oneMachine(p, "machine_list", D{}); m["state"] == "ready" || m["ssh_ready"] != false {
+	if m := oneMachine(p, "machine_list", D{"detail": "full"}); m["state"] == "ready" || m["ssh_ready"] != false {
 		t.Fatalf("an answer from before the reboot: %s", encoded(m))
 	}
 	p.Store.Put("machines", 10100, 1, before)
 	p.guestProbes.record(before, true, now()-121)
-	if m := oneMachine(p, "machine_list", D{}); m["state"] != "readiness_unknown" {
+	if m := oneMachine(p, "machine_list", D{"detail": "full"}); m["state"] != "readiness_unknown" {
 		t.Fatalf("an answer older than 120 seconds: %s", encoded(m))
 	}
 	p.Store.Remove("machines", "10100")

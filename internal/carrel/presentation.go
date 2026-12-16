@@ -3,12 +3,16 @@ package carrel
 import (
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 )
 
 // Compact only the MCP presentation. Durable results retain the full accounting
 // and allocation identities for retries, diagnostics and detail=full clients.
 func memberResponse(tool string, args, result D) D {
+	if tool == "node_list" && boolean(result["ok"]) && (args["detail"] == "summary" || args["detail"] == nil && args["node"] == nil) {
+		return nodeListSummary(result)
+	}
 	if named("admin_tools", tool) || args["detail"] == "full" || boolean(args["dry_run"]) || !boolean(result["ok"]) {
 		return result
 	}
@@ -29,15 +33,17 @@ func memberResponse(tool string, args, result D) D {
 		}
 		r["operations"] = out
 	}
+	if tool == "catalog_get" {
+		return catalogSummary(r)
+	}
 	if tool == "machine_get" || tool == "machine_list" {
 		out := []D{}
 		for _, m := range dicts(r["machines"]) {
-			summary := machineSummary(m)
 			if tool == "machine_list" {
-				delete(summary, "ssh_config")
-				summary["state_source"] = "recorded"
+				out = append(out, machineListRow(m))
+			} else {
+				out = append(out, machineSummary(m))
 			}
-			out = append(out, summary)
 		}
 		r["machines"] = out
 	}
@@ -132,6 +138,119 @@ func machineSummary(m D) D {
 		if len(arr(obj(readiness)["checks"])) > 0 {
 			obj(r["readiness"])["checks"] = obj(readiness)["checks"]
 		}
+	}
+	return r
+}
+
+// machineListRow is one machine in machine_list: enough to pick a target and the
+// next call. machine_get has the rest (#1744). reason and labels are there
+// only for a machine that has them.
+func machineListRow(m D) D {
+	r := pick(m, "name", "site", "kind", "state", "power_state", "ip", "cpu", "memory_mb", "disk_gb", "ssh_short", "reason", "labels")
+	if len(obj(r["labels"])) == 0 {
+		delete(r, "labels")
+	}
+	return r
+}
+
+// nodeListSummary is node_list without the inventories: whether each node is
+// there and what it has left. A site with one node keeps that node's fields
+// at the top level, with the two inventory facts the installer's first job
+// reads (scripts/carrel-installer.py).
+func nodeListSummary(result D) D {
+	r := pick(result, "ok", "control_plane", "stale_nodes", "lagging_nodes", "degraded_nodes")
+	if nodes, ok := result["nodes"]; ok {
+		out := []D{}
+		for _, n := range dicts(nodes) {
+			out = append(out, nodeSummary(n))
+		}
+		r["nodes"] = out
+		return r
+	}
+	r = merge(r, nodeSummary(result))
+	if inventory := obj(result["inventory"]); len(inventory) > 0 {
+		r["inventory"] = pick(inventory, "node", "programs")
+	}
+	return r
+}
+
+func nodeSummary(n D) D {
+	r := pick(n, "name", "drained", "error")
+	if agent, ok := n["agent"]; ok {
+		r["connected"] = boolean(obj(agent)["connected"])
+		if boolean(obj(agent)["certificate_expiring"]) {
+			r["certificate_expiring"] = true
+		}
+	}
+	if version := obj(n["programs"])["version"]; version != nil {
+		r["version"] = version
+	}
+	if capacity := obj(n["capacity"]); len(capacity) > 0 {
+		remaining := D{}
+		for name, v := range obj(capacity["allocatable"]) {
+			if left, ok := obj(v)["remaining"]; ok {
+				remaining[name] = math.Round(num(left)*100) / 100
+			}
+		}
+		r["remaining"] = remaining
+		if mark := obj(capacity["policy"])["storage_watermark"]; mark != nil && mark != "ok" {
+			r["storage_watermark"] = mark
+		}
+	}
+	return r
+}
+
+// catalogSummary names what a site has, and gives a reason only for what it
+// lacks. Each feature's tools, each plugin tool's access and nodes, and the
+// build facts of the images are in detail=full.
+func catalogSummary(r D) D {
+	r["control_plane"] = availability(obj(r["control_plane"]))
+	sites := []D{}
+	for _, s := range dicts(r["sites"]) {
+		sites = append(sites, merge(s, D{"features": availability(obj(s["features"])), "plugins": pluginsSummary(obj(s["plugins"]))}))
+	}
+	r["sites"] = sites
+	environment := D{}
+	for image, v := range obj(r["vm_environment"]) {
+		environment[image] = pick(obj(v), "packages", "node_archive")
+	}
+	r["vm_environment"] = environment
+	return r
+}
+
+// availability turns {name: {available, reason}} into the names that are
+// available and the reason for each one that is not.
+func availability(all D) D {
+	on, off := []string{}, D{}
+	for name, v := range all {
+		if boolean(obj(v)["available"]) {
+			on = append(on, name)
+		} else {
+			off[name] = obj(v)["reason"]
+		}
+	}
+	sort.Strings(on)
+	r := D{"available": on}
+	if len(off) > 0 {
+		r["unavailable"] = off
+	}
+	return r
+}
+
+// pluginsSummary lists each plugin's tools once, those for admins apart.
+func pluginsSummary(plugins D) D {
+	tools, admin := D{}, D{}
+	for _, t := range dicts(plugins["tools"]) {
+		list, plugin := tools, str(t["plugin"])
+		if t["access"] == "admin" {
+			list = admin
+		}
+		names, _ := list[plugin].([]string)
+		list[plugin] = append(names, str(t["tool"]))
+	}
+	r := merge(plugins, D{"tools": tools})
+	if len(admin) > 0 {
+		r["admin_tools"] = admin
 	}
 	return r
 }
