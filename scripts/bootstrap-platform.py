@@ -530,6 +530,11 @@ SERVICE_HOST
   # The gateway to the targets of the names an admin approved for private sites' machines (#1102):
   # TCP only; carrel_site on the tunnel admits the approved address and port alone.
   iifname "vmbr98" ip saddr 10.200.0.2 ip daddr { 10.1.0.0/16, 10.2.0.0/15, 10.4.0.0/14, 10.8.0.0/15, 10.11.0.0/16, 10.12.0.0/14, 10.16.0.0/12, 10.32.0.0/11, 10.64.0.0/11, 10.96.0.0/14 } meta l4proto tcp accept
+  # A granted port of a private site's or lab zone's machine, which an infra CT (the
+  # reachability check in CT 100) reaches through the public address (#1847): only
+  # carrel_ports DNATs there, and carrel_site on the tunnel admits the granted address
+  # and port alone, from the source postrouting gives it.
+  iifname "vmbr98" ct status dnat ip daddr { 10.1.0.0/16, 10.2.0.0/15, 10.4.0.0/14, 10.8.0.0/15, 10.11.0.0/16, 10.12.0.0/14, 10.16.0.0/12, 10.32.0.0/11, 10.64.0.0/11, 10.96.0.0/14 } meta l4proto { tcp, udp } accept
 PEER_SSH
 IMPORT_SOURCES
   iifname "vmbr98" ip daddr { INFRA_DROPPED } drop

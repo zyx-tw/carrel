@@ -176,6 +176,28 @@ def test_an_approved_lab_port_enters_the_site_from_the_entry_address(star):
     assert "10.2.4" not in "".join(r for r in rules.splitlines() if "10.200.0.5" in r)
 
 
+def test_a_granted_port_enters_the_site_from_inside_the_vrf_through_its_dnat_only(star, monkeypatch):
+    # #1847: a tenant's lab machine dialing the public address is DNATed and
+    # forwarded to wg-sites in one pass, before postrouting gives it
+    # 10.200.0.5. carrel_site admits that flow by its DNAT: the public
+    # address and port of this grant, to its machine and port alone.
+    module, _, files, _, _ = star
+    monkeypatch.setattr(module, "public_ingress", lambda: "140.113.60.184")
+    module.sites({**STATE, "ports": [ENTRY]})
+    rules = files["/etc/carrel/sites.nft"].splitlines()
+    dnat = [r.strip() for r in rules if "ct status dnat" in r]
+    assert dnat == [
+        (
+            'oifname "wg-sites" ct status dnat ct original ip daddr 140.113.60.184 ct original proto-dst 20030'
+            " ip daddr 10.1.3.10 tcp dport 22 accept"
+        )
+    ]
+    # Before the final drop, and a name (from the gateway) gets no such rule.
+    assert rules.index("  " + dnat[0]) < rules.index('  oifname "wg-sites" counter drop')
+    module.sites({**STATE, "ports": [], "domains": [NAME]})
+    assert "ct status dnat" not in files["/etc/carrel/sites.nft"]
+
+
 def test_no_entry_keeps_no_entry_snat(star):
     module, *_ = star
     assert "10.200.0.5" not in module.ports_nft({**STATE, "ports": []}, "140.113.60.184")
