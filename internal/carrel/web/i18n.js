@@ -7,6 +7,14 @@ const table = lang === "zh-TW"
   ? await fetch(`/web/zh-TW.json${new URL(import.meta.url).search}`).then((r) => r.json()).catch(() => ({}))
   : {};
 
+// locale formats dates: Chinese, or the browser's own for English.
+export const locale = lang === "zh-TW" ? "zh-TW" : undefined;
+
+// siteText is whether a text a page draws is the site's own: a sentence or a word
+// with a capital. One lower-case word is a name a person chose, such as a
+// machine called project, and is never translated.
+export const siteText = (text) => /[A-Z ]/.test(text);
+
 // t is text in the page's language; {name} in it takes vars.name.
 export function t(text, vars) {
   const s = Object.hasOwn(table, text) ? table[text] : text;

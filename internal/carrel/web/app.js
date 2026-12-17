@@ -2,7 +2,7 @@
 // the same tools a member's agent calls on /mcp. Nothing here talks to any
 // other API. Text from the server is always set as text, never as HTML.
 
-const { t, lang } = await import(`/web/i18n.js${new URL(import.meta.url).search}`);
+const { t, locale, siteText } = await import(`/web/i18n.js${new URL(import.meta.url).search}`);
 
 // The console's pages have a sidebar beside the page itself.
 const app = document.querySelector("main > .page") || document.getElementById("app");
@@ -67,11 +67,11 @@ function h(tag, props, ...children) {
     // CSP forbids style attributes; properties set through the CSSOM are allowed.
     else if (k === "style") Object.assign(el.style, v);
     // A label a person reads is in the page's language (i18n.js).
-    else el.setAttribute(k, v === true ? "" : ["aria-label", "placeholder", "title"].includes(k) ? t(String(v)) : v);
+    else el.setAttribute(k, v === true ? "" : ["aria-label", "placeholder", "title"].includes(k) && siteText(String(v)) ? t(String(v)) : v);
   }
   for (const c of children.flat()) {
     if (c === null || c === undefined || c === false) continue;
-    el.append(c instanceof Node ? c : document.createTextNode(typeof c === "string" ? t(c) : String(c)));
+    el.append(c instanceof Node ? c : document.createTextNode(typeof c === "string" && siteText(c) ? t(c) : String(c)));
   }
   return el;
 }
@@ -265,7 +265,7 @@ function firstSteps() {
 
 // num shows an amount with at most 2 decimals: 0.03 hours stays 0.03.
 const num = (v) => String(Math.round((v || 0) * 100) / 100);
-const day = (iso) => (iso ? new Date(iso).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" }) : "");
+const day = (iso) => (iso ? new Date(iso).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) : "");
 
 // pluginObjects lists what plugins keep for the member's machines, one
 // section per kind: state, when it was made, what it used and the facts its
@@ -308,7 +308,7 @@ function quota(tenant) {
     box.append(...(r.plugin_dimensions || []).map((d) => {
       const period = r.periods?.[d];
       const name = r.titles?.[d] || capital(d);
-      const label = period ? t("{name}, resets {date}", { name: t(name), date: new Date(period.resets_at).toLocaleDateString(lang, { dateStyle: "medium", timeZone: period.time_zone }) }) : name;
+      const label = period ? t("{name}, resets {date}", { name: t(name), date: new Date(period.resets_at).toLocaleDateString(locale, { dateStyle: "medium", timeZone: period.time_zone }) }) : name;
       return meter(label, r.quota?.used?.[d] || 0, r.quota?.limit?.[d] || 0, units[d] ? ` ${units[d]}` : "");
     }));
   }, () => {});

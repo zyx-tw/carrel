@@ -79,7 +79,7 @@ func TestLanguageSwitch(t *testing.T) {
 }
 
 // The signed-in pages come in Chinese for a Chinese browser, with the switch
-// back to English beside Sign out; the docs stay English.
+// back to English beside Sign out; the docs stay English, with no switch.
 func TestChinesePages(t *testing.T) {
 	app, _ := noMachinesApp(t)
 	zh := map[string]string{"Host": "carrel.test", "Accept-Language": "zh-TW"}
@@ -103,7 +103,7 @@ func TestChinesePages(t *testing.T) {
 	rec = httptest.NewRecorder()
 	rec.Header().Set("Content-Language", langZH)
 	writePage(rec, nil, sitePage{Title: "Docs", Nav: signOutLink, English: true, Main: "<p>Sign in</p>"})
-	if page := rec.Body.String(); !strings.Contains(page, `<html lang="en">`) || !strings.Contains(page, "<p>Sign in</p>") || !strings.Contains(page, `>中文<`) {
+	if page := rec.Body.String(); !strings.Contains(page, `<html lang="en">`) || !strings.Contains(page, "<p>Sign in</p>") || strings.Contains(page, "data-lang") {
 		t.Fatalf("the docs: %s", page)
 	}
 }
@@ -125,6 +125,21 @@ func TestTranslateHTML(t *testing.T) {
 		if got := trHTML(langEN, in); got != in {
 			t.Errorf("English changed %s", in)
 		}
+	}
+}
+
+// The status page names what is down in Chinese too, and a word a person
+// chose stays as it is.
+func TestStatusInChinese(t *testing.T) {
+	sites := []siteHealth{{Name: "lab", Parts: []partHealth{{Name: "Sign-in", State: healthDown}}}}
+	if got := statusHeadline(sites, langZH); got != "中斷：Sign-in" {
+		t.Fatalf("headline: %q", got)
+	}
+	if got := statusHeadline(sites, langEN); got != "Down: Sign-in" {
+		t.Fatalf("English headline: %q", got)
+	}
+	if got := trHTML(langZH, `<span>project</span><span>Projects</span>`); got != `<span>project</span><span>Projects</span>` {
+		t.Fatalf("a name was translated: %s", got)
 	}
 }
 

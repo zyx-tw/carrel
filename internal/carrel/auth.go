@@ -864,7 +864,7 @@ func (o *OAuth) exchange(w http.ResponseWriter, r *http.Request, client D, resou
 // text label in the corner. A Noto Sans TC subset for the pages'
 // Chinese comes from the site itself.
 const consentStyle = `
-@font-face { font-family: "Noto Sans TC"; src: url(/fonts/noto-sans-tc.woff2) format("woff2"); font-weight: 400 600; font-display: swap; }
+@font-face { font-family: "Noto Sans TC"; src: url(/fonts/noto-sans-tc.woff2) format("woff2"); font-weight: 400 600; font-display: swap; unicode-range: U+2E80-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF00-FFEF; }
 :root { font-family: var(--font); font-size: 16px; line-height: var(--leading-body);
   --leading-body: 1.625rem; --gutter: .75rem;
   --shadow-window: 0 1px 2px oklch(0.24 0.012 60 / 6%), 0 8px 24px oklch(0.24 0.012 60 / 8%); --ease: cubic-bezier(0.22, 1, 0.36, 1); }

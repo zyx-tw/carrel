@@ -2,7 +2,9 @@
    and DESIGN.md), written out as plain CSS. The colors, fonts and corner
    radii come from /web/theme.css, which theme.go writes from the site's theme. Page layer: no frames, no shadows;
    rows part with a line. Window layer (menus): 1px frame and a shadow. */
-@font-face { font-family: "Noto Sans TC"; src: url(/fonts/noto-sans-tc.woff2) format("woff2"); font-weight: 400 600; font-display: swap; }
+@font-face { font-family: "Noto Sans TC"; src: url(/fonts/noto-sans-tc.woff2) format("woff2"); font-weight: 400 600; font-display: swap; unicode-range: U+2E80-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF00-FFEF; }
+/* The 中文 link on an English page needs no font download: the system has the glyphs. */
+a[data-lang="zh-TW"] { font-family: system-ui, sans-serif; }
 
 :root {
   --overlay: var(--background); --overlay-filter: none; --backdrop: oklch(0.24 0.012 60 / 30%); --backdrop-filter: none;

@@ -97,7 +97,7 @@ func writePage(w http.ResponseWriter, t *theme, p sitePage) {
 	// On a phone the links fold behind Menu, so the trail keeps its place
 	// (ui.zyx.tw TopCorners foldNav).
 	// A signed-in page offers the other language beside Sign out.
-	if strings.Contains(p.Nav, signOutLink) {
+	if !p.English && strings.Contains(p.Nav, signOutLink) {
 		p.Nav = strings.Replace(p.Nav, signOutLink, langSwitch(lang)+signOutLink, 1)
 	}
 	menu := ""

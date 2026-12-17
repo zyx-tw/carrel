@@ -4,7 +4,7 @@
 // tool, so a new argument shows without a change here. cmd/carrel-actions
 // reads the action("...") calls below as what the pages offer, in full.
 
-const { t, lang } = await import(`/web/i18n.js${new URL(import.meta.url).search}`);
+const { t, lang, locale } = await import(`/web/i18n.js${new URL(import.meta.url).search}`);
 
 const action = (tool, label, more = {}) => ({ tool, label, ...more });
 const upper = (s) => String(s || "").toUpperCase();
@@ -243,7 +243,7 @@ const label = (name) => words[name] || capital(name).replace(/ gb$/, " (GiB)").r
 const titled = (name, v) => (typeof v === "number" ? label(name).replace(/ \([GM]iB\)$/, "") : label(name));
 // amount is a number to read: 2 decimals at most, and never 0 for a little.
 const amount = (name, v) => `${+v.toFixed(2) || +v.toPrecision(1)}${/_gb$/.test(name) ? " GiB" : /_mb$/.test(name) ? " MiB" : ""}`;
-const when = (at) => new Date(typeof at === "number" ? at * 1000 : at).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" });
+const when = (at) => new Date(typeof at === "number" ? at * 1000 : at).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
 
 export default function ({ h, call, modal, menu, empty, failed, section, skeleton, later, tools, to, app, progress }) {
   // A network or a port holds no data, so its tool is not marked destructive.
@@ -571,10 +571,10 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     document.body.append(slot);
     const close = () => slot.remove();
     const [list, catalog] = await Promise.all([call("tenant_list", { detail: "full" }), call("catalog_get", {}).catch(() => ({}))]);
-    const t = (list.tenants || []).find((x) => x.slug === given.tenant) || {};
-    const q = t.quota || {};
-    const limit = { ...q.limit, images_gb: t.images_gb?.limit_gib };
-    const used = { ...q.used, images_gb: t.images_gb?.used_gib };
+    const one = (list.tenants || []).find((x) => x.slug === given.tenant) || {};
+    const q = one.quota || {};
+    const limit = { ...q.limit, images_gb: one.images_gb?.limit_gib };
+    const used = { ...q.used, images_gb: one.images_gb?.used_gib };
     const perSite = "vcpu memory_mb disk_gb frozen_gb snapshots snapshot_gb backups_gb".split(" "); // as quota_update says of site
     const dims = tools.all.get(a.tool).inputSchema.properties.dimension.enum.filter((d) => limit[d] !== undefined);
     const rows = dims.map((d) => {
@@ -617,7 +617,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     };
     const form = h("form.inline", { onsubmit: (e) => { e.preventDefault(); run(); } },
       site ? h("label.named", h("span", "Site"), h("span.field", site)) : null, h("div.rows", rows.map((r) => r.el)), status, submit, h("button.btn.ghost", { type: "button", onclick: close }, "Cancel"));
-    modal(slot, `${a.label}: ${subject}`, form).addEventListener("close", close);
+    modal(slot, t("{action}: {name}", { action: t(a.label), name: subject }), form).addEventListener("close", close);
   }
 
   // open shows an action's form, runs it and shows what came out of it. given

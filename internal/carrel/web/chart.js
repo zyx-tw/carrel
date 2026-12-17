@@ -2,14 +2,14 @@
 // same time axis. Pointing at one, or the arrow keys on it, shows that moment
 // in every chart's heading, so there is no floating box to read around.
 
-const { t } = await import(`/web/i18n.js${new URL(import.meta.url).search}`);
+const { t, locale } = await import(`/web/i18n.js${new URL(import.meta.url).search}`);
 
 const svg = (tag, props) => {
   const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
   for (const [k, v] of Object.entries(props)) el.setAttribute(k, v);
   return el;
 };
-const clock = (t) => new Date(t * 1000).toLocaleTimeString(document.documentElement.lang, { hour: "2-digit", minute: "2-digit" });
+const clock = (t) => new Date(t * 1000).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
 
 // nice is the next round number at or above n: 1, 2 or 5 times a power.
 function nice(n) {

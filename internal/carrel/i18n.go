@@ -138,8 +138,19 @@ type zhPattern struct {
 	to    string
 }
 
-// tr is text in lang: its entry in the table, or the text itself.
-func tr(lang, text string) string {
+// tr is text in lang: its entry in the table, or the text itself. vars are
+// name and value pairs for the {name} parts of text.
+func tr(lang, text string, vars ...string) string {
+	if len(vars) > 0 {
+		v := text
+		if lang == langZH && zhTW[text] != "" {
+			v = zhTW[text]
+		}
+		for i := 0; i+1 < len(vars); i += 2 {
+			v = strings.ReplaceAll(v, "{"+vars[i]+"}", vars[i+1])
+		}
+		return v
+	}
 	if lang != langZH {
 		return text
 	}
@@ -173,6 +184,11 @@ func trHTML(lang, s string) string {
 	}
 	word := func(escaped string) (string, bool) {
 		text := strings.TrimSpace(html.UnescapeString(escaped))
+		// One lower-case word is a name a person chose, such as a machine
+		// called project: only a sentence or a capital is the site's text.
+		if !strings.ContainsAny(text, " ABCDEFGHIJKLMNOPQRSTUVWXYZ") {
+			return "", false
+		}
 		v := tr(lang, text)
 		return html.EscapeString(v), text != "" && v != text
 	}
