@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/zyx-tw/carrel/compare/hpc-v0.4.0...hpc-v0.4.1) (2026-12-17)
+
+
+### Bug fixes
+
+* uploaded releases and plugin state survive a power loss ([#1834](https://github.com/zyx-tw/carrel/issues/1834)) ([a993816](https://github.com/zyx-tw/carrel/commit/a993816924fd59c6131668e10bc3daf5f778bda9)), closes [#1832](https://github.com/zyx-tw/carrel/issues/1832)
+
 ## [0.4.0](https://github.com/zyx-tw/carrel/compare/hpc-v0.3.2...hpc-v0.4.0) (2026-12-16)
 
 

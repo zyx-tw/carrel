@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.75.0](https://github.com/zyx-tw/carrel/compare/v0.74.2...v0.75.0) (2026-12-17)
+
+
+### Features
+
+* **sites:** a lab zone's machines take public ports on the home address ([#1648](https://github.com/zyx-tw/carrel/issues/1648)) ([#1848](https://github.com/zyx-tw/carrel/issues/1848)) ([ecbf990](https://github.com/zyx-tw/carrel/commit/ecbf990032525b4c11f94e8c391cdc337a619051))
+
+
+### Bug fixes
+
+* a deploy cut short by its agent stopping is tried again ([#1839](https://github.com/zyx-tw/carrel/issues/1839)) ([bec85cc](https://github.com/zyx-tw/carrel/commit/bec85cc41e1f7ae9637a57bf9209cedaa9c22ac7)), closes [#1838](https://github.com/zyx-tw/carrel/issues/1838)
+* **deployd:** a pull-mode app's deploy key survives a power loss ([#1837](https://github.com/zyx-tw/carrel/issues/1837)) ([63201cf](https://github.com/zyx-tw/carrel/commit/63201cf200c55d0899c6807416295f1db6a965db))
+* **machines:** catalog_get says what each image really has ([#1833](https://github.com/zyx-tw/carrel/issues/1833)) ([51c300e](https://github.com/zyx-tw/carrel/commit/51c300e2745e6137f790cf3afeaef7274306a692))
+* start the health checks only in the serving process ([#1846](https://github.com/zyx-tw/carrel/issues/1846)) ([9eedaf9](https://github.com/zyx-tw/carrel/commit/9eedaf9427f95b254e2133be0c84db56d1264ce8))
+* uploaded releases and plugin state survive a power loss ([#1834](https://github.com/zyx-tw/carrel/issues/1834)) ([a993816](https://github.com/zyx-tw/carrel/commit/a993816924fd59c6131668e10bc3daf5f778bda9)), closes [#1832](https://github.com/zyx-tw/carrel/issues/1832)
+
 ## [0.74.2](https://github.com/zyx-tw/carrel/compare/v0.74.1...v0.74.2) (2026-12-16)
 
 
