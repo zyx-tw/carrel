@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.76.2](https://github.com/zyx-tw/carrel/compare/v0.76.1...v0.76.2) (2026-12-17)
+
+
+### Bug fixes
+
+* tenant_transfer lists the SSH keys that come with the tenant ([#1919](https://github.com/zyx-tw/carrel/issues/1919)) ([5a6e11e](https://github.com/zyx-tw/carrel/commit/5a6e11e3da1056020753b7a49e6b9312ff2835b4))
+
 ## [0.76.1](https://github.com/zyx-tw/carrel/compare/v0.76.0...v0.76.1) (2026-12-17)
 
 
