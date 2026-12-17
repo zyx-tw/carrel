@@ -7365,7 +7365,7 @@
     },
     {
       "name": "account_list",
-      "description": "Admin: list Carrel accounts with their state (invited, pending, active, revoked or rejected) and whether each is an admin. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys; a site with an issuer answers unsupported with issuer_admin_url, where people are added to its groups.",
+      "description": "Admin: list Carrel accounts with their state (invited, pending, active, revoked or rejected) and whether each is an admin. An invited account has invite_expires_at while its link works; none means the link ended, and account_create or account_import with renew makes a new one. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys; a site with an issuer answers unsupported with issuer_admin_url, where people are added to its groups.",
       "inputSchema": {
         "type": "object",
         "properties": {},

@@ -126,7 +126,7 @@ const adminGroups = [
       actions: [action("quota_update", "Change a limit", { quiet: true }), action("machine_import", "Import a machine", { preview: true }), action("machine_migrate", "Move a machine"), action("machine_unfence", "Clear a machine's fence", { confirm: "the machine's name" }), action("plugin_record_delete", "Forget a plugin's record", { confirm: "the record's name" }), action("tenant_resume", "Resume", { quiet: true, when: (t) => t.status !== "active" }), action("tenant_suspend", "Suspend", { quiet: true, danger: true, note: "Its machines stop and it cannot change anything until you resume it.", when: (t) => t.status === "active" })] },
     { path: "/admin/usage", title: "Usage", list: action("usage_get"), arg: "", field: "", bars: [["vCPU", "vcpu", 1, ""], ["Memory", "memory_mb", 1024, " GiB"], ["Disk", "disk_gb", 1, " GiB"], ["Machines", "machines", 1, ""]] },
     { path: "/admin/accounts", title: "Accounts", needs: "accounts", list: action("account_list"), arg: "username", field: "username",
-      row: (a) => [a.username, [a.name, a.root ? "Site owner" : a.admin && "Admin", a.email].filter(Boolean).join(", "), a.state],
+      row: (a) => [a.username, [a.name, a.root ? "Site owner" : a.admin && "Admin", a.email, a.state === "invited" && (a.invite_expires_at ? `link until ${when(a.invite_expires_at)}` : "link ended")].filter(Boolean).join(", "), a.state],
       head: [action("account_create", "Invite a person", { show: ["name", "email", "admin"] }), action("account_import", "Invite a list", { show: ["accounts", "group", "quota", "link_days"], preview: true, note: "One person a line: username, name, email. Paste the lines or pick a CSV file. Carrel sends no mail: hand each person their link." })],
       actions: [action("account_approve", "Approve", { quiet: true, when: (a) => ["pending", "revoked"].includes(a.state) }), action("account_reject", "Reject", { quiet: true, when: (a) => a.state === "pending" }), action("account_create", "New sign-in link", { when: (a) => !a.root && ["active", "invited"].includes(a.state) }), action("account_revoke", "Revoke", { quiet: true, danger: true, note: "They and their agents are signed out at once. Their machines keep running.", when: (a) => !a.root && a.state === "active" }), action("account_revoke", "Take the invitation back", { quiet: true, danger: true, note: "The link stops working.", when: (a) => a.state === "invited" })] },
     { path: "/admin/groups", title: "Groups", needs: "accounts", list: action("group_list"), arg: "group", field: "name",
@@ -198,7 +198,7 @@ for (const p of pages) if (p.arg && !p.arg.endsWith("_id")) sources[p.arg] ||= [
 const own = {
   machine_create: { image: ["catalog_get", each("images")] },
   service_deploy: { service: null, image: null }, env_upload: { env: null }, site_request: { site: null },
-  account_create: { username: null }, group_create: { group: null }, site_revoke: { site: null }, machine_migrate: { from: sources.node },
+  account_create: { username: null }, account_import: { group: ["group_list", (r) => (r.groups || []).filter((g) => !g.builtin).map((g) => g.name)] }, group_create: { group: null }, site_revoke: { site: null }, machine_migrate: { from: sources.node },
 };
 
 // dig finds key in an answer, however deep the tool puts it.
@@ -324,10 +324,13 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
           a.click();
           setTimeout(() => URL.revokeObjectURL(a.href), 1000);
         } }, "Download as CSV");
-        out.push(h("div.fact-long", h("div.line", h("span.sub", label(name)), download || null), h("div.rows", v.map((x) => {
-          const [first, ...rest] = Object.entries(x).filter(([k, y]) => y !== null && y !== "" && !(Array.isArray(y) && !y.length));
+        out.push(h("div.fact-long", h("span.sub", label(name)), h("div.rows", v.map((x) => {
+          // A thing is named by its username or name when it has one.
+          const shown = Object.entries(x).filter(([k, y]) => y !== null && y !== "" && !(Array.isArray(y) && !y.length));
+          const lead = ["username", "name"].find((k) => shown.some(([key]) => key === k));
+          const [first, ...rest] = lead ? [shown.find(([k]) => k === lead), ...shown.filter(([k]) => k !== lead)] : shown;
           return h("div.row", h("div.grow", h("div.name", value(...first)), rest.length ? h("div.sub", rest.flatMap(([k, y], i) => [i ? ", " : "", `${titled(k, y)} `, value(k, Array.isArray(y) ? y.join(", ") : y)])) : null));
-        }))));
+        })), download || null));
       } else if (Array.isArray(v) && !v.every(scalar)) out.push(long(title, JSON.stringify(v, null, 2)));
       else if (!scalar(v) && !Array.isArray(v)) Object.entries(v).forEach(([k, x]) => add(k, x, name));
       else {
@@ -380,10 +383,13 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       control = h("textarea", { ...common, rows: 2, spellcheck: "false", placeholder: schema.items?.enum?.join(", "), "data-kind": schema.items?.type === "integer" ? "numbers" : "lines" });
     } else if (types.includes("array") && schema.items?.type === "object" && Object.values(schema.items.properties || {}).every((p) => p.type === "string")) {
       // A table: one line a row, its fields in the schema's order, as a CSV file has them.
-      const columns = Object.keys(schema.items.properties);
+      // The schema's keys come sorted: a person's columns go in the order a list has them.
+      const rank = (k) => { const i = ["username", "name", "email"].indexOf(k); return i < 0 ? 9 : i; };
+      const columns = Object.keys(schema.items.properties).sort((x, y) => rank(x) - rank(y));
       control = h("textarea", { ...common, rows: 6, spellcheck: "false", placeholder: columns.join(","), "data-kind": "rows", "data-columns": columns.join(",") });
-      const file = h("input", { type: "file", accept: ".csv,text/csv,text/plain", onchange: async () => { if (file.files[0]) control.value = (await file.files[0].text()).trim(); } });
-      return h("label.named", h("span", label(name)), h("span.field", control), file);
+      const file = h("input", { type: "file", accept: ".csv,text/csv,text/plain", "aria-label": `${label(name)} from a CSV file`, onchange: async () => { if (file.files[0]) control.value = (await file.files[0].text()).trim(); } });
+      control.dataset.was = "";
+      return h("div.stacked", h("label.named", h("span", label(name)), h("span.field", control)), file);
     } else if (types.includes("object") && ["integer", "number"].includes(schema.additionalProperties?.type)) {
       control = h("textarea", { ...common, required: false, rows: 2, spellcheck: "false", placeholder: "name=value", "data-kind": "amounts" });
     } else if (types.includes("array") || (types.includes("object") && schema.additionalProperties?.type !== "string")) {
@@ -446,7 +452,9 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
   }
   // csvText writes rows of things as a CSV file, a column for each field.
   function csvText(rows) {
-    const columns = [...new Set(rows.flatMap((x) => Object.keys(x)))];
+    const first = ["username", "name", "email", "invite_url"];
+    const rank = (k) => (first.includes(k) ? first.indexOf(k) : first.length);
+    const columns = [...new Set(rows.flatMap((x) => Object.keys(x)))].sort((x, y) => rank(x) - rank(y));
     const cell = (v) => (/[",\n]/.test(String(v ?? "")) ? `"${String(v).replaceAll('"', '""')}"` : String(v ?? ""));
     return [columns, ...rows.map((x) => columns.map((k) => x[k]))].map((line) => line.map(cell).join(",")).join("\n") + "\n";
   }

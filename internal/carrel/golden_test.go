@@ -629,7 +629,11 @@ func goldenScenario(g *goldenRun) {
 	// A site with an issuer has no Carrel accounts: each names the issuer.
 	call("admin", "account_list", D{}, admin)
 	for _, tool := range accountTools[1:] {
-		call("admin", tool, D{"username": "bob"}, admin)
+		args := D{"username": "bob"}
+		if tool == "account_import" {
+			args = D{"accounts": []any{D{"username": "bob"}}}
+		}
+		call("admin", tool, args, admin)
 	}
 	call("admin", "client_list", D{}, admin)
 	call("admin", "client_create", D{"name": "portal", "redirect_uris": []any{"https://portal.example/cb"}}, admin)

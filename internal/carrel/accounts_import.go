@@ -69,7 +69,7 @@ func (e *Execution) accountImport(a, w D) D {
 		return out
 	}
 	if len(problems) > 0 {
-		fail("conflict", fmt.Sprintf("%d of the rows have a problem; nothing was created", len(problems)), D{"problems": problems, "recovery": "revise_request"})
+		refuseImport(problems)
 	}
 	origin := strings.TrimRight(e.P.Config.Origin, "/")
 	links := map[string]string{}
@@ -81,7 +81,7 @@ func (e *Execution) accountImport(a, w D) D {
 		// What the plan read may have changed since: plan again inside.
 		var again []D
 		if plan, again = importPlan(tx, dicts(a["accounts"]), renew, reserved); len(again) > 0 {
-			fail("conflict", fmt.Sprintf("%d of the rows have a problem; nothing was created", len(again)), D{"problems": again, "recovery": "revise_request"})
+			refuseImport(again)
 		}
 		if left := tenantsLeft(tx); left < newTenants(plan) {
 			fail("quota_exceeded", fmt.Sprintf("The site has room for %d more tenants", left), D{"tenants_left": left, "recovery": "revise_request"})
@@ -311,4 +311,22 @@ func invitesAdmin(s *Store, sub string) bool {
 		}
 	}
 	return false
+}
+
+// refuseImport refuses a batch with problems, naming the first few rows in
+// the message for a reader without the list.
+func refuseImport(problems []D) {
+	named := []string{}
+	for _, p := range problems[:min(len(problems), 5)] {
+		if p["row"] == nil {
+			named = append(named, str(p["message"]))
+			continue
+		}
+		named = append(named, fmt.Sprintf("row %v %s: %s", p["row"], str(p["username"]), str(p["code"])))
+	}
+	more := ""
+	if len(problems) > 5 {
+		more = fmt.Sprintf(" and %d more", len(problems)-5)
+	}
+	fail("conflict", fmt.Sprintf("%d of the rows have a problem (%s%s); nothing was created", len(problems), strings.Join(named, ", "), more), D{"problems": problems, "recovery": "revise_request"})
 }
