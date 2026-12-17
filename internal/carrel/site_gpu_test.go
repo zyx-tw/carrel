@@ -104,3 +104,23 @@ func TestMachineCreateWithAGPUIsRefused(t *testing.T) {
 		t.Fatal("count 0", string(encoded(out)))
 	}
 }
+
+// Through machine_create: a zone that offers the GPU is refused as
+// unsupported, a site the tenant cannot use as unknown; no machine is left.
+func TestMachineCreateOnAGPUZoneIsUnsupported(t *testing.T) {
+	p, zone := gpuZone(t, `[{"model":"a100","count":2}]`)
+	runQueue(p)
+	app := NewApp(p, nil)
+	before := len(p.Store.Objects("machines"))
+	out := app.Call(context.Background(), "machine_create", D{"name": "g1", "gpu": D{"model": "a100"}}, person("bob", false))
+	if f := failure(out); f["code"] != "unsupported" || !strings.Contains(str(f["message"]), zone.Name) {
+		t.Fatal(string(encoded(out)))
+	}
+	out = app.Call(context.Background(), "machine_create", D{"name": "g2", "site": "nowhere", "gpu": D{"model": "a100"}, "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test"}}, person("bob", false))
+	if f := failure(out); f["code"] != "invalid" || !strings.Contains(str(f["message"]), "Unknown site") {
+		t.Fatal(string(encoded(out)))
+	}
+	if len(p.Store.Objects("machines")) != before {
+		t.Fatal("a refused request left a machine")
+	}
+}

@@ -3,6 +3,7 @@ package carrel
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -259,9 +260,14 @@ func (e *Execution) refuseGPU(t, a D) {
 	if !ok {
 		return
 	}
-	offered, offering := []D{}, []string{}
-	for _, s := range e.usableSites(t) {
-		if name := str(a["site"]); name != "" && s.Name != name {
+	offered, offering, name := []D{}, []string{}, str(a["site"])
+	usable := e.usableSites(t)
+	if name != "" && !slices.ContainsFunc(usable, func(s site) bool { return s.Name == name }) {
+		// A site the tenant cannot use: siteFor refuses it with the list.
+		return
+	}
+	for _, s := range usable {
+		if name != "" && s.Name != name {
 			continue
 		}
 		offered = append(offered, D{"site": s.Name, "gpus": s.Capabilities.public()["gpus"]})
