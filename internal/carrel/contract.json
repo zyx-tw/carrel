@@ -7507,6 +7507,455 @@
       }
     },
     {
+      "name": "group_machines_create",
+      "description": "Admin: create the same machine in the personal tenant of every member of a group, or of each account listed, so each person of a class or an outside organization finds a machine of their own; one account is the single case. The machine is the member's: it counts against their quota, they use, change and delete it like any machine of theirs, and machine_get shows created_by. It takes the SSH keys the member saved in their tenant; the admin's keys go on only when passed as admin_ssh_keys, which the audit records. A member with no saved key, no tenant yet, a machine of that name, or a quota or capacity refusal is refused with a code and gets nothing; the others go ahead. dry_run lists every person's action (create, exists or refused) with the quota each machine takes. The real call returns an admin job at once: it submits one machine_create per person in their tenant, batch at a time, and its progress lists each person; follow it with operation_get. operation_cancel stops it submitting more. A rerun skips each person whose machine of that name this tool made, so it creates only what is missing. Only on a site with no issuer, which signs people in with Carrel accounts.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "description": "Every member of this group gets a machine. Not admins, and not a project group, which shares one tenant."
+          },
+          "accounts": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+            },
+            "description": "Usernames instead of a group: 1 to 100, or 1 for the single case."
+          },
+          "spec": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,31}$"
+              },
+              "kind": {
+                "enum": [
+                  "vm",
+                  "ct"
+                ]
+              },
+              "image": {
+                "description": "Default VM: debian-13-minimal. VMs also take debian-13 and ubuntu-24.04, with development tools where catalog_get shows environment=development. CTs use debian-13 or ubuntu-24.04. Or \"tenant:image:<name>\" for one of this tenant's imported cloud images (image_import); the disk is at least the image's virtual size. (\"tenant:<name>\" still means the same.) An ISO is attached with iso, not here.",
+                "anyOf": [
+                  {
+                    "enum": [
+                      "debian-13-minimal",
+                      "debian-13",
+                      "ubuntu-24.04"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^tenant:(image:)?[a-z][a-z0-9-]{0,31}$"
+                  }
+                ]
+              },
+              "size": {
+                "enum": [
+                  "tiny",
+                  "small",
+                  "medium",
+                  "large"
+                ],
+                "description": "Defaults to tiny for minimal VMs/CTs, small for development VMs. Explicit resource fields override this preset."
+              },
+              "cpu": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 64,
+                "description": "Virtual CPUs (vCPU)."
+              },
+              "memory_mb": {
+                "type": "integer",
+                "minimum": 512,
+                "maximum": 131072,
+                "description": "RAM in MiB (1024 MiB = 1 GiB)."
+              },
+              "disk_gb": {
+                "type": "integer",
+                "minimum": 10,
+                "maximum": 1000,
+                "description": "Virtual disk capacity in GiB."
+              },
+              "nested_virt": {
+                "type": "boolean",
+                "default": false,
+                "description": "VM only. true sets the CPU type to host (the node's own CPU, for nested virtualization such as KVM or Mininet, or a CPU feature x86-64-v3 lacks); false keeps x86-64-v3. machine_update changes it later without recreating the VM. There is no setting for single CPU flags."
+              },
+              "ipv6": {
+                "type": "boolean",
+                "default": false,
+                "description": "Give the machine a public IPv6 address from its tenant's /64, routed without NAT, where the site has IPv6 (catalog_get). Inbound from the internet is SSH (unless public_ssh=false) and the machine's open ports; other tenants cannot reach it. Set at creation."
+              },
+              "network_access": {
+                "enum": [
+                  "tenant",
+                  "restricted"
+                ],
+                "default": "tenant",
+                "description": "tenant allows all same-tenant primary traffic. restricted permits SSH/publications and declared connections only; choose restricted for app/database isolation. It filters the primary NIC only; private experiment NICs stay unfiltered."
+              },
+              "swap_mb": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65536,
+                "description": "Swap in MiB, within the virtual disk. Default 1024 for VMs, 0 for CTs; set 0 to disable."
+              },
+              "packages": {
+                "type": "array",
+                "maxItems": 100,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9+.-]{0,99}$"
+                }
+              },
+              "runcmd": {
+                "type": "array",
+                "maxItems": 100,
+                "items": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 100,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 65536
+                  }
+                },
+                "description": "VM bootstrap commands as argument arrays. Each argument is limited to 65536 UTF-8 bytes; the complete MCP HTTP request is limited to 256 KiB. Use scp/rsync over SSH after creation for larger project files."
+              },
+              "health_checks": {
+                "type": "array",
+                "maxItems": 20,
+                "description": "Optional checks after cloud-init. Examples: {\"type\":\"http\",\"port\":80,\"path\":\"/\",\"status\":200}, {\"type\":\"tcp\",\"port\":5432}, {\"type\":\"service\",\"service\":\"nginx\"}. HTTP/TCP always target 127.0.0.1; specify port, not a URL. No checks means application readiness is not verified.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "service",
+                        "http",
+                        "tcp"
+                      ]
+                    },
+                    "service": {
+                      "type": "string",
+                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.@-]{0,99}$"
+                    },
+                    "port": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 65535
+                    },
+                    "path": {
+                      "type": "string",
+                      "pattern": "^/[^\\r\\n]*$",
+                      "maxLength": 512
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 100,
+                      "maximum": 599
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ],
+                  "additionalProperties": false,
+                  "allOf": [
+                    {
+                      "if": {
+                        "properties": {
+                          "type": {
+                            "const": "service"
+                          }
+                        }
+                      },
+                      "then": {
+                        "required": [
+                          "service"
+                        ]
+                      }
+                    },
+                    {
+                      "if": {
+                        "properties": {
+                          "type": {
+                            "enum": [
+                              "http",
+                              "tcp"
+                            ]
+                          }
+                        }
+                      },
+                      "then": {
+                        "required": [
+                          "port"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
+              "public_ssh": {
+                "type": "boolean",
+                "default": true,
+                "description": "false: no public SSH port; the machine is reached through the site's SSH jump host (ssh -J jump@<origin>), so it uses none of the tenant's 10 public ports. The returned ssh_config sets ProxyJump."
+              },
+              "site": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+                "description": "Site to create the machine on, from catalog_get sites[].name. Omit for the lab's home site (the first in catalog_get); with no home site, omit only while the tenant can use 1 site."
+              },
+              "labels": {
+                "type": "object",
+                "maxProperties": 16,
+                "propertyNames": {
+                  "pattern": "^[a-z][a-z0-9._-]{0,62}$"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                "description": "Your own labels, such as {\"hive.project\": \"dpu-research\"}: at most 16, keys lowercase, values up to 128 characters. Carrel only stores them, for machine_list to filter by; they change nothing else."
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false,
+            "description": "The machine every person gets, as machine_create takes it; name is the machine's name in each tenant."
+          },
+          "admin_ssh_keys": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "type": "string"
+            },
+            "description": "The admin's own public keys, put on every machine beside the member's. Only when the admin needs to log in; each audit entry counts them."
+          },
+          "batch": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "default": 5,
+            "description": "How many machines are being created at once."
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128,
+            "description": "Reuse to retry a lost submission with identical arguments."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "description": "Preview only: no resource writes or reservations (audit is recorded). Returns quota_before, delta, quota_after, requirements and ready_to_apply. No follow-up list/quota/key checks are needed to prove it made no changes."
+          },
+          "wait_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 55,
+            "default": 55,
+            "description": "Seconds to wait for completion; 0 returns the job at once."
+          },
+          "detail": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "full"
+            ],
+            "default": "summary",
+            "description": "summary (default) or full."
+          }
+        },
+        "required": [
+          "spec"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "group_machines_power",
+      "description": "Admin: shut down (action shutdown, graceful) the machine of that name of every member of a group, or of each account listed; every disk is kept and the member can start it again. With group it reaches only the machines group_machines_create made for that group, never a member's other machines, and skips one with snapshots or backups; with accounts it reaches each person's machine by name. dry_run lists every machine with its owner, disks, snapshots and backups. The real call returns an admin job that shuts them down batch at a time in each member's tenant; each machine gets 1 audit entry, and the member sees who stopped it and when (admin_action). Never deletes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "description": "Only the machines group_machines_create made for this group."
+          },
+          "accounts": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+            },
+            "description": "Usernames instead of a group: each person's machine of that name, made by this tool or not, with snapshots or not."
+          },
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "The machine's name in each member's tenant."
+          },
+          "action": {
+            "enum": [
+              "shutdown"
+            ],
+            "description": "shutdown: a graceful shutdown that keeps every disk; the member can start the machine again."
+          },
+          "batch": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "default": 5,
+            "description": "How many machines are being shut down at once."
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128,
+            "description": "Reuse to retry a lost submission with identical arguments."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "description": "Preview only: no resource writes or reservations (audit is recorded). Returns quota_before, delta, quota_after, requirements and ready_to_apply. No follow-up list/quota/key checks are needed to prove it made no changes."
+          },
+          "wait_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 55,
+            "default": 55,
+            "description": "Seconds to wait for completion; 0 returns the job at once."
+          },
+          "detail": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "full"
+            ],
+            "default": "summary",
+            "description": "summary (default) or full."
+          }
+        },
+        "required": [
+          "machine",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "group_machines_delete",
+      "description": "Admin: remove the machine of that name of every member of a group, or of each account listed, at the end of a course or a plan. Not final at once: each machine is shut down and marked for removal for grace_days (7 by default), during which the member still sees it, can start it and copy their data off, and sees who removes it and when it goes (admin_action); then it is deleted. undo takes the removal back while the grace lasts. With group it reaches only the machines group_machines_create made for that group and skips one with snapshots or backups; with accounts it reaches each person's machine by name, and a snapshot or backup still holds the final delete. dry_run lists every machine with its owner, disks, snapshots and backups, and the confirm the call needs: the group's name, or accounts, and the number of machines. Each machine gets 1 audit entry.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "description": "Only the machines group_machines_create made for this group."
+          },
+          "accounts": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+            },
+            "description": "Usernames instead of a group: each person's machine of that name, made by this tool or not, with snapshots or not."
+          },
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "The machine's name in each member's tenant."
+          },
+          "confirm": {
+            "type": "string",
+            "description": "The group's name, or accounts, a space and the number of machines, as dry_run gives it, such as \"class 10\". Not needed with undo."
+          },
+          "grace_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30,
+            "default": 7,
+            "description": "Days between the shutdown and the delete."
+          },
+          "undo": {
+            "type": "boolean",
+            "default": false,
+            "description": "Take back the removal of these machines: they stay, shut down, and are not deleted."
+          },
+          "batch": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "default": 5,
+            "description": "How many machines are being shut down at once."
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128,
+            "description": "Reuse to retry a lost submission with identical arguments."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "description": "Preview only: no resource writes or reservations (audit is recorded). Returns quota_before, delta, quota_after, requirements and ready_to_apply. No follow-up list/quota/key checks are needed to prove it made no changes."
+          },
+          "wait_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 55,
+            "default": 55,
+            "description": "Seconds to wait for completion; 0 returns the job at once."
+          },
+          "detail": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "full"
+            ],
+            "default": "summary",
+            "description": "summary (default) or full."
+          }
+        },
+        "required": [
+          "machine"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "account_approve",
       "description": "Admin: let a revoked account sign in again, with the passkey or password it had. If it had neither, its state becomes invited: account_create makes it a new link. It also lets in an account in state pending, which only a site from before sign-up was removed has. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys; a site with an issuer answers unsupported with issuer_admin_url, where people are added to its groups.",
       "inputSchema": {
@@ -7902,7 +8351,10 @@
     "group_update",
     "group_delete",
     "upgrade_get",
-    "upgrade_update"
+    "upgrade_update",
+    "group_machines_create",
+    "group_machines_power",
+    "group_machines_delete"
   ],
   "mutations": [
     "incident_create",
@@ -8007,7 +8459,10 @@
     "group_update",
     "group_delete",
     "machine_labels_update",
-    "upgrade_update"
+    "upgrade_update",
+    "group_machines_create",
+    "group_machines_power",
+    "group_machines_delete"
   ],
   "async_tools": [
     "deployment_apply",
@@ -8042,7 +8497,10 @@
     "vpn_client_delete",
     "public_ip_attach",
     "public_ip_delete",
-    "machine_access_reset"
+    "machine_access_reset",
+    "group_machines_create",
+    "group_machines_power",
+    "group_machines_delete"
   ],
   "images": [
     {
@@ -8309,7 +8767,10 @@
       "group_update",
       "group_delete",
       "upgrade_get",
-      "upgrade_update"
+      "upgrade_update",
+      "group_machines_create",
+      "group_machines_power",
+      "group_machines_delete"
     ]
   }
 }

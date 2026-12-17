@@ -192,6 +192,10 @@ func (e *Execution) Admin(tool string, a, w D) D {
 		return e.clientTool(tool, a, w)
 	case "group_list", "group_create", "group_update", "group_delete":
 		return e.groupTool(tool, a, w)
+	case "group_machines_create":
+		return e.groupMachinesCreate(a, w)
+	case "group_machines_power", "group_machines_delete":
+		return e.groupMachinesEnd(tool, a, w)
 	case "site_access_update":
 		return e.SiteAccessSet(a)
 	case "machine_unfence":

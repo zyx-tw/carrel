@@ -492,6 +492,10 @@ func (p *Platform) Start() {
 					}
 					e.ExpireVPNClients()
 					e.ReapPreviews()
+					// Machines an admin removed whose grace has ended (#1860).
+					if problem := attemptLogged("finish_removals", e.FinishRemovals); problem != nil {
+						slog.Error("finish_removals_failed", "type", "maintenance", "error", describe(problem))
+					}
 					// A failed gateway send is retried here: Reconcile queues the
 					// current config again below (#800).
 					if st := p.gateway.Status(); st.Err != nil {
