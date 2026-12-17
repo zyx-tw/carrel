@@ -1331,7 +1331,9 @@ def site_nft(sites):
 
     sites: [{"octet": O (1-99), "tenant_n": owner's serial, "network_access":
     "tenant" | "restricted", "dnat": [{"ip", "proto", "port"}],
-    "entries": [{"ip", "proto", "port", "source"}], "zone": bool}]. Pure: no I/O."""
+    "entries": [{"ip", "proto", "port", "source", "public_address",
+    "public_port"}], "zone": bool}]; a port entry's public address and port
+    are optional. Pure: no I/O."""
     ingress, egress, seen, privates, zones = [], [], set(), set(), set()
     dev = SITE_DEV
     lab_range = ipaddress.IPv4Network("10.200.0.0/16")
@@ -1394,6 +1396,18 @@ def site_nft(sites):
                 raise ValueError("invalid entry protocol")
             port = integer(t["port"], 1, 65535)
             egress.append(f'oifname "{dev}" ip saddr {source} ip daddr {ip} {t["proto"]} dport {port} accept')
+            if source == SITE_ENTRY and "public_address" in t:
+                # A flow from inside the tenant VRF (a tenant's lab machine)
+                # is DNATed and forwarded here in one pass, before postrouting
+                # gives it SITE_ENTRY (#1847). Only this grant's DNAT, from its
+                # public address and port, makes such a flow; postrouting still
+                # gives it SITE_ENTRY, so the site sees the same source.
+                public = ipaddress.IPv4Address(t["public_address"])
+                public_port = integer(t["public_port"], 1, 65535)
+                egress.append(
+                    f'oifname "{dev}" ct status dnat ct original ip daddr {public} ct original proto-dst {public_port}'
+                    f' ip daddr {ip} {t["proto"]} dport {port} accept'
+                )
             ingress.append(f'iifname "{dev}" ip saddr {ip} {t["proto"]} sport {port} ip daddr {source} ct direction reply accept')
             flows.append((source, ip))
         # Fragmentation needed for a packet of an allowed flow, either way
@@ -1432,18 +1446,19 @@ SITE_ENTRY = "10.200.0.5"
 SITE_GATEWAY = "10.200.0.2"  # the platform HTTPS gateway (CT 101)
 
 
-def site_entries(state, peers, zones=(), zones_refused=False):
+def site_entries(state, peers, zones=(), zones_refused=False, address=None):
     """The approved lab entries into each private site, by its /24: the
     state's port grants marked site_entry, from SITE_ENTRY, and its domains
     marked site_entry, from the gateway (#1102), whose address is a machine
     of its tenant in a site that has a peer here. A lab zone's ports come the
     same way, by each served tenant's /24 in the zone (#1648). Another one is
-    refused, failing the reconcile."""
+    refused, failing the reconcile. A port carries the exit node's public
+    address and the grant's public port, when address is given (#1847)."""
     out = {}
     nets = [ipaddress.IPv4Network(prefix) for _, _, prefix in peers]
     nets += [ipaddress.IPv4Network(prefix) for prefix in zone_tenant_nets(zones)]
 
-    def add(g, source, proto, port):
+    def add(g, source, proto, port, public=None):
         ip = ipaddress.IPv4Address(g["ip"])
         net = next((n for n in nets if ip in n), None)
         if net is None and zones_refused and ip in ZONE_RANGE:
@@ -1452,11 +1467,15 @@ def site_entries(state, peers, zones=(), zones_refused=False):
             return
         if net is None or net.network_address.packed[2] != integer(g["tenant_n"], 1, 254):
             raise ValueError("a site entry outside its tenant's private site")
-        out.setdefault(str(net), []).append({"ip": str(ip), "proto": proto, "port": integer(port, 1, 65535), "source": source})
+        entry = {"ip": str(ip), "proto": proto, "port": integer(port, 1, 65535), "source": source}
+        if public:
+            entry["public_address"], entry["public_port"] = public
+        out.setdefault(str(net), []).append(entry)
 
     for g in state.get("ports", []):
         if g.get("site_entry"):
-            add(g, SITE_ENTRY, g["proto"], g["port"])
+            public = (address, integer(g["public_port"], 1, 65535)) if address else None
+            add(g, SITE_ENTRY, g["proto"], g["port"], public)
     for d in state.get("domains", []):
         if d.get("site_entry"):
             add(d, SITE_GATEWAY, "tcp", d["target_port"])
@@ -1491,7 +1510,7 @@ def site_apply(state):
         except (ValueError, KeyError, TypeError) as e:
             zones, zone_error = [], f"{type(e).__name__}: {e}"[:300]
         access = {integer(p["site"], 1, 99): p.get("network_access") for p in state.get("site_peers", [])}
-        entries = site_entries(state, peers, zones, zone_error is not None)
+        entries = site_entries(state, peers, zones, zone_error is not None, public_ingress())
         star = [
             {"octet": o, "tenant_n": int(prefix.split(".")[2]), "network_access": access.get(o), "entries": entries.get(prefix, [])}
             for o, _, prefix in peers

@@ -9,6 +9,9 @@ arrived.
 
 Needs root or passwordless sudo, `ip`, `wg` and `nft` on Linux; skipped
 otherwise. Not modelled: the tenant VRF and conntrack zones of a real node.
+The gateway also loads the exit node's `ports_nft` table, so a flow from the
+lab namespace to the public address is DNATed and forwarded to `wg-sites` in
+one pass, as a tenant's lab machine's is (#1847).
 """
 
 import importlib.util
@@ -61,6 +64,9 @@ ENTRY = "10.200.0.5"  # SITE_ENTRY
 SITE_A_HOST, SITE_A_ENTRY = "10.11.3.5", "10.11.3.10"
 SITE_B_HOST = "10.12.4.5"
 CLIENT, PUB, ROUTER = "198.51.100.9", "198.51.100.1", "198.51.100.254"
+# The exit node's own public address and the infra address of CT 100, inside
+# the tenant VRF (#1847): a granted port of tenant 3 leads to SITE_A_ENTRY:81.
+NODE_PUB, CT100, GRANTED = "198.51.100.40", "10.200.0.10", 20036
 SNIFF = textwrap.dedent(
     """
     import socket, sys, time
@@ -213,7 +219,7 @@ class Net:
             self.sh(name, f"ip addr add {addr} dev {dev}; ip link set {dev} up")
         return va, vb
 
-    def build(self, rules):
+    def build(self, rules, ports=""):
         for ns in self.names.values():
             run("ip", "netns", "add", ns)
             run(
@@ -225,9 +231,14 @@ class Net:
         self.link("gw", "lab", "10.200.255.1/30", "10.200.255.2/30", "l")
         self.sh(
             "lab",
-            f"ip addr add {LAB_HOST}/32 dev lo; ip addr add {JUMP}/32 dev lo; ip addr add {ENTRY}/32 dev lo; ip route add default via 10.200.255.1",
+            f"ip addr add {LAB_HOST}/32 dev lo; ip addr add {JUMP}/32 dev lo; ip addr add {ENTRY}/32 dev lo;"
+            f"ip addr add {CT100}/32 dev lo; ip route add default via 10.200.255.1",
         )
-        self.sh("gw", f"ip route add {LAB_HOST}/32 via 10.200.255.2; ip route add {JUMP}/32 via 10.200.255.2")
+        self.sh(
+            "gw",
+            f"ip route add {LAB_HOST}/32 via 10.200.255.2; ip route add {JUMP}/32 via 10.200.255.2;"
+            f"ip route add {CT100}/32 via 10.200.255.2",
+        )
         self.link("gw", "edge", "10.200.254.2/30", "10.200.254.1/30", "e")
         self.sh("gw", "ip route add 10.200.0.5/32 via 10.200.254.1")
         self.link("edge", "pub", f"{PUB}/24", f"{CLIENT}/24", "p")
@@ -268,10 +279,12 @@ class Net:
             f"peer {keys[s][1]} allowed-ips 10.{o}.{t}.0/24"
             for s, o, t in (("sa", 11, TENANT_A), ("sb", 12, TENANT_B))
         )
-        # The table loads before the interface comes up, as on a node.
+        # The table loads before the interface comes up, as on a node. The
+        # gateway is also the exit node with the public ports (#1847): a flow
+        # from inside the VRF is DNATed and forwarded to wg-sites in one pass.
         self.sh("gw", "ip link add wg-sites type wireguard")
         subprocess.run(
-            [*ROOT, "ip", "netns", "exec", self.ns("gw"), NFT, "-f", "-"], input=rules, text=True, check=True
+            [*ROOT, "ip", "netns", "exec", self.ns("gw"), NFT, "-f", "-"], input=rules + ports, text=True, check=True
         )
         self.sh(
             "gw",
@@ -317,14 +330,31 @@ def net():
             "tenant_n": TENANT_A,
             "network_access": "tenant",
             "dnat": [{"ip": LAB_HOST, "proto": "tcp", "port": 8080}],
-            "entries": [{"ip": SITE_A_ENTRY, "proto": "tcp", "port": 80, "source": module.SITE_ENTRY}],
+            "entries": [
+                {"ip": SITE_A_ENTRY, "proto": "tcp", "port": 80, "source": module.SITE_ENTRY},
+                {
+                    "ip": SITE_A_ENTRY,
+                    "proto": "tcp",
+                    "port": 81,
+                    "source": module.SITE_ENTRY,
+                    "public_address": NODE_PUB,
+                    "public_port": GRANTED,
+                },
+            ],
         },
         {"octet": 12, "tenant_n": TENANT_B, "network_access": "tenant"},
     ]
     assert module.SITE_ENTRY == ENTRY and module.SITE_JUMP == JUMP
+    # The exit node's carrel_ports for the same grant, as ports_nft writes it.
+    state = {
+        "site_peers": [{"site": 11, "public_key": "A" * 43 + "=", "prefix": f"10.11.{TENANT_A}.0/24"}],
+        "ports": [
+            {"tenant_n": TENANT_A, "public_port": GRANTED, "ip": SITE_A_ENTRY, "port": 81, "proto": "tcp", "site_entry": True}
+        ],
+    }
     n = Net()
     try:
-        n.build(module.site_nft(star))
+        n.build(module.site_nft(star), module.ports_nft(state, NODE_PUB))
         yield n
     finally:
         n.close()
@@ -374,3 +404,59 @@ def test_frag_needed_for_a_public_entry_flow_reaches_the_site(net):
     probe = sniff(net.ns("sa"))
     send(net.ns("pub"), frag_needed(ROUTER, PUB, PUB, CLIENT, 8022, port))
     assert heard(probe) == 1
+
+
+PEER = textwrap.dedent(
+    """
+    import socket, sys
+    s = socket.socket()
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind((sys.argv[1], int(sys.argv[2])))
+    s.listen()
+    print("ready", flush=True)
+    while True:
+        c, (src, _) = s.accept()
+        c.sendall(src.encode() + b"\\n")
+        c.close()
+    """
+)
+
+ASK = textwrap.dedent(
+    """
+    import socket, sys
+    s = socket.create_connection((sys.argv[2], int(sys.argv[3])), timeout=3, source_address=(sys.argv[1], 0))
+    print(s.recv(64).decode().strip())
+    """
+)
+
+
+def ask(net, src, dst, port):
+    """What the site's server saw as the source, or None when nothing answered."""
+    done = run(sys.executable, "-I", "-c", ASK, src, dst, str(port), ns=net.ns("lab"), check=False)
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+@pytest.fixture(scope="module")
+def entry_server(net):
+    server = net.keep("sa", PEER, SITE_A_ENTRY, "81")
+    assert server.stdout.readline().strip() == "ready"
+    return server
+
+
+def test_a_granted_port_answers_from_inside_the_vrf(net, entry_server):
+    # #1847: a machine inside the tenant VRF (here an infra address and a lab
+    # machine; CT 100's own path through vmbr98 is not modelled) reaches a
+    # site machine's granted port through the public address, DNATed and
+    # forwarded to wg-sites in one pass. The site sees SITE_ENTRY, as it
+    # does for a flow from outside.
+    assert ask(net, CT100, NODE_PUB, GRANTED) == ENTRY
+    assert ask(net, LAB_HOST, NODE_PUB, GRANTED) == ENTRY
+
+
+def test_inside_the_vrf_reaches_only_the_granted_port(net, entry_server):
+    # No wider than before: the granted address and port answer (the server
+    # is up), yet without the public DNAT the same flow is dropped, and a
+    # public port with no grant leads nowhere.
+    assert ask(net, CT100, NODE_PUB, GRANTED) == ENTRY
+    assert ask(net, CT100, SITE_A_ENTRY, 81) is None
+    assert ask(net, CT100, NODE_PUB, GRANTED + 1) is None
