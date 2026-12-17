@@ -49,7 +49,7 @@ func (e *Execution) PlanAccess(t, a D, machines map[string]D) ([]D, []D, D) {
 			target = "vip:" + vip.Name
 		} else {
 			m = machine(r["machine"])
-			e.refusePrivateEntry(m)
+			e.refusePortEntry(m)
 			target = str(m["name"])
 		}
 		proto, port := str(r["protocol"]), integer(r["port"])
@@ -205,7 +205,7 @@ func (e *Execution) DeploymentPlan(t, a D) D {
 	if len(machines) > 0 || a["site"] != nil {
 		s = e.siteFor(t, a)
 		siteName = s.Name
-		if !s.autoEntry() && len(dicts(a["publications"])) > 0 {
+		if !s.portEntry() && len(dicts(a["publications"])) > 0 {
 			fail("invalid", "A deployment on a private site cannot publish a machine yet", D{"site": s.Name, "recovery": "revise_request"})
 		}
 		for _, m := range machines {
@@ -213,7 +213,7 @@ func (e *Execution) DeploymentPlan(t, a D) D {
 			e.refuseForeignImage(t, m, s)
 		}
 	}
-	if len(dicts(a["publications"])) > 0 && s.autoEntry() {
+	if len(dicts(a["publications"])) > 0 && s.portEntry() {
 		// A publication is a public port: none without a public address
 		// (#1252). With no site named, the home site: a config lists 1 (#1036).
 		if siteName == "" {

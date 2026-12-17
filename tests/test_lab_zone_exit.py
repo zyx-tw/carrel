@@ -96,3 +96,65 @@ def test_a_lab_machine_admits_its_tenant_zone():
     assert "10.5.4.0/24" in module.owner_site_prefixes(state, 4)
     assert "10.5.4.0/24" not in module.owner_site_prefixes(state, 9)
     assert module.owner_site_prefixes(with_zone(site=10), 4) == module.owner_site_prefixes(STATE, 4)
+
+
+ZONE_PORT = {
+    "id": "7-20070-tcp",
+    "tenant_n": 7,
+    "vmid": 10710,
+    "ip": "10.5.7.10",
+    "port": 22,
+    "proto": "tcp",
+    "public_port": 20070,
+    "site_entry": True,
+}
+
+
+def test_a_zone_port_enters_its_tenant_slice_from_the_entry_address(star):  # noqa: F811
+    # #1648: the exit node DNATs a zone machine's port and gives the flow
+    # 10.200.0.5 as its source; carrel_site admits it into that tenant's /24
+    # of the zone and no other.
+    module, _, files, _, _ = star
+    state = {**with_zone(), "ports": [ZONE_PORT]}
+    nft = module.ports_nft(state, "140.113.60.184")
+    assert "ip daddr 140.113.60.184 tcp dport 20070 dnat to 10.5.7.10:22" in nft
+    assert "ct status dnat ip daddr { 10.5.7.0/24 } snat to 10.200.0.5" in nft
+    module.sites(state)
+    rules = files["/etc/carrel/sites.nft"]
+    assert 'oifname "wg-sites" ip saddr 10.200.0.5 ip daddr 10.5.7.10 tcp dport 22 accept' in rules
+    assert (
+        'iifname "wg-sites" ip saddr 10.5.7.10 tcp sport 22 ip daddr 10.200.0.5 ct direction reply accept'
+        in rules
+    )
+    # The zone's other tenant gets nothing from the entry address.
+    assert "10.5.4" not in "".join(r for r in rules.splitlines() if "10.200.0.5" in r)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"ip": "10.5.9.10", "tenant_n": 9},  # a tenant the zone does not serve
+        {"ip": "10.5.4.10"},  # the zone's other tenant's /24
+        {"ip": "10.5.7.1"},  # the node's gateway in the slice
+        {"ip": "10.6.7.10"},  # a zone with no peer
+    ],
+)
+def test_a_bad_zone_port_is_refused(star, change):  # noqa: F811
+    module, *_ = star
+    with pytest.raises(ValueError):
+        module.ports_nft({**with_zone(), "ports": [{**ZONE_PORT, **change}]}, "140.113.60.184")
+
+
+def test_a_refused_zone_list_closes_its_ports_and_keeps_the_rest(star):  # noqa: F811
+    module, _, files, _, _ = star
+    from test_site_star import ENTRY
+
+    state = {**with_zone(public_key=KEY_A), "ports": [ZONE_PORT, ENTRY]}
+    nft = module.ports_nft(state, "140.113.60.184")
+    assert "10.5.7.10" not in nft
+    assert "dnat to 10.1.3.10:22" in nft
+    out = module.sites(state)
+    assert "zone_error" in out and "error" not in out
+    rules = files["/etc/carrel/sites.nft"]
+    assert "10.5.7.10" not in rules
+    assert 'oifname "wg-sites" ip saddr 10.200.0.5 ip daddr 10.1.3.10 tcp dport 22 accept' in rules

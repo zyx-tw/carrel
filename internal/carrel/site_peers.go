@@ -147,13 +147,10 @@ func (e *Execution) labPeer(st site) D {
 		allowed = append(allowed, fmt.Sprintf("10.200.%d.0/24", n))
 	}
 	allowed = append(allowed, siteJumpAddress+"/32")
-	// Public flows to the site's machines come from these (#1102). Only
-	// then: a site agent older than that refuses the addresses. A lab zone
-	// has no public entry yet (#1648).
-	port, name := false, false
-	if st.ownerPlaced() {
-		port, name = e.siteEntries(st)
-	}
+	// Public flows to the site's machines come from these (#1102), a lab
+	// zone's ports too (#1648). Only then: a site agent older than that
+	// refuses the addresses.
+	port, name := e.siteEntries(st)
 	if port {
 		allowed = append(allowed, siteEntryAddress+"/32")
 	}

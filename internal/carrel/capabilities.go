@@ -97,8 +97,9 @@ var features = []feature{
 	}, false, "Client VPN"},
 	// Ports and public addresses forward from the public address (#1252).
 	// Listing and closing stay open.
+	// A lab zone's ports forward from the home site's address (#1648).
 	{"public_entry", []string{"port_create", "port_request", "public_ip_request", "public_ip_attach"}, func(p *Platform, s site) string {
-		if s.PublicAddress == "" {
+		if p.entryAddress(s) == "" {
 			return noPublicAddress
 		}
 		return ""

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -103,31 +104,105 @@ func TestALabZoneGetsItsOwnState(t *testing.T) {
 			t.Fatal("lab peer misses", want, allowed)
 		}
 	}
+	// No port leads into the zone yet, so no entry address goes.
 	if contains(allowed, siteEntryAddress+"/32") || contains(allowed, siteGatewayAddress+"/32") {
-		t.Fatal("a lab zone has no public entry yet", allowed)
+		t.Fatal("a lab zone with no port carries the entry addresses", allowed)
 	}
 }
 
-// Item 2: a lab zone's machine is refused every public entry, naming the
-// issue that adds it, and never leaves a saved grant behind.
-func TestALabZoneMachineIsRefusedPublicEntry(t *testing.T) {
+// Item 2: a lab zone's machine takes public ports (#1648), and is refused
+// every other public entry, which never leaves a saved grant behind.
+func TestALabZoneMachineTakesPortsOnly(t *testing.T) {
 	p, _, _, _, _ := labZoneFixture(t, siteActive)
 	ctx, alice := context.Background(), person("alice", false)
 	runQueue(p)
 	app := NewApp(p, nil)
 	for tool, a := range map[string]D{
-		"port_create":    {"machine": "za", "port": 22, "proto": "tcp"},
 		"domain_create":  {"machine": "za", "sub": "web", "target_port": 80},
-		"port_request":   {"machine": "za", "port": 22, "proto": "tcp", "reason": "ssh access"},
 		"domain_request": {"name": "za.example.winlab.tw", "machine": "za", "target_port": 80, "reason": "a website"},
+		"vip_create":     {"name": "v", "machines": []any{"za"}},
 	} {
 		out := app.Call(ctx, tool, a, alice)
-		if f := failure(out); f["code"] != "invalid" || !strings.Contains(str(f["message"]), "#1648") {
+		if f := failure(out); f["code"] != "invalid" || !strings.Contains(str(f["message"]), "public ports only") {
 			t.Fatal(tool, string(encoded(out)))
 		}
 	}
-	if len(p.Store.Objects("ports")) != 0 || len(p.Store.Objects("domains")) != 0 {
+	if len(p.Store.Objects("domains")) != 0 || len(p.Store.Objects("vips")) != 0 {
 		t.Fatal("a refused entry was saved")
+	}
+	// A lab zone's machine opens its ports itself, as a lab machine does.
+	out := app.Call(ctx, "port_request", D{"machine": "za", "port": 22, "proto": "tcp", "reason": "ssh access"}, alice)
+	if f := failure(out); f["code"] != "invalid" || !strings.Contains(str(f["message"]), "port_create") {
+		t.Fatal("port_request", string(encoded(out)))
+	}
+	out = app.Call(ctx, "port_create", D{"machine": "za", "port": 8080, "proto": "tcp"}, alice)
+	if failure(out)["code"] != nil {
+		t.Fatal("port_create", string(encoded(out)))
+	}
+	port := find(p.Store.Objects("ports"), func(g D) bool { return integer(g["port"]) == 8080 })
+	if port == nil || port["site"] != "zone" || !strings.HasPrefix(str(port["ip"]), "10.5.") {
+		t.Fatal("the zone port", string(encoded(p.Store.Objects("ports"))))
+	}
+}
+
+// A lab zone's port goes through the exit node only while the zone's agent
+// has reported its key, marked site_entry, and the zone's tunnel then
+// carries the entry address (#1648). Other tenants' rows stay as they are.
+func TestALabZonePortGoesThroughTheExitNode(t *testing.T) {
+	p, _, zone, alice, _ := labZoneFixture(t, siteActive)
+	e := p.execution(context.Background())
+	za := find(p.Store.Objects("machines", alice), func(m D) bool { return m["name"] == "za" })
+	grant := portGrant{ID: fmt.Sprintf("%d-%d-tcp", alice, 20000+alice*10), TenantN: alice, VMID: integer(za["vmid"]), IP: str(za["ip"]),
+		PublicPort: 20000 + alice*10, Port: 22, Proto: "tcp", Site: zone.Name}
+	p.Store.Put("ports", grant.ID, alice, grant.D())
+	if got := e.labPorts(p.Store.Objects("ports")); len(got) != 0 {
+		t.Fatal("a zone with no key got its port", got)
+	}
+	p.Store.SitePut(siteKeysKind, strconv.Itoa(zone.ID), D{"key": strings.Repeat("Z", 42) + "Y="})
+	got := e.labPorts(p.Store.Objects("ports"))
+	if len(got) != 1 || got[0]["site_entry"] != true || got[0]["ip"] != za["ip"] {
+		t.Fatal("the zone's port", got)
+	}
+	p.Store.SitePut("site_hub", "exit", D{"public_key": strings.Repeat("H", 42) + "Y=", "port": sitePort})
+	allowed := arr(e.labPeer(zone)["allowed_ips"])
+	if !contains(allowed, siteEntryAddress+"/32") || contains(allowed, siteGatewayAddress+"/32") {
+		t.Fatal("the zone's tunnel", allowed)
+	}
+	// The zone's node admits the port from the entry address: it gets the
+	// grant in its state.
+	state := e.siteState(D{}, zone)
+	if find(dicts(state["ports"]), func(g D) bool { return g["id"] == grant.ID }) == nil {
+		t.Fatal("the zone's node lacks the grant", state["ports"])
+	}
+}
+
+// A machine created on a lab zone gets its SSH port on the home site's
+// address, as a lab machine does (#1648); public_ssh false opts out.
+func TestALabZoneMachineGetsItsSSHPort(t *testing.T) {
+	p, _, zone, alice, _ := labZoneFixture(t, siteActive)
+	p.Store.SitePut(siteAccessKind, zone.Name, D{"mode": siteOpen})
+	if p.entryAddress(zone) == "" || p.entryAddress(zone) != p.home().PublicAddress {
+		t.Fatal("entry address", p.entryAddress(zone))
+	}
+	e := p.execution(context.Background())
+	tn := p.Store.TenantN(alice)
+	at := zone
+	for _, c := range []struct {
+		name string
+		ssh  any
+		want int
+	}{{"z1", nil, 1}, {"z2", false, 0}} {
+		spec := D{"name": c.name, "kind": "vm", "cpu": 1, "memory_mb": 1024, "disk_gb": 10, "node": at.Nodes[0].Name}
+		if c.ssh != nil {
+			spec["public_ssh"] = c.ssh
+		}
+		m, grant := e.AllocateMachine(tn, spec)
+		if !strings.HasPrefix(str(m["ip"]), "10.5.") {
+			t.Fatal("zone address", m["ip"])
+		}
+		if (grant.ID != "") != (c.want == 1) || grant.ID != "" && (grant.Site != zone.Name || grant.Port != 22) {
+			t.Fatal(c.name, grant)
+		}
 	}
 }
 

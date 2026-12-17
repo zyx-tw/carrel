@@ -847,7 +847,7 @@ func (e *Execution) noPublicAddress(t, a D) bool {
 	noPublic := false
 	_ = attempt(func() {
 		at := e.siteFor(t, a)
-		noPublic = at.autoEntry() && at.PublicAddress == ""
+		noPublic = at.portEntry() && e.P.entryAddress(at) == ""
 	})
 	return noPublic
 }

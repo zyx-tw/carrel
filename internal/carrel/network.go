@@ -207,7 +207,7 @@ func (e *Execution) portOpen(a, t D) D {
 		return e.ownEntryOpen(a, t)
 	}
 	dry, n := boolean(a["dry_run"]), integer(t["n"])
-	vmid, ip, vip := e.publishTarget(t, a, true)
+	vmid, ip, vip := e.publishTarget(t, a, true, true)
 	// public_port asks for a special port the tenant was granted.
 	special := a["public_port"] != nil
 	var reserved specialPort

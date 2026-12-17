@@ -279,7 +279,7 @@ func (e *Execution) domainTarget(a, t D) (vmid int, vip vipRecord, service strin
 		fail("invalid", "target_port is required with machine or vip", D{"recovery": "revise_request"})
 	}
 	// A private site's machine is checked against its grant (domainName).
-	vmid, _, vip = e.publishTarget(t, a, true)
+	vmid, _, vip = e.publishTarget(t, a, false, true)
 	return vmid, vip, ""
 }
 

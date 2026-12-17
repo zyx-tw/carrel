@@ -240,21 +240,28 @@ func (e *Execution) usableSites(t D) []site {
 }
 
 // refusePrivateEntry fails a call that would publish a machine of a site
-// without automatic entry: a port, a name, a virtual or public address or
-// another tenant's peer. The lab's public address must not lead to a host
-// its owner controls (a private site's own entry is #1102), and the exit
-// node does not route a lab zone's entries yet (#1648).
-func (e *Execution) refusePrivateEntry(m D) {
+// without automatic entry: a name, a virtual or public address or another
+// tenant's peer. The lab's public address must not lead to a host its owner
+// controls (a private site's own entry is #1102), and only ports reach a
+// lab zone (#1648).
+func (e *Execution) refusePrivateEntry(m D) { e.refuseEntry(m, false) }
+
+// refusePortEntry fails a call that would open a public port to a machine
+// of a site without port entry: a private site's, which an admin approves
+// one by one (#1102).
+func (e *Execution) refusePortEntry(m D) { e.refuseEntry(m, true) }
+
+func (e *Execution) refuseEntry(m D, port bool) {
 	if m == nil || str(m["node"]) == "" {
 		return
 	}
 	st := e.P.siteOf(m)
 	switch {
-	case st.autoEntry():
+	case st.autoEntry(), port && st.portEntry():
 	case st.untrusted():
 		fail("invalid", "A machine on a private site cannot be published yet", D{"machine": m["name"], "site": st.Name, "recovery": "revise_request"})
 	default:
-		fail("invalid", "A machine on a lab zone cannot be published yet; public entry to lab zones is zyx-tw/carrel#1648", D{"machine": m["name"], "site": st.Name, "recovery": "revise_request"})
+		fail("invalid", "A machine on a lab zone takes public ports only (port_create); names, virtual and public addresses and other tenants' peers do not reach lab zones yet", D{"machine": m["name"], "site": st.Name, "recovery": "revise_request"})
 	}
 }
 
