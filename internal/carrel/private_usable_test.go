@@ -57,10 +57,10 @@ func TestOnlyTheOwnerCanUseItsPrivateSite(t *testing.T) {
 // No public entry leads to a private machine yet.
 func TestAPrivateMachineIsNotPublished(t *testing.T) {
 	e, _, alice, _ := privateStateFixture(t)
-	if f := attempt(func() { e.refusePrivateEntry(e.S.Get("machines", "10110")) }); f == nil {
+	if f := attempt(func() { e.refuseEntry(e.S.Get("machines", "10110"), entryName) }); f == nil {
 		t.Fatal("a private machine was published")
 	}
-	if f := attempt(func() { e.refusePrivateEntry(e.S.Get("machines", "10111")) }); f != nil {
+	if f := attempt(func() { e.refuseEntry(e.S.Get("machines", "10111"), entryName) }); f != nil {
 		t.Fatal("a lab machine was refused", f)
 	}
 	tenant := find(e.S.Tenants(), func(t D) bool { return integer(t["n"]) == alice })

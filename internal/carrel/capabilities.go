@@ -45,8 +45,12 @@ var features = []feature{
 		return ""
 	}, false, "Image import"},
 	// Every published name is served by the HTTPS gateway, a name in an
-	// added zone too. Listing and removing stay open.
+	// added zone too. Listing and removing stay open. A lab zone's names
+	// are the home site's gateway's (#1851).
 	{"domains", []string{"domain_create", "domain_request", "domain_transfer", "domain_update", "zone_create"}, func(p *Platform, s site) string {
+		if s.onStar() && s.nameEntry() {
+			s = p.home()
+		}
 		if s.PublicAddress == "" {
 			return noPublicAddress
 		}

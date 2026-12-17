@@ -239,29 +239,45 @@ func (e *Execution) usableSites(t D) []site {
 	return out
 }
 
-// refusePrivateEntry fails a call that would publish a machine of a site
-// without automatic entry: a name, a virtual or public address or another
-// tenant's peer. The lab's public address must not lead to a host its owner
-// controls (a private site's own entry is #1102), and only ports reach a
-// lab zone (#1648).
-func (e *Execution) refusePrivateEntry(m D) { e.refuseEntry(m, false) }
+// entryKind is the kind of public entry a call would give a machine.
+type entryKind int
+
+const (
+	entryPort entryKind = iota // a public port
+	entryName                  // a name through the HTTPS gateway
+	entryVIP                   // a virtual address it may hold
+	entryPublicIP              // a lab public address bound to it
+	entryPeer                  // another tenant's peer into it
+)
+
+// labZoneRefusals say why a lab zone's machine takes no entry of a kind
+// (PLAN 8.4, #1851).
+var labZoneRefusals = map[entryKind]string{
+	entryVIP:      "A machine on a lab zone cannot hold a virtual address: guests move one inside a shared lab network (10.200.N.0/24 over EVPN), and a zone's machines sit on their own routed 10.<site>.N.0/24",
+	entryPublicIP: "A machine on a lab zone cannot take a lab public address: the address binds on the lab's uplink at the home site, and a zone has none; use port_create or domain_create",
+	entryPeer:     "A machine on a lab zone takes no peer from another tenant: the star carries each tenant's own traffic only; use port_create for a public port",
+}
 
 // refusePortEntry fails a call that would open a public port to a machine
 // of a site without port entry: a private site's, which an admin approves
 // one by one (#1102).
-func (e *Execution) refusePortEntry(m D) { e.refuseEntry(m, true) }
+func (e *Execution) refusePortEntry(m D) { e.refuseEntry(m, entryPort) }
 
-func (e *Execution) refuseEntry(m D, port bool) {
+// refuseEntry fails a call that would give machine m public entry of this
+// kind where its site takes none: a private site's machine every kind
+// (an admin approves its ports and names one by one, #1102), a lab zone's
+// a virtual or public address or another tenant's peer (#1851).
+func (e *Execution) refuseEntry(m D, kind entryKind) {
 	if m == nil || str(m["node"]) == "" {
 		return
 	}
 	st := e.P.siteOf(m)
 	switch {
-	case st.autoEntry(), port && st.portEntry():
+	case st.autoEntry(), kind == entryPort && st.portEntry(), kind == entryName && st.nameEntry():
 	case st.untrusted():
 		fail("invalid", "A machine on a private site cannot be published yet", D{"machine": m["name"], "site": st.Name, "recovery": "revise_request"})
 	default:
-		fail("invalid", "A machine on a lab zone takes public ports only (port_create); names, virtual and public addresses and other tenants' peers do not reach lab zones yet", D{"machine": m["name"], "site": st.Name, "recovery": "revise_request"})
+		fail("invalid", labZoneRefusals[kind], D{"machine": m["name"], "site": st.Name, "recovery": "revise_request"})
 	}
 }
 

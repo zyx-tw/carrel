@@ -119,14 +119,21 @@ func (s site) untrusted() bool { return s.Trust == trustUntrusted }
 
 // autoEntry is whether a machine on the site may take every kind of
 // public entry without an approval: ports, names, virtual and public
-// addresses, and other tenants' peers. A site on the cluster's own EVPN.
+// addresses, and other tenants' peers. A site on the cluster's own EVPN;
+// a lab zone takes ports and names only (portEntry, nameEntry, #1851).
 func (s site) autoEntry() bool { return !s.untrusted() && !s.onStar() }
 
 // portEntry is whether a machine on the site gets its public SSH port and
 // opens ports on the home site's address without an approval: every
 // trusted site. A lab zone's ports reach it through the exit node and its
-// tunnel (#1648); its names, virtual and public addresses do not yet.
+// tunnel (#1648).
 func (s site) portEntry() bool { return !s.untrusted() }
+
+// nameEntry is whether a machine on the site takes names through the home
+// site's HTTPS gateway without an approval: every trusted site. A lab
+// zone's names are proxied over its tunnel from the gateway's address, as
+// an approved name of a private site's machine is (#1102, #1851).
+func (s site) nameEntry() bool { return !s.untrusted() }
 
 // entryAddress is the public address a site's machines are reached on: its
 // own for a site on the EVPN, the home site's for a lab zone, whose ports

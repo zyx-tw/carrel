@@ -294,14 +294,20 @@ func (e *Execution) peerAllow(a, t D) D {
 	dry, n := boolean(a["dry_run"]), integer(t["n"])
 	var peer peerGrant
 	m := e.Machine(t, a["machine"])
-	e.refusePrivateEntry(m)
+	e.refuseEntry(m, entryPeer)
 	source := find(e.S.Tenants(), func(t D) bool { return t["slug"] == a["from_tenant"] })
 	if source == nil || source["status"] != "active" {
 		fail("not_found", "Source tenant not found")
 	}
 	src := fmt.Sprintf("10.200.%d.0/24", integer(source["n"]))
 	if a["from_machine"] != nil {
-		src = str(e.Machine(source, a["from_machine"])["ip"]) + "/32"
+		from := e.Machine(source, a["from_machine"])
+		// The exit node lets a star site's machine reach its own tenant's
+		// lab network only, so a peer from it would never carry (#1851).
+		if st := e.P.siteOf(from); str(from["node"]) != "" && st.onStar() {
+			fail("invalid", "from_machine is on "+st.Name+", which reaches its own tenant's lab network only: the star carries no traffic to another tenant", D{"from_machine": from["name"], "site": st.Name, "recovery": "revise_request"})
+		}
+		src = str(from["ip"]) + "/32"
 	}
 	found := false
 	for _, p := range e.peers(n) {
@@ -374,7 +380,7 @@ func (e *Execution) VIPAction(tool string, a, t D) D {
 		holders, seen := []int{}, map[int]bool{}
 		for _, name := range arr(a["machines"]) {
 			holder := e.Machine(t, name)
-			e.refusePrivateEntry(holder)
+			e.refuseEntry(holder, entryVIP)
 			id := integer(holder["vmid"])
 			if seen[id] {
 				fail("invalid", "A machine is listed twice", D{"recovery": "revise_request"})

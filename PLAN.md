@@ -2155,7 +2155,19 @@ Decided 2026-12-09 (Loki), replacing "lab sites share a stretched `10.200.N.0/24
 | Addresses | `10.<site>.<tenant>.0/24` | the same |
 | Trust | untrusted: the owner has root | trusted like B09 |
 | Who places machines | the owner's personal tenant | any tenant the site's access rule allows |
-| Public ports and names | an admin approves each, or the owner's own address and domain (8.4.1) | through the first lab site's address, like B09's own machines: ports with no approval, which the exit node forwards over the star from `10.200.0.5` (#1648); names, virtual and public addresses not yet |
+| Public ports and names | an admin approves each, or the owner's own address and domain (8.4.1) | through the first lab site's address, like B09's own machines: ports with no approval, which the exit node forwards over the star from `10.200.0.5` (#1648); names with no approval, which the HTTPS gateway proxies over the star from `10.200.0.2` (#1851) |
+| Virtual addresses, public addresses, peers | none | none (#1851), see below |
+
+A lab zone's machine is refused, each with its reason (#1851):
+
+- **Virtual address.** Guests move one inside a shared network, the stretched `10.200.N.0/24` over EVPN.
+  A zone's machines sit on their own routed `10.<site>.N.0/24`, with no segment shared with B09.
+- **Public address.** A lab public address binds on the lab's uplink at the first lab site, and the exit
+  node DNATs it to a lab machine there. A zone has no such uplink; its machines use ports and names.
+- **Another tenant's peer.** The star admits each tenant's `/24` of the zone to that tenant's own lab
+  network only, so a peer from another tenant, in either direction, would carry nothing.
+- **Delegated name.** The control plane asks the target from `10.200.0.3` before the gateway obtains a
+  certificate, and the star carries no flow from it. Names under `sub`, exact and wildcard grants work.
 
 Why: a second cluster in another room or building reaches B09 only by routing, so a stretched
 EVPN needs a routed underlay, BGP between clusters and an MTU plan first; the star already runs

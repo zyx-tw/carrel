@@ -110,38 +110,92 @@ func TestALabZoneGetsItsOwnState(t *testing.T) {
 	}
 }
 
-// Item 2: a lab zone's machine takes public ports (#1648), and is refused
-// every other public entry, which never leaves a saved grant behind.
-func TestALabZoneMachineTakesPortsOnly(t *testing.T) {
-	p, _, _, _, _ := labZoneFixture(t, siteActive)
-	ctx, alice := context.Background(), person("alice", false)
+// A lab zone's machine takes ports and names with no approval; a virtual
+// or public address and another tenant's peer are refused, each with its
+// reason (PLAN 8.4, #1851).
+func TestALabZoneMachineTakesPortsAndNames(t *testing.T) {
+	p, _, _, alice, _ := labZoneFixture(t, siteActive)
+	ctx, a := context.Background(), person("alice", false)
 	runQueue(p)
 	app := NewApp(p, nil)
-	for tool, a := range map[string]D{
-		"domain_create":  {"machine": "za", "sub": "web", "target_port": 80},
-		"domain_request": {"name": "za.example.winlab.tw", "machine": "za", "target_port": 80, "reason": "a website"},
-		"vip_create":     {"name": "v", "machines": []any{"za"}},
+	for tool, c := range map[string]struct {
+		args D
+		says string
+	}{
+		"vip_create":  {D{"name": "v", "machines": []any{"za"}}, "virtual address"},
+		"peer_create": {D{"machine": "za", "from_tenant": "bob", "port": 22}, "no peer from another tenant"},
+		// A lab zone's machine takes a name as a lab machine does.
+		"domain_request": {D{"name": "za.example.winlab.tw", "machine": "za", "target_port": 80, "reason": "a website"}, "a lab machine takes a name with domain_create"},
 	} {
-		out := app.Call(ctx, tool, a, alice)
-		if f := failure(out); f["code"] != "invalid" || !strings.Contains(str(f["message"]), "public ports only") {
+		out := app.Call(ctx, tool, c.args, a)
+		if f := failure(out); f["code"] != "invalid" || !strings.Contains(str(f["message"]), c.says) {
 			t.Fatal(tool, string(encoded(out)))
 		}
 	}
-	if len(p.Store.Objects("domains")) != 0 || len(p.Store.Objects("vips")) != 0 {
+	e := p.execution(ctx)
+	za := find(p.Store.Objects("machines", alice), func(m D) bool { return m["name"] == "za" })
+	if f := attempt(func() { e.refuseEntry(za, entryPublicIP) }); f == nil || !strings.Contains(string(encoded(f)), "uplink") {
+		t.Fatal("a public address", f)
+	}
+	if len(p.Store.Objects("vips")) != 0 || len(p.Store.Objects("peers")) != 0 {
 		t.Fatal("a refused entry was saved")
 	}
 	// A lab zone's machine opens its ports itself, as a lab machine does.
-	out := app.Call(ctx, "port_request", D{"machine": "za", "port": 22, "proto": "tcp", "reason": "ssh access"}, alice)
+	out := app.Call(ctx, "port_request", D{"machine": "za", "port": 22, "proto": "tcp", "reason": "ssh access"}, a)
 	if f := failure(out); f["code"] != "invalid" || !strings.Contains(str(f["message"]), "port_create") {
 		t.Fatal("port_request", string(encoded(out)))
 	}
-	out = app.Call(ctx, "port_create", D{"machine": "za", "port": 8080, "proto": "tcp"}, alice)
+	out = app.Call(ctx, "port_create", D{"machine": "za", "port": 8080, "proto": "tcp"}, a)
 	if failure(out)["code"] != nil {
 		t.Fatal("port_create", string(encoded(out)))
 	}
 	port := find(p.Store.Objects("ports"), func(g D) bool { return integer(g["port"]) == 8080 })
 	if port == nil || port["site"] != "zone" || !strings.HasPrefix(str(port["ip"]), "10.5.") {
 		t.Fatal("the zone port", string(encoded(p.Store.Objects("ports"))))
+	}
+	dns := &statefulDNS{records: map[string][]D{}}
+	p.Config.CloudflareAPI = dns.serve(t).URL
+	p.Config.CloudflareToken, p.Config.CloudflareZone = "test", "test"
+	p.Config.CertificateDir = t.TempDir()
+	crt, key := testPair(t, "*.alice.winlab.tw")
+	e.storeCertificate("alice", crt, key)
+	p.Store.Put("certificates", strconv.Itoa(alice), alice, D{"id": strconv.Itoa(alice), "tenant_n": alice, "slug": "alice"})
+	out = app.Call(ctx, "domain_create", D{"machine": "za", "sub": "web", "target_port": 80}, a)
+	if failure(out)["code"] != nil {
+		t.Fatal("domain_create", string(encoded(out)))
+	}
+	d := find(p.Store.Objects("domains"), func(d D) bool { return integer(d["vmid"]) == integer(za["vmid"]) })
+	if d == nil || integer(d["target_port"]) != 80 {
+		t.Fatal("the zone name", string(encoded(p.Store.Objects("domains"))))
+	}
+	// The catalog says so: the zone offers names through the home gateway.
+	listed := false
+	for _, st := range p.sites() {
+		if st["name"] == "zone" {
+			listed = true
+			if obj(obj(st["features"])["domains"])["available"] != true {
+				t.Fatal("the zone's names feature", string(encoded(st["features"])))
+			}
+		}
+	}
+	if !listed {
+		t.Fatal("the zone is not in the catalog")
+	}
+}
+
+// A machine on a star site is no peer source for another tenant: the star
+// carries its own tenant's traffic only (#1851).
+func TestALabZoneMachineIsNoPeerSource(t *testing.T) {
+	p, _, _, _, _ := labZoneFixture(t, siteActive)
+	ctx := context.Background()
+	runQueue(p)
+	app := NewApp(p, nil)
+	out := app.Call(ctx, "peer_create", D{"machine": "lab", "from_tenant": "bob", "from_machine": "zb", "port": 22}, person("alice", false))
+	if f := failure(out); f["code"] != "invalid" || !strings.Contains(str(f["message"]), "star carries no traffic") {
+		t.Fatal(string(encoded(out)))
+	}
+	if len(p.Store.Objects("peers")) != 0 {
+		t.Fatal("a refused peer was saved")
 	}
 }
 
@@ -389,5 +443,54 @@ func TestTheBackupKeepsALabZoneNode(t *testing.T) {
 	result, err = p.Backup(context.Background(), config)
 	if err != nil || result["missing_nodes"] == nil {
 		t.Fatalf("%v %v", err, encoded(result))
+	}
+}
+
+// A lab zone's name goes through the exit node as a private site's approved
+// name does: marked site_entry with the machine's address, while the zone's
+// agent has reported its key, and the zone's tunnel then carries the
+// gateway's address (#1851).
+func TestALabZoneNameGoesThroughTheExitNode(t *testing.T) {
+	p, _, zone, alice, bob := labZoneFixture(t, siteActive)
+	e := p.execution(context.Background())
+	za := find(p.Store.Objects("machines", alice), func(m D) bool { return m["name"] == "za" })
+	d := D{"id": "dz", "tenant_n": alice, "vmid": integer(za["vmid"]), "name": "web.alice.winlab.tw", "target_port": 80, "state": "ready"}
+	p.Store.Put("domains", "dz", alice, d)
+	if got := e.labDomains([]D{d}); len(got) != 0 {
+		t.Fatal("a zone with no key got its name", got)
+	}
+	p.Store.SitePut(siteKeysKind, strconv.Itoa(zone.ID), D{"key": strings.Repeat("Z", 42) + "Y="})
+	got := e.labDomains([]D{d})
+	if len(got) != 1 || got[0]["site_entry"] != true || got[0]["ip"] != za["ip"] {
+		t.Fatal("the zone's name", got)
+	}
+	p.Store.SitePut("site_hub", "exit", D{"public_key": strings.Repeat("H", 42) + "Y=", "port": sitePort})
+	allowed := arr(e.labPeer(zone)["allowed_ips"])
+	if !contains(allowed, siteGatewayAddress+"/32") || contains(allowed, siteEntryAddress+"/32") {
+		t.Fatal("the zone's tunnel", allowed)
+	}
+	// The zone's node gets the served tenant's name, so its guest firewall
+	// admits the gateway; another tenant's name stays off.
+	other := D{"id": "do", "tenant_n": bob + 50, "vmid": 1, "name": "x.other.winlab.tw", "target_port": 80}
+	state := e.siteState(D{"domains": []any{d, other}}, zone)
+	if ds := dicts(state["domains"]); len(ds) != 1 || ds[0]["id"] != "dz" {
+		t.Fatal("the zone's names", state["domains"])
+	}
+}
+
+// A delegated name asks its target from the control plane, which the star
+// does not carry: a lab zone's machine is refused one (#1851).
+func TestALabZoneMachineTakesNoDelegatedName(t *testing.T) {
+	p, _, _, alice, _ := labZoneFixture(t, siteActive)
+	ctx := context.Background()
+	runQueue(p)
+	dns := &statefulDNS{records: map[string][]D{}}
+	p.Config.CloudflareAPI = dns.serve(t).URL
+	p.Config.CloudflareToken, p.Config.CloudflareZone = "test", "test"
+	grant := domainGrant{ID: "g1", Kind: "delegated", Name: "*.apps." + specialZone, Zone: specialZone, RequestID: "r1", TenantN: alice, GrantedAt: 1}
+	p.Store.Put("domain_grants", grant.ID, alice, grant.D())
+	out := NewApp(p, nil).Call(ctx, "domain_create", D{"machine": "za", "name": grant.Name, "target_port": 80}, person("alice", false))
+	if f := failure(out); f["code"] != "invalid" || !strings.Contains(str(f["message"]), "does not reach a machine on zone") {
+		t.Fatal(string(encoded(out)))
 	}
 }
