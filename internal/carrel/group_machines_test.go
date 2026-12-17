@@ -137,7 +137,7 @@ func rowsBy(rows []D) map[string]D {
 	return out
 }
 
-var labSpec = D{"machine": "lab", "size": "tiny"}
+var labSpec = D{"name": "lab", "size": "tiny"}
 
 // The done test of #1860 in a unit: one call makes the same machine for the
 // members of a group, each in their own tenant with their own key, the people
@@ -150,7 +150,7 @@ func TestGroupMachinesCreateForEveryMember(t *testing.T) {
 		keys[name] = g.saveKey(name)
 	}
 	// p08 has a machine of that name of their own; p09 saved no key.
-	own := g.as("p08", "machine_create", D{"machine": "lab", "size": "tiny"})
+	own := g.as("p08", "machine_create", D{"name": "lab", "size": "tiny"})
 	g.ok(own)
 	g.finish(str(obj(own["operation"])["id"]))
 
@@ -273,7 +273,7 @@ func TestGroupMachinesRefusals(t *testing.T) {
 		{"no such group", D{"group": "nobody", "spec": labSpec}, g.admin, "not_found"},
 		{"empty group", D{"group": "empty", "spec": labSpec}, g.admin, "invalid"},
 		{"no name", D{"group": "class", "spec": D{"size": "tiny"}}, g.admin, "invalid"},
-		{"tenant in spec", D{"group": "class", "spec": D{"machine": "lab", "tenant": "p00"}}, g.admin, "invalid"},
+		{"tenant in spec", D{"group": "class", "spec": D{"name": "lab", "tenant": "p00"}}, g.admin, "invalid"},
 		{"tenant", D{"group": "class", "tenant": "p00", "spec": labSpec}, g.admin, "invalid"},
 		{"bad admin key", D{"group": "class", "spec": labSpec, "admin_ssh_keys": []any{"not a key"}}, g.admin, "invalid"},
 		{"batch", D{"group": "class", "spec": labSpec, "batch": 11}, g.admin, "invalid"},
@@ -384,7 +384,7 @@ func endSite(t *testing.T) *groupSite {
 	if c := obj(obj(job["progress"])["counts"]); integer(c["succeeded"]) != 3 {
 		t.Fatalf("create: %v", c)
 	}
-	mine := g.ok(g.as("p02", "machine_create", D{"machine": "mine", "size": "tiny"}))
+	mine := g.ok(g.as("p02", "machine_create", D{"name": "mine", "size": "tiny"}))
 	g.finish(str(obj(mine["operation"])["id"]))
 	lab := g.machine("p01", "lab")
 	putSnapshotRecord(g.p, integer(lab["tenant_n"]), integer(lab["vmid"]), "before-exam", 10, "", nil)
