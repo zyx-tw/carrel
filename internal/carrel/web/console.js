@@ -6,6 +6,8 @@
 
 const action = (tool, label, more = {}) => ({ tool, label, ...more });
 const upper = (s) => String(s || "").toUpperCase();
+// sized is what a machine or a size preset has, as a person reads it.
+const sized = (m) => `${m.cpu} vCPU, ${m.memory_mb / 1024} GiB, ${m.disk_gb} GiB`;
 const listed = (v) => (Array.isArray(v) ? v.map((x) => (typeof x === "object" ? x.name || x.machine || "" : x)).join(", ") : v || "");
 
 // A page: the arg that names one of its objects in other tools and the field
@@ -96,7 +98,7 @@ const groups = [
 // can be done with it.
 const ct = (m) => m.kind === "ct";
 const settings = [
-  { title: "Size", now: (m) => `${m.cpu} vCPU, ${m.memory_mb / 1024} GiB, ${m.disk_gb} GiB`, actions: [action("machine_update", "Change size", { show: ["cpu", "memory_mb", "disk_gb"], quiet: true })] },
+  { title: "Size", now: sized, actions: [action("machine_update", "Change size", { show: ["cpu", "memory_mb", "disk_gb"], quiet: true })] },
   { title: "Removal", info: true, for: (m) => m.admin_action?.action === "removal", now: (m) => `${m.admin_action.username}, an admin, removes this machine: it is deleted ${when(m.admin_action.delete_after)}${m.admin_action.held ? ` (held: ${m.admin_action.held})` : ""}. Start it to copy your data off before then.`, actions: [] },
   { title: "Stopped by an admin", info: true, for: (m) => m.admin_action?.action === "stopped", now: (m) => `${m.admin_action.username}, ${when(m.admin_action.at)}`, actions: [] },
   { title: "Made by", info: true, for: (m) => m.created_by, now: (m) => `${m.created_by.username}, an admin, ${when(m.created_by.at)}`, actions: [] },
@@ -204,6 +206,13 @@ const own = {
   account_create: { username: null }, account_import: { group: ["group_list", (r) => (r.groups || []).filter((g) => !g.builtin).map((g) => g.name)] }, group_create: { group: null }, site_revoke: { site: null }, machine_migrate: { from: sources.node },
 };
 
+// The groups of a form's More options, in order; an argument in none of
+// them is under Advanced.
+const grouped = {
+  machine_create: { Hardware: ["kind", "cpu", "memory_mb", "disk_gb", "swap_mb", "gpu", "nested_virt", "firmware", "tpm", "iso"],
+    Network: ["network_access", "ipv6", "public_ssh"], "Start-up script": ["packages", "runcmd", "user_data", "health_checks"] },
+};
+
 // dig finds key in an answer, however deep the tool puts it.
 function dig(v, key) {
   if (!v || typeof v !== "object") return undefined;
@@ -222,9 +231,10 @@ const envelope = [...(onAdmin ? [] : ["tenant"]), "idempotency_key", "dry_run", 
 const noise = ["ok", "operation", "operations", "dry_run", "reserved", "resource_changes", "delta", "quota_before", "quota_after", "changed", "site", "readiness", "id", "verification", "poll_after_seconds", "suggestions", "attempts", "backend_code", "component", "recovery", "phase", "next_action_detail", "done", "code", "confirm", "sub", "root"];
 // Names that say nothing without the thing they are of.
 const bare = ["avg", "last", "max", "min", "total", "used", "free", "limit", "remaining", "committed"];
-const words = { proto: "Protocol", sub: "Subdomain", cidr: "Address range (CIDR)", guest: "VMID on the source", happened: "What happened", disk_serial: "Serial of the disk to erase", groups: "Groups", vip: "Virtual IP", hours: "Hours it works", public_key: "WireGuard public key", from_tenant: "From account or project", from_machine: "From machine", name: "Name", proxied: "Through Cloudflare", address: "Public IP" };
-const acronyms = /\b(id|ip|ips|ssh|url|cpu|vcpu|dhcp|mtu|iso|gpu|vpn|vip|nic|ca|os|sha256|vmid)\b/gi;
-const capital = (s) => (s ? (String(s)[0].toUpperCase() + String(s).slice(1).replaceAll("_", " ")).replace(acronyms, (w) => (w.toLowerCase() === "ips" ? "IPs" : w.toLowerCase() === "vcpu" ? "vCPU" : w.toUpperCase())) : "");
+const words = { proto: "Protocol", sub: "Subdomain", cidr: "Address range (CIDR)", guest: "VMID on the source", happened: "What happened", disk_serial: "Serial of the disk to erase", groups: "Groups", vip: "Virtual IP", hours: "Hours it works", public_key: "WireGuard public key", from_tenant: "From account or project", from_machine: "From machine", name: "Name", proxied: "Through Cloudflare", address: "Public IP", runcmd: "Commands at first boot" };
+const acronyms = /\b(id|ip|ips|ssh|url|cpu|vcpu|dhcp|mtu|iso|gpu|vpn|vip|nic|ca|os|sha256|vmid|ipv6|tpm|bios|uefi)\b/gi;
+const cased = { ips: "IPs", vcpu: "vCPU", ipv6: "IPv6" };
+const capital = (s) => (s ? (String(s)[0].toUpperCase() + String(s).slice(1).replaceAll("_", " ")).replace(acronyms, (w) => cased[w.toLowerCase()] || w.toUpperCase()) : "");
 const label = (name) => words[name] || capital(name).replace(/ gb$/, " (GiB)").replace(/ mb$/, " (MiB)");
 // titled is the label of a value that is shown: a number says its own unit.
 const titled = (name, v) => (typeof v === "number" ? label(name).replace(/ \([GM]iB\)$/, "") : label(name));
@@ -504,6 +514,49 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     return { el, args };
   }
 
+  // sections are the controls of More options, under their groups when the
+  // tool has them.
+  async function sections(tool, names, controls) {
+    const groups = grouped[tool];
+    if (!groups) return controls(names);
+    const known = Object.values(groups).flat();
+    return (await Promise.all([...Object.entries(groups), ["Advanced", names.filter((n) => !known.includes(n))]].map(async ([title, list]) => {
+      const here = list.filter((n) => names.includes(n));
+      return here.length ? [h("h3.group", title), ...(await controls(here))] : [];
+    }))).flat();
+  }
+
+  // machineDefaults names the defaults of a new machine, as machine_create
+  // picks them: the kind picks the image and the image its size. A default
+  // is shown by name and still not sent, and it follows the choices above it
+  // until the person picks another.
+  async function machineDefaults(form) {
+    const [kind, image, size] = ["kind", "image", "size"].map((n) => form.querySelector(`select[name="${n}"]`));
+    const catalog = image && size ? await call("catalog_get", {}).catch(() => null) : null;
+    if (!catalog) return;
+    for (const o of size.options) if (catalog.sizes?.[o.value]) o.textContent = `${label(o.value)} (${sized(catalog.sizes[o.value])})`;
+    // A default is what the select shows while the person has not picked:
+    // its empty choice goes once it has a name.
+    const pick = (el, v) => {
+      if (el.value && el.value !== el.dataset.was) return;
+      el.value = v || "";
+      el.dataset.was = el.value;
+      for (const o of el.options) if (!o.value) o.hidden = o.disabled = !!el.value;
+    };
+    const follow = () => {
+      const images = (catalog.images || []).filter((i) => i.kind === (kind?.value || "vm"));
+      const here = (name) => images.some((i) => i.name === name);
+      if (image.value && !here(image.value)) image.value = "";
+      pick(image, images.find((i) => i.default)?.name);
+      for (const o of image.options) if (o.value) o.hidden = o.disabled = !here(o.value);
+      pick(size, images.find((i) => i.name === image.value)?.default_size);
+    };
+    if (kind && !kind.value) pick(kind, "vm");
+    follow();
+    kind?.addEventListener("change", follow);
+    image.addEventListener("change", follow);
+  }
+
   // open shows an action's form, runs it and shows what came out of it. given
   // are the arguments the page already answers. Something to read is read at
   // once, with its options below.
@@ -577,7 +630,8 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       submit.textContent = name;
     };
     const form = h("form.inline", { onsubmit: (e) => { e.preventDefault(); run(); } }, reads ? result : null, a.note && h("p.sub", a.note), await controls(main), keys?.el,
-      rest.length ? h("details.options", { open: !main.length && !Object.keys(given).length }, h("summary", reads ? "Options" : "More options"), h("div.stacked", await controls(rest))) : null, a.preview ? result : null, confirm, status, preview || null, !reads || names.length ? submit : null, h("button.btn.ghost", { type: "button", onclick: close }, reads ? "Close" : "Cancel"));
+      rest.length ? h("details.options", { open: !main.length && !Object.keys(given).length }, h("summary", reads ? "Options" : "More options"), h("div.stacked", await sections(a.tool, rest, controls))) : null, a.preview ? result : null, confirm, status, preview || null, !reads || names.length ? submit : null, h("button.btn.ghost", { type: "button", onclick: close }, reads ? "Close" : "Cancel"));
+    if (a.tool === "machine_create") await machineDefaults(form);
     modal(slot, subject ? `${a.label}: ${subject}` : a.label, form).addEventListener("close", close);
     if (reads && !main.length && (Object.keys(given).length || !rest.length)) {
       result.replaceChildren(skeleton(3));
