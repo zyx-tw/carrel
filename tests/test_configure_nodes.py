@@ -120,9 +120,11 @@ def test_infra_firewall_lets_infra_reach_a_star_sites_granted_port_through_dnat_
     rules = load("bootstrap-platform.py").infra_nft(SITE, "carrel01")
     star = [r for r in rules.splitlines() if "ct status dnat ip daddr { 10.1.0.0/16," in r]
     assert star == [
-        '  iifname "vmbr98" ct status dnat ip daddr { 10.1.0.0/16, 10.2.0.0/15, 10.4.0.0/14, 10.8.0.0/15,'
-        " 10.11.0.0/16, 10.12.0.0/14, 10.16.0.0/12, 10.32.0.0/11, 10.64.0.0/11, 10.96.0.0/14 }"
-        " meta l4proto { tcp, udp } accept"
+        (
+            '  iifname "vmbr98" ct status dnat ip daddr { 10.1.0.0/16, 10.2.0.0/15, 10.4.0.0/14, 10.8.0.0/15,'
+            " 10.11.0.0/16, 10.12.0.0/14, 10.16.0.0/12, 10.32.0.0/11, 10.64.0.0/11, 10.96.0.0/14 }"
+            " meta l4proto { tcp, udp } accept"
+        )
     ]
     assert rules.index(star[0]) < rules.index("ip daddr { 10.0.0.0/8,")
 

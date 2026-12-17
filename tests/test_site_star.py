@@ -187,8 +187,10 @@ def test_a_granted_port_enters_the_site_from_inside_the_vrf_through_its_dnat_onl
     rules = files["/etc/carrel/sites.nft"].splitlines()
     dnat = [r.strip() for r in rules if "ct status dnat" in r]
     assert dnat == [
-        'oifname "wg-sites" ct status dnat ct original ip daddr 140.113.60.184 ct original proto-dst 20030'
-        " ip daddr 10.1.3.10 tcp dport 22 accept"
+        (
+            'oifname "wg-sites" ct status dnat ct original ip daddr 140.113.60.184 ct original proto-dst 20030'
+            " ip daddr 10.1.3.10 tcp dport 22 accept"
+        )
     ]
     # Before the final drop, and a name (from the gateway) gets no such rule.
     assert rules.index("  " + dnat[0]) < rules.index('  oifname "wg-sites" counter drop')
