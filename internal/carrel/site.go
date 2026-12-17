@@ -243,11 +243,11 @@ func (e *Execution) usableSites(t D) []site {
 type entryKind int
 
 const (
-	entryPort entryKind = iota // a public port
-	entryName                  // a name through the HTTPS gateway
-	entryVIP                   // a virtual address it may hold
-	entryPublicIP              // a lab public address bound to it
-	entryPeer                  // another tenant's peer into it
+	entryPort     entryKind = iota // a public port
+	entryName                      // a name through the HTTPS gateway
+	entryVIP                       // a virtual address it may hold
+	entryPublicIP                  // a lab public address bound to it
+	entryPeer                      // another tenant's peer into it
 )
 
 // labZoneRefusals say why a lab zone's machine takes no entry of a kind
