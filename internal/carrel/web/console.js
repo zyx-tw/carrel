@@ -97,6 +97,9 @@ const groups = [
 const ct = (m) => m.kind === "ct";
 const settings = [
   { title: "Size", now: (m) => `${m.cpu} vCPU, ${m.memory_mb / 1024} GiB, ${m.disk_gb} GiB`, actions: [action("machine_update", "Change size", { show: ["cpu", "memory_mb", "disk_gb"], quiet: true })] },
+  { title: "Removal", info: true, for: (m) => m.admin_action?.action === "removal", now: (m) => `${m.admin_action.username}, an admin, removes this machine: it is deleted ${when(m.admin_action.delete_after)}${m.admin_action.held ? ` (held: ${m.admin_action.held})` : ""}. Start it to copy your data off before then.`, actions: [] },
+  { title: "Stopped by an admin", info: true, for: (m) => m.admin_action?.action === "stopped", now: (m) => `${m.admin_action.username}, ${when(m.admin_action.at)}`, actions: [] },
+  { title: "Made by", info: true, for: (m) => m.created_by, now: (m) => `${m.created_by.username}, an admin, ${when(m.created_by.at)}`, actions: [] },
   { title: "Who may sign in", now: () => "", actions: [action("machine_access_update", "Change", { show: ["grant", "revoke"] }), action("machine_access_reset", "Put a new key in")] },
   { title: "Database access", for: (m) => m.database, now: () => "", actions: [action("database_access_update", "Change", { show: ["grant", "revoke"] })] },
   { title: "Networks", now: (m) => (m.nics || []).map((n) => n.network_name).filter(Boolean).join(", ") || "Only the main one", actions: [action("machine_nic_attach", "Attach", { quiet: true }), action("machine_nic_detach", "Detach", { when: (m) => m.nics?.length })] },
@@ -132,7 +135,7 @@ const adminGroups = [
     { path: "/admin/groups", title: "Groups", needs: "accounts", list: action("group_list"), arg: "group", field: "name",
       row: (g) => [g.name, [g.project && "Project", g.description, listed(g.members) || "No members"].filter(Boolean).join(", ")],
       head: [action("group_create", "New group", { show: ["description", "project"], quiet: true })],
-      actions: [action("group_update", "Change", { show: ["add", "remove", "description"], quiet: true }), action("group_delete", "Delete", { when: (g) => !g.builtin })] },
+      actions: [action("group_update", "Change", { show: ["add", "remove", "description"], quiet: true }), action("group_machines_create", "Give each member a machine", { show: ["spec"], preview: true, when: (g) => !g.builtin && !g.project, note: "Each member gets this machine in their own tenant, with the keys they saved. Preview lists who gets one and who does not, and why." }), action("group_machines_power", "Shut down their machines", { preview: true, show: ["action"], when: (g) => !g.builtin && !g.project, note: "Only the machines made with Give each member a machine. Every disk is kept; members can start them again." }), action("group_machines_delete", "Remove their machines", { preview: true, danger: true, show: ["grace_days"], when: (g) => !g.builtin && !g.project, note: "Each machine is shut down now and deleted after the grace days. Until then its member can start it and copy their data off, and you can take it back with undo." }), action("group_delete", "Delete", { when: (g) => !g.builtin })] },
     { path: "/admin/clients", title: "Sign-in clients", needs: "accounts", list: action("client_list"), arg: "client_id", field: "client_id",
       row: (c) => [c.name, c.client_id],
       head: [action("client_create", "New client")],
@@ -663,8 +666,9 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     const rows = settings.filter((s) => !s.for || s.for(m)).map((s) => {
       const mine = offered(tools.all, s.actions).filter((a) => !a.when || a.when(m));
       const now = s.now(m);
-      return mine.length ? h("div.row", h("div.grow", h("div.name", s.title), now && h("div.sub", now)),
-        mine.length > 1 ? rowMenu(s.title, entries(mine, { machine: m.name }, m.name, after, m)) : h("button.btn.ghost", { onclick: () => open(mine[0], { machine: m.name }, m.name, after, m) }, mine[0].label)) : null;
+      // A setting with nothing to do is shown when it says something (info).
+      return mine.length || (s.info && now) ? h("div.row", h("div.grow", h("div.name", s.title), now && h("div.sub", now)),
+        !mine.length ? null : mine.length > 1 ? rowMenu(s.title, entries(mine, { machine: m.name }, m.name, after, m)) : h("button.btn.ghost", { onclick: () => open(mine[0], { machine: m.name }, m.name, after, m) }, mine[0].label)) : null;
     }).filter(Boolean);
     return rows.length ? section("Settings", null, h("div.rows", rows)) : null;
   }

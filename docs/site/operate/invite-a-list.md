@@ -7,7 +7,7 @@ verified: v0.75.0, 2026-12-17
 ---
 
 `account_import` makes up to 100 accounts in one call on a site with Carrel accounts. Each person gets an
-invite link and a personal tenant with the limits you give. To invite one person, see
+invite link and a personal tenant with the limits you give. To give each person a machine, see [Machines for members](machines-for-members.md). To invite one person, see
 [Carrel accounts](carrel-accounts.md).
 
 ## Before you begin

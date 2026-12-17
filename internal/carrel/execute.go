@@ -45,6 +45,12 @@ func (p *Platform) Execute(ctx context.Context, tool string, a, w D) (result D) 
 			if t == nil && (tool == "tenant_suspend" || tool == "machine_migrate") {
 				fail("not_found", "Tenant not found")
 			}
+			if tool == groupMachinesTool {
+				// Refused before a job is queued: the site, the spec, the people.
+				e.groupMachinesCheck(a)
+			} else if tool == groupPowerTool || tool == groupDeleteTool {
+				e.groupEndCheck(tool, a)
+			}
 			if t == nil {
 				e.Register(w, "", false)
 				t = e.Tenant(w, "")
@@ -374,6 +380,10 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 			// The disk copy runs in PerformBranchCopy, with the writer
 			// released (#1260): the record and its quota are taken now.
 			m["branch_copy"] = "pending"
+		}
+		if e.Op != nil && e.Op["created_by"] != nil {
+			// Made by an admin for this member (group_machines_create, #1860).
+			m["created_by"] = e.Op["created_by"]
 		}
 		e.Transaction(func(tx *Execution) {
 			m, grant = tx.AllocateMachine(t, m)

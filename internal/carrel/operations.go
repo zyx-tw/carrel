@@ -265,6 +265,10 @@ var cancelPhases = []string{"waiting_for_priority_operation", "waiting_for_machi
 // holds the job, and a worker that picks it up later finds it finished.
 func (o *Operations) Cancel(t D, id string, w D, dry bool) D {
 	op := o.Find(t, id)
+	if contains(groupJobTools, op["tool"]) && boolean(w["admin"]) {
+		// A group job is cancelled between its passes (group_machines.go).
+		return o.cancelGroupJob(op, w, dry)
+	}
 	// A member must not stop an admin job, such as a drain's move, that only
 	// an admin can retry.
 	if (named("admin_tools", str(op["tool"])) || boolean(obj(op["plugin"])["admin_only"])) && !boolean(w["admin"]) {
@@ -653,7 +657,8 @@ func (o *Operations) saveOutcome(e *Execution) {
 }
 func (e *Execution) BindMachine(t D) bool {
 	op, a := e.Op, obj(e.Op["args"])
-	if a["machine"] == nil || op["tool"] == "machine_thaw" {
+	// A group job names a machine of each member, not one of its own tenant.
+	if a["machine"] == nil || op["tool"] == "machine_thaw" || contains(groupJobTools, op["tool"]) {
 		return false
 	}
 	// A frozen machine has no live row to bind: deleting it is its own path.
