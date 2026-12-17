@@ -15,7 +15,8 @@ instead.
 | Who can use it | Everyone | The tenants you choose | Its owner |
 | Where it is | The same network | Anywhere | Anywhere |
 | Moving a machine there | `machine_migrate` | Not possible | Not possible |
-| Public ports for its machines | Yes | No | After an approval |
+| Public ports for its machines | Yes | Yes, on the site's public address | After an approval |
+| Names, virtual and public addresses | Yes | No | Names after an approval |
 
 ## Before you begin
 
@@ -49,8 +50,9 @@ instead.
 
 > Make a small machine called far1 on lab-b on Carrel.
 
-It gets an address such as `10.2.1.12`, and answers from the member's other machines. There is no SSH port on the public
-address, so log in through one of those machines. A request without a site still makes the machine at home.
+It gets an address such as `10.2.1.12`, and answers from the member's other machines. Like a machine at home, it gets
+an SSH port on the site's public address, and `port_create` opens more. The machine sees `10.200.0.5` as the source of
+those connections, not the client's address. A request without a site still makes the machine at home.
 
 ## Roll back
 
@@ -63,6 +65,7 @@ To stop new machines, use `site_access_update` with `mode` `limited` and no tena
 | --- | --- |
 | `Unknown site lab-b; this tenant can use lab` | The zone is closed for this tenant. Do step 5 |
 | The machine is there, but does not answer | Wait for the tunnel. `wg show wg-sites` on the first exit node has a `latest handshake` when it is up |
+| The SSH port does not answer, and the machine does from inside | Upgrade the first exit node and the zone's node to this release: both must forward the zone's ports |
 
 ## Related
 

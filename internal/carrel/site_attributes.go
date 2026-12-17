@@ -116,10 +116,30 @@ func (s site) onStar() bool { return s.Link == linkStar }
 // untrusted is whether someone outside the lab has root on the site's hosts.
 func (s site) untrusted() bool { return s.Trust == trustUntrusted }
 
-// autoEntry is whether a machine on the site gets its public SSH port and
-// publications on the home site's address without an approval. A trusted
-// star site will (#1648); until the exit node routes them it does not.
+// autoEntry is whether a machine on the site may take every kind of
+// public entry without an approval: ports, names, virtual and public
+// addresses, and other tenants' peers. A site on the cluster's own EVPN.
 func (s site) autoEntry() bool { return !s.untrusted() && !s.onStar() }
+
+// portEntry is whether a machine on the site gets its public SSH port and
+// opens ports on the home site's address without an approval: every
+// trusted site. A lab zone's ports reach it through the exit node and its
+// tunnel (#1648); its names, virtual and public addresses do not yet.
+func (s site) portEntry() bool { return !s.untrusted() }
+
+// entryAddress is the public address a site's machines are reached on: its
+// own for a site on the EVPN, the home site's for a lab zone, whose ports
+// the home site's exit node forwards over the star. A private site has none
+// here (its own address is PLAN 8.4.1).
+func (p *Platform) entryAddress(s site) string {
+	switch {
+	case s.untrusted():
+		return ""
+	case s.onStar():
+		return p.home().PublicAddress
+	}
+	return s.PublicAddress
+}
 
 // storedAttributes is the attributes column of a paired site.
 type storedAttributes struct {

@@ -25,16 +25,18 @@ const siteEntryAddress = "10.200.0.5"
 // private site's machine (#1102); the guest sees it, not the client.
 const siteGatewayAddress = "10.200.0.2"
 
-// liveSiteMachines maps each machine of an active private site whose agent
-// reported its tunnel key to that site: only those can be reached.
+// liveSiteMachines maps each machine of an active star site whose agent
+// reported its tunnel key to that site: only those can be reached. A
+// private site's while its owner is active; a lab zone's, every tenant's
+// on its nodes (#1648).
 func (e *Execution) liveSiteMachines() map[int]site {
 	out := map[int]site{}
-	for _, s := range e.P.privateSites(siteActive) {
-		if str(e.S.SiteGet(siteKeysKind, str(s.ID))["key"]) == "" || !e.ownerActive(s) {
+	for _, s := range e.P.starSites(siteActive) {
+		if str(e.S.SiteGet(siteKeysKind, str(s.ID))["key"]) == "" || s.ownerPlaced() && !e.ownerActive(s) {
 			continue
 		}
-		for _, m := range e.S.Objects("machines", s.Owner) {
-			if s.has(str(m["node"])) {
+		for _, m := range e.S.Objects("machines") {
+			if s.has(str(m["node"])) && (!s.ownerPlaced() || integer(m["tenant_n"]) == s.Owner) {
 				out[integer(m["vmid"])] = s
 			}
 		}
@@ -76,20 +78,20 @@ func (e *Execution) labPorts(ports []D) []D {
 	return out
 }
 
-// siteEntries reports whether one of the owner's ports, and one of its
-// domains, leads to a machine on st: its tunnel then carries
-// siteEntryAddress, and the gateway's address.
+// siteEntries reports whether a port, and a domain, leads to a machine on
+// st: its tunnel then carries siteEntryAddress, and the gateway's address.
+// On a private site those are its owner's; on a lab zone, any tenant's.
 func (e *Execution) siteEntries(st site) (port, name bool) {
 	vmids := map[int]bool{}
-	for _, m := range e.S.Objects("machines", st.Owner) {
-		if st.has(str(m["node"])) {
+	for _, m := range e.S.Objects("machines") {
+		if st.has(str(m["node"])) && (!st.ownerPlaced() || integer(m["tenant_n"]) == st.Owner) {
 			vmids[integer(m["vmid"])] = true
 		}
 	}
-	for _, p := range e.S.Objects("ports", st.Owner) {
+	for _, p := range e.S.Objects("ports") {
 		port = port || p["state"] != "deleting" && vmids[integer(p["vmid"])]
 	}
-	for _, d := range e.S.Objects("domains", st.Owner) {
+	for _, d := range e.S.Objects("domains") {
 		name = name || d["state"] != "deleting" && vmids[integer(d["vmid"])]
 	}
 	return port, name

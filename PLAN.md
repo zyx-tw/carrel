@@ -2155,7 +2155,7 @@ Decided 2026-12-09 (Loki), replacing "lab sites share a stretched `10.200.N.0/24
 | Addresses | `10.<site>.<tenant>.0/24` | the same |
 | Trust | untrusted: the owner has root | trusted like B09 |
 | Who places machines | the owner's personal tenant | any tenant the site's access rule allows |
-| Public ports and names | an admin approves each, or the owner's own address and domain (8.4.1) | through the first lab site's address, like B09's own machines |
+| Public ports and names | an admin approves each, or the owner's own address and domain (8.4.1) | through the first lab site's address, like B09's own machines: ports with no approval, which the exit node forwards over the star from `10.200.0.5` (#1648); names, virtual and public addresses not yet |
 
 Why: a second cluster in another room or building reaches B09 only by routing, so a stretched
 EVPN needs a routed underlay, BGP between clusters and an MTU plan first; the star already runs

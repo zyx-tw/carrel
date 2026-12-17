@@ -69,8 +69,9 @@ func (e *Execution) AllocateMachine(t, spec D) (D, portGrant) {
 	}
 	e.Put("machines", vmid, n, m)
 	// A private site has no public entry yet (#1102): its machines get no
-	// SSH port on the lab's address.
-	if m["public_ssh"] == false || !at.autoEntry() || at.PublicAddress == "" {
+	// SSH port on the lab's address. A lab zone's do, on the home site's
+	// address (#1648).
+	if m["public_ssh"] == false || !at.portEntry() || e.P.entryAddress(at) == "" {
 		return m, portGrant{}
 	}
 	port := e.AllocatePort(t)

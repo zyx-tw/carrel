@@ -1083,9 +1083,14 @@ def ports_nft(state, address, bindings=(), jump_port=22, entry_iface=None):
         # A machine address, or a virtual address of the tenant (issue #146).
         hosts = range(251, 255) if g.get("vip") else range(10, 110)
         if g.get("site_entry"):
-            # A machine of the tenant's private site (#1102): its /24 there.
-            nets = [ipaddress.IPv4Network(p) for _, _, p in site_peers(state)]
+            # A machine of the tenant's private site (#1102), or of a lab
+            # zone that serves it (#1648): its /24 there.
+            nets, zones_refused = entry_site_nets(state)
             net = ipaddress.IPv4Network(f"{ip}/24", strict=False)
+            if zones_refused and net not in nets and ip in ZONE_RANGE:
+                # The lab zone list was refused (site_apply reports it): the
+                # zones' ports stay closed, every other grant still goes.
+                continue
             if net not in nets or net.network_address.packed[2] != n or g.get("vip") or int(str(ip).rsplit(".", 1)[1]) not in hosts:
                 raise ValueError("site entry outside the tenant's private site")
             entry_nets.add(str(net))
@@ -1223,6 +1228,29 @@ def zone_peers(state, peers):
         octets.add(o)
         out.append((o, key, f"10.{o}.0.0/16", tenants))
     return sorted(out)
+
+
+# Every lab zone's range, 10.1.0.0/16 to 10.63.0.0/16.
+ZONE_RANGE = ipaddress.IPv4Network("10.0.0.0/10")
+
+
+def zone_tenant_nets(zones):
+    """Each tenant's /24 in each lab zone that serves it: 10.O.N.0/24."""
+    return [f"10.{o}.{n}.0/24" for o, _, _, tenants in zones for n in tenants]
+
+
+def entry_site_nets(state):
+    """The star /24s a site entry may lead to: each private site's, and each
+    served tenant's in each lab zone; and whether the lab zone list was
+    refused, which leaves the zones out, as site_apply keeps the private
+    sites then."""
+    peers = site_peers(state)
+    try:
+        zones, refused = zone_peers(state, peers), False
+    except (ValueError, KeyError, TypeError):
+        zones, refused = [], True
+    nets = [ipaddress.IPv4Network(p) for _, _, p in peers]
+    return nets + [ipaddress.IPv4Network(p) for p in zone_tenant_nets(zones)], refused
 
 
 def site_wg_conf(state, private_key, zones=()):
@@ -1404,18 +1432,24 @@ SITE_ENTRY = "10.200.0.5"
 SITE_GATEWAY = "10.200.0.2"  # the platform HTTPS gateway (CT 101)
 
 
-def site_entries(state, peers):
+def site_entries(state, peers, zones=(), zones_refused=False):
     """The approved lab entries into each private site, by its /24: the
     state's port grants marked site_entry, from SITE_ENTRY, and its domains
     marked site_entry, from the gateway (#1102), whose address is a machine
-    of its tenant in a site that has a peer here. Another one is refused,
-    failing the reconcile."""
+    of its tenant in a site that has a peer here. A lab zone's ports come the
+    same way, by each served tenant's /24 in the zone (#1648). Another one is
+    refused, failing the reconcile."""
     out = {}
     nets = [ipaddress.IPv4Network(prefix) for _, _, prefix in peers]
+    nets += [ipaddress.IPv4Network(prefix) for prefix in zone_tenant_nets(zones)]
 
     def add(g, source, proto, port):
         ip = ipaddress.IPv4Address(g["ip"])
         net = next((n for n in nets if ip in n), None)
+        if net is None and zones_refused and ip in ZONE_RANGE:
+            # A refused lab zone list: the zones' entries stay closed and the
+            # private sites keep theirs.
+            return
         if net is None or net.network_address.packed[2] != integer(g["tenant_n"], 1, 254):
             raise ValueError("a site entry outside its tenant's private site")
         out.setdefault(str(net), []).append({"ip": str(ip), "proto": proto, "port": integer(port, 1, 65535), "source": source})
@@ -1457,12 +1491,16 @@ def site_apply(state):
         except (ValueError, KeyError, TypeError) as e:
             zones, zone_error = [], f"{type(e).__name__}: {e}"[:300]
         access = {integer(p["site"], 1, 99): p.get("network_access") for p in state.get("site_peers", [])}
-        entries = site_entries(state, peers)
+        entries = site_entries(state, peers, zones, zone_error is not None)
         star = [
             {"octet": o, "tenant_n": int(prefix.split(".")[2]), "network_access": access.get(o), "entries": entries.get(prefix, [])}
             for o, _, prefix in peers
         ]
-        star += [{"octet": o, "tenant_n": n, "network_access": "tenant", "entries": [], "zone": True} for o, _, _, tenants in zones for n in tenants]
+        star += [
+            {"octet": o, "tenant_n": n, "network_access": "tenant", "entries": entries.get(f"10.{o}.{n}.0/24", []), "zone": True}
+            for o, _, _, tenants in zones
+            for n in tenants
+        ]
         rules = site_nft(star)
     except ValueError:
         # A refused star must not leave the running one in force: a site the
