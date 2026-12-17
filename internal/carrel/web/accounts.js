@@ -44,6 +44,7 @@ function credentialJSON(c) {
   return { id: c.id, rawId: b64.encode(c.rawId), type: c.type, response, clientExtensionResults: c.getClientExtensionResults() };
 }
 
+const { t } = await import(`/web/i18n.js${new URL(import.meta.url).search}`);
 const status = document.querySelector("[role=status]");
 
 async function post(path, body) {
@@ -63,7 +64,7 @@ async function run(path, first, create, keep = {}) {
 }
 
 function show(text) {
-  status.textContent = text;
+  status.textContent = t(text);
 }
 
 async function step(control, work) {
@@ -107,7 +108,7 @@ function invited(done) {
   const next = document.createElement("a");
   next.className = "btn default";
   next.href = done.next;
-  next.textContent = "Sign in";
+  next.textContent = t("Sign in");
   status.after(next);
 }
 

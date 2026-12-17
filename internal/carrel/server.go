@@ -81,7 +81,7 @@ func NewApp(p *Platform, verifier IdentityVerifier) *App {
 	a.orgRoutes(mux)
 	a.orgCheckRoute(mux)
 	a.pluginRoutes(mux)
-	a.handler = chain(mux, a.traced, a.networkGate(origin), originCheck(origin), a.oauthRateLimit, limitBody)
+	a.handler = chain(mux, a.traced, a.networkGate(origin), originCheck(origin), a.oauthRateLimit, language, limitBody)
 	return a
 }
 

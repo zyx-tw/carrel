@@ -10,7 +10,7 @@ import (
 func TestTheSiteServesItsFonts(t *testing.T) {
 	app, _ := noMachinesApp(t)
 	host := map[string]string{"Host": "carrel.test"}
-	for _, name := range []string{"MapleMonoNFCN-Regular.woff2", "MapleMonoNFCN-SemiBold.woff2", "noto-sans-tc-consent.woff2"} {
+	for _, name := range []string{"MapleMonoNFCN-Regular.woff2", "MapleMonoNFCN-SemiBold.woff2", "noto-sans-tc.woff2"} {
 		w := requestApp(app, "GET", "/fonts/"+name, "", host)
 		if w.Code != 200 || w.Header().Get("Content-Type") != "font/woff2" || !strings.HasPrefix(w.Body.String(), "wOF2") {
 			t.Fatalf("%s: %d %q", name, w.Code, w.Header().Get("Content-Type"))

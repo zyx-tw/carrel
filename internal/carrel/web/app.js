@@ -2,6 +2,8 @@
 // the same tools a member's agent calls on /mcp. Nothing here talks to any
 // other API. Text from the server is always set as text, never as HTML.
 
+const { t, lang } = await import(`/web/i18n.js${new URL(import.meta.url).search}`);
+
 // The console's pages have a sidebar beside the page itself.
 const app = document.querySelector("main > .page") || document.getElementById("app");
 
@@ -17,7 +19,7 @@ const keep = `tools ${new URL(import.meta.url).search} ${document.body.dataset.u
 try { tools.all = new Map(JSON.parse(sessionStorage.getItem(keep) || "[]").map((t) => [t.name, t])); } catch { /* ask again */ }
 tools.ready = noSidebar() ? Promise.resolve() : fetch("/v1/tools", { credentials: "same-origin" }).then(async (r) => {
   if (r.status === 401) location.href = "/";
-  if (!r.ok) throw new Error(`The site's actions did not load (HTTP ${r.status})`);
+  if (!r.ok) throw new Error(t("The site's actions did not load (HTTP {status})", { status: r.status }));
   const list = (await r.json()).tools;
   tools.all = new Map(list.map((t) => [t.name, t]));
   try { sessionStorage.setItem(keep, JSON.stringify(list)); } catch { /* full or blocked */ }
@@ -45,7 +47,7 @@ async function call(name, args = {}) {
   if (!body.ok) {
     // The id is what a person quotes to an admin (error_get finds it).
     const id = body.error?.error_id || r.headers.get("X-Request-Id");
-    throw new Error((body.error?.message || "The request failed").replace(/\.$/, "") + (id ? `. Error ID ${id}` : ""));
+    throw new Error((body.error?.message || t("The request failed")).replace(/\.$/, "") + (id ? `. Error ID ${id}` : ""));
   }
   return body;
 }
@@ -64,11 +66,12 @@ function h(tag, props, ...children) {
     if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
     // CSP forbids style attributes; properties set through the CSSOM are allowed.
     else if (k === "style") Object.assign(el.style, v);
-    else el.setAttribute(k, v === true ? "" : v);
+    // A label a person reads is in the page's language (i18n.js).
+    else el.setAttribute(k, v === true ? "" : ["aria-label", "placeholder", "title"].includes(k) ? t(String(v)) : v);
   }
   for (const c of children.flat()) {
     if (c === null || c === undefined || c === false) continue;
-    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    el.append(c instanceof Node ? c : document.createTextNode(typeof c === "string" ? t(c) : String(c)));
   }
   return el;
 }
@@ -143,7 +146,7 @@ const verbs = {
 };
 function doing(op) {
   const target = op.target || "";
-  return `${verbs[op.tool] || capital(op.tool)} ${target}`.trim();
+  return `${t(verbs[op.tool] || capital(op.tool))} ${target}`.trim();
 }
 
 function failed(message, retry) {
@@ -168,9 +171,9 @@ function progress(op) {
   // From when the site took it; a site clock ahead of this one reads 0.
   const took = (end = Date.now() / 1000) => {
     const s = Math.max(0, Math.round(end - (op.created_at || end)));
-    return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+    return s < 60 ? t("{s} s", { s }) : t("{m} min {s} s", { m: Math.floor(s / 60), s: s % 60 });
   };
-  const draw = () => (said.textContent = `${capital(op.state)}, ${took()}`);
+  const draw = () => (said.textContent = `${t(capital(op.state))}, ${took()}`);
   draw();
   const tick = setInterval(draw, 1000);
   const done = (async () => {
@@ -180,10 +183,10 @@ function progress(op) {
       if (!r) await new Promise((ok) => setTimeout(ok, 5000));
     }
     clearInterval(tick);
-    if (op.state === "succeeded") said.textContent = `Done in ${took(op.updated_at)}`;
+    if (op.state === "succeeded") said.textContent = t("Done in {time}", { time: took(op.updated_at) });
     else {
       dot.className = op.state === "cancelled" ? "dot off" : "dot bad";
-      said.textContent = `${capital(op.state)}: ${(op.error?.message || "it did not finish").replace(/\.$/, "")}. Error ID ${op.error?.error_id || op.id}`;
+      said.textContent = `${t(capital(op.state))}: ${(op.error?.message || t("it did not finish")).replace(/\.$/, "")}. Error ID ${op.error?.error_id || op.id}`;
     }
     return op;
   })();
@@ -262,7 +265,7 @@ function firstSteps() {
 
 // num shows an amount with at most 2 decimals: 0.03 hours stays 0.03.
 const num = (v) => String(Math.round((v || 0) * 100) / 100);
-const day = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "");
+const day = (iso) => (iso ? new Date(iso).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" }) : "");
 
 // pluginObjects lists what plugins keep for the member's machines, one
 // section per kind: state, when it was made, what it used and the facts its
@@ -290,7 +293,7 @@ function meter(label, used, limit, unit = "") {
   const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
   const level = pct > 90 ? "div.bar.high" : pct > 75 ? "div.bar.mid" : "div.bar";
   return h("div.meter",
-    h("div.line", h("span", label), h("span.num.muted", `${num(used)} of ${num(limit)}${unit}`)),
+    h("div.line", h("span", label), h("span.num.muted", t("{used} of {limit}{unit}", { used: num(used), limit: num(limit), unit }))),
     h(level, { role: "meter", "aria-label": label, "aria-valuenow": Math.round(used), "aria-valuemax": Math.round(limit) }, h("i", { style: { width: `${pct}%` } })));
 }
 
@@ -305,7 +308,7 @@ function quota(tenant) {
     box.append(...(r.plugin_dimensions || []).map((d) => {
       const period = r.periods?.[d];
       const name = r.titles?.[d] || capital(d);
-      const label = period ? `${name}, resets ${new Date(period.resets_at).toLocaleDateString(undefined, { dateStyle: "medium", timeZone: period.time_zone })}` : name;
+      const label = period ? t("{name}, resets {date}", { name: t(name), date: new Date(period.resets_at).toLocaleDateString(lang, { dateStyle: "medium", timeZone: period.time_zone }) }) : name;
       return meter(label, r.quota?.used?.[d] || 0, r.quota?.limit?.[d] || 0, units[d] ? ` ${units[d]}` : "");
     }));
   }, () => {});
@@ -315,7 +318,7 @@ function quota(tenant) {
 function requestForm(slot, tenant) {
   let chosen = dimensions[0];
   const dim = menu(chosen[1], [], false);
-  const pick = (d) => { chosen = d; dim.querySelector("summary").textContent = d[1]; };
+  const pick = (d) => { chosen = d; dim.querySelector("summary").textContent = t(d[1]); };
   dim.querySelector(".window").append(...dimensions.map((d) => h("button.item", { type: "button", role: "menuitem", onclick: () => { pick(d); dim.open = false; } }, d[1])));
   dim.querySelector("summary").className = "btn outline";
   const amount = h("input", { name: "amount", type: "number", min: 1, required: true, placeholder: "New total", "aria-label": "New total" });
@@ -425,8 +428,8 @@ async function creating(name, op) {
   clearInterval(tick);
   if (current.state === "succeeded") return reload();
   dot.className = "dot bad";
-  word.textContent = "Failed";
-  const message = `${(current.error?.message || "The machine was not created").replace(/\.$/, "")}. Error ID ${current.error?.error_id || current.id}`;
+  word.textContent = t("Failed");
+  const message = `${(current.error?.message || t("The machine was not created")).replace(/\.$/, "")}. Error ID ${current.error?.error_id || current.id}`;
   problem.replaceChildren(h("div.rows", h("div.row", h("div.grow.error", message), h("a.btn.outline", { href: to("/") }, "Back to machines"))));
 }
 
@@ -479,7 +482,7 @@ async function machinePage(name) {
       location.href = to(`/m/${encodeURIComponent(value)}`);
     }))],
     "-",
-    ["Delete", () => slot.replaceChildren(typedForm(slot, `Type ${name} to delete it and its disks`, "Delete", async (value) => {
+    ["Delete", () => slot.replaceChildren(typedForm(slot, t("Type {name} to delete it and its disks", { name }), "Delete", async (value) => {
       await call("machine_delete", { machine: name, confirm: value, wait_seconds: 0 });
       location.href = to("/");
     }, true)), true],
@@ -487,7 +490,7 @@ async function machinePage(name) {
   head.replaceChildren(h("h1.headline.phone-only", name), h("div.head", h("div.actions", h(`span.${s.dot.replace(" ", ".")}`), h("span.name", s.word), h("span.muted", size(m))), h("div.actions", status, power, more)));
 
   const command = m.ssh || m.ssh_short || "";
-  const copy = h("button.btn.outline", { onclick: () => navigator.clipboard?.writeText(command).then(() => (copy.textContent = "Copied")) }, "Copy");
+  const copy = h("button.btn.outline", { onclick: () => navigator.clipboard?.writeText(command).then(() => (copy.textContent = t("Copied"))) }, "Copy");
   const consoleStatus = h("span.sub");
   const open = h("button.btn.ghost", {}, "Open console");
   open.addEventListener("click", async () => {
@@ -507,19 +510,19 @@ async function machinePage(name) {
     const b = h("button.btn.ghost", {}, "Remove");
     const st = h("span.sub.status");
     b.addEventListener("click", act(b, st, () => call("domain_delete", { domain: d.name, wait_seconds: 0 }), reload, busy));
-    rows.push(h("div.row", h("div.grow", h("div.name", d.url || d.name), h("div.sub", `Domain, port ${d.target_port}`)), st, b));
+    rows.push(h("div.row", h("div.grow", h("div.name", d.url || d.name), h("div.sub", t("Domain, port {port}", { port: d.target_port }))), st, b));
   }
   for (const a of apps) {
     const b = h("button.btn.ghost", {}, "Roll back");
     const st = h("span.sub.status");
     b.addEventListener("click", act(b, st, () => call("app_rollback", { app: a.name }), reload, busy));
-    rows.push(h("div.row", h("div.grow", h("div.name", a.name), h("div.sub", `App, ${a.branch || ""}`)), st, a.previous && b));
+    rows.push(h("div.row", h("div.grow", h("div.name", a.name), h("div.sub", t("App, {branch}", { branch: a.branch || "" }))), st, a.previous && b));
   }
   for (const p of ports) {
     const b = h("button.btn.ghost", {}, "Remove");
     const st = h("span.sub.status");
     b.addEventListener("click", act(b, st, () => call("port_delete", { port_id: p.id, wait_seconds: 0 }), reload, busy));
-    rows.push(h("div.row", h("div.grow", h("div.name", `${(p.proto || "tcp").toUpperCase()} ${p.public_port} to ${p.port}`), h("div.sub", p.endpoint || "Public port")), st, b));
+    rows.push(h("div.row", h("div.grow", h("div.name", t("{proto} {public} to {port}", { proto: (p.proto || "tcp").toUpperCase(), public: p.public_port, port: p.port })), h("div.sub", p.endpoint || "Public port")), st, b));
   }
   await tools.ready.catch(() => {});
   left.replaceChildren(ssh, later(usage, (all) => section("Usage", null, all), 4, "Usage"), section("Services", null, rows.length ? h("div.rows", rows) : empty("Nothing published.")), ...[pages.machineSettings(m, reload)].filter(Boolean));
@@ -543,12 +546,12 @@ async function machinePage(name) {
       const label = typeof n === "string" ? n : n.name;
       // How big: what it holds when its plugin measured it, else the disk
       // it was taken of.
-      const big = n.usage === "reported" && n.charge?.snapshot_gb != null ? `${num(n.charge.snapshot_gb)} GiB` : n.disk_gb ? `${n.disk_gb} GiB disk` : "";
+      const big = n.usage === "reported" && n.charge?.snapshot_gb != null ? `${num(n.charge.snapshot_gb)} GiB` : n.disk_gb ? t("{n} GiB disk", { n: n.disk_gb }) : "";
       const about = [n.created_at && day(n.created_at), big].filter(Boolean).join(", ");
       const b = h("button.btn.ghost", {}, "Restore");
       const st = h("span.sub.status");
       b.addEventListener("click", () => {
-        if (!confirm(`Restore ${label}? Changes made after it are lost, and the machine restarts.`)) return;
+        if (!confirm(t("Restore {name}? Changes made after it are lost, and the machine restarts.", { name: label }))) return;
         act(b, st, () => call("snapshot_rollback", { machine: name, name: label, confirm: label, wait_seconds: 0 }), reload, snapBusy)();
       });
       return h("div.row", h("div.grow", h("div.name", label), about && h("div.sub", about)), st, b);
@@ -634,8 +637,8 @@ if (!noSidebar()) {
     const here = pages.page(path);
     if (!here) app.replaceChildren(empty("No such page."));
     else {
-      document.title = `${here.title} | Carrel`;
-      document.querySelector(".trail li:last-child .cornerlink").textContent = here.title;
+      document.title = `${t(here.title)} | Carrel`;
+      document.querySelector(".trail li:last-child .cornerlink").textContent = t(here.title);
       if (tools.all.size) pages.resource(here);
     }
   }

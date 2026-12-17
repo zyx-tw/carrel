@@ -2,12 +2,14 @@
 // same time axis. Pointing at one, or the arrow keys on it, shows that moment
 // in every chart's heading, so there is no floating box to read around.
 
+const { t } = await import(`/web/i18n.js${new URL(import.meta.url).search}`);
+
 const svg = (tag, props) => {
   const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
   for (const [k, v] of Object.entries(props)) el.setAttribute(k, v);
   return el;
 };
-const clock = (t) => new Date(t * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+const clock = (t) => new Date(t * 1000).toLocaleTimeString(document.documentElement.lang, { hour: "2-digit", minute: "2-digit" });
 
 // nice is the next round number at or above n: 1, 2 or 5 times a power.
 function nice(n) {
@@ -66,12 +68,12 @@ export function charts(h, all) {
       plot.append(svg("path", { d: line, class: `line s${n + 1}` }));
     });
     const cross = h("i.cross", { hidden: true });
-    const say = (i) => m.series.map((one, n) => `${m.series.length > 1 ? `${one.name} ` : ""}${points[n][i] === null ? "none" : short(points[n][i]) + m.unit}`).join(", ");
+    const say = (i) => m.series.map((one, n) => `${m.series.length > 1 ? `${t(one.name)} ` : ""}${points[n][i] === null ? t("none") : short(points[n][i]) + m.unit}`).join(", ");
     const highest = Math.max(...points.flat().filter((v) => v !== null), 0);
-    const box = h("div.plot", { tabindex: "0", role: "img", "aria-label": `${m.title}, the last hour. Now ${known < 0 ? "none" : say(known)}. Highest ${short(highest)}${m.unit}` }, plot, cross);
+    const box = h("div.plot", { tabindex: "0", role: "img", "aria-label": t("{title}, the last hour. Now {now}. Highest {highest}", { title: t(m.title), now: known < 0 ? t("none") : say(known), highest: `${short(highest)}${m.unit}` }) }, plot, cross);
     const put = (i) => {
       const j = i === null ? known : i;
-      m.series.forEach((_, n) => { value[n].textContent = j < 0 || points[n][j] === null ? "none" : short(points[n][j]) + m.unit; });
+      m.series.forEach((_, n) => { value[n].textContent = j < 0 || points[n][j] === null ? t("none") : short(points[n][j]) + m.unit; });
       at.textContent = i === null ? "" : clock(all[i].time);
       cross.hidden = i === null;
       if (i !== null) cross.style.left = `${x(all[i])}%`;

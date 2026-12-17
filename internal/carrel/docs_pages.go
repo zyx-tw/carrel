@@ -139,7 +139,7 @@ func (o *OAuth) visitor(r *http.Request) D {
 // person's own agent does the install with them (12-08: the steps and the
 // download live in the prompt, not on the page).
 func (o *OAuth) selfHost(w http.ResponseWriter, r *http.Request) {
-	writePage(w, o.Theme, sitePage{Title: "Self-host | Carrel", Trail: []crumb{{Label: "Self-host"}}, Nav: productNav(o.visitor(r), "/self-host"),
+	writePage(w, o.Theme, sitePage{English: true, Title: "Self-host | Carrel", Trail: []crumb{{Label: "Self-host"}}, Nav: productNav(o.visitor(r), "/self-host"),
 		MainClass: "home", Script: "/web/home.js?v=" + webVersion,
 		Main: `<div class="first"><h1 class="headline">Self-host</h1><div class="actions">` +
 			`<button class="btn default" type="button" data-copy="` + html.EscapeString(selfHostPrompt(o.Origin)) + `"><span class="label">Copy prompt for your AI agent</span><span class="hint" aria-live="polite"></span></button>` +
