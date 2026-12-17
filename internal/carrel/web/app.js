@@ -192,9 +192,33 @@ async function overview() {
         const s = state(m);
         return h("a.row", { href: to(`/m/${encodeURIComponent(m.name)}`) }, h(`span.${s.dot.replace(" ", ".")}`), h("div.grow", h("div.name", m.name), h("div.sub", size(m))), h("span.sub", s.word));
       }))
-    : empty("No machines yet."));
+    : firstSteps());
   side.replaceChildren(quota(own), later(capacity, site, 3, "Site"));
   call("plugin_object_list", { tenant: own?.slug }).then((r) => objects.replaceChildren(pluginObjects(r.objects || [], own)), () => {});
+}
+
+// firstSteps is the Machines page with no machine: the next step instead of
+// a bare "none". A dry run asks whether a creation would need a key (none
+// saved, none on a portal); while it would, adding one is the first step.
+function firstSteps() {
+  const box = h("div.empty", h("p", "No machines yet."));
+  tools.ready.then(async () => {
+    const button = (path, tool) => {
+      const a = tools.all.has(tool) && pages.page(path)?.head?.find((x) => x.tool === tool);
+      return a ? pages.headActions({ head: [a] }, {}, overview)[1] : null;
+    };
+    const create = button("/", "machine_create");
+    if (!create) return;
+    const key = button("/r/ssh-keys", "ssh_key_create");
+    const needs = key && await call("machine_create", { name: "first", dry_run: true })
+      .then((r) => (r.requirements || []).includes("ssh_public_key"), () => true);
+    if (!needs) return box.append(create);
+    create.className = "btn outline";
+    box.append(h("div.rows.steps",
+      h("div.row", h("span.n", "1"), h("div.grow", "Add your SSH key."), key),
+      h("div.row", h("span.n", "2"), h("div.grow", "Create your first machine."), create)));
+  }, () => {});
+  return box;
 }
 
 // num shows an amount with at most 2 decimals: 0.03 hours stays 0.03.
