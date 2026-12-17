@@ -185,6 +185,7 @@ a.row:hover { color: var(--muted-foreground); }
 .dot.busy { background: var(--data-mid); }
 .dot.bad { background: var(--data-high); }
 .empty { display: flex; flex-direction: column; align-items: center; gap: 1.25rem; padding-block: 2.5rem; text-align: center; color: var(--muted-foreground); }
+.empty .steps { align-self: stretch; text-align: left; color: var(--foreground); }
 .error { color: var(--destructive); overflow-wrap: anywhere; }
 .badge { display: inline-flex; height: 1.5rem; align-items: center; padding-inline: .625rem; border-radius: 9999px; font-weight: 500; white-space: nowrap;
   background: var(--muted); }
