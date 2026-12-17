@@ -4,6 +4,8 @@
 // tool, so a new argument shows without a change here. cmd/carrel-actions
 // reads the action("...") calls below as what the pages offer, in full.
 
+const { t, lang, locale } = await import(`/web/i18n.js${new URL(import.meta.url).search}`);
+
 const action = (tool, label, more = {}) => ({ tool, label, ...more });
 const upper = (s) => String(s || "").toUpperCase();
 // sized is what a machine or a size preset has, as a person reads it.
@@ -29,15 +31,15 @@ const groups = [
   ] },
   { title: "Network", pages: [
     { path: "/r/ports", title: "Ports", list: action("port_list"), arg: "port_id", field: "id",
-      row: (p) => [`${p.machine || p.vip || ""}, ${upper(p.proto)} ${p.port}`, p.endpoint || `Public port ${p.public_port}`],
+      row: (p) => [`${p.machine || p.vip || ""}, ${upper(p.proto)} ${p.port}`, p.endpoint || t("Public port {port}", { port: p.public_port })],
       head: [action("port_create", "Open a port", { show: ["machine"] }), action("port_request", "Request a fixed port", { show: ["public_port", "machine", "port", "proto"] })],
       actions: [action("port_delete", "Close")] },
     { path: "/r/domains", title: "Domains", list: action("domain_list"), arg: "domain", field: "name",
-      row: (d) => [d.name, [d.machine || d.vip || d.service, d.target_port && `port ${d.target_port}`].filter(Boolean).join(", "), d.state],
+      row: (d) => [d.name, [d.machine || d.vip || d.service, d.target_port && t("port {port}", { port: d.target_port })].filter(Boolean).join(", "), d.state],
       head: [action("domain_create", "Add a domain", { show: ["machine", "sub", "target_port"] }), action("domain_request", "Request another name", { show: ["machine", "target_port"] })],
       actions: [action("domain_update", "Change proxying"), action("domain_transfer", "Transfer"), action("domain_delete", "Remove")] },
     { path: "/r/connections", title: "Connections", list: action("peer_list"), arg: "peer_id", field: "id",
-      row: (p) => [`${[p.from_tenant, p.from_machine].filter(Boolean).join(", ")} to ${p.machine}`, `${upper(p.proto) || "TCP"} ${p.port}`],
+      row: (p) => [t("{from} to {to}", { from: [p.from_tenant, p.from_machine].filter(Boolean).join(", "), to: p.machine }), `${upper(p.proto) || "TCP"} ${p.port}`],
       head: [action("peer_create", "Allow a connection", { show: ["from_machine"] })],
       actions: [action("peer_delete", "Remove")] },
     { path: "/r/networks", title: "Networks", list: action("network_list"), arg: "network", field: "name",
@@ -53,7 +55,7 @@ const groups = [
       head: [action("public_ip_request", "Request a public IP")],
       actions: [action("public_ip_attach", "Attach to a machine", { show: ["ports"] }), action("public_ip_delete", "Give back")] },
     { path: "/r/vpn", title: "VPN", list: action("vpn_client_list"), arg: "vpn_client", field: "name",
-      row: (c) => [c.name, [c.address, c.expires_at && `until ${when(c.expires_at)}`].filter(Boolean).join(", "), c.state],
+      row: (c) => [c.name, [c.address, c.expires_at && t("until {when}", { when: when(c.expires_at) })].filter(Boolean).join(", "), c.state],
       head: [action("vpn_client_create", "Add a computer", { show: ["hours"] })],
       actions: [action("vpn_client_delete", "Remove")] },
   ] },
@@ -67,7 +69,7 @@ const groups = [
       head: [action("service_deploy", "New service", { show: ["port"] })],
       actions: [action("service_get", "Details"), action("service_logs_get", "Logs"), action("service_update", "Change"), action("service_rollback", "Roll back"), action("service_schedule_create", "Add a schedule"), action("service_schedule_delete", "Remove a schedule"), action("service_delete", "Delete")] },
     { path: "/r/environment", title: "Environment", none: "No environment sets yet.", list: action("env_list"), arg: "env", field: "name",
-      row: (s) => [s.name, [listed(s.keys), s.updated_at && `changed ${when(s.updated_at)}`].filter(Boolean).join(", ")],
+      row: (s) => [s.name, [listed(s.keys), s.updated_at && t("changed {when}", { when: when(s.updated_at) })].filter(Boolean).join(", ")],
       head: [action("env_upload", "New set")],
       actions: [action("env_access_update", "Who may use it"), action("env_delete", "Delete")] },
     { path: "/r/runners", title: "Runners", list: action("runner_list"), arg: "runner", field: "name",
@@ -77,7 +79,7 @@ const groups = [
   ] },
   { title: "Account", pages: [
     { path: "/r/ssh-keys", title: "SSH keys", list: action("ssh_key_list"), arg: "ssh_key_id", field: "id",
-      row: (k) => [String(k.key).split(" ").slice(2).join(" ") || String(k.key).split(" ")[0], `added by ${k.by}`],
+      row: (k) => [String(k.key).split(" ").slice(2).join(" ") || String(k.key).split(" ")[0], t("added by {name}", { name: k.by })],
       head: [action("ssh_key_create", "Add a key")],
       actions: [action("ssh_key_delete", "Remove")] },
     { path: "/r/requests", title: "Requests", list: action("request_list"), arg: "request_id", field: "id",
@@ -85,7 +87,7 @@ const groups = [
       head: [action("quota_request", "Request more quota"), action("site_request", "Request a site"), action("site_pair", "Pair your own site"), action("site_pair_cancel", "Cancel the pairing")],
       actions: [] },
     { path: "/r/webhooks", title: "Webhooks", list: action("webhook_list"), arg: "webhook", field: "id",
-      row: (w) => [w.url, listed(w.types) || "Every event"],
+      row: (w) => [w.url, listed(w.types) || t("Every event")],
       head: [action("webhook_create", "Add a webhook")],
       actions: [action("webhook_test", "Send a test"), action("webhook_rotate", "New secret"), action("webhook_delete", "Remove")] },
     { path: "/r/activity", title: "Activity", none: "Nothing yet.", list: action("operation_list"), arg: "operation_id", field: "id",
@@ -100,9 +102,9 @@ const groups = [
 const ct = (m) => m.kind === "ct";
 const settings = [
   { title: "Size", now: sized, actions: [action("machine_update", "Change size", { show: ["cpu", "memory_mb", "disk_gb"], quiet: true })] },
-  { title: "Removal", info: true, for: (m) => m.admin_action?.action === "removal", now: (m) => `${m.admin_action.username}, an admin, removes this machine: it is deleted ${when(m.admin_action.delete_after)}${m.admin_action.held ? ` (held: ${m.admin_action.held})` : ""}. Start it to copy your data off before then.`, actions: [] },
+  { title: "Removal", info: true, for: (m) => m.admin_action?.action === "removal", now: (m) => t("{name}, an admin, removes this machine: it is deleted {when}{held}. Start it to copy your data off before then.", { name: m.admin_action.username, when: when(m.admin_action.delete_after), held: m.admin_action.held ? t(" (held: {why})", { why: m.admin_action.held }) : "" }), actions: [] },
   { title: "Stopped by an admin", info: true, for: (m) => m.admin_action?.action === "stopped", now: (m) => `${m.admin_action.username}, ${when(m.admin_action.at)}`, actions: [] },
-  { title: "Made by", info: true, for: (m) => m.created_by, now: (m) => `${m.created_by.username}, an admin, ${when(m.created_by.at)}`, actions: [] },
+  { title: "Made by", info: true, for: (m) => m.created_by, now: (m) => t("{name}, an admin, {when}", { name: m.created_by.username, when: when(m.created_by.at) }), actions: [] },
   { title: "Who may sign in", now: () => "", actions: [action("machine_access_update", "Change", { show: ["grant", "revoke"] }), action("machine_access_reset", "Put a new key in")] },
   { title: "Database access", for: (m) => m.database, now: () => "", actions: [action("database_access_update", "Change", { show: ["grant", "revoke"] })] },
   { title: "Networks", now: (m) => (m.nics || []).map((n) => n.network_name).filter(Boolean).join(", ") || "Only the main one", actions: [action("machine_nic_attach", "Attach", { quiet: true }), action("machine_nic_detach", "Detach", { when: (m) => m.nics?.length })] },
@@ -116,27 +118,27 @@ const settings = [
 // args are what the list is asked with, rows takes the things out of an
 // answer that has no plain list, and needs is a mark on the page's body for a
 // tool that works on some sites only.
-const used = (u = {}) => [u.machines && `${u.machines} ${u.machines === 1 ? "machine" : "machines"}`, u.vcpu && `${u.vcpu} vCPU`, u.memory_mb && `${+(u.memory_mb / 1024).toFixed(1)} GiB memory`, u.disk_gb && `${u.disk_gb} GiB disk`].filter(Boolean).join(", ") || "nothing in use";
-const asked = (r) => (r.kind === "quota" ? `${label(r.dimension)} ${r.amount}` : r.kind === "lab_zone" ? `Lab zone ${r.lab_zone}` : [capital(r.kind), r.name || r.public_port || r.port].filter(Boolean).join(" "));
+const used = (u = {}) => [u.machines && t(u.machines === 1 ? "{n} machine" : "{n} machines", { n: u.machines }), u.vcpu && `${u.vcpu} vCPU`, u.memory_mb && t("{n} GiB memory", { n: +(u.memory_mb / 1024).toFixed(1) }), u.disk_gb && t("{n} GiB disk", { n: u.disk_gb })].filter(Boolean).join(", ") || t("nothing in use");
+const asked = (r) => (r.kind === "quota" ? `${t(label(r.dimension))} ${r.amount}` : r.kind === "lab_zone" ? t("Lab zone {zone}", { zone: r.lab_zone }) : [capital(r.kind), r.name || r.public_port || r.port].filter(Boolean).join(" "));
 const waiting = { when: (r) => r.status === "pending" };
 const adminGroups = [
   { title: "Admin", pages: [
     { path: "/admin", title: "Overview" },
     { path: "/admin/requests", title: "Requests", list: action("request_list"), args: { all: true, detail: "full" }, arg: "request_id", field: "id",
-      row: (r) => [`${r.tenant_slug || "Someone"}: ${asked(r)}`, [r.node && `node ${r.node}`, r.key_sha256 && `key ${r.key_sha256}`, r.reason].filter(Boolean).join(", "), r.status],
+      row: (r) => [`${r.tenant_slug || t("Someone")}: ${asked(r)}`, [r.node && t("node {name}", { name: r.node }), r.key_sha256 && t("key {sha}", { sha: r.key_sha256 }), r.reason].filter(Boolean).join(", "), r.status],
       actions: [action("request_approve", "Approve", { ...waiting, show: ["adopt"], quiet: true }), action("request_reject", "Reject", { ...waiting, quiet: true })] },
   ] },
   { title: "People", pages: [
     { path: "/admin/tenants", title: "Tenants", list: action("tenant_list"), arg: "tenant", field: "slug", issuer: true,
-      row: (t) => [t.slug, capital([t.kind === "project" && "project", used(t.used)].filter(Boolean).join(", ")), t.status],
+      row: (x) => [x.slug, capital([x.kind === "project" && t("project"), used(x.used)].filter(Boolean).join(", ")), x.status],
       actions: [action("quota_update", "Change limits"), action("machine_import", "Import a machine", { preview: true }), action("machine_migrate", "Move a machine"), action("machine_unfence", "Clear a machine's fence", { confirm: "the machine's name" }), action("plugin_record_delete", "Forget a plugin's record", { confirm: "the record's name" }), action("tenant_resume", "Resume", { quiet: true, when: (t) => t.status !== "active" }), action("tenant_transfer", "Give to another account", { preview: true, show: ["account", "replace_empty"], confirm: "the tenant's name", note: "The tenant keeps its name and machines; only its owner changes. The preview lists what moves and what blocks.", when: (t) => t.kind === "personal" && t.status === "active" }), action("tenant_suspend", "Suspend", { quiet: true, danger: true, note: "Its machines stop and it cannot change anything until you resume it.", when: (t) => t.status === "active" })] },
     { path: "/admin/usage", title: "Usage", list: action("usage_get"), arg: "", field: "", bars: [["vCPU", "vcpu", 1, ""], ["Memory", "memory_mb", 1024, " GiB"], ["Disk", "disk_gb", 1, " GiB"], ["Machines", "machines", 1, ""]] },
     { path: "/admin/accounts", title: "Accounts", needs: "accounts", list: action("account_list"), arg: "username", field: "username",
-      row: (a) => [a.username, [a.name, a.root ? "Site owner" : a.admin && "Admin", a.email, a.state === "invited" && (a.invite_expires_at ? `link until ${when(a.invite_expires_at)}` : "link ended")].filter(Boolean).join(", "), a.state],
+      row: (a) => [a.username, [a.name, a.root ? t("Site owner") : a.admin && t("Admin"), a.email, a.state === "invited" && (a.invite_expires_at ? t("link until {when}", { when: when(a.invite_expires_at) }) : t("link ended"))].filter(Boolean).join(", "), a.state],
       head: [action("account_import", "Invite a list", { show: ["accounts", "group", "quota", "link_days"], preview: true, note: "One person a line: username, name, email. Paste the lines or pick a CSV file. Carrel sends no mail: hand each person their link." }), action("account_create", "Invite a person", { show: ["name", "email", "admin"] })],
       actions: [action("account_approve", "Approve", { quiet: true, when: (a) => ["pending", "revoked"].includes(a.state) }), action("account_reject", "Reject", { quiet: true, when: (a) => a.state === "pending" }), action("account_create", "New sign-in link", { when: (a) => !a.root && ["active", "invited"].includes(a.state) }), action("account_revoke", "Revoke", { quiet: true, danger: true, note: "They and their agents are signed out at once. Their machines keep running.", when: (a) => !a.root && a.state === "active" }), action("account_revoke", "Take the invitation back", { quiet: true, danger: true, note: "The link stops working.", when: (a) => a.state === "invited" })] },
     { path: "/admin/groups", title: "Groups", needs: "accounts", list: action("group_list"), arg: "group", field: "name",
-      row: (g) => [g.name, [g.project && "Project", g.description, listed(g.members) || "No members"].filter(Boolean).join(", ")],
+      row: (g) => [g.name, [g.project && t("Project"), g.description, listed(g.members) || t("No members")].filter(Boolean).join(", ")],
       head: [action("group_create", "New group", { show: ["description", "project"], quiet: true })],
       actions: [action("group_update", "Change", { show: ["add", "remove", "description"], quiet: true }), action("group_machines_create", "Give each member a machine", { show: ["spec"], preview: true, when: (g) => !g.builtin && !g.project, note: "Each member gets this machine in their own tenant, with the keys they saved. Preview lists who gets one and who does not, and why." }), action("group_machines_power", "Shut down their machines", { preview: true, show: ["action"], when: (g) => !g.builtin && !g.project, note: "Only the machines made with Give each member a machine. Every disk is kept; members can start them again." }), action("group_machines_delete", "Remove their machines", { preview: true, danger: true, show: ["grace_days"], when: (g) => !g.builtin && !g.project, note: "Each machine is shut down now and deleted after the grace days. Until then its member can start it and copy their data off, and you can take it back with undo." }), action("group_delete", "Delete", { when: (g) => !g.builtin })] },
     { path: "/admin/clients", title: "Sign-in clients", needs: "accounts", list: action("client_list"), arg: "client_id", field: "client_id",
@@ -144,31 +146,31 @@ const adminGroups = [
       head: [action("client_create", "New client")],
       actions: [action("client_delete", "Delete", { note: "It can no longer sign anyone in, and its tokens stop at once." })] },
     { path: "/admin/organizations", title: "Organizations", needs: "orgs", list: action("org_list"), arg: "org", field: "name",
-      row: (o) => [o.name, o.origin, o.claimed ? "Claimed" : "Not claimed"],
+      row: (o) => [o.name, o.origin, t(o.claimed ? "Claimed" : "Not claimed")],
       head: [action("org_create", "Register")],
       actions: [action("org_claim_create", "New claim code", { when: (o) => !o.claimed }), action("org_report_approve", "Accept its report key", { quiet: true })] },
   ] },
   { title: "Infrastructure", pages: [
     { path: "/admin/nodes", title: "Nodes", list: action("node_list"), arg: "node", field: "name",
       // A site with one node gets that node's fields at the top level.
-      rows: (r) => r.nodes || (r.inventory || r.error ? [{ ...r, name: r.name || r.inventory?.node || "This node" }] : []),
-      row: (n) => [n.name, n.error ? n.error.message : [n.version, n.remaining && `${n.remaining.vcpu} vCPU, ${Math.round(n.remaining.memory_gib)} GiB memory, ${Math.round(n.remaining.disk_gib)} GiB disk free`].filter(Boolean).join(", "), n.error ? "error" : n.drained ? "draining" : n.connected === false ? "offline" : "ready"],
+      rows: (r) => r.nodes || (r.inventory || r.error ? [{ ...r, name: r.name || r.inventory?.node || t("This node") }] : []),
+      row: (n) => [n.name, n.error ? n.error.message : [n.version, n.remaining && t("{cpu} vCPU, {memory} GiB memory, {disk} GiB disk free", { cpu: n.remaining.vcpu, memory: Math.round(n.remaining.memory_gib), disk: Math.round(n.remaining.disk_gib) })].filter(Boolean).join(", "), n.error ? "error" : n.drained ? "draining" : n.connected === false ? "offline" : "ready"],
       head: [action("reconcile_run", "Repair the network"), action("platform_power", "Power of every machine", { preview: true, confirm: "the code the preview shows" }), action("source_create", "Add an import source")],
       actions: [action("node_undrain", "Use it again", { quiet: true, when: (n) => n.drained }), action("node_drain", "Drain", { note: "New machines go elsewhere and its machines move away.", when: (n) => !n.drained })] },
     { path: "/admin/sites", title: "Sites", list: action("catalog_get"), arg: "site", field: "name", rows: (r) => (r.sites || []).map((s) => ({ ...s, ...s.access })),
-      row: (s) => [s.name, s.mode && { open: "Open to every tenant", limited: "Only the tenants named", request: "On request" }[s.mode]],
+      row: (s) => [s.name, s.mode && t({ open: "Open to every tenant", limited: "Only the tenants named", request: "On request" }[s.mode] || s.mode)],
       head: [action("site_revoke", "Revoke a site", { note: "Its nodes are refused from their next request on." })],
       actions: [action("site_access_update", "Who may use it", { show: ["tenants", "groups"], quiet: true })] },
     { path: "/admin/zones", title: "DNS zones", list: action("zone_list"), arg: "zone", field: "name",
-      row: (z) => [z.name, Array.isArray(z.open_to) ? `Open to ${listed(z.open_to)}` : z.open_to ? `Open to ${z.open_to}` : ""],
+      row: (z) => [z.name, Array.isArray(z.open_to) ? t("Open to {who}", { who: listed(z.open_to) }) : z.open_to ? t("Open to {who}", { who: z.open_to }) : ""],
       head: [action("zone_create", "Add a zone", { show: ["token", "tenants"] })],
       actions: [action("zone_delete", "Remove")] },
     { path: "/admin/installs", title: "Installs", list: action("install_list"), arg: "install_id", field: "id",
-      row: (i) => [i.name, [i.disk_serial && `disk ${i.disk_serial}`, i.updated_at && when(i.updated_at)].filter(Boolean).join(", "), i.state],
+      row: (i) => [i.name, [i.disk_serial && t("disk {serial}", { serial: i.disk_serial }), i.updated_at && when(i.updated_at)].filter(Boolean).join(", "), i.state],
       head: [action("install_create", "New install", { show: ["origin", "root_ssh_keys"] })],
       actions: [action("install_get", "Details")] },
     { path: "/admin/upgrades", title: "Upgrades", list: action("upgrade_get"), rows: (u) => (u.host ? [u] : []), arg: "", field: "", none: "This site has no host that upgrades itself.",
-      row: (u) => [`Carrel ${u.running?.version || ""}`, [`Automatic upgrades ${u.auto ? "on" : "off"}`, u.window, u.last && `last run ${[u.last.result, u.last.to].filter(Boolean).join(" ").replaceAll("_", " ")}`].filter(Boolean).join(", ")],
+      row: (u) => [`Carrel ${u.running?.version || ""}`, [t(u.auto ? "Automatic upgrades on" : "Automatic upgrades off"), u.window, u.last && t("last run {what}", { what: [u.last.result, u.last.to].filter(Boolean).join(" ").replaceAll("_", " ") })].filter(Boolean).join(", ")],
       actions: [action("upgrade_update", "Change", { show: ["auto", "window"], quiet: true })] },
   ] },
   { title: "Records", pages: [
@@ -241,7 +243,7 @@ const label = (name) => words[name] || capital(name).replace(/ gb$/, " (GiB)").r
 const titled = (name, v) => (typeof v === "number" ? label(name).replace(/ \([GM]iB\)$/, "") : label(name));
 // amount is a number to read: 2 decimals at most, and never 0 for a little.
 const amount = (name, v) => `${+v.toFixed(2) || +v.toPrecision(1)}${/_gb$/.test(name) ? " GiB" : /_mb$/.test(name) ? " MiB" : ""}`;
-const when = (at) => new Date(typeof at === "number" ? at * 1000 : at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+const when = (at) => new Date(typeof at === "number" ? at * 1000 : at).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
 
 export default function ({ h, call, modal, menu, empty, failed, section, skeleton, later, tools, to, app, progress }) {
   // A network or a port holds no data, so its tool is not marked destructive.
@@ -293,7 +295,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       const open = g.pages.filter(available);
       return open.length ? h("div", h("div.sub", g.title), open.map((p) => h("a", { href: to(p.path), "aria-current": p.path === here && "page" }, p.title))) : null;
     }));
-    return [links(), h("details.menu.pick", h("summary.btn.outline", `${page(here)?.title || "Menu"} ▾`), h("div.window", links()))];
+    return [links(), h("details.menu.pick", h("summary.btn.outline", `${t(page(here)?.title || "Menu")} ▾`), h("div.window", links()))];
   }
 
   // follow waits for the work a call started and returns its result. place,
@@ -306,7 +308,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       op = await p.done;
       place?.replaceChildren();
     }
-    if (op && op.state !== "succeeded") throw new Error(`${(op.error?.message || "It failed").replace(/\.$/, "")}. Error ID ${op.error?.error_id || op.id}`);
+    if (op && op.state !== "succeeded") throw new Error(`${(op.error?.message || t("It failed")).replace(/\.$/, "")}. Error ID ${op.error?.error_id || op.id}`);
     return op ? { ...result, ...op.result } : result;
   }
 
@@ -317,7 +319,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
   const value = (name, v) => (/^https?:\/\/\S+$/.test(v) ? h("a.link", { href: v, target: "_blank", rel: "noopener" }, v) : said(name, v));
 
   function long(name, text) {
-    const copy = h("button.btn.ghost", { type: "button", onclick: () => navigator.clipboard?.writeText(text).then(() => (copy.textContent = "Copied")) }, "Copy");
+    const copy = h("button.btn.ghost", { type: "button", onclick: () => navigator.clipboard?.writeText(text).then(() => (copy.textContent = t("Copied"))) }, "Copy");
     return h("div.fact-long", h("div.line", h("span.sub", name), copy), h("pre.block", text));
   }
 
@@ -403,7 +405,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       const rank = (k) => { const i = ["username", "name", "email"].indexOf(k); return i < 0 ? 9 : i; };
       const columns = Object.keys(schema.items.properties).sort((x, y) => rank(x) - rank(y));
       control = h("textarea", { ...common, rows: 6, spellcheck: "false", placeholder: columns.join(","), "data-kind": "rows", "data-columns": columns.join(",") });
-      const file = h("input", { type: "file", accept: ".csv,text/csv,text/plain", "aria-label": `${label(name)} from a CSV file`, onchange: async () => { if (file.files[0]) control.value = (await file.files[0].text()).trim(); } });
+      const file = h("input", { type: "file", accept: ".csv,text/csv,text/plain", "aria-label": t("{name} from a CSV file", { name: t(label(name)) }), onchange: async () => { if (file.files[0]) control.value = (await file.files[0].text()).trim(); } });
       control.dataset.was = "";
       return h("div.stacked", h("label.named", h("span", label(name)), h("span.field", control)), file);
     } else if (types.includes("object") && ["integer", "number"].includes(schema.additionalProperties?.type)) {
@@ -442,7 +444,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       const order = head?.includes(columns[0]) ? (lines.shift(), head) : columns;
       return lines.map((cells) => Object.fromEntries(order.map((k, i) => [k, (cells[i] || "").trim()]).filter(([k, v]) => columns.includes(k) && v)));
     },
-    json: (s, name) => { try { return JSON.parse(s); } catch { throw new Error(`${label(name)} is not JSON`); } },
+    json: (s, name) => { try { return JSON.parse(s); } catch { throw new Error(t("{name} is not JSON", { name: t(label(name)) })); } },
     text: (s) => s,
     time: (s) => new Date(s).toISOString(),
   };
@@ -509,7 +511,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     async function args() {
       const pasted = paste.value.split("\n").map((x) => x.trim()).filter(Boolean);
       const picked = boxes.filter((b) => b.checked).map((b) => b.value);
-      if (saved.length && !picked.length && !pasted.length) throw new Error("Choose a saved key or paste one");
+      if (saved.length && !picked.length && !pasted.length) throw new Error(t("Choose a saved key or paste one"));
       for (const key of pasted) await call("ssh_key_create", { ...whose, key });
       // All the saved keys and nothing new: the site fills them in itself.
       return pasted.length || picked.length < saved.length ? { ssh_keys: [...picked, ...pasted] } : {};
@@ -537,7 +539,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     const [kind, image, size] = ["kind", "image", "size"].map((n) => form.querySelector(`select[name="${n}"]`));
     const catalog = image && size ? await call("catalog_get", {}).catch(() => null) : null;
     if (!catalog) return;
-    for (const o of size.options) if (catalog.sizes?.[o.value]) o.textContent = `${label(o.value)} (${sized(catalog.sizes[o.value])})`;
+    for (const o of size.options) if (catalog.sizes?.[o.value]) o.textContent = `${t(label(o.value))} (${sized(catalog.sizes[o.value])})`;
     // A default is what the select shows while the person has not picked:
     // its empty choice goes once it has a name.
     const pick = (el, v) => {
@@ -569,16 +571,16 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     document.body.append(slot);
     const close = () => slot.remove();
     const [list, catalog] = await Promise.all([call("tenant_list", { detail: "full" }), call("catalog_get", {}).catch(() => ({}))]);
-    const t = (list.tenants || []).find((x) => x.slug === given.tenant) || {};
-    const q = t.quota || {};
-    const limit = { ...q.limit, images_gb: t.images_gb?.limit_gib };
-    const used = { ...q.used, images_gb: t.images_gb?.used_gib };
+    const one = (list.tenants || []).find((x) => x.slug === given.tenant) || {};
+    const q = one.quota || {};
+    const limit = { ...q.limit, images_gb: one.images_gb?.limit_gib };
+    const used = { ...q.used, images_gb: one.images_gb?.used_gib };
     const perSite = "vcpu memory_mb disk_gb frozen_gb snapshots snapshot_gb backups_gb".split(" "); // as quota_update says of site
     const dims = tools.all.get(a.tool).inputSchema.properties.dimension.enum.filter((d) => limit[d] !== undefined);
     const rows = dims.map((d) => {
       const field = h("input", { name: d, type: "number", min: 0, step: 1, required: true, "aria-label": label(d), autocomplete: "off" });
       field.value = field.dataset.was = String(limit[d] ?? "");
-      return { d, field, el: h("label.row", h("div.grow", h("div.name", label(d)), h("div.sub", `${+(+used[d] || 0).toFixed(1)} used`)), h("span.field", field)) };
+      return { d, field, el: h("label.row", h("div.grow", h("div.name", label(d)), h("div.sub", t("{n} used", { n: +(+used[d] || 0).toFixed(1) }))), h("span.field", field)) };
     });
     const sites = (catalog.sites || []).map((x) => x.name);
     const site = sites.length > 1 && h("select", { "aria-label": "Site", onchange: () => {
@@ -598,7 +600,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       if (!changed.length) return close();
       const args = (r) => ({ tenant: given.tenant, dimension: r.d, amount: Number(r.field.value), ...(site?.value ? { site: site.value } : {}) });
       submit.disabled = true;
-      submit.textContent = "Working…";
+      submit.textContent = t("Working…");
       const done = [];
       let r;
       try {
@@ -607,7 +609,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
         after();
         return close();
       } catch (err) {
-        status.textContent = `${label(r.d)}: ${err.message.replace(/\.?$/, ".")} ${done.length ? `${done.join(", ")} changed.` : "Nothing changed."}`;
+        status.textContent = `${t(label(r.d))}: ${err.message.replace(/\.?$/, ".")} ${done.length ? t("{names} changed.", { names: done.map((x) => t(x)).join(", ") }) : t("Nothing changed.")}`;
         if (done.length) after();
       }
       submit.disabled = false;
@@ -615,7 +617,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     };
     const form = h("form.inline", { onsubmit: (e) => { e.preventDefault(); run(); } },
       site ? h("label.named", h("span", "Site"), h("span.field", site)) : null, h("div.rows", rows.map((r) => r.el)), status, submit, h("button.btn.ghost", { type: "button", onclick: close }, "Cancel"));
-    modal(slot, `${a.label}: ${subject}`, form).addEventListener("close", close);
+    modal(slot, t("{action}: {name}", { action: t(a.label), name: subject }), form).addEventListener("close", close);
   }
 
   // open shows an action's form, runs it and shows what came out of it. given
@@ -637,11 +639,11 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     const close = () => { slot.remove(); };
     const status = h("span.sub.status.error", { role: "status" });
     const working = h("div");
-    const name = reads ? "Show" : a.label;
+    const name = t(reads ? "Show" : a.label);
     const submit = h(risky(a) ? "button.btn.destructive" : "button.btn.default", { type: "submit" }, name);
     const result = h("div.rows.result");
     const confirm = names.includes("confirm") && (properties.confirm.type === "boolean" ? h("label.check", h("input", { name: "confirm", type: "checkbox", "data-was": "false", required: required.includes("confirm") }), h("span", "I am sure"))
-      : h("label.named", h("span", a.confirm ? `Type ${a.confirm}` : subject ? `Type ${subject} to confirm` : "Type its name to confirm"), h("span.field", h("input", { name: "confirm", "data-was": "", "data-kind": "text", required: required.includes("confirm"), autocomplete: "off", autocapitalize: "none", spellcheck: "false" }))));
+      : h("label.named", h("span", a.confirm ? t("Type {what}", { what: t(a.confirm) }) : subject ? t("Type {name} to confirm", { name: subject }) : "Type its name to confirm"), h("span.field", h("input", { name: "confirm", "data-was": "", "data-kind": "text", required: required.includes("confirm"), autocomplete: "off", autocapitalize: "none", spellcheck: "false" }))));
     // preview asks what the change would do; a code it answers is filled in.
     const preview = a.preview && h("button.btn.outline", { type: "button", onclick: async () => {
       status.textContent = "";
@@ -660,7 +662,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     const run = async () => {
       status.textContent = "";
       submit.disabled = true;
-      submit.textContent = reads ? "Reading…" : "Working…";
+      submit.textContent = t(reads ? "Reading…" : "Working…");
       try {
         const args = { ...read(form), ...(keys ? await keys.args() : {}), ...given };
         // A form that goes waits a moment: a request that fails at once
@@ -689,7 +691,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     const form = h("form.inline", { onsubmit: (e) => { e.preventDefault(); run(); } }, reads ? result : null, a.note && h("p.sub", a.note), await controls(main), keys?.el,
       rest.length ? h("details.options", { open: !main.length && !Object.keys(given).length }, h("summary", reads ? "Options" : "More options"), h("div.stacked", await sections(a.tool, rest, controls))) : null, a.preview ? result : null, confirm, working, status, preview || null, !reads || names.length ? submit : null, h("button.btn.ghost", { type: "button", onclick: close }, reads ? "Close" : "Cancel"));
     if (a.tool === "machine_create") await machineDefaults(form);
-    modal(slot, subject ? `${a.label}: ${subject}` : a.label, form).addEventListener("close", close);
+    modal(slot, subject ? t("{action}: {name}", { action: t(a.label), name: subject }) : a.label, form).addEventListener("close", close);
     if (reads && !main.length && (Object.keys(given).length || !rest.length)) {
       result.replaceChildren(skeleton(3));
       await run();
@@ -706,7 +708,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
   const entries = (list, given, subject, after, x) => list.map((a) => [a.label, () => open(a, given, subject, after, x), risky(a)]);
   function rowMenu(title, items) {
     const d = menu("⋯", items);
-    d.firstChild.setAttribute("aria-label", `Actions for ${title}`);
+    d.firstChild.setAttribute("aria-label", t("Actions for {name}", { name: t(title) }));
     return d;
   }
   function headActions(p, given, after) {
@@ -761,7 +763,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     const rows = things(p, result, p.args ? {} : given, reload);
     list.replaceChildren(rows.length ? filterable(h("div.rows", rows)) : empty(nothing(p)));
   }
-  const nothing = (p) => p.none || `No ${p.title.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())} yet.`;
+  const nothing = (p) => p.none || t("No {things} yet.", { things: lang === "en" ? p.title.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()) : t(p.title) });
 
   // things makes the rows of a list's answer, each with its actions.
   function things(p, result, given, after, keep = () => true) {
@@ -784,7 +786,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
   // sortable is what a row is filtered and sorted by, as its data: the words
   // the page shows of it, not its menu. labels are a machine's, one a line.
   const sortable = (name, details = "", state = "", labels = []) => ({ "data-name": String(name ?? ""), "data-state": state || "", "data-labels": labels.join("\n"),
-    "data-text": [name, details, state, ...labels].filter(Boolean).join(" ").toLowerCase() });
+    "data-text": [name, details, state, state && t(capital(state)), ...labels].filter(Boolean).join(" ").toLowerCase() });
   const order = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
   // filterable puts a filter box over a list longer than a glance, and heads
   // that sort it by name or state; the list starts in the order of its tool,
@@ -820,8 +822,8 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       parent.replaceChildren(...(key ? [...items].sort((a, b) => way * (order(a.dataset[key], b.dataset[key]) || order(a.dataset.name, b.dataset.name))) : items));
       for (const b of heads) {
         const on = b.dataset.key === key;
-        b.textContent = `${b.dataset.text}${on ? (way > 0 ? " ↑" : " ↓") : ""}`;
-        b.setAttribute("aria-label", `Sort by ${b.dataset.text.toLowerCase()}${on ? (way > 0 ? ", ascending" : ", descending") : ""}`);
+        b.textContent = `${t(b.dataset.text)}${on ? (way > 0 ? " ↑" : " ↓") : ""}`;
+        b.setAttribute("aria-label", t(!on ? "Sort by {what}" : way > 0 ? "Sort by {what}, ascending" : "Sort by {what}, descending", { what: t(b.dataset.text).toLowerCase() }));
       }
     }
     draw();
@@ -847,7 +849,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     const n = (x) => String(+x.toFixed(1));
     const body = h("tbody", rows.map((r) => h("tr", sortable(r.slug), h("td", r.slug), r.cells.map((c, i) => {
       const part = c.limit ? c.used / c.limit : 0;
-      return h(i > 1 ? "td.num.hide-phone" : "td.num", `${n(c.used)} of ${n(c.limit)}${c.unit}`, h(part > 0.9 ? "div.bar.high" : part > 0.75 ? "div.bar.mid" : "div.bar", h("i", { style: { width: `${Math.min(100, part * 100)}%` } })));
+      return h(i > 1 ? "td.num.hide-phone" : "td.num", t("{used} of {limit}{unit}", { used: n(c.used), limit: n(c.limit), unit: c.unit }), h(part > 0.9 ? "div.bar.high" : part > 0.75 ? "div.bar.mid" : "div.bar", h("i", { style: { width: `${Math.min(100, part * 100)}%` } })));
     }))));
     return filterable(body, { sort: false, content: h("div.table.usage", h("table", h("thead", h("tr", h("th", "Tenant"), p.bars.map(([name], i) => h(i > 1 ? "th.hide-phone" : "th", name)))), body)) });
   }

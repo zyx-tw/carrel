@@ -505,7 +505,7 @@ func (d docsPages) write(w http.ResponseWriter, r *http.Request, status int, tit
 		trail = []crumb{{Href: "/docs", Label: "Docs"}, {Label: title}}
 	}
 	q := html.EscapeString(r.URL.Query().Get("q"))
-	writePage(w, d.look, sitePage{Status: status, Title: title + " | Carrel docs", Trail: trail, Nav: d.nav(r), MainClass: "docs", Assets: "/docs/assets/", Script: "/docs/assets/docs.js?v=" + webVersion,
+	writePage(w, d.look, sitePage{English: true, Status: status, Title: title + " | Carrel docs", Trail: trail, Nav: d.nav(r), MainClass: "docs", Assets: "/docs/assets/", Script: "/docs/assets/docs.js?v=" + webVersion,
 		Head: `<link rel="alternate" type="text/markdown" href="/docs/` + current + `.md">`,
 		Main: `<details class="docs-side"><summary class="btn outline">All pages</summary><div class="docs-side-body">` +
 			`<form class="docs-search" role="search" action="/docs/search"><label class="field"><span class="sr-only">Search the docs</span><input type="search" name="q" placeholder="Search" autocomplete="off" maxlength="200" value="` + q + `"></label><div class="window" hidden></div></form>` +

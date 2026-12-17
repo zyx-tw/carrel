@@ -3,6 +3,7 @@ package carrel
 import (
 	"fmt"
 	"html"
+	"io"
 	"net/http"
 	"strings"
 )
@@ -34,6 +35,9 @@ type sitePage struct {
 	// NoReferrer sends no Referer from this page: for a page whose links
 	// carry a token.
 	NoReferrer bool
+	// English keeps the page in English for every reader: the docs and the
+	// main site's product pages are written in English only.
+	English bool
 }
 
 // pageCSP lets a page load its own style, fonts and script and talk to its
@@ -55,6 +59,11 @@ func writePage(w http.ResponseWriter, t *theme, p sitePage) {
 	w.Header().Set("Cache-Control", "no-store")
 	if p.Status == 0 {
 		p.Status = 200
+	}
+	// language (i18n.go) said which language the answer is in.
+	lang := w.Header().Get("Content-Language")
+	if lang != langZH || p.English {
+		lang = langEN
 	}
 	w.WriteHeader(p.Status)
 	var trail strings.Builder
@@ -87,6 +96,10 @@ func writePage(w http.ResponseWriter, t *theme, p sitePage) {
 	}
 	// On a phone the links fold behind Menu, so the trail keeps its place
 	// (ui.zyx.tw TopCorners foldNav).
+	// A signed-in page offers the other language beside Sign out.
+	if !p.English && strings.Contains(p.Nav, signOutLink) {
+		p.Nav = strings.Replace(p.Nav, signOutLink, langSwitch(lang)+signOutLink, 1)
+	}
 	menu := ""
 	if p.Nav != "" {
 		menu = `<details class="menu end navmenu"><summary class="cornerlink">` + t.menuLabel() + `</summary><div class="window"><nav aria-label="Menu">` + p.Nav + `</nav></div></details>`
@@ -95,10 +108,11 @@ func writePage(w http.ResponseWriter, t *theme, p sitePage) {
 	if p.MainClass != "" {
 		class = ` class="` + p.MainClass + `"`
 	}
-	fmt.Fprintf(w, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>%s</title>%s</head>`+
+	// trHTML puts the page's words in its language, the chrome's too.
+	_, _ = io.WriteString(w, trHTML(lang, fmt.Sprintf(`<!doctype html><html lang="%s"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>%s</title>%s</head>`+
 		`<body%s><div class="edge" aria-hidden="true"></div><header><div class="corner tl">%s<nav aria-label="Breadcrumb"><ol class="trail">%s</ol></nav></div>`+
 		`<div class="corner tr"><nav class="links" aria-label="Main">%s</nav>%s</div></header><main id="app"%s>%s</main>%s</body></html>`,
-		html.EscapeString(p.Title), head, p.BodyAttrs, t.mark(), trail.String(), p.Nav, menu, class, p.Main, t.footer())
+		lang, html.EscapeString(p.Title), head, p.BodyAttrs, t.mark(), trail.String(), p.Nav, menu, class, p.Main, t.footer())))
 }
 
 // navLink is one top-right link; the current page's label is in brackets.

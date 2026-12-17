@@ -1,14 +1,16 @@
 // The home page's Install menu: copy a prompt, close on Escape or a click
 // outside. The links in the menu work without this script.
 
+const { t } = await import(`/web/i18n.js${new URL(import.meta.url).search}`);
+
 for (const button of document.querySelectorAll("[data-copy]")) {
   button.addEventListener("click", async () => {
     const hint = button.querySelector(".hint");
     try {
       await navigator.clipboard.writeText(button.dataset.copy);
-      hint.textContent = "Copied";
+      hint.textContent = t("Copied");
     } catch {
-      hint.textContent = "Copy failed";
+      hint.textContent = t("Copy failed");
     }
     setTimeout(() => (hint.textContent = ""), 2000);
   });

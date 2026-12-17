@@ -6,6 +6,7 @@ import (
 	"html"
 	"math"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -20,7 +21,7 @@ var stateWords = map[string]string{healthOK: "Working", healthDegraded: "Degrade
 // stateDots are the dot's class in app.css.
 var stateDots = map[string]string{healthOK: "", healthDegraded: " busy", healthDown: " bad"}
 
-func statusHeadline(sites []siteHealth) string {
+func statusHeadline(sites []siteHealth, lang string) string {
 	state, bad := worst(sites), []string{}
 	for _, s := range sites {
 		for _, part := range s.Parts {
@@ -35,7 +36,7 @@ func statusHeadline(sites []siteHealth) string {
 	case state == healthOK:
 		return "Everything works"
 	}
-	return stateWords[state] + ": " + strings.Join(bad, ", ")
+	return tr(lang, "{state}: {names}", "state", tr(lang, stateWords[state]), "names", strings.Join(bad, ", "))
 }
 
 func (o *OAuth) statusSite(w http.ResponseWriter, r *http.Request, p *Platform) {
@@ -65,7 +66,7 @@ func (o *OAuth) statusSite(w http.ResponseWriter, r *http.Request, p *Platform) 
 	sites := p.health(time.Now())
 	var b strings.Builder
 	e := html.EscapeString
-	fmt.Fprintf(&b, `<h1 class="headline">%s</h1><div class="groups health">`, e(statusHeadline(sites)))
+	fmt.Fprintf(&b, `<h1 class="headline">%s</h1><div class="groups health">`, e(statusHeadline(sites, w.Header().Get("Content-Language"))))
 	for _, s := range sites {
 		title := "Last 30 days"
 		if len(sites) > 1 {
@@ -73,7 +74,7 @@ func (o *OAuth) statusSite(w http.ResponseWriter, r *http.Request, p *Platform) 
 		}
 		fmt.Fprintf(&b, `<section><h2 class="section-title"><span class="name">%s</span></h2><div class="rows">`, e(title))
 		for _, part := range s.Parts {
-			b.WriteString(partRow(part, admin))
+			b.WriteString(partRow(part, admin, w.Header().Get("Content-Language")))
 		}
 		b.WriteString(`</div></section>`)
 	}
@@ -90,22 +91,22 @@ func (o *OAuth) statusSite(w http.ResponseWriter, r *http.Request, p *Platform) 
 	writePage(w, o.Theme, sitePage{Title: "Status", Trail: []crumb{{Label: "Status"}}, Nav: nav, Main: b.String(), Script: "/web/status.js?v=" + webVersion})
 }
 
-func partRow(h partHealth, admin bool) string {
+func partRow(h partHealth, admin bool, lang string) string {
 	e := html.EscapeString
 	var b strings.Builder
 	fmt.Fprintf(&b, `<div class="part"><div class="line"><span class="dot%s" aria-hidden="true"></span><span class="name">%s</span><span class="sub">%s</span><span class="sub num">%s</span></div><div class="cells" aria-hidden="true">`,
 		stateDots[h.State], e(h.Name), stateWords[h.State], uptimeText(h.Uptime))
 	for _, d := range h.Days {
-		class, text := "none", "no data"
+		class, text := "none", tr(lang, "no data")
 		switch d.State {
 		case healthOK:
-			class, text = "low", "working"
+			class, text = "low", tr(lang, "working")
 		case healthDegraded:
-			class, text = "mid", fmt.Sprintf("degraded for %d min", d.Degraded)
+			class, text = "mid", tr(lang, "degraded for {n} min", "n", strconv.Itoa(d.Degraded))
 		case healthDown:
-			class, text = "high", fmt.Sprintf("down for %d min", d.Down)
+			class, text = "high", tr(lang, "down for {n} min", "n", strconv.Itoa(d.Down))
 		}
-		fmt.Fprintf(&b, `<i class="%s" title="%s: %s"></i>`, class, d.Date, text)
+		fmt.Fprintf(&b, `<i class="%s" title="%s"></i>`, class, html.EscapeString(tr(lang, "{date}: {what}", "date", d.Date, "what", text)))
 	}
 	b.WriteString(`</div>`)
 	if admin && h.Detail != "" {

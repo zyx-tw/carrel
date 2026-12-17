@@ -54,7 +54,7 @@ func (o *OAuth) productHome(w http.ResponseWriter, status string, who D) {
 	if status != "" {
 		note = `<p class="muted" role="status">` + status + `</p>`
 	}
-	writePage(w, o.Theme, sitePage{Title: "Carrel", Nav: nav, MainClass: "home", Script: "/web/home.js?v=" + webVersion,
+	writePage(w, o.Theme, sitePage{English: true, Title: "Carrel", Nav: nav, MainClass: "home", Script: "/web/home.js?v=" + webVersion,
 		Main: `<div class="first"><div class="hero"><h1 class="headline">Carrel</h1><p class="subtitle">` + tagline + `</p></div>` +
 			`<div class="actions">` + installMenu(o.Origin, true) + `</div>` + note + `</div>` +
 			`<div class="groups">` + howItWorks + orgs + `</div>`})
