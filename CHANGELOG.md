@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.76.0](https://github.com/zyx-tw/carrel/compare/v0.75.0...v0.76.0) (2026-12-17)
+
+
+### Features
+
+* **accounts:** invite a list of people in one call (account_import) ([#1859](https://github.com/zyx-tw/carrel/issues/1859)) ([3eebbe0](https://github.com/zyx-tw/carrel/commit/3eebbe0645c568a427f6862d6494e045c018a1d5))
+* **accounts:** sign in right after the invite password; Invite a list leads Accounts ([#1878](https://github.com/zyx-tw/carrel/issues/1878)) ([b1a6c22](https://github.com/zyx-tw/carrel/commit/b1a6c22962d0c90ee0a8775ec396fb8e595ca243)), closes [#1867](https://github.com/zyx-tw/carrel/issues/1867)
+* **admin:** machines for every member of a group, and their shutdown and removal ([#1872](https://github.com/zyx-tw/carrel/issues/1872)) ([4c1c0cf](https://github.com/zyx-tw/carrel/commit/4c1c0cf4a5840728d941bbb9bcd16efc9ef98a89))
+* **admin:** move a personal tenant to another account (tenant_transfer) ([#1873](https://github.com/zyx-tw/carrel/issues/1873)) ([d126b8b](https://github.com/zyx-tw/carrel/commit/d126b8b16b3fe433fd62c56ee87e456b1a425d84))
+* **console:** change a tenant's limits on one form with what each uses ([#1882](https://github.com/zyx-tw/carrel/issues/1882)) ([e5ddf25](https://github.com/zyx-tw/carrel/commit/e5ddf25be7bc3f0ba1b08aafd89ef71c7988a6c7)), closes [#1870](https://github.com/zyx-tw/carrel/issues/1870)
+* **console:** filter and sort every list, / to focus ([#1877](https://github.com/zyx-tw/carrel/issues/1877)) ([403c033](https://github.com/zyx-tw/carrel/commit/403c033441fe3a77305910f02ff635131c0d3c5f)), closes [#1866](https://github.com/zyx-tw/carrel/issues/1866)
+* **console:** name the defaults in New machine and group More options ([#1876](https://github.com/zyx-tw/carrel/issues/1876)) ([4687360](https://github.com/zyx-tw/carrel/commit/46873609c007f15dbc42d8b231e68fdf1da02a65))
+* **console:** show state, elapsed time and an Activity link for long work ([#1881](https://github.com/zyx-tw/carrel/issues/1881)) ([dcf3f60](https://github.com/zyx-tw/carrel/commit/dcf3f60e63a6e9cc6f2261743fefeb278fc1d8aa)), closes [#1868](https://github.com/zyx-tw/carrel/issues/1868)
+* **console:** SSH key field in the New machine form ([#1875](https://github.com/zyx-tw/carrel/issues/1875)) ([0ea8eec](https://github.com/zyx-tw/carrel/commit/0ea8eecd0cee987b2927ce7512aa26238c53d227))
+* **console:** traditional Chinese interface ([#1885](https://github.com/zyx-tw/carrel/issues/1885)) ([c43d309](https://github.com/zyx-tw/carrel/commit/c43d309ae78a3bbebbf8284fc88960f8f9270b60))
+* **sites:** a lab zone's machines take names; other entry refused with reasons ([#1856](https://github.com/zyx-tw/carrel/issues/1856)) ([844bbcc](https://github.com/zyx-tw/carrel/commit/844bbcc215c6b7892fc230e655bba5024a7ac25d))
+* **sites:** machine_create takes gpu and placement refuses it ([#1849](https://github.com/zyx-tw/carrel/issues/1849)) ([9081dfc](https://github.com/zyx-tw/carrel/commit/9081dfcef96f5404bdb33419794bb15fcdd63f05))
+* **web:** after New machine, show its stages until SSH works ([#1880](https://github.com/zyx-tw/carrel/issues/1880)) ([b4f17a1](https://github.com/zyx-tw/carrel/commit/b4f17a1e937ff6632d6a5afc519257d319993a19))
+* **web:** the empty Machines page leads to the first machine ([#1874](https://github.com/zyx-tw/carrel/issues/1874)) ([6d0fc04](https://github.com/zyx-tw/carrel/commit/6d0fc048c5353ec0d0d10bffa0250ca5c6030456))
+
+
+### Bug fixes
+
+* **sites:** a star site's granted port answers from inside the site ([#1847](https://github.com/zyx-tw/carrel/issues/1847)) ([#1854](https://github.com/zyx-tw/carrel/issues/1854)) ([28ef028](https://github.com/zyx-tw/carrel/commit/28ef028d69b0de76ed92dfa1844fa61e0a1e8b6a))
+* **web:** 40px logo tap target and less space above the page on a phone ([#1879](https://github.com/zyx-tw/carrel/issues/1879)) ([1ae104d](https://github.com/zyx-tw/carrel/commit/1ae104d2998f590ed87b6d35fcde34d6d06c829b)), closes [#1869](https://github.com/zyx-tw/carrel/issues/1869)
+
 ## [0.75.0](https://github.com/zyx-tw/carrel/compare/v0.74.2...v0.75.0) (2026-12-17)
 
 
