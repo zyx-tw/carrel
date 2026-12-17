@@ -42,8 +42,12 @@ const (
 	groupMachinesTool = "group_machines_create"
 )
 
-// groupMachineArgs are the machine_create arguments a spec may carry.
-var groupMachineArgs = []string{"name", "kind", "image", "size", "cpu", "memory_mb", "disk_gb", "nested_virt", "ipv6", "network_access", "swap_mb", "packages", "runcmd", "health_checks", "public_ssh", "site", "labels"}
+// groupMachineArgs are the machine_create arguments a spec may carry. They
+// leave out packages, runcmd and health_checks: those run in the guest at
+// its first boot, and a member's machine view hides runcmd, so an admin
+// could run code on every member's machine that the member never sees. The
+// whole spec goes into each audit entry.
+var groupMachineArgs = []string{"name", "kind", "image", "size", "cpu", "memory_mb", "disk_gb", "nested_virt", "ipv6", "network_access", "swap_mb", "public_ssh", "site", "labels"}
 
 // machineMember is one person the call is about.
 type machineMember struct {
@@ -440,7 +444,9 @@ func (e *Execution) submitMemberMachine(r, args, who, w, a D) bool {
 		return false
 	}
 	r["state"], r["operation_id"] = "running", child["id"]
-	logged := D{"name": args["name"], "for": r["username"], "operation_id": child["id"], "job": e.Op["id"]}
+	// The spec as the member's machine got it, without the keys: the audit
+	// entry says everything the admin chose.
+	logged := D{"name": args["name"], "for": r["username"], "operation_id": child["id"], "job": e.Op["id"], "spec": pick(args, groupMachineArgs...)}
 	if g := str(a["group"]); g != "" {
 		logged["group"] = g
 	}
