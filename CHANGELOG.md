@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.76.1](https://github.com/zyx-tw/carrel/compare/v0.76.0...v0.76.1) (2026-12-17)
+
+
+### Bug fixes
+
+* **console:** call the tag plugin's Tags 標記, apart from Labels ([#1890](https://github.com/zyx-tw/carrel/issues/1890)) ([7dbcbcb](https://github.com/zyx-tw/carrel/commit/7dbcbcbada6e554aee7d1e739aed697f3255e346)), closes [#1887](https://github.com/zyx-tw/carrel/issues/1887)
+* **console:** translate the quota labels Backups, Snapshot storage and Tags ([#1888](https://github.com/zyx-tw/carrel/issues/1888)) ([891debc](https://github.com/zyx-tw/carrel/commit/891debcc44a30dde5cd8498b7437df6d99c0727d))
+* group_machines_create takes no guest commands and audits the spec ([#1918](https://github.com/zyx-tw/carrel/issues/1918)) ([b02c414](https://github.com/zyx-tw/carrel/commit/b02c414a5ed9ca8a3de40127d32d2ede838ca75b))
+
 ## [0.76.0](https://github.com/zyx-tw/carrel/compare/v0.75.0...v0.76.0) (2026-12-17)
 
 
