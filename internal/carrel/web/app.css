@@ -358,6 +358,7 @@ dialog.modal .title { margin-bottom: 1.5rem; }
 dialog.modal form.inline { flex-direction: column; align-items: stretch; flex-wrap: nowrap; padding: 0; border: 0; }
 dialog.modal form.inline .field.grow, dialog.modal form.inline .field.narrow { width: 100%; min-width: 0; flex: none; }
 dialog.modal form.inline .btn { width: 100%; }
+dialog.modal form.inline .row > .field { width: 7rem; flex: none; }
 dialog.modal form.inline .btn.ghost { order: 1; }
 
 /* ---- One error on the admin page ---- */
