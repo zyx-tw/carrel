@@ -139,6 +139,7 @@ function state(m) {
 const verbs = {
   machine_create: "Creating", machine_delete: "Deleting", machine_power: "Changing power of", machine_update: "Resizing",
   machine_freeze: "Freezing", machine_thaw: "Thawing", deployment_apply: "Deploying", domain_create: "Publishing", image_import: "Importing",
+  snapshot_create: "Taking a snapshot of", snapshot_rollback: "Restoring a snapshot of", snapshot_delete: "Deleting a snapshot of",
 };
 function doing(op) {
   const target = op.target || "";
@@ -149,15 +150,44 @@ function failed(message, retry) {
   return h("div.rows", h("div.row", h("div.grow.error", message), h("button.btn.outline", { onclick: retry }, "Try again")));
 }
 
-// wait follows an operation until it is done, then runs after.
-async function wait(op, after) {
-  let current = op;
-  while (current && !current.done) {
-    const r = await call("operation_get", { operation_id: current.id, wait_seconds: 20 }).catch(() => null);
-    current = r?.operations?.[0] || current;
-    if (!r) await new Promise((ok) => setTimeout(ok, 5000));
-  }
-  after();
+// activity is the address of one operation on the Activity page.
+function activity(id) {
+  const u = new URL(to("/r/activity"), location.origin);
+  u.searchParams.set("q", id);
+  return u.pathname + u.search;
+}
+
+// progress is one operation while it runs (#1868): what it does, its state,
+// how long it has run and a link to it on the Activity page. done follows it
+// to its end and gives it back; a row that did not succeed stays, with the
+// error.
+function progress(op) {
+  const dot = h("span.dot.busy");
+  const said = h("div.sub");
+  const el = h("div.banner", { role: "status" }, dot, h("div.grow", h("div.name", doing(op)), said), h("a.btn.ghost", { href: activity(op.id) }, "Activity"));
+  // From when the site took it; a site clock ahead of this one reads 0.
+  const took = (end = Date.now() / 1000) => {
+    const s = Math.max(0, Math.round(end - (op.created_at || end)));
+    return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+  };
+  const draw = () => (said.textContent = `${capital(op.state)}, ${took()}`);
+  draw();
+  const tick = setInterval(draw, 1000);
+  const done = (async () => {
+    while (!op.done) {
+      const r = await call("operation_get", { operation_id: op.id, wait_seconds: 20 }).catch(() => null);
+      op = r?.operations?.[0] || op;
+      if (!r) await new Promise((ok) => setTimeout(ok, 5000));
+    }
+    clearInterval(tick);
+    if (op.state === "succeeded") said.textContent = `Done in ${took(op.updated_at)}`;
+    else {
+      dot.className = op.state === "cancelled" ? "dot off" : "dot bad";
+      said.textContent = `${capital(op.state)}: ${(op.error?.message || "it did not finish").replace(/\.$/, "")}. Error ID ${op.error?.error_id || op.id}`;
+    }
+    return op;
+  })();
+  return { el, done };
 }
 
 // ---- Overview: my machines, quota, operations in progress, the site ----
@@ -183,10 +213,15 @@ async function overview() {
   }
   const own = who.tenants?.find((t) => t.slug === (tenant || who.default_tenant)) || who.tenants?.[0];
   const open = (ops.operations || []).filter((o) => !o.done);
-  open.forEach((op) => wait(op, overview));
-  // A machine being created is a row of the list, which links to its stages.
+  // A machine being created is a row of the list, which links to its stages;
+  // other work is a progress row above it.
   const made = open.filter(creates);
-  banners.replaceChildren(...open.filter((op) => !creates(op)).map((op) => h("div.banner", h("span.dot.busy"), h("div.grow", h("span.name", doing(op))))));
+  for (const op of made) progress(op).done.then(overview);
+  banners.replaceChildren(...open.filter((op) => !creates(op)).map((op) => {
+    const p = progress(op);
+    p.done.then((o) => o.state === "succeeded" && overview());
+    return p.el;
+  }));
   const rows = machines.machines || [];
   const named = new Set(rows.map((m) => m.name));
   const row = (name, dot, details, word, labels = []) => h("a.row", { href: to(`/m/${encodeURIComponent(name)}`), ...pages?.sortable(name, details, word, labels) }, h(`span.${dot.replace(" ", ".")}`), h("div.grow", h("div.name", name), h("div.sub", details)), h("span.sub", word));
@@ -314,7 +349,9 @@ function site(c) {
 const running = (m) => m.power_state === "running" || (m.power_state === undefined && m.state === "ready");
 
 // act runs a tool from a button, shows its error next to it, then reloads.
-function act(button, status, run, after) {
+// Work that takes a while shows its progress in place, which keeps the row
+// of work that failed.
+function act(button, status, run, after, place) {
   return async () => {
     button.disabled = true;
     status.textContent = "";
@@ -322,8 +359,12 @@ function act(button, status, run, after) {
       const r = await run();
       const op = r?.operation || r?.operations?.[0];
       if (op && !op.done) {
-        status.textContent = "Working…";
-        await wait(op, () => {});
+        const p = progress(op);
+        place.replaceChildren(p.el);
+        if ((await p.done).state !== "succeeded") {
+          button.disabled = false;
+          return;
+        }
       }
       after();
     } catch (e) {
@@ -393,9 +434,10 @@ async function machinePage(name) {
   const reload = () => machinePage(name);
   const head = h("div.hero", h("div.skeleton.title"));
   const slot = h("div");
+  const busy = h("div");
   const left = h("div.stack", section("SSH", null, skeleton(1)), section("Services", null, skeleton(2)));
   const right = h("div.stack", section("Snapshots", null, skeleton(2)));
-  app.replaceChildren(head, slot, h("div.grid", left, right));
+  app.replaceChildren(head, slot, busy, h("div.grid", left, right));
   app.removeAttribute("aria-busy");
   // A machine still being made has stages to show, not a page yet; one whose
   // creation failed shows why.
@@ -426,8 +468,8 @@ async function machinePage(name) {
   const s = state(m);
   const on = running(m);
   const power = h("button.btn.default", {}, on ? "Shut down" : "Start");
-  power.addEventListener("click", act(power, status, () => call("machine_power", { machine: name, action: on ? "shutdown" : "start", wait_seconds: 0 }), reload));
-  const run = (v) => act(power, status, () => call("machine_power", { machine: name, action: v, wait_seconds: 0 }), reload)();
+  power.addEventListener("click", act(power, status, () => call("machine_power", { machine: name, action: on ? "shutdown" : "start", wait_seconds: 0 }), reload, busy));
+  const run = (v) => act(power, status, () => call("machine_power", { machine: name, action: v, wait_seconds: 0 }), reload, busy)();
   const more = menu("More", [
     on && ["Reboot", () => run("reboot")],
     on && ["Force stop", () => run("stop")],
@@ -464,19 +506,19 @@ async function machinePage(name) {
   for (const d of domains) {
     const b = h("button.btn.ghost", {}, "Remove");
     const st = h("span.sub.status");
-    b.addEventListener("click", act(b, st, () => call("domain_delete", { domain: d.name, wait_seconds: 0 }), reload));
+    b.addEventListener("click", act(b, st, () => call("domain_delete", { domain: d.name, wait_seconds: 0 }), reload, busy));
     rows.push(h("div.row", h("div.grow", h("div.name", d.url || d.name), h("div.sub", `Domain, port ${d.target_port}`)), st, b));
   }
   for (const a of apps) {
     const b = h("button.btn.ghost", {}, "Roll back");
     const st = h("span.sub.status");
-    b.addEventListener("click", act(b, st, () => call("app_rollback", { app: a.name }), reload));
+    b.addEventListener("click", act(b, st, () => call("app_rollback", { app: a.name }), reload, busy));
     rows.push(h("div.row", h("div.grow", h("div.name", a.name), h("div.sub", `App, ${a.branch || ""}`)), st, a.previous && b));
   }
   for (const p of ports) {
     const b = h("button.btn.ghost", {}, "Remove");
     const st = h("span.sub.status");
-    b.addEventListener("click", act(b, st, () => call("port_delete", { port_id: p.id, wait_seconds: 0 }), reload));
+    b.addEventListener("click", act(b, st, () => call("port_delete", { port_id: p.id, wait_seconds: 0 }), reload, busy));
     rows.push(h("div.row", h("div.grow", h("div.name", `${(p.proto || "tcp").toUpperCase()} ${p.public_port} to ${p.port}`), h("div.sub", p.endpoint || "Public port")), st, b));
   }
   await tools.ready.catch(() => {});
@@ -484,31 +526,40 @@ async function machinePage(name) {
 
   const take = h("button.btn.ghost", {}, "Take snapshot");
   const snapSlot = h("div");
+  const snapBusy = h("div");
+  // The name starts as the date and time, which a person can keep.
+  const now = new Date().toLocaleString("sv-SE").replace(/\D/g, "");
   take.addEventListener("click", () => snapSlot.replaceChildren(typedForm(snapSlot, "Snapshot name", "Take", async (value) => {
-    const r = await call("snapshot_create", { machine: name, name: value });
+    const r = await call("snapshot_create", { machine: name, name: value, wait_seconds: 0 });
     const op = r.operation || r.operations?.[0];
-    if (op && !op.done) await wait(op, () => {});
-    reload();
-  })));
-  right.replaceChildren(section("Snapshots", take, snapSlot, later(snaps, (sn) => {
+    if (!op || op.done) return reload();
+    const p = progress(op);
+    snapBusy.replaceChildren(p.el);
+    p.done.then((o) => o.state === "succeeded" && reload());
+  }, false, `snap-${now.slice(0, 8)}-${now.slice(8, 14)}`)));
+  right.replaceChildren(section("Snapshots", take, snapSlot, snapBusy, later(snaps, (sn) => {
     if (sn.error) return h("div.rows", h("div.row", h("div.grow.error", sn.error)));
     const list = (sn.snapshots || []).map((n) => {
       const label = typeof n === "string" ? n : n.name;
+      // How big: what it holds when its plugin measured it, else the disk
+      // it was taken of.
+      const big = n.usage === "reported" && n.charge?.snapshot_gb != null ? `${num(n.charge.snapshot_gb)} GiB` : n.disk_gb ? `${n.disk_gb} GiB disk` : "";
+      const about = [n.created_at && day(n.created_at), big].filter(Boolean).join(", ");
       const b = h("button.btn.ghost", {}, "Restore");
       const st = h("span.sub.status");
       b.addEventListener("click", () => {
         if (!confirm(`Restore ${label}? Changes made after it are lost, and the machine restarts.`)) return;
-        act(b, st, () => call("snapshot_rollback", { machine: name, name: label, confirm: label }), reload)();
+        act(b, st, () => call("snapshot_rollback", { machine: name, name: label, confirm: label, wait_seconds: 0 }), reload, snapBusy)();
       });
-      return h("div.row", h("div.grow", h("div.name", label)), st, b);
+      return h("div.row", h("div.grow", h("div.name", label), about && h("div.sub", about)), st, b);
     });
     return list.length ? h("div.rows", list) : empty("No snapshots yet.");
   }, 2)));
 }
 
 // typedForm asks for one value and runs submit with it.
-function typedForm(slot, placeholder, label, submit, danger = false) {
-  const input = h("input", { name: "name", placeholder, "aria-label": placeholder, required: true, autocomplete: "off" });
+function typedForm(slot, placeholder, label, submit, danger = false, value = "") {
+  const input = h("input", { name: "name", placeholder, "aria-label": placeholder, required: true, autocomplete: "off", value });
   const status = h("span.sub.status");
   const button = h(danger ? "button.btn.destructive" : "button.btn.default", { type: "submit" }, label);
   const form = h("form.inline", {
@@ -569,7 +620,7 @@ let pages;
 const route = location.pathname.match(/^\/m\/([^/]+)$/);
 if (!noSidebar()) {
   const { default: build } = await import(`/web/console.js${new URL(import.meta.url).search}`);
-  pages = build({ h, call, modal, menu, empty, failed, section, skeleton, later, tools, to, app });
+  pages = build({ h, call, modal, menu, empty, failed, section, skeleton, later, tools, to, app, progress });
   const path = route ? "/" : location.pathname;
   const draw = () => document.querySelector("main > .side").replaceChildren(...pages.sidebar(path));
   if (tools.all.size) draw();

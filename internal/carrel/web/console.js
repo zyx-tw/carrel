@@ -243,7 +243,7 @@ const titled = (name, v) => (typeof v === "number" ? label(name).replace(/ \([GM
 const amount = (name, v) => `${+v.toFixed(2) || +v.toPrecision(1)}${/_gb$/.test(name) ? " GiB" : /_mb$/.test(name) ? " MiB" : ""}`;
 const when = (at) => new Date(typeof at === "number" ? at * 1000 : at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-export default function ({ h, call, modal, menu, empty, failed, section, skeleton, later, tools, to, app }) {
+export default function ({ h, call, modal, menu, empty, failed, section, skeleton, later, tools, to, app, progress }) {
   // A network or a port holds no data, so its tool is not marked destructive.
   const risky = (a) => a.danger || dangerous(a.tool);
   const dangerous = (name) => /[_-](delete|remove)$/.test(name) || !!tools.all.get(name).annotations?.destructiveHint;
@@ -296,13 +296,15 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     return [links(), h("details.menu.pick", h("summary.btn.outline", `${page(here)?.title || "Menu"} ▾`), h("div.window", links()))];
   }
 
-  // follow waits for the work a call started and returns its result.
-  async function follow(result) {
+  // follow waits for the work a call started and returns its result. place,
+  // when given, shows the work while it runs.
+  async function follow(result, place) {
     let op = result.operation || (result.operations?.length === 1 ? result.operations[0] : null);
-    while (op && !op.done) {
-      const r = await call("operation_get", { operation_id: op.id, wait_seconds: 20 }).catch(() => null);
-      op = r?.operations?.[0] || op;
-      if (!r) await new Promise((ok) => setTimeout(ok, 5000));
+    if (op && !op.done) {
+      const p = progress(op);
+      place?.replaceChildren(p.el);
+      op = await p.done;
+      place?.replaceChildren();
     }
     if (op && op.state !== "succeeded") throw new Error(`${(op.error?.message || "It failed").replace(/\.$/, "")}. Error ID ${op.error?.error_id || op.id}`);
     return op ? { ...result, ...op.result } : result;
@@ -575,6 +577,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     document.body.append(slot); // the page under it is drawn again
     const close = () => { slot.remove(); };
     const status = h("span.sub.status.error", { role: "status" });
+    const working = h("div");
     const name = reads ? "Show" : a.label;
     const submit = h(risky(a) ? "button.btn.destructive" : "button.btn.default", { type: "submit" }, name);
     const result = h("div.rows.result");
@@ -610,7 +613,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
           location.href = to(a.go(args, answer));
           return;
         }
-        const shown = facts(reads ? (answer.operations?.length === 1 ? answer.operations[0] : answer) : await follow(answer));
+        const shown = facts(reads ? (answer.operations?.length === 1 ? answer.operations[0] : answer) : await follow(answer, working));
         if (reads) result.replaceChildren(...(shown.length ? shown : [empty("Nothing to show.")]));
         else {
           after();
@@ -625,7 +628,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       submit.textContent = name;
     };
     const form = h("form.inline", { onsubmit: (e) => { e.preventDefault(); run(); } }, reads ? result : null, a.note && h("p.sub", a.note), await controls(main), keys?.el,
-      rest.length ? h("details.options", { open: !main.length && !Object.keys(given).length }, h("summary", reads ? "Options" : "More options"), h("div.stacked", await sections(a.tool, rest, controls))) : null, a.preview ? result : null, confirm, status, preview || null, !reads || names.length ? submit : null, h("button.btn.ghost", { type: "button", onclick: close }, reads ? "Close" : "Cancel"));
+      rest.length ? h("details.options", { open: !main.length && !Object.keys(given).length }, h("summary", reads ? "Options" : "More options"), h("div.stacked", await sections(a.tool, rest, controls))) : null, a.preview ? result : null, confirm, working, status, preview || null, !reads || names.length ? submit : null, h("button.btn.ghost", { type: "button", onclick: close }, reads ? "Close" : "Cancel"));
     if (a.tool === "machine_create") await machineDefaults(form);
     modal(slot, subject ? `${a.label}: ${subject}` : a.label, form).addEventListener("close", close);
     if (reads && !main.length && (Object.keys(given).length || !rest.length)) {
@@ -709,7 +712,10 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       const mine = offered(tools.all, p.actions).filter((a) => !a.when || a.when(x));
       const named = !p.arg || p.arg.endsWith("_id") || p.field === "id" ? title : String(x[p.field]);
       const args = p.arg ? { ...given, [p.arg]: x[p.field] } : given;
-      return h("div.row", sortable(title, details, state), h(dot(state)), h("div.grow", h("div.name", title), details && h("div.sub", details)), state && h("span.sub", capital(state)),
+      const keys = sortable(title, details, state);
+      // The id is not shown, but a link to one thing finds it (#1868).
+      if (p.field === "id" && x.id) keys["data-text"] += ` ${String(x.id).toLowerCase()}`;
+      return h("div.row", keys, h(dot(state)), h("div.grow", h("div.name", title), details && h("div.sub", details)), state && h("span.sub", capital(state)),
         mine.length ? rowMenu(title, entries(mine, args, named, after, x)) : null);
     });
   }

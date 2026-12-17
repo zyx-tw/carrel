@@ -53,7 +53,7 @@ func TestWebPreview(t *testing.T) {
 	}
 	// CARREL_PREVIEW_SLOW makes inventories slow, to look at the skeletons.
 	slow := os.Getenv("CARREL_PREVIEW_SLOW") != ""
-	b.call = func(r D, target string) (any, error) {
+	answer := func(r D, target string) (any, error) {
 		switch r["op"] {
 		case "create":
 			if name := str(obj(r["machine"])["name"]); slowCreate.Load() {
@@ -75,6 +75,8 @@ func TestWebPreview(t *testing.T) {
 		}
 		return D{"status": "running"}, nil
 	}
+	// The node reports the snapshot plugin, as a real site's does.
+	withSnapshotPlugin(t, p, b, answer)
 	p.wg.Add(1)
 	go p.Operations.Loop()
 	go (&recorder{p: p}).guests(t.Context())
@@ -109,7 +111,40 @@ func TestWebPreview(t *testing.T) {
 		p.Config.GuestReadyTimeout = 60
 		slowCreate.Store(true)
 	}
+	for _, n := range []string{"before-upgrade", "clean-install"} {
+		if r := app.Call(ctx, "snapshot_create", D{"machine": "web-1", "name": n, "wait_seconds": 30}, alice); !boolean(r["ok"]) {
+			t.Logf("snapshot_create: %v", r)
+		}
+	}
+	slowPluginRuns(b, 20*time.Second)
+	// A node's report of its plugins ages out: say it again while serving.
+	go func() {
+		for range time.Tick(30 * time.Second) {
+			reportPlugins(p, []PluginInfo{snapshotPluginInfo()})
+		}
+	}()
 	servePreview(t, p, app, addr)
+}
+
+// slowPluginRuns keeps each plugin run that starts from now on running for
+// a while, to look at the work in progress.
+func slowPluginRuns(b *fakeBackend, run time.Duration) {
+	var mu sync.Mutex
+	started := map[string]time.Time{}
+	inner := b.call
+	b.call = func(r D, target string) (any, error) {
+		key := str(r["idempotency_key"])
+		mu.Lock()
+		at, seen := started[key]
+		if r["op"] == "plugin" && r["call"] == "start" && !seen {
+			started[key] = time.Now()
+		}
+		mu.Unlock()
+		if r["op"] == "plugin" && r["call"] == "get" && seen && time.Since(at) < run {
+			return D{"idempotency_key": key, "state": "running", "done": false, "progress": int(100 * time.Since(at) / run)}, nil
+		}
+		return inner(r, target)
+	}
 }
 
 // previewHour is an hour of made-up samples, to look at the charts.
