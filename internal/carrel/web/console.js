@@ -18,7 +18,7 @@ const ended = (o) => ["succeeded", "failed", "cancelled"].includes(o.state);
 const groups = [
   { title: "Machines", pages: [
     { path: "/", title: "Machines",
-      head: [action("machine_create", "New machine", { show: ["image", "size"], leave: true }), action("deployment_plan", "Preview a deployment"), action("deployment_apply", "Deploy a group"), action("catalog_get", "What this site offers")] },
+      head: [action("machine_create", "New machine", { show: ["image", "size"], leave: true, keys: true }), action("deployment_plan", "Preview a deployment"), action("deployment_apply", "Deploy a group"), action("catalog_get", "What this site offers")] },
     { path: "/r/images", title: "Images", list: action("image_list"), arg: "image", field: "name",
       row: (i) => [i.name, [upper(i.kind), i.size_bytes && `${(i.size_bytes / 2 ** 30).toFixed(1)} GiB`].filter(Boolean).join(", "), i.state],
       head: [action("image_import", "Import an image"), action("iso_import", "Import an ISO")],
@@ -478,13 +478,40 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     return args;
   }
 
+  // keyName is how a person tells a public key from another: its comment, or
+  // the end of the key.
+  const keyName = (key) => { const [type, body = "", ...note] = key.split(" "); return note.join(" ") || `${type} …${body.slice(-8)}`; };
+
+  // keyField is the SSH key of a new machine: the saved keys, all chosen, and
+  // a pasted one, which is saved too. A key is required only when the site
+  // has none for the person, as a dry run says. args gives what to send.
+  async function keyField(given) {
+    const whose = given.tenant ? { tenant: given.tenant } : {};
+    const saved = await call("ssh_key_list", whose).then((r) => r.keys || [], () => []);
+    const need = !saved.length && await call("machine_create", { ...whose, name: `key-check-${Date.now().toString(36)}`, dry_run: true }).then((r) => (r.requirements || []).includes("ssh_public_key"), () => true);
+    const boxes = saved.map((k) => h("input", { type: "checkbox", checked: true, value: k.key }));
+    const paste = h("textarea", { rows: 2, spellcheck: "false", required: need, "aria-label": saved.length ? "Another public key" : undefined, placeholder: saved.length ? "Paste another public key" : "ssh-ed25519 AAAA… you@laptop" });
+    const el = saved.length ? h("fieldset", h("legend", "SSH key"), saved.map((k, i) => h("label.check", boxes[i], h("span", keyName(k.key)))), h("span.field", paste))
+      : h("label.named", h("span", "SSH key"), h("span.field", paste));
+    async function args() {
+      const pasted = paste.value.split("\n").map((x) => x.trim()).filter(Boolean);
+      const picked = boxes.filter((b) => b.checked).map((b) => b.value);
+      if (saved.length && !picked.length && !pasted.length) throw new Error("Choose a saved key or paste one");
+      for (const key of pasted) await call("ssh_key_create", { ...whose, key });
+      // All the saved keys and nothing new: the site fills them in itself.
+      return pasted.length || picked.length < saved.length ? { ssh_keys: [...picked, ...pasted] } : {};
+    }
+    return { el, args };
+  }
+
   // open shows an action's form, runs it and shows what came out of it. given
   // are the arguments the page already answers. Something to read is read at
   // once, with its options below.
   async function open(a, given, subject, after, row = {}) {
     const tool = tools.all.get(a.tool);
     const { properties = {}, required = [] } = tool.inputSchema;
-    const names = Object.keys(properties).filter((n) => !envelope.includes(n) && !(n in given));
+    const keys = a.keys && properties.ssh_keys && !("ssh_keys" in given) ? await keyField(given) : null;
+    const names = Object.keys(properties).filter((n) => !envelope.includes(n) && !(n in given) && !(keys && n === "ssh_keys"));
     const main = [...new Set([...required, ...(a.show || [])])].filter((n) => names.includes(n) && n !== "confirm");
     const rest = names.filter((n) => !main.includes(n) && n !== "confirm");
     const update = /_update$/.test(a.tool);
@@ -519,9 +546,12 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       submit.disabled = true;
       submit.textContent = reads ? "Reading…" : "Working…";
       try {
-        const args = { ...read(form), ...given };
-        if ("wait_seconds" in properties && !reads) args.wait_seconds = 0;
+        const args = { ...read(form), ...(keys ? await keys.args() : {}), ...given };
+        // A form that leaves waits a moment: a request that fails at once
+        // keeps the form and what was typed in it.
+        if ("wait_seconds" in properties && !reads) args.wait_seconds = a.leave ? 2 : 0;
         const answer = await call(a.tool, args);
+        if (a.leave && answer.operation?.done) await follow(answer);
         if (a.leave) {
           close();
           after();
@@ -546,7 +576,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       submit.disabled = false;
       submit.textContent = name;
     };
-    const form = h("form.inline", { onsubmit: (e) => { e.preventDefault(); run(); } }, reads ? result : null, a.note && h("p.sub", a.note), await controls(main),
+    const form = h("form.inline", { onsubmit: (e) => { e.preventDefault(); run(); } }, reads ? result : null, a.note && h("p.sub", a.note), await controls(main), keys?.el,
       rest.length ? h("details.options", { open: !main.length && !Object.keys(given).length }, h("summary", reads ? "Options" : "More options"), h("div.stacked", await controls(rest))) : null, a.preview ? result : null, confirm, status, preview || null, !reads || names.length ? submit : null, h("button.btn.ghost", { type: "button", onclick: close }, reads ? "Close" : "Cancel"));
     modal(slot, subject ? `${a.label}: ${subject}` : a.label, form).addEventListener("close", close);
     if (reads && !main.length && (Object.keys(given).length || !rest.length)) {
