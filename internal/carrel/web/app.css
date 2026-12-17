@@ -455,3 +455,14 @@ label.named.of + * { margin-top: 1rem; }
 .chart .times { display: flex; justify-content: space-between; font-size: .75rem; margin-top: .375rem; }
 .usage td { width: 20%; padding-block: .75rem; }
 .usage .bar { margin-top: .375rem; }
+
+/* A list's filter box and the heads that sort it (#1866). */
+.filter-bar { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; margin-bottom: 1rem; }
+.filter-bar .field.grow { max-width: 24rem; }
+.filter-bar input { font-size: 1rem; }
+.filter-bar input::-webkit-search-cancel-button { display: none; }
+.filter-bar .label-pick { width: 12rem; max-width: 100%; }
+.list-head { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--border); }
+.list-head .sort { min-height: 2.5rem; color: var(--muted-foreground); font-size: var(--text-small); cursor: pointer; transition: color 150ms var(--ease); }
+.list-head .sort:is(:hover, :focus-visible) { color: var(--foreground); }
+.filtered [hidden] { display: none; }

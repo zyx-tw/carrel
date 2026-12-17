@@ -62,7 +62,7 @@ func TestWebPreview(t *testing.T) {
 	alice["projects"] = []string{"winlab-projects/shared"}             // a second tenant to switch to
 	app := NewApp(p, testVerifier{who: alice})
 	ctx := context.Background()
-	for _, m := range []D{{"name": "web-1", "cpu": 2, "memory_mb": 4096, "disk_gb": 40}, {"name": "db", "cpu": 1, "memory_mb": 2048, "disk_gb": 20}, {"name": "scratch"}, {"name": "gpu-train", "cpu": 8, "memory_mb": 16384, "disk_gb": 80}} {
+	for _, m := range []D{{"name": "web-1", "cpu": 2, "memory_mb": 4096, "disk_gb": 40, "labels": D{"env": "prod"}}, {"name": "web-2", "labels": D{"env": "staging"}}, {"name": "db", "cpu": 1, "memory_mb": 2048, "disk_gb": 20, "labels": D{"env": "prod"}}, {"name": "scratch"}, {"name": "gpu-train", "cpu": 8, "memory_mb": 16384, "disk_gb": 80, "labels": D{"team": "ml"}}, {"name": "gpu-eval", "labels": D{"team": "ml"}}} {
 		if r := app.Call(ctx, "machine_create", merge(m, D{"wait_seconds": 30, "ssh_keys": []any{"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPreviewKeyPreviewKeyPreviewKeyAAAAAAAAAAAAA preview"}}), alice); !boolean(r["ok"]) {
 			t.Fatal(r)
 		}

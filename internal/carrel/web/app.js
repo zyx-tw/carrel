@@ -188,10 +188,12 @@ async function overview() {
   }));
   const rows = machines.machines || [];
   list.replaceChildren(rows.length
-    ? h("div.rows", rows.map((m) => {
+    ? (pages?.filterable || ((x) => x))(h("div.rows", rows.map((m) => {
         const s = state(m);
-        return h("a.row", { href: to(`/m/${encodeURIComponent(m.name)}`) }, h(`span.${s.dot.replace(" ", ".")}`), h("div.grow", h("div.name", m.name), h("div.sub", size(m))), h("span.sub", s.word));
-      }))
+        const labels = Object.entries(m.labels || {}).map(([k, v]) => `${k}=${v}`);
+        const details = [size(m), ...labels].join(", ");
+        return h("a.row", { href: to(`/m/${encodeURIComponent(m.name)}`), ...pages?.sortable(m.name, details, s.word, labels) }, h(`span.${s.dot.replace(" ", ".")}`), h("div.grow", h("div.name", m.name), h("div.sub", details)), h("span.sub", s.word));
+      })))
     : firstSteps());
   side.replaceChildren(quota(own), later(capacity, site, 3, "Site"));
   call("plugin_object_list", { tenant: own?.slug }).then((r) => objects.replaceChildren(pluginObjects(r.objects || [], own)), () => {});
