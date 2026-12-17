@@ -29,7 +29,8 @@ invites each person, and nobody can sign up without an invitation.
    { "username": "alice" }
    ```
 
-   To make an admin, add `"admin": true`.
+   To make an admin, add `"admin": true`. For many people at once, see
+   [Invite a list of people](invite-a-list.md).
 
 2. Send `invite_url` from the answer to that person. The link works once, for 48 hours.
 
@@ -80,6 +81,7 @@ calls from the host as `local:root`.
 
 ## Related
 
+- [Invite a list of people](invite-a-list.md): many accounts in one call
 - [`account_create`](../reference/tools-admin.md#account-create)
 - [`account_revoke`](../reference/tools-admin.md#account-revoke)
 - [Identity provider](identity-provider.md)

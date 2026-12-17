@@ -124,7 +124,7 @@ func TestTheSidebarNamesWhatToolsHave(t *testing.T) {
 	}
 	// What a list gives only to some of its things, so it is not a column.
 	sometimes := map[string][]any{"port_list": {"vip"}, "domain_list": {"vip", "service"},
-		"account_list": {"name", "root"}, "group_list": {"builtin"}, "error_list": {"route"},
+		"account_list": {"name", "root", "invite_expires_at"}, "group_list": {"builtin"}, "error_list": {"route"},
 		// Asked with detail=full.
 		"request_list": {"tenant_slug", "node", "key_sha256"}}
 	for _, p := range pages {
