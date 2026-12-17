@@ -559,3 +559,28 @@ func TestGroupMachinesEndRefusals(t *testing.T) {
 		})
 	}
 }
+
+// Each machine fits the site alone; together they do not. The dry run counts
+// the call's own machines and refuses the ones past the site's room, as the
+// node would (found on the anvil test site, where 2 of 10 fitted).
+func TestGroupMachinesCapacityCountsTheWholeCall(t *testing.T) {
+	g := newGroupSite(t, 10)
+	for i := range 10 {
+		g.saveKey(fmt.Sprintf("p%02d", i))
+	}
+	big := D{"name": "lab", "size": "tiny", "cpu": 16}
+	one := g.ok(g.as("p00", "machine_create", merge(big, D{"dry_run": true})))
+	if one["ready_to_apply"] != true {
+		t.Fatalf("one machine alone: %s", encoded(one))
+	}
+	plan := g.ok(g.call("group_machines_create", D{"group": "class", "spec": big, "dry_run": true}))
+	c := obj(plan["counts"])
+	limit := integer(obj(obj(obj(plan["capacity"])["allocatable"])["vcpu"])["remaining"]) / 16
+	if integer(c["create"]) != limit || integer(c["refused"]) != 10-limit || limit < 1 || limit >= 10 {
+		t.Fatalf("room for %d: %v", limit, c)
+	}
+	rows := rowsBy(dicts(plan["members"]))
+	if last := rows["p09"]; last["code"] != "capacity_exhausted" {
+		t.Fatalf("the last person: %v", last)
+	}
+}

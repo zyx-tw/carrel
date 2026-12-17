@@ -51,7 +51,8 @@ as the actor, in the member's tenant, so the member sees it in **Audit log**.
 
 2. Choose **Preview**, or call it with `"dry_run": true`. Each person has an action: `create`, `exists`
    (this tool made that machine already) or `refused` with a code. `total` is what all the machines take,
-   and `capacity` is what the site has free.
+   and `capacity` is what the site has free. The machines of the call are counted together: once the
+   site is full, each person after that is refused with `capacity_exhausted`.
 
 3. Run it. The answer is an admin job. It makes `batch` machines at a time (5 by default, at most 10), each
    one a `machine_create` operation in the person's tenant that the person sees in **Activity**.
@@ -131,7 +132,7 @@ holds the delete: the machine stays, and the admin sees `held` in the next `dry_
 | `tenant_suspended` | Resume the tenant with `tenant_resume` |
 | `name_taken` | The person has their own machine of that name. Pick another `name` |
 | `quota_exceeded` | The person's limits are too small. Raise them with `quota_update` |
-| `capacity_exhausted` | The site is full. Make the machines smaller, or add a node |
+| `capacity_exhausted` | The site has no room for more machines. Make them smaller, add a node, or run the call again once room is free |
 | `not_made_for_group` | The group never reaches this machine. Name the account to reach it |
 | `has_snapshots` | Delete the snapshots first, or name the account |
 

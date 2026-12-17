@@ -194,7 +194,8 @@ func (e *Execution) planMember(m machineMember, spec D, adminKeys []any) (row D,
 	}
 	row["action"] = "create"
 	row["site"] = planned["site"]
-	row["quota_after"] = planned["quota_after"]
+	// What is left of the member's quota after this machine.
+	row["quota_remaining"] = obj(planned["quota_after"])["remaining"]
 	return row, args
 }
 
@@ -225,7 +226,54 @@ func (e *Execution) groupMachinesPlan(a D) ([]D, map[string]D, map[string]D) {
 		}
 	}
 	slices.SortFunc(rows, func(x, y D) int { return strings.Compare(str(x["username"]), str(y["username"])) })
+	e.refuseBeyondCapacity(rows, groupDelta(e, spec), args)
 	return rows, args, who
+}
+
+// refuseBeyondCapacity refuses, in username order, each machine past what
+// its site's nodes have left to allocate. Each person's dry run sees the
+// site as it is, without the others' machines of the same call: 10 tiny
+// machines each fit, and together they may not. A site that cannot be read
+// is left to the node's own admission when the machines are made.
+func (e *Execution) refuseBeyondCapacity(rows []D, delta D, args map[string]D) {
+	if delta == nil {
+		return
+	}
+	left := map[string]D{}
+	for _, r := range rows {
+		if r["action"] != "create" {
+			continue
+		}
+		name := str(r["site"])
+		room, ok := left[name]
+		if !ok {
+			_ = attempt(func() {
+				c := obj(e.Capacity(nil, true, e.siteFor(nil, D{"site": name}))["allocatable"])
+				room = D{"vcpu": obj(c["vcpu"])["remaining"], "memory_gib": obj(c["memory_gib"])["remaining"], "disk_gib": obj(c["disk_gib"])["remaining"]}
+			})
+			left[name] = room
+		}
+		if room == nil || room["vcpu"] == nil {
+			continue
+		}
+		need := D{"vcpu": num(delta["vcpu"]), "memory_gib": num(delta["memory_mb"]) / 1024, "disk_gib": num(delta["disk_gb"])}
+		short := ""
+		for _, k := range []string{"disk_gib", "memory_gib", "vcpu"} {
+			if num(need[k]) > num(room[k]) {
+				short = k
+				break
+			}
+		}
+		if short != "" {
+			r["action"], r["code"] = "refused", "capacity_exhausted"
+			r["message"] = fmt.Sprintf("The site has no room left for this machine in this call (%s)", short)
+			delete(args, str(r["username"]))
+			continue
+		}
+		for k, v := range need {
+			room[k] = num(room[k]) - num(v)
+		}
+	}
 }
 
 func groupCounts(rows []D) D {
