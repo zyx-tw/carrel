@@ -107,17 +107,25 @@ func (e *Execution) tenantTransfer(a, w D) D {
 	return out
 }
 
+// bookkeeping are the records Carrel keeps about a tenant, not things it
+// holds: a tenant that only has them is empty, and they stay with it. The
+// anvil run of #1857 found a fresh account's tenant with storage_usage and
+// errors.
+var bookkeeping = map[string]bool{"storage_usage": true, errorKind: true, "netbox_sync": true, "certificates": true}
+
 // tenantHoldings counts what tenant n holds, by kind: its objects, except
-// finished operations, and the site records that name it.
+// finished operations, and the site records that name it, except bookkeeping.
 func tenantHoldings(s *Store, n int) D {
 	out := D{}
-	for _, r := range s.Rows("SELECT kind,count(*) AS c FROM objects WHERE tenant=? AND NOT (kind='operations' AND json_extract(data,'$.state') IN ("+terminalStates+")) GROUP BY kind", n) {
-		out[str(r["kind"])] = integer(r["c"])
+	add := func(rows []D) {
+		for _, r := range rows {
+			if k := str(r["kind"]); !bookkeeping[k] {
+				out[k] = integer(out[k]) + integer(r["c"])
+			}
+		}
 	}
-	q := "SELECT kind,count(*) AS c FROM site WHERE json_valid(data) AND (json_extract(data,'$.tenant_n')=? OR json_extract(data,'$.tenant')=? OR EXISTS(SELECT 1 FROM json_each(data,'$.tenants') WHERE value=?)) GROUP BY kind"
-	for _, r := range s.Rows(q, n, n, n) {
-		out[str(r["kind"])] = integer(out[str(r["kind"])]) + integer(r["c"])
-	}
+	add(s.Rows("SELECT kind,count(*) AS c FROM objects WHERE tenant=? AND NOT (kind='operations' AND json_extract(data,'$.state') IN ("+terminalStates+")) GROUP BY kind", n))
+	add(s.Rows("SELECT kind,count(*) AS c FROM site WHERE json_valid(data) AND (json_extract(data,'$.tenant_n')=? OR json_extract(data,'$.tenant')=? OR EXISTS(SELECT 1 FROM json_each(data,'$.tenants') WHERE value=?)) GROUP BY kind", n, n, n))
 	return out
 }
 

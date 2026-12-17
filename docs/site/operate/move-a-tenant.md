@@ -36,6 +36,7 @@ its owner changes. Nothing on the machines restarts.
    ```
 
    Use `replace_empty` when the account already has a personal tenant. That tenant must hold nothing.
+   Records Carrel keeps about it, such as its storage use and its errors, do not count.
 
 2. Read the answer. Nothing changes yet.
 
@@ -64,7 +65,7 @@ passes `tenant` with that name, or leaves it out.
 1. As the person, ask for `machine_list`. The machines of the old tenant are there.
 2. As the person, ask for `whoami`. `default_tenant` is the old tenant's name, and there is 1 tenant.
 3. As the person, run `ssh` to a machine. It works as before.
-4. Ask for `audit_list` with the tenant. It has a `tenant_transfer` entry and a `tenant_transfer_owner`
+4. Ask for `audit_list` with `"all": true`. It has a `tenant_transfer` entry and a `tenant_transfer_owner`
    entry that names the old and the new owner.
 
 ## Roll back

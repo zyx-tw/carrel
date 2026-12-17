@@ -69,6 +69,13 @@ func TestTenantTransferHandsTheOldTenantToTheNewAccount(t *testing.T) {
 	x := newTransferSite(t)
 	s := x.p.Store
 	args := D{"tenant": "hhh1715", "account": "jay", "replace_empty": true}
+	// What Carrel keeps about jay's tenant is not something it holds.
+	jayN := integer(s.Tenant("user:" + str(x.jay["sub"]))["n"])
+	s.Put("storage_usage", "jay", jayN, D{"id": "jay", "bytes": 0})
+	s.Put("netbox_sync", "jay", jayN, D{"id": "jay"})
+	s.Put("certificates", "jay", jayN, D{"id": "jay"})
+	s.Put("operations", "done", jayN, D{"id": "done", "tenant_n": jayN, "state": "failed"})
+	s.SitePut(errorKind, "e1", D{"id": "e1", "tenant_n": jayN})
 	before := x.tenants()
 	plan := x.call("tenant_transfer", merge(args, D{"dry_run": true}), x.admin)
 	assertOK(t, plan)
