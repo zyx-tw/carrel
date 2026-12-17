@@ -695,7 +695,9 @@ func (l *localIssuer) signedIn(r *http.Request, found account, txn D, method str
 // fragment until the button posts it.
 func (l *localIssuer) invitePage(w http.ResponseWriter, r *http.Request) {
 	accountPage(w, 200, l.theme, "Invitation", `<div class="hero"><h1 class="headline">Invitation</h1></div>`+
-		`<form data-step="invite-password" method="post"><label for="password">Choose a password</label>`+
+		`<form data-step="invite-password" method="post"><label for="username">Username</label>`+
+		`<span class="field"><input id="username" name="username" readonly autocomplete="username" placeholder="Checking the link"></span>`+
+		`<label for="password">Choose a password</label>`+
 		`<span class="field"><input id="password" name="password" type="password" required minlength="12" maxlength="256" autocomplete="new-password"></span>`+
 		`<button class="btn default">Set password</button></form><p class="muted" role="status"></p>`)
 }
@@ -716,6 +718,10 @@ func (l *localIssuer) invite(r *http.Request, body D) D {
 	a := l.invited(token)
 	if a == nil {
 		fail("expired", "This link has expired or was used. Ask your admin for a new one.")
+	}
+	// The page names the account before the person chooses a password.
+	if boolean(body["who"]) {
+		return D{"username": a["username"]}
 	}
 	if body["password"] != nil {
 		pw := str(body["password"])
@@ -740,7 +746,8 @@ func (l *localIssuer) invite(r *http.Request, body D) D {
 			}
 			tx.SitePut(accountKind, str(a["sub"]), a)
 		})
-		return D{"message": "Your password is set.", "next": "/signin"}
+		// The page signs in with the new password at once (#1867).
+		return D{"message": "Your password is set.", "next": "/signin", "username": a["username"]}
 	}
 	if body["credential"] == nil {
 		u := account{D{"sub": a["sub"], "username": a["username"], "passkeys": "[]"}}

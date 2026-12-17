@@ -47,7 +47,7 @@ invite link and a personal tenant with the limits you give. To give each person 
 4. Hand each person their `invite_url`. On the page, **Download as CSV** saves the list with the links.
    Carrel sends no mail.
 
-5. Each person opens their link and sets a passkey or a password.
+5. Each person opens their link, sees their username and sets a password. The page signs them in.
 
 ## How long a link lives
 
