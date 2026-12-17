@@ -182,17 +182,19 @@ async function overview() {
     return;
   }
   const own = who.tenants?.find((t) => t.slug === (tenant || who.default_tenant)) || who.tenants?.[0];
-  banners.replaceChildren(...(ops.operations || []).filter((o) => !o.done).map((op) => {
-    wait(op, overview);
-    return h("div.banner", h("span.dot.busy"), h("div.grow", h("span.name", doing(op))));
-  }));
+  const open = (ops.operations || []).filter((o) => !o.done);
+  open.forEach((op) => wait(op, overview));
+  // A machine being created is a row of the list, which links to its stages.
+  const made = open.filter(creates);
+  banners.replaceChildren(...open.filter((op) => !creates(op)).map((op) => h("div.banner", h("span.dot.busy"), h("div.grow", h("span.name", doing(op))))));
   const rows = machines.machines || [];
-  list.replaceChildren(rows.length
-    ? (pages?.filterable || ((x) => x))(h("div.rows", rows.map((m) => {
+  const named = new Set(rows.map((m) => m.name));
+  const row = (name, dot, details, word, labels = []) => h("a.row", { href: to(`/m/${encodeURIComponent(name)}`), ...pages?.sortable(name, details, word, labels) }, h(`span.${dot.replace(" ", ".")}`), h("div.grow", h("div.name", name), h("div.sub", details)), h("span.sub", word));
+  list.replaceChildren(rows.length || made.length
+    ? (pages?.filterable || ((x) => x))(h("div.rows", made.filter((op) => !named.has(op.target)).map((op) => row(op.target, "dot busy", "", "Creating")), rows.map((m) => {
         const s = state(m);
         const labels = Object.entries(m.labels || {}).map(([k, v]) => `${k}=${v}`);
-        const details = [size(m), ...labels].join(", ");
-        return h("a.row", { href: to(`/m/${encodeURIComponent(m.name)}`), ...pages?.sortable(m.name, details, s.word, labels) }, h(`span.${s.dot.replace(" ", ".")}`), h("div.grow", h("div.name", m.name), h("div.sub", details)), h("span.sub", s.word));
+        return row(m.name, s.dot, [size(m), ...labels].join(", "), made.some((op) => op.target === m.name) ? "Creating" : s.word, labels);
       })))
     : firstSteps());
   side.replaceChildren(quota(own), later(capacity, site, 3, "Site"));
@@ -331,6 +333,62 @@ function act(button, status, run, after) {
   };
 }
 
+// creates says whether an operation makes a machine.
+const creates = (op) => op.tool === "machine_create" && op.target;
+
+// The stages of a creation, from the phase its operation is in.
+const stages = ["Queued", "Creating the disk", "Starting", "SSH ready"];
+const stageOf = (op) => (op.state === "succeeded" ? stages.length : { provisioning: 1, waiting_for_guest: 2 }[op.phase] || 0);
+const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+
+// creating follows a machine's creation, stage by stage, then shows its page,
+// which starts with the SSH command. Nothing asks the machine itself until it
+// exists (#1780).
+async function creating(name, op) {
+  const reload = () => machinePage(name);
+  const word = h("span.name", "Creating");
+  const dot = h("span.dot.busy");
+  const total = h("span.muted");
+  app.replaceChildren(h("div.hero", h("h1.headline.phone-only", name), h("div.head", h("div.actions", dot, word, total))));
+  const list = h("div.rows.steps");
+  const problem = h("div");
+  app.append(h("div.grid", h("div.stack", section("Progress", null, list, problem))));
+  app.removeAttribute("aria-busy");
+  // seen is when this page saw each stage begin; a reload knows only the start.
+  // reached is the furthest stage seen: a failed operation no longer says it.
+  const seen = { 0: op.created_at };
+  let current = op;
+  let reached = stageOf(op);
+  const draw = () => {
+    const at = reached;
+    const bad = current.done && current.state !== "succeeded";
+    const now = Date.now() / 1000;
+    total.textContent = clock(Math.max(0, now - current.created_at));
+    list.replaceChildren(...stages.map((label, i) => {
+      const took = i < at && seen[i] && seen[i + 1] ? clock(seen[i + 1] - seen[i]) : i === at && !bad && seen[i] ? clock(now - seen[i]) : "";
+      const d = i < at ? "dot" : i > at ? "dot.off" : bad ? "dot.bad" : "dot.busy";
+      return h("div.row", h(`span.${d}`), h("div.grow", label), h("span.sub", took));
+    }));
+  };
+  const tick = setInterval(draw, 1000);
+  draw();
+  while (!current.done) {
+    const r = await call("operation_get", { operation_id: current.id, wait_seconds: 2 }).catch(() => null);
+    if (!r) await new Promise((ok) => setTimeout(ok, 5000));
+    const next = r?.operations?.[0] || current;
+    for (let i = reached + 1; i <= stageOf(next); i++) seen[i] = Date.now() / 1000;
+    reached = Math.max(reached, stageOf(next));
+    current = next;
+    draw();
+  }
+  clearInterval(tick);
+  if (current.state === "succeeded") return reload();
+  dot.className = "dot bad";
+  word.textContent = "Failed";
+  const message = `${(current.error?.message || "The machine was not created").replace(/\.$/, "")}. Error ID ${current.error?.error_id || current.id}`;
+  problem.replaceChildren(h("div.rows", h("div.row", h("div.grow.error", message), h("a.btn.outline", { href: to("/") }, "Back to machines"))));
+}
+
 async function machinePage(name) {
   const reload = () => machinePage(name);
   const head = h("div.hero", h("div.skeleton.title"));
@@ -339,9 +397,14 @@ async function machinePage(name) {
   const right = h("div.stack", section("Snapshots", null, skeleton(2)));
   app.replaceChildren(head, slot, h("div.grid", left, right));
   app.removeAttribute("aria-busy");
+  // A machine still being made has stages to show, not a page yet; one whose
+  // creation failed shows why.
+  const made = await call("operation_list").then((r) => (r.operations || []).find((o) => creates(o) && o.target === name), () => null);
+  if (made && !made.done) return creating(name, made);
   const usage = Promise.all([call("machine_metrics_get", { machine: name, detail: "full" }), import(`/web/chart.js${new URL(import.meta.url).search}`)])
     .then(([r, { charts }]) => ((r.metrics || []).some((s) => s.maxmem) ? h("div.charts", charts(h, r.metrics)) : empty("No numbers in the last hour.")));
   const snaps = call("snapshot_list", { machine: name }).catch((e) => ({ error: e.message }));
+  usage.catch(() => {}); // a page that fails below never shows it
   let m, domains, ports, apps;
   try {
     const [g, d, p, a] = await Promise.all([
@@ -355,6 +418,7 @@ async function machinePage(name) {
     ports = (p.ports || []).filter((x) => x.machine === name);
     apps = (a.apps || []).filter((x) => x.machine === name);
   } catch (e) {
+    if (made && made.state !== "succeeded") return creating(name, made);
     app.replaceChildren(failed(e.message, reload));
     return;
   }

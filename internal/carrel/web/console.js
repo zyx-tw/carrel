@@ -15,12 +15,13 @@ const listed = (v) => (Array.isArray(v) ? v.map((x) => (typeof x === "object" ? 
 // (head, the first is the main one) and of a row. show lists the optional
 // arguments a form opens with; the others are under More options.
 // when says which rows an action is for. quiet closes the form when it worked,
-// for a change the page itself shows; leave closes it at once, for long work.
+// for a change the page itself shows; go opens the page of what the work
+// makes, which follows the work from there.
 const ended = (o) => ["succeeded", "failed", "cancelled"].includes(o.state);
 const groups = [
   { title: "Machines", pages: [
     { path: "/", title: "Machines",
-      head: [action("machine_create", "New machine", { show: ["image", "size"], leave: true, keys: true }), action("deployment_plan", "Preview a deployment"), action("deployment_apply", "Deploy a group"), action("catalog_get", "What this site offers")] },
+      head: [action("machine_create", "New machine", { show: ["image", "size"], keys: true, go: (args, r) => `/m/${encodeURIComponent((r.operation || r.operations?.[0])?.target || args.name)}` }), action("deployment_plan", "Preview a deployment"), action("deployment_apply", "Deploy a group"), action("catalog_get", "What this site offers")] },
     { path: "/r/images", title: "Images", list: action("image_list"), arg: "image", field: "name",
       row: (i) => [i.name, [upper(i.kind), i.size_bytes && `${(i.size_bytes / 2 ** 30).toFixed(1)} GiB`].filter(Boolean).join(", "), i.state],
       head: [action("image_import", "Import an image"), action("iso_import", "Import an ISO")],
@@ -600,19 +601,13 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       submit.textContent = reads ? "Reading…" : "Working…";
       try {
         const args = { ...read(form), ...(keys ? await keys.args() : {}), ...given };
-        // A form that leaves waits a moment: a request that fails at once
+        // A form that goes waits a moment: a request that fails at once
         // keeps the form and what was typed in it.
-        if ("wait_seconds" in properties && !reads) args.wait_seconds = a.leave ? 2 : 0;
+        if ("wait_seconds" in properties && !reads) args.wait_seconds = a.go ? 2 : 0;
         const answer = await call(a.tool, args);
-        if (a.leave && answer.operation?.done) await follow(answer);
-        if (a.leave) {
-          close();
-          after();
-          follow(answer).catch((e) => {
-            const told = h("div");
-            document.body.append(told);
-            modal(told, `${a.label}${args.name ? `: ${args.name}` : ""} failed`, h("form.inline", { method: "dialog" }, h("p.error", e.message), h("button.btn.default", { type: "submit" }, "Close"))).addEventListener("close", () => told.remove());
-          });
+        if (a.go && answer.operation?.done) await follow(answer);
+        if (a.go) {
+          location.href = to(a.go(args, answer));
           return;
         }
         const shown = facts(reads ? (answer.operations?.length === 1 ? answer.operations[0] : answer) : await follow(answer));
