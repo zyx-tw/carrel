@@ -638,6 +638,7 @@ func goldenScenario(g *goldenRun) {
 	call("admin", "group_machines_create", D{"group": "class", "spec": D{"name": "lab"}}, admin)
 	call("admin", "group_machines_power", D{"group": "class", "machine": "lab", "action": "shutdown"}, admin)
 	call("admin", "group_machines_delete", D{"group": "class", "machine": "lab", "confirm": "class 0"}, admin)
+	call("admin", "tenant_transfer", D{"tenant": "alice", "account": "bob", "dry_run": true}, admin)
 	call("admin", "client_list", D{}, admin)
 	call("admin", "client_create", D{"name": "portal", "redirect_uris": []any{"https://portal.example/cb"}}, admin)
 	call("admin", "client_delete", D{"client_id": "carrel-0000000000000000"}, admin)

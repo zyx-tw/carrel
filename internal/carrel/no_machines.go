@@ -9,7 +9,7 @@ var siteTools = map[string]bool{
 	"operation_get": true, "operation_list": true, "request_list": true,
 	"request_approve": true, "request_reject": true, "site_request": true,
 	"site_pair": true, "site_pair_cancel": true, "site_revoke": true, "site_access_update": true,
-	"tenant_list": true, "tenant_suspend": true, "tenant_resume": true, "audit_list": true, "error_get": true, "error_list": true,
+	"tenant_list": true, "tenant_suspend": true, "tenant_resume": true, "tenant_transfer": true, "audit_list": true, "error_get": true, "error_list": true,
 	"status_get": true, "incident_create": true, "incident_update": true, "incident_delete": true,
 	"install_create": true, "install_get": true, "install_list": true,
 	"org_create": true, "org_list": true, "org_claim_create": true, "org_report_approve": true,
