@@ -179,6 +179,11 @@ func (e *Execution) PublicIPAction(tool string, a, t D) D {
 		}
 		return D{"public_ips": out, "pool_free": len(e.freePublicIPs())}
 	}
+	// A machine whose site takes no public address is refused before the
+	// address is looked up, so the reason comes first (#1851).
+	if tool == "public_ip_attach" {
+		e.refuseEntry(e.Machine(t, a["machine"]), entryPublicIP)
+	}
 	var b publicIP
 	switch address := str(a["address"]); {
 	case address != "":

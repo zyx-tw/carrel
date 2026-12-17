@@ -134,14 +134,16 @@ func TestALabZoneMachineTakesPortsAndNames(t *testing.T) {
 	}
 	e := p.execution(ctx)
 	za := find(p.Store.Objects("machines", alice), func(m D) bool { return m["name"] == "za" })
-	if f := attempt(func() { e.refuseEntry(za, entryPublicIP) }); f == nil || !strings.Contains(string(encoded(f)), "uplink") {
-		t.Fatal("a public address", f)
+	// The reason comes before the tenant's missing address.
+	out := app.Call(ctx, "public_ip_attach", D{"machine": "za"}, a)
+	if f := failure(out); f["code"] != "invalid" || !strings.Contains(str(f["message"]), "uplink") {
+		t.Fatal("public_ip_attach", string(encoded(out)))
 	}
 	if len(p.Store.Objects("vips")) != 0 || len(p.Store.Objects("peers")) != 0 {
 		t.Fatal("a refused entry was saved")
 	}
 	// A lab zone's machine opens its ports itself, as a lab machine does.
-	out := app.Call(ctx, "port_request", D{"machine": "za", "port": 22, "proto": "tcp", "reason": "ssh access"}, a)
+	out = app.Call(ctx, "port_request", D{"machine": "za", "port": 22, "proto": "tcp", "reason": "ssh access"}, a)
 	if f := failure(out); f["code"] != "invalid" || !strings.Contains(str(f["message"]), "port_create") {
 		t.Fatal("port_request", string(encoded(out)))
 	}
