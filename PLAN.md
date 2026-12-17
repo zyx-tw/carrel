@@ -2077,7 +2077,7 @@ The shapes in use or planned are combinations:
 | GPU zone, such as a cluster in another building | the lab | access | star | member | CPU and GPUs |
 
 A GPU zone needs no new branch: its GPUs are a capability, and allocating them (passthrough or
-vGPU, not decided) is a node op and a quota dimension added later (section 11.2).
+vGPU, not decided) is a node op and a quota dimension added later (section 11.2, design in 8.4.2).
 
 A private site joins through a WireGuard gateway to a lab site, and the lab site treats its traffic
 as external. Its public entry either goes through the lab site's address, which needs an admin's
@@ -2395,6 +2395,73 @@ packet is filtered or routed differently. `sysctl -w net.ipv4.tcp_early_demux=1`
 
 **Left out.** An address on a router in front of the node (record only, as before), a site of more
 than 1 node, wildcard names, IPv6 and lab zones.
+
+#### 8.4.2 Attaching GPUs (design, not built; issue #1648)
+
+Today a GPU is a placement filter only: `machine_create` takes `gpu: {model, count}`, keeps the
+sites that offer it (`catalog_get` `sites[].capabilities`) and refuses the call, because nothing
+attaches a GPU yet. This section is what attaching needs. Nothing below is built until the
+measurements at the end are done on the GPU zone's hosts (工三, zone `ec3-a`): the hardware decides
+between the modes, and building blind would pick for it.
+
+**Modes.** A site's GPU entry has `mode`, one of these. A zone may offer more than one model, each
+with its own mode.
+
+| Mode | What a machine gets | Needs | Kinds |
+|---|---|---|---|
+| `passthrough` | whole GPUs, through VFIO | IOMMU on, each GPU alone in its IOMMU group, the host not using it | VM only |
+| `vgpu` | a slice (NVIDIA vGPU mdev, or MIG on A100 and H100) | a data center GPU, the vendor's host driver and, for vGPU, a license server | VM only |
+
+A container sharing the host's driver is left out: a CT shares the host kernel, so a tenant's
+container would reach a device the host driver runs, and the lab's trust model gives a tenant root
+in its machine only.
+
+**Inventory.** The node agent reports each GPU it sees: PCI address, vendor and device ids, model
+name, memory, IOMMU group and its other members, the driver bound now, and for `vgpu` the mdev
+types and how many each still has. An admin then sets the site's `capabilities.gpus` (models,
+counts, modes) with a new admin tool, written in the same transaction as the attributes column,
+as pairing writes them. The control plane never takes a capability from a report alone: a trusted
+zone's report says what is there, the admin says what is offered.
+
+**Allocation.** A table of GPU slots per node: `(site, node, slot)` with its PCI address or mdev
+type, and the machine that holds it. Placement already keeps the sites that offer the request.
+Attaching adds a node filter: the node with the GPUs free, then the most memory left, as today.
+The slot is held while the machine exists, stopped included, as CPU and memory are (stopped
+machines keep their reservations): a stopped machine that starts must find its GPU. Proxmox's cluster resource mappings
+(`/cluster/mapping/pci`) name each GPU, and the VM gets `hostpci0: mapping=<name>,pcie=1` on a
+`q35` machine, so the VM config never holds a raw PCI address.
+
+**Quota.** A new per-site dimension `gpus`, counted in whole GPUs (a vGPU slice counts as its
+fraction, rounded up per machine). The default limit is 0: an admin grants GPUs to a tenant with
+`quota_update`, so a GPU zone opened to a tenant does not hand out GPUs by itself.
+
+**What a GPU machine cannot do.** Proxmox cannot live-migrate a VM with a passed-through device,
+so `machine_migrate` moves it only stopped, and only to a node with the same model free.
+`machine_pause` keeps the GPU held. Disk snapshots, freeze and backups work, since they copy
+disks only. A refused tool says why, as for other site features (8.5).
+
+**Measure on 工三 before building** (each result goes in the issue that builds the mode):
+
+1. The GPU models and count per host: `lspci -nnk -d 10de:`, and `nvidia-smi -L` if a driver is in.
+2. IOMMU: VT-d or AMD-Vi on in firmware, `dmesg | grep -i -e DMAR -e IOMMU`, and the IOMMU group
+   of each GPU (`/sys/kernel/iommu_groups`). A GPU that shares its group with anything but its own
+   audio function cannot be passed alone.
+3. Firmware: above 4G decoding and resizable BAR settings, and whether a VM boots with the GPU
+   with the default BAR size.
+4. Reset: start and stop a VM holding the GPU 5 times without a host reboot. A GPU without a
+   working reset (FLR) hangs after the first stop; that decides whether passthrough is usable.
+5. Guest: in a Debian 13 VM with the GPU, the vendor driver installs, `nvidia-smi` lists it and a
+   CUDA sample runs; time from `qm start` to `nvidia-smi`.
+6. vGPU only if the models support it: which mdev types the host driver offers, whether the lab
+   has or wants a license server, and MIG profiles on A100 or H100.
+7. The zone itself: Proxmox VE version, storage (ZFS or LVM thin), and UDP 31300 from the hosts
+   to B09's public address, as in "Add a zone".
+8. Power and cooling with every GPU at full load for 30 minutes (`nvidia-smi dmon`).
+
+**Acceptance, once a mode is built.** On the GPU zone, as a test project tenant with a `gpus`
+grant of 1: `machine_create` with `gpu` places on the zone, `nvidia-smi` in the guest shows the
+GPU, a second tenant's request for the same GPU is refused with capacity, `machine_delete` frees
+the slot and the next request takes it, and B09 is unchanged.
 
 ### 8.5 Core and optional features
 
