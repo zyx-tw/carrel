@@ -284,7 +284,10 @@ class Net:
         # from inside the VRF is DNATed and forwarded to wg-sites in one pass.
         self.sh("gw", "ip link add wg-sites type wireguard")
         subprocess.run(
-            [*ROOT, "ip", "netns", "exec", self.ns("gw"), NFT, "-f", "-"], input=rules + ports, text=True, check=True
+            [*ROOT, "ip", "netns", "exec", self.ns("gw"), NFT, "-f", "-"],
+            input=rules + ports,
+            text=True,
+            check=True,
         )
         self.sh(
             "gw",
@@ -349,7 +352,14 @@ def net():
     state = {
         "site_peers": [{"site": 11, "public_key": "A" * 43 + "=", "prefix": f"10.11.{TENANT_A}.0/24"}],
         "ports": [
-            {"tenant_n": TENANT_A, "public_port": GRANTED, "ip": SITE_A_ENTRY, "port": 81, "proto": "tcp", "site_entry": True}
+            {
+                "tenant_n": TENANT_A,
+                "public_port": GRANTED,
+                "ip": SITE_A_ENTRY,
+                "port": 81,
+                "proto": "tcp",
+                "site_entry": True,
+            }
         ],
     }
     n = Net()
