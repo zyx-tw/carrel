@@ -3,9 +3,13 @@ package carrel
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"net/http"
 	"os"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -38,11 +42,27 @@ func TestWebPreview(t *testing.T) {
 	if name := os.Getenv("CARREL_PREVIEW_THEME"); name != "" {
 		p.Config.Theme, _ = json.Marshal(name)
 	}
-	p.sshProbe = func(context.Context, D) bool { return true }
+	// CARREL_PREVIEW_SLOW_CREATE makes each machine made in the browser take
+	// 8 seconds to copy its disk and 8 more until its SSH answers, to look at
+	// its stages; one whose name has "fail" in it fails.
+	var slowCreate atomic.Bool
+	var booting sync.Map // name: when its SSH answers
+	p.sshProbe = func(_ context.Context, m D) bool {
+		until, ok := booting.Load(str(m["name"]))
+		return !ok || time.Now().After(until.(time.Time))
+	}
 	// CARREL_PREVIEW_SLOW makes inventories slow, to look at the skeletons.
 	slow := os.Getenv("CARREL_PREVIEW_SLOW") != ""
 	b.call = func(r D, target string) (any, error) {
 		switch r["op"] {
+		case "create":
+			if name := str(obj(r["machine"])["name"]); slowCreate.Load() {
+				time.Sleep(8 * time.Second)
+				if strings.Contains(name, "fail") {
+					return nil, errors.New("preview: the node could not copy the disk")
+				}
+				booting.Store(name, time.Now().Add(8*time.Second))
+			}
 		case "inventory":
 			if slow {
 				time.Sleep(3 * time.Second)
@@ -84,6 +104,7 @@ func TestWebPreview(t *testing.T) {
 			t.Logf("%s: %v", c.tool, r)
 		}
 	}
+	slowCreate.Store(os.Getenv("CARREL_PREVIEW_SLOW_CREATE") != "")
 	servePreview(t, p, app, addr)
 }
 
