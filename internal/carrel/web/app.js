@@ -394,9 +394,10 @@ async function machinePage(name) {
   const right = h("div.stack", section("Snapshots", null, skeleton(2)));
   app.replaceChildren(head, slot, h("div.grid", left, right));
   app.removeAttribute("aria-busy");
-  // A machine still being made has stages to show, not a page yet.
-  const making = await call("operation_list", { state: "unfinished" }).then((r) => (r.operations || []).find((o) => !o.done && creates(o) && o.target === name), () => null);
-  if (making) return creating(name, making);
+  // A machine still being made has stages to show, not a page yet; one whose
+  // creation failed shows why.
+  const made = await call("operation_list").then((r) => (r.operations || []).find((o) => creates(o) && o.target === name), () => null);
+  if (made && !made.done) return creating(name, made);
   const usage = Promise.all([call("machine_metrics_get", { machine: name, detail: "full" }), import(`/web/chart.js${new URL(import.meta.url).search}`)])
     .then(([r, { charts }]) => ((r.metrics || []).some((s) => s.maxmem) ? h("div.charts", charts(h, r.metrics)) : empty("No numbers in the last hour.")));
   const snaps = call("snapshot_list", { machine: name }).catch((e) => ({ error: e.message }));
@@ -413,6 +414,7 @@ async function machinePage(name) {
     ports = (p.ports || []).filter((x) => x.machine === name);
     apps = (a.apps || []).filter((x) => x.machine === name);
   } catch (e) {
+    if (made && made.state !== "succeeded") return creating(name, made);
     app.replaceChildren(failed(e.message, reload));
     return;
   }

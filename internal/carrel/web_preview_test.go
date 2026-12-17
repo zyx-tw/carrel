@@ -104,7 +104,10 @@ func TestWebPreview(t *testing.T) {
 			t.Logf("%s: %v", c.tool, r)
 		}
 	}
-	slowCreate.Store(os.Getenv("CARREL_PREVIEW_SLOW_CREATE") != "")
+	if os.Getenv("CARREL_PREVIEW_SLOW_CREATE") != "" {
+		app.Call(ctx, "ssh_key_create", D{"key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPreviewKeyPreviewKeyPreviewKeyAAAAAAAAAAAAA preview"}, alice)
+		slowCreate.Store(true)
+	}
 	servePreview(t, p, app, addr)
 }
 
