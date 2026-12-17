@@ -34,7 +34,8 @@ invites each person, and nobody can sign up without an invitation.
 
 2. Send `invite_url` from the answer to that person. The link works once, for 48 hours.
 
-3. They open the link and set a passkey or a password. The account is then active.
+3. They open the link, which shows their username, and set a password. The page signs them in and
+   the account is then active.
 
 ## Verify
 

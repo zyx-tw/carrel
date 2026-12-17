@@ -124,12 +124,33 @@ if (password) {
 
 const invitePassword = document.querySelector("[data-step=invite-password]");
 if (invitePassword) {
+  const token = decodeURIComponent(location.hash.slice(1));
+  const name = invitePassword.username;
+  // The page names the account, so the person knows their username.
+  post("/accounts/invite", { token, who: true }).then(
+    (who) => {
+      name.value = who.username;
+      name.placeholder = "";
+    },
+    (e) => {
+      name.placeholder = "";
+      show(e.message);
+    },
+  );
   invitePassword.addEventListener("submit", (e) => {
     e.preventDefault();
     step(invitePassword.querySelector("button"), async () => {
-      const done = await post("/accounts/invite", { token: decodeURIComponent(location.hash.slice(1)), password: invitePassword.password.value });
+      const password = invitePassword.password.value;
+      const done = await post("/accounts/invite", { token, password });
       history.replaceState(null, "", location.pathname);
-      invited(done);
+      // Sign in with the new password through the usual sign-in.
+      try {
+        const start = await fetch(done.next);
+        const signedIn = await post("/accounts/signin", { query: new URL(start.url).search.slice(1), username: done.username, password });
+        location.assign(signedIn.redirect);
+      } catch {
+        invited(done);
+      }
     });
   });
 }
