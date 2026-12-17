@@ -648,7 +648,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       return list.replaceChildren(...(read.length ? read : [empty(nothing(p))]));
     }
     const rows = things(p, result, p.args ? {} : given, reload);
-    list.replaceChildren(rows.length ? h("div.rows", rows) : empty(nothing(p)));
+    list.replaceChildren(rows.length ? filterable(h("div.rows", rows)) : empty(nothing(p)));
   }
   const nothing = (p) => p.none || `No ${p.title.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())} yet.`;
 
@@ -660,10 +660,68 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       const mine = offered(tools.all, p.actions).filter((a) => !a.when || a.when(x));
       const named = !p.arg || p.arg.endsWith("_id") || p.field === "id" ? title : String(x[p.field]);
       const args = p.arg ? { ...given, [p.arg]: x[p.field] } : given;
-      return h("div.row", h(dot(state)), h("div.grow", h("div.name", title), details && h("div.sub", details)), state && h("span.sub", capital(state)),
+      return h("div.row", sortable(title, details, state), h(dot(state)), h("div.grow", h("div.name", title), details && h("div.sub", details)), state && h("span.sub", capital(state)),
         mine.length ? rowMenu(title, entries(mine, args, named, after, x)) : null);
     });
   }
+
+  // ---- Filter and sort (#1866) ----
+  //
+  // sortable is what a row is filtered and sorted by, as its data: the words
+  // the page shows of it, not its menu. labels are a machine's, one a line.
+  const sortable = (name, details = "", state = "", labels = []) => ({ "data-name": String(name ?? ""), "data-state": state || "", "data-labels": labels.join("\n"),
+    "data-text": [name, details, state, ...labels].filter(Boolean).join(" ").toLowerCase() });
+  const order = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+  // filterable puts a filter box over a list longer than a glance, and heads
+  // that sort it by name or state; the list starts in the order of its tool,
+  // newest first where that is what it is. What is chosen stays in the
+  // address, so the page drawn again after an action keeps it. sort: false
+  // keeps the order of a table that has its own.
+  function filterable(parent, { sort = true, content = parent } = {}) {
+    const items = [...parent.children];
+    const asked = new URLSearchParams(location.search);
+    if (items.length <= 5 && !asked.get("q") && !asked.get("label")) return content;
+    const keep = (k, v) => { const u = new URL(location.href); if (v) u.searchParams.set(k, v); else u.searchParams.delete(k); history.replaceState(null, "", u); };
+    const box = h("input", { type: "search", name: "q", placeholder: "Filter", "aria-label": "Filter", "aria-keyshortcuts": "/", autocomplete: "off", autocapitalize: "none", spellcheck: "false",
+      oninput: () => { keep("q", box.value.trim()); draw(); },
+      onkeydown: (e) => { if (e.key !== "Escape") return; e.preventDefault(); if (box.value) { box.value = ""; keep("q", ""); draw(); } else box.blur(); } });
+    box.value = asked.get("q") || "";
+    const tags = [...new Set(items.flatMap((x) => (x.dataset.labels || "").split("\n").filter(Boolean)))].sort(order);
+    const pick = tags.length ? h("select", { "aria-label": "Label", onchange: () => { keep("label", pick.value); draw(); } }, h("option", { value: "" }, "Every label"), tags.map((t) => h("option", { value: t }, t))) : null;
+    if (pick) pick.value = tags.includes(asked.get("label")) ? asked.get("label") : "";
+    let by = /^-?(name|state)$/.test(asked.get("sort")) ? asked.get("sort") : "";
+    const heads = !sort ? [] : [["name", "Name"], items.some((x) => x.dataset.state) && ["state", "State"]].filter(Boolean).map(([key, text]) =>
+      h("button.sort", { type: "button", "data-key": key, "data-text": text, onclick: () => { by = by === key ? `-${key}` : by === `-${key}` ? "" : key; keep("sort", by); draw(); } }, text));
+    const none = h("div.empty", { hidden: true }, "Nothing matches.");
+    function draw() {
+      const words = box.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      let shown = 0;
+      for (const x of items) {
+        const ok = words.every((w) => x.dataset.text.includes(w)) && (!pick?.value || x.dataset.labels.split("\n").includes(pick.value));
+        x.hidden = !ok;
+        shown += ok;
+      }
+      none.hidden = !!shown;
+      const [key, way] = by.startsWith("-") ? [by.slice(1), -1] : [by, 1];
+      parent.replaceChildren(...(key ? [...items].sort((a, b) => way * (order(a.dataset[key], b.dataset[key]) || order(a.dataset.name, b.dataset.name))) : items));
+      for (const b of heads) {
+        const on = b.dataset.key === key;
+        b.textContent = `${b.dataset.text}${on ? (way > 0 ? " ↑" : " ↓") : ""}`;
+        b.setAttribute("aria-label", `Sort by ${b.dataset.text.toLowerCase()}${on ? (way > 0 ? ", ascending" : ", descending") : ""}`);
+      }
+    }
+    draw();
+    return h("div.filtered", h("div.filter-bar", h("span.field.grow", box), pick && h("span.field.label-pick", pick)), heads.length ? h("div.list-head", heads) : null, content, none);
+  }
+  // "/" goes to the filter of the page, as on the docs.
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("input, textarea, select, [contenteditable]") || document.querySelector("dialog[open]")) return;
+    const box = document.querySelector(".filter-bar input");
+    if (!box) return;
+    e.preventDefault();
+    box.focus();
+    box.select();
+  });
 
   // bars is a table of what each tenant uses of its limits, the fullest first.
   function bars(p, result) {
@@ -673,10 +731,11 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       return { slug: t.slug, cells, full: Math.max(...cells.map((c) => (c.limit ? c.used / c.limit : 0))) };
     }).sort((a, b) => b.full - a.full || a.slug.localeCompare(b.slug));
     const n = (x) => String(+x.toFixed(1));
-    return h("div.table.usage", h("table", h("thead", h("tr", h("th", "Tenant"), p.bars.map(([name], i) => h(i > 1 ? "th.hide-phone" : "th", name)))), h("tbody", rows.map((r) => h("tr", h("td", r.slug), r.cells.map((c, i) => {
+    const body = h("tbody", rows.map((r) => h("tr", sortable(r.slug), h("td", r.slug), r.cells.map((c, i) => {
       const part = c.limit ? c.used / c.limit : 0;
       return h(i > 1 ? "td.num.hide-phone" : "td.num", `${n(c.used)} of ${n(c.limit)}${c.unit}`, h(part > 0.9 ? "div.bar.high" : part > 0.75 ? "div.bar.mid" : "div.bar", h("i", { style: { width: `${Math.min(100, part * 100)}%` } })));
-    }))))));
+    }))));
+    return filterable(body, { sort: false, content: h("div.table.usage", h("table", h("thead", h("tr", h("th", "Tenant"), p.bars.map(([name], i) => h(i > 1 ? "th.hide-phone" : "th", name)))), body)) });
   }
 
   // brief is a page's first rows as a section of another page, with a link to
@@ -703,5 +762,5 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     return rows.length ? section("Settings", null, h("div.rows", rows)) : null;
   }
 
-  return { sidebar, resource, page, machineSettings, headActions, brief };
+  return { sidebar, resource, page, machineSettings, headActions, brief, filterable, sortable };
 }
