@@ -336,6 +336,8 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 			}
 			return D{"machine": e.PublicMachine(m, e.ports(n)), "quota_after": e.Quota(t, "")}
 		}
+		// GPUs are a placement filter only, for now (#1648).
+		e.refuseGPU(t, a)
 		m := e.MachineSpec(t, a, dry)
 		var at site
 		var others []string
