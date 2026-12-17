@@ -2401,8 +2401,9 @@ than 1 node, wildcard names, IPv6 and lab zones.
 Today a GPU is a placement filter only: `machine_create` takes `gpu: {model, count}`, keeps the
 sites that offer it (`catalog_get` `sites[].capabilities`) and refuses the call, because nothing
 attaches a GPU yet. This section is what attaching needs. Nothing below is built until the
-measurements at the end are done on the GPU zone's hosts (工三, zone `ec3-a`): the hardware decides
-between the modes, and building blind would pick for it.
+measurements at the end are done on the GPU zone's hosts (a cluster in another building, zone
+`ec3-a`): the hardware decides between the modes, and building blind would pick for it. The
+choices marked proposal are for the owner to decide.
 
 **Modes.** A site's GPU entry has `mode`, one of these. A zone may offer more than one model, each
 with its own mode.
@@ -2412,7 +2413,7 @@ with its own mode.
 | `passthrough` | whole GPUs, through VFIO | IOMMU on, each GPU alone in its IOMMU group, the host not using it | VM only |
 | `vgpu` | a slice (NVIDIA vGPU mdev, or MIG on A100 and H100) | a data center GPU, the vendor's host driver and, for vGPU, a license server | VM only |
 
-A container sharing the host's driver is left out: a CT shares the host kernel, so a tenant's
+Proposal: a container sharing the host's driver is left out: a CT shares the host kernel, so a tenant's
 container would reach a device the host driver runs, and the lab's trust model gives a tenant root
 in its machine only.
 
@@ -2431,7 +2432,7 @@ machines keep their reservations): a stopped machine that starts must find its G
 GPU, and the VM gets `hostpci0: mapping=<name>,pcie=1` on a `q35` machine (PCIe passthrough needs
 q35), so the VM config never holds a raw PCI address. A `vgpu` slot adds `mdev=<type>`.
 
-**Quota.** A new per-site dimension `gpus`, counted in whole GPUs (a vGPU slice counts as its
+**Quota.** Proposal: a new per-site dimension `gpus`, counted in whole GPUs (a vGPU slice counts as its
 fraction, rounded up per machine). The default limit is 0: an admin grants GPUs to a tenant with
 `quota_update`, so a GPU zone opened to a tenant does not hand out GPUs by itself.
 
@@ -2440,7 +2441,7 @@ machine only stopped, and only to a node with the same model free: a passed-thro
 on one host. `machine_pause` keeps the GPU held. Disk snapshots, freeze and backups work, since
 they copy disks only. A refused tool says why, as for other site features (8.5).
 
-**Measure on 工三 before building** (each result goes in the issue that builds the mode):
+**Measure on the GPU zone's hosts before building** (each result goes in the issue that builds the mode):
 
 1. The GPU models and count per host: `lspci -nnk -d 10de:`, and `nvidia-smi -L` if a driver is in.
 2. IOMMU: VT-d or AMD-Vi on in firmware, `dmesg | grep -i -e DMAR -e IOMMU`, and the IOMMU group
