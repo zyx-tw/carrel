@@ -355,10 +355,12 @@ async function creating(name, op) {
   app.append(h("div.grid", h("div.stack", section("Progress", null, list, problem))));
   app.removeAttribute("aria-busy");
   // seen is when this page saw each stage begin; a reload knows only the start.
+  // reached is the furthest stage seen: a failed operation no longer says it.
   const seen = { 0: op.created_at };
   let current = op;
+  let reached = stageOf(op);
   const draw = () => {
-    const at = stageOf(current);
+    const at = reached;
     const bad = current.done && current.state !== "succeeded";
     const now = Date.now() / 1000;
     total.textContent = clock(Math.max(0, now - current.created_at));
@@ -374,7 +376,8 @@ async function creating(name, op) {
     const r = await call("operation_get", { operation_id: current.id, wait_seconds: 2 }).catch(() => null);
     if (!r) await new Promise((ok) => setTimeout(ok, 5000));
     const next = r?.operations?.[0] || current;
-    for (let i = stageOf(current) + 1; i <= stageOf(next); i++) seen[i] = Date.now() / 1000;
+    for (let i = reached + 1; i <= stageOf(next); i++) seen[i] = Date.now() / 1000;
+    reached = Math.max(reached, stageOf(next));
     current = next;
     draw();
   }
