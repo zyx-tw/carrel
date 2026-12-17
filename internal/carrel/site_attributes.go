@@ -3,6 +3,7 @@ package carrel
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -207,4 +208,78 @@ func (c siteCapabilities) check() error {
 		}
 	}
 	return nil
+}
+
+// gpuNeed is the GPUs a machine request asks for (#1648).
+type gpuNeed struct {
+	Model string
+	Count int
+}
+
+// gpuNeedOf reads a request's gpu argument, and whether it has one. The
+// schema bounds it; count defaults to 1.
+func gpuNeedOf(a D) (gpuNeed, bool) {
+	g := obj(a["gpu"])
+	if len(g) == 0 {
+		return gpuNeed{}, false
+	}
+	return gpuNeed{Model: str(g["model"]), Count: max(1, integer(g["count"]))}, true
+}
+
+// offers is whether the site offers need: that model, that many.
+func (s site) offers(need gpuNeed) bool {
+	for _, g := range s.Capabilities.GPUs {
+		if g.Model == need.Model && g.Count >= need.Count {
+			return true
+		}
+	}
+	return false
+}
+
+// public is what catalog_get shows of the capabilities: empty lists, not
+// missing ones, for a site that offers nothing.
+func (c siteCapabilities) public() D {
+	gpus, dpus := []D{}, []D{}
+	for _, g := range c.GPUs {
+		gpus = append(gpus, D{"model": g.Model, "count": g.Count, "mode": or(g.Mode, "undecided")})
+	}
+	for _, d := range c.DPUs {
+		dpus = append(dpus, D{"model": d.Model, "count": d.Count})
+	}
+	return D{"gpus": gpus, "dpus": dpus}
+}
+
+// refuseGPU fails a machine request that asks for GPUs (#1648). Placement
+// keeps the sites the tenant can use, or the one it names, that offer the
+// model and count; with none, the refusal names each site and what it
+// offers. Carrel attaches no GPU yet (passthrough or vGPU is not decided),
+// so a site that offers it is refused too: a machine made there would have
+// no GPU. Neither refusal is a shortage a retry fixes.
+func (e *Execution) refuseGPU(t, a D) {
+	need, ok := gpuNeedOf(a)
+	if !ok {
+		return
+	}
+	offered, offering, name := []D{}, []string{}, str(a["site"])
+	usable := e.usableSites(t)
+	if name != "" && !slices.ContainsFunc(usable, func(s site) bool { return s.Name == name }) {
+		// A site the tenant cannot use: siteFor refuses it with the list.
+		return
+	}
+	for _, s := range usable {
+		if name != "" && s.Name != name {
+			continue
+		}
+		offered = append(offered, D{"site": s.Name, "gpus": s.Capabilities.public()["gpus"]})
+		if s.offers(need) {
+			offering = append(offering, s.Name)
+		}
+	}
+	want := fmt.Sprintf("%d %s", need.Count, need.Model)
+	if len(offering) == 0 {
+		fail("capacity_exhausted", "No site this tenant can use offers "+want+" GPU", D{"gpu": D{"model": need.Model, "count": need.Count},
+			"sites": offered, "recovery": "revise_request"})
+	}
+	fail("unsupported", "Carrel does not attach GPUs to machines yet; "+strings.Join(offering, ", ")+" offers "+want, D{"gpu": D{"model": need.Model, "count": need.Count},
+		"sites": offering, "recovery": "revise_request"})
 }

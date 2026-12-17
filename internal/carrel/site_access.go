@@ -216,6 +216,8 @@ func (e *Execution) catalogSites(t D) []D {
 			access["kind"] = "site"
 		}
 		s["access"] = access
+		// What a machine request can ask of the site (#1648).
+		s["capabilities"] = sites[i].Capabilities.public()
 	}
 	return list
 }
