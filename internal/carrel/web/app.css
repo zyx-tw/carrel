@@ -415,6 +415,8 @@ label.named { display: flex; flex-direction: column; gap: .375rem; }
 label.named > span:first-child, .options summary { font-weight: 500; }
 .options summary { min-height: 2.5rem; display: flex; align-items: center; color: var(--muted-foreground); }
 .stacked { display: flex; flex-direction: column; gap: .75rem; }
+.options h3.group { margin-top: .75rem; padding-top: 1.25rem; border-top: 1px solid var(--border); font-weight: 500; }
+.options h3.group:first-child { margin-top: 0; }
 dialog.modal { max-height: calc(100dvh - 2rem); overflow-y: auto; }
 .fact-long { display: flex; flex-direction: column; gap: .5rem; padding-block: .75rem; border-bottom: 1px solid var(--border); }
 .fact-long .line { display: flex; align-items: center; justify-content: space-between; }
