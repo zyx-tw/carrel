@@ -2427,18 +2427,18 @@ zone's report says what is there, the admin says what is offered.
 type, and the machine that holds it. Placement already keeps the sites that offer the request.
 Attaching adds a node filter: the node with the GPUs free, then the most memory left, as today.
 The slot is held while the machine exists, stopped included, as CPU and memory are (stopped
-machines keep their reservations): a stopped machine that starts must find its GPU. Proxmox's cluster resource mappings
-(`/cluster/mapping/pci`) name each GPU, and the VM gets `hostpci0: mapping=<name>,pcie=1` on a
-`q35` machine, so the VM config never holds a raw PCI address.
+machines keep their reservations): a stopped machine that starts must find its GPU. Proxmox's cluster resource mappings name each
+GPU, and the VM gets `hostpci0: mapping=<name>,pcie=1` on a `q35` machine (PCIe passthrough needs
+q35), so the VM config never holds a raw PCI address. A `vgpu` slot adds `mdev=<type>`.
 
 **Quota.** A new per-site dimension `gpus`, counted in whole GPUs (a vGPU slice counts as its
 fraction, rounded up per machine). The default limit is 0: an admin grants GPUs to a tenant with
 `quota_update`, so a GPU zone opened to a tenant does not hand out GPUs by itself.
 
-**What a GPU machine cannot do.** Proxmox cannot live-migrate a VM with a passed-through device,
-so `machine_migrate` moves it only stopped, and only to a node with the same model free.
-`machine_pause` keeps the GPU held. Disk snapshots, freeze and backups work, since they copy
-disks only. A refused tool says why, as for other site features (8.5).
+**What a GPU machine cannot do.** Until measured (item 9 below), `machine_migrate` moves a GPU
+machine only stopped, and only to a node with the same model free: a passed-through device is
+on one host. `machine_pause` keeps the GPU held. Disk snapshots, freeze and backups work, since
+they copy disks only. A refused tool says why, as for other site features (8.5).
 
 **Measure on 工三 before building** (each result goes in the issue that builds the mode):
 
@@ -2457,6 +2457,8 @@ disks only. A refused tool says why, as for other site features (8.5).
 7. The zone itself: Proxmox VE version, storage (ZFS or LVM thin), and UDP 31300 from the hosts
    to B09's public address, as in "Add a zone".
 8. Power and cooling with every GPU at full load for 30 minutes (`nvidia-smi dmon`).
+9. Moving: whether Proxmox live-migrates a running VM holding a mapped GPU to a node with the same
+   model free (`qm migrate --online`), and how long an offline move takes.
 
 **Acceptance, once a mode is built.** On the GPU zone, as a test project tenant with a `gpus`
 grant of 1: `machine_create` with `gpu` places on the zone, `nvidia-smi` in the guest shows the
