@@ -249,6 +249,21 @@ func TestGroupMachinesAdminKeysAreExplicit(t *testing.T) {
 	if len(entry) != 1 || !strings.Contains(str(entry[0]["args"]), `"admin_ssh_keys":1`) {
 		t.Fatalf("audit: %v", entry)
 	}
+	// The entry carries the whole spec the admin chose, and no keys.
+	spec := g.p.Store.Rows("SELECT json_extract(args,'$.spec.size') AS size, json_type(args,'$.spec.ssh_keys') AS keys FROM audit WHERE tool=? AND json_extract(args,'$.for') IS NOT NULL", groupMachinesTool)[0]
+	if spec["size"] != labSpec["size"] || spec["keys"] != nil {
+		t.Fatalf("audit spec: %v", entry[0]["args"])
+	}
+}
+
+// The spec check itself refuses what runs in the guest, past the schema.
+func TestGroupMachineSpecRefusesGuestCode(t *testing.T) {
+	for _, k := range []string{"packages", "runcmd", "health_checks"} {
+		problem := attempt(func() { groupMachineSpec(D{"spec": D{"name": "lab", k: []any{}}}) })
+		if problem == nil || obj(failureResult(problem)["error"])["code"] != "invalid" {
+			t.Fatalf("%s: %v", k, problem)
+		}
+	}
 }
 
 // Every refusal of the whole call: nothing is queued.
@@ -276,6 +291,10 @@ func TestGroupMachinesRefusals(t *testing.T) {
 		{"tenant in spec", D{"group": "class", "spec": D{"name": "lab", "tenant": "p00"}}, g.admin, "invalid"},
 		{"tenant", D{"group": "class", "tenant": "p00", "spec": labSpec}, g.admin, "invalid"},
 		{"bad admin key", D{"group": "class", "spec": labSpec, "admin_ssh_keys": []any{"not a key"}}, g.admin, "invalid"},
+		// Nothing runs inside a member's machine on the admin's behalf.
+		{"runcmd", D{"group": "class", "spec": D{"name": "lab", "runcmd": []any{[]any{"touch", "/x"}}}}, g.admin, "invalid"},
+		{"packages", D{"group": "class", "spec": D{"name": "lab", "packages": []any{"jq"}}}, g.admin, "invalid"},
+		{"health checks", D{"group": "class", "spec": D{"name": "lab", "health_checks": []any{D{"type": "tcp", "port": 22}}}}, g.admin, "invalid"},
 		{"batch", D{"group": "class", "spec": labSpec, "batch": 11}, g.admin, "invalid"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

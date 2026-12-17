@@ -7552,7 +7552,7 @@
     },
     {
       "name": "group_machines_create",
-      "description": "Admin: create the same machine in the personal tenant of every member of a group, or of each account listed, so each person of a class or an outside organization finds a machine of their own; one account is the single case. The machine is the member's: it counts against their quota, they use, change and delete it like any machine of theirs, and machine_get shows created_by. It takes the SSH keys the member saved in their tenant; the admin's keys go on only when passed as admin_ssh_keys, which the audit records. A member with no saved key, no tenant yet, a machine of that name, or a quota or capacity refusal is refused with a code and gets nothing; the others go ahead. dry_run lists every person's action (create, exists or refused) with the quota each machine takes. The real call returns an admin job at once: it submits one machine_create per person in their tenant, batch at a time, and its progress lists each person; follow it with operation_get. operation_cancel stops it submitting more. A rerun skips each person whose machine of that name this tool made, so it creates only what is missing. Only on a site with no issuer, which signs people in with Carrel accounts.",
+      "description": "Admin: create the same machine in the personal tenant of every member of a group, or of each account listed, so each person of a class or an outside organization finds a machine of their own; one account is the single case. The machine is the member's: it counts against their quota, they use, change and delete it like any machine of theirs, and machine_get shows created_by. It takes the SSH keys the member saved in their tenant; the admin's keys go on only when passed as admin_ssh_keys, which the audit records with the whole spec. The spec takes no packages, runcmd or health_checks: nothing runs inside the member's machine on the admin's behalf. A member with no saved key, no tenant yet, a machine of that name, or a quota or capacity refusal is refused with a code and gets nothing; the others go ahead. dry_run lists every person's action (create, exists or refused) with the quota each machine takes. The real call returns an admin job at once: it submits one machine_create per person in their tenant, batch at a time, and its progress lists each person; follow it with operation_get. operation_cancel stops it submitting more. A rerun skips each person whose machine of that name this tool made, so it creates only what is missing. Only on a site with no issuer, which signs people in with Carrel accounts.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7651,101 +7651,6 @@
                 "maximum": 65536,
                 "description": "Swap in MiB, within the virtual disk. Default 1024 for VMs, 0 for CTs; set 0 to disable."
               },
-              "packages": {
-                "type": "array",
-                "maxItems": 100,
-                "items": {
-                  "type": "string",
-                  "pattern": "^[a-z0-9][a-z0-9+.-]{0,99}$"
-                }
-              },
-              "runcmd": {
-                "type": "array",
-                "maxItems": 100,
-                "items": {
-                  "type": "array",
-                  "minItems": 1,
-                  "maxItems": 100,
-                  "items": {
-                    "type": "string",
-                    "maxLength": 65536
-                  }
-                },
-                "description": "VM bootstrap commands as argument arrays. Each argument is limited to 65536 UTF-8 bytes; the complete MCP HTTP request is limited to 256 KiB. Use scp/rsync over SSH after creation for larger project files."
-              },
-              "health_checks": {
-                "type": "array",
-                "maxItems": 20,
-                "description": "Optional checks after cloud-init. Examples: {\"type\":\"http\",\"port\":80,\"path\":\"/\",\"status\":200}, {\"type\":\"tcp\",\"port\":5432}, {\"type\":\"service\",\"service\":\"nginx\"}. HTTP/TCP always target 127.0.0.1; specify port, not a URL. No checks means application readiness is not verified.",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "enum": [
-                        "service",
-                        "http",
-                        "tcp"
-                      ]
-                    },
-                    "service": {
-                      "type": "string",
-                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.@-]{0,99}$"
-                    },
-                    "port": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 65535
-                    },
-                    "path": {
-                      "type": "string",
-                      "pattern": "^/[^\\r\\n]*$",
-                      "maxLength": 512
-                    },
-                    "status": {
-                      "type": "integer",
-                      "minimum": 100,
-                      "maximum": 599
-                    }
-                  },
-                  "required": [
-                    "type"
-                  ],
-                  "additionalProperties": false,
-                  "allOf": [
-                    {
-                      "if": {
-                        "properties": {
-                          "type": {
-                            "const": "service"
-                          }
-                        }
-                      },
-                      "then": {
-                        "required": [
-                          "service"
-                        ]
-                      }
-                    },
-                    {
-                      "if": {
-                        "properties": {
-                          "type": {
-                            "enum": [
-                              "http",
-                              "tcp"
-                            ]
-                          }
-                        }
-                      },
-                      "then": {
-                        "required": [
-                          "port"
-                        ]
-                      }
-                    }
-                  ]
-                }
-              },
               "public_ssh": {
                 "type": "boolean",
                 "default": true,
@@ -7773,7 +7678,7 @@
               "name"
             ],
             "additionalProperties": false,
-            "description": "The machine every person gets, as machine_create takes it; name is the machine's name in each tenant."
+            "description": "The machine every person gets, as machine_create takes it, without packages, runcmd and health_checks; name is the machine's name in each tenant."
           },
           "admin_ssh_keys": {
             "type": "array",

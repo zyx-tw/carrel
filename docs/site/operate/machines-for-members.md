@@ -3,7 +3,7 @@ title: Machines for members
 description: Give every member of a group the same machine in their own tenant, and shut those machines down or remove them at the end.
 type: task
 audience: site admins
-verified: v0.75.0, 2026-12-17
+verified: v0.76.0, 2026-12-18
 ---
 
 `group_machines_create` makes the same machine for every member of a group, or for each account you list,
@@ -17,13 +17,14 @@ people first, see [Invite a list of people](invite-a-list.md).
 | --- | --- |
 | Make a machine in a member's tenant, which counts against the member's quota | Log in to it: it takes the member's saved keys, not the admin's |
 | Put their own key on it, with `admin_ssh_keys` | Do that quietly: each audit entry counts the admin's keys |
+| Choose the image, size, network and labels | Run anything inside it: the spec takes no `packages`, `runcmd` or `health_checks` |
 | Shut down or remove the machines this tool made for a group | Reach a member's other machines through the group |
 | Reach a member's own machine by naming the account | Skip the grace period of a delete |
 | See each machine's name, state, disks, snapshots and backups in `dry_run` | See what is on the disks |
 
 The machine belongs to the member. They start, change, rename and delete it like any machine of theirs.
 Their machine page shows **Made by** with the admin's name and the time. Each machine has 1 audit entry with the admin
-as the actor, in the member's tenant, so the member sees it in **Audit log**.
+as the actor and the whole spec, in the member's tenant, so the member sees it in **Audit log**.
 
 ## Before you begin
 
@@ -45,8 +46,10 @@ as the actor, in the member's tenant, so the member sees it in **Audit log**.
    { "group": "yuanta", "spec": { "name": "lab", "size": "small" } }
    ```
 
-   `spec` takes the arguments of `machine_create`: `name`, `image`, `size`, `cpu`, `memory_mb`, `disk_gb`,
-   `packages`, `runcmd` and the rest. `accounts` (a list of usernames) replaces `group`; 1 username is the
+   `spec` takes the arguments of `machine_create` that shape the machine: `name`, `kind`, `image`, `size`, `cpu`,
+   `memory_mb`, `disk_gb`, `nested_virt`, `ipv6`, `network_access`, `swap_mb`, `public_ssh`, `site` and `labels`.
+   It takes no `packages`, `runcmd` or `health_checks`: nothing runs inside a member's machine on your behalf.
+   For course software, put it in an image ([Update the images](update-images.md)) and name that `image`. `accounts` (a list of usernames) replaces `group`; 1 username is the
    single case.
 
 2. Choose **Preview**, or call it with `"dry_run": true`. Each person has an action: `create`, `exists`
@@ -120,7 +123,7 @@ holds the delete: the machine stays, and the admin sees `held` in the next `dry_
 1. `operation_get` on the job: `"state": "succeeded"`, and every person in `progress`.
 2. As a member: `machine_get` shows `created_by` with the admin's name, and SSH works with the member's key.
 3. Run the same `group_machines_create` again: every person shows `exists`, and no machine is made.
-4. `audit_list` with `"all": true`: 1 `group_machines_create` entry for each machine.
+4. `audit_list` with `"all": true`: 1 `group_machines_create` entry for each machine, with its `spec`.
 
 ## Roll back
 
