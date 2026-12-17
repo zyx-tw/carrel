@@ -200,6 +200,7 @@ a.row:hover { color: var(--muted-foreground); }
 .bar.mid i { background: var(--data-mid); }
 .bar.high i { background: var(--data-high); }
 .banner { display: flex; align-items: center; gap: 1rem; padding-block: .75rem; border-bottom: 1px solid var(--border); }
+.banner .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .table { width: 100%; overflow-x: auto; }
 table { width: 100%; }
 th { height: 3rem; padding-inline: .75rem; text-align: left; font-weight: 500; white-space: nowrap; color: var(--muted-foreground); }

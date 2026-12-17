@@ -178,6 +178,11 @@ func pluginObjectView(o pluginObject) D {
 	if o.State != "" {
 		v["state"] = o.State
 	}
+	// When it was made, so a list says how old each one is (#1868).
+	// Records from before #1711 have no time.
+	if o.CreatedAt != "" {
+		v["created_at"] = o.CreatedAt
+	}
 	// Only a reported record shows its charge: a record charged as declared
 	// reads as it always did.
 	if o.Reported {
