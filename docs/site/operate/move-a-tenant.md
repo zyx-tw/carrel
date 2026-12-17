@@ -43,6 +43,9 @@ its owner changes. Nothing on the machines restarts.
    - `holdings`: what moves, by kind, such as `"machines": 1`.
    - `replaced`: the account's own tenant, which is suspended and kept.
    - `follow_up`: machines whose certificate login still names the old owner.
+   - `inherited_keys`: the SSH keys that come with the tenant, by fingerprint. `saved` are the keys
+     saved in the tenant, with who saved each one: they go on every new machine. `machines` are the keys
+     already on each machine. Check that every key belongs to the person.
 
 3. Run it with the tenant's name in `confirm`:
 
@@ -53,6 +56,9 @@ its owner changes. Nothing on the machines restarts.
 4. When the answer has `follow_up`, the person runs `machine_access_update` on each machine named there,
    with their own username in `grant`. Until then, they log in with their SSH key, not with a lab
    certificate.
+5. When the answer has `inherited_keys`, tell the person. They delete a saved key that is not theirs
+   with `ssh_key_delete`, and remove a machine key that is not theirs from `~/.ssh/authorized_keys` on
+   that machine. The `tenant_transfer_owner` entry in their `audit_list` lists the same keys.
 
 ## What happens to the account's own tenant
 
