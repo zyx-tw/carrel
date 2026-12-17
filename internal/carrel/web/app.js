@@ -278,7 +278,7 @@ function pluginObjects(objects, tenant) {
     const word = o.outcome ? capital(o.outcome) : capital(o.fields?.status || o.state);
     // Work that has not ended (a reported status, no outcome yet) is busy.
     const dot = o.outcome === "failed" ? "dot.bad" : o.outcome ? "dot" : o.state === "ready" && !o.fields?.status ? "dot" : "dot.busy";
-    const used = Object.entries(o.usage || {}).map(([d, v]) => `${num(v)} ${units[d] || capital(d)}`).join(", ");
+    const used = Object.entries(o.usage || {}).map(([d, v]) => `${num(v)} ${units[d] ? t(units[d]) : capital(d)}`).join(", ");
     const facts = Object.entries(o.fields || {}).filter(([k]) => k !== "status").map(([k, v]) => `${capital(k)} ${k.endsWith("_start") || k.endsWith("_at") ? day(v) : v}`);
     return h("div.row", h(`span.${dot}`),
       h("div.grow", h("div.name", o.name), h("div.sub", [o.machine, day(o.created_at)].filter(Boolean).join(", ")), facts.length ? h("div.sub", facts.join(", ")) : null),
@@ -309,7 +309,7 @@ function quota(tenant) {
       const period = r.periods?.[d];
       const name = r.titles?.[d] || capital(d);
       const label = period ? t("{name}, resets {date}", { name: t(name), date: new Date(period.resets_at).toLocaleDateString(locale, { dateStyle: "medium", timeZone: period.time_zone }) }) : name;
-      return meter(label, r.quota?.used?.[d] || 0, r.quota?.limit?.[d] || 0, units[d] ? ` ${units[d]}` : "");
+      return meter(label, r.quota?.used?.[d] || 0, r.quota?.limit?.[d] || 0, units[d] ? ` ${t(units[d])}` : "");
     }));
   }, () => {});
   return section("Quota", h("button.btn.ghost", { onclick: () => modal(slot, "Request more quota", requestForm(slot, tenant)) }, "Request more"), slot, box);
