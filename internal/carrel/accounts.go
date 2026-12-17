@@ -156,6 +156,11 @@ func endAccountTokens(tx *Store, sub string) {
 // creating the account when the name is new. A new link replaces the old one
 // and, once used, the passkeys and the password the account had.
 func inviteAccount(tx *Store, origin, name string, admin bool) D {
+	return inviteAccountFor(tx, origin, name, admin, accountInviteTTL)
+}
+
+// inviteAccountFor is inviteAccount with a link that lives ttl seconds.
+func inviteAccountFor(tx *Store, origin, name string, admin bool, ttl int) D {
 	a := accountByName(tx, name)
 	if a == nil {
 		a = newAccount(tx, "", name, accountInvited, admin).D
@@ -171,8 +176,8 @@ func inviteAccount(tx *Store, origin, name string, admin bool) D {
 	token := random(32)
 	// An existing account becomes an admin only when the link is used, so the
 	// old passkey and its tokens never hold admin.
-	tx.OAuthPut("account_invite", digest(token), D{"sub": a["sub"], "admin": admin}, accountInviteTTL)
-	return D{"account": publicAccount(a), "invite_url": origin + "/accounts/invite#" + token, "expires_in": accountInviteTTL}
+	tx.OAuthPut("account_invite", digest(token), D{"sub": a["sub"], "admin": admin}, ttl)
+	return D{"account": publicAccount(a), "invite_url": origin + "/accounts/invite#" + token, "expires_in": ttl}
 }
 
 // commandError gives a one-shot command's caller the refusal or the database
@@ -793,7 +798,7 @@ func accountPage(w http.ResponseWriter, status int, t *theme, title, body string
 
 // accountTools are the admin tools of Carrel accounts. A site with an issuer
 // refuses them and names where people are added instead.
-var accountTools = []string{"account_list", "account_create", "account_approve", "account_reject", "account_revoke"}
+var accountTools = []string{"account_list", "account_create", "account_import", "account_approve", "account_reject", "account_revoke"}
 
 func (e *Execution) requireAccounts() {
 	if e.P.Config.Issuer != "" {
@@ -812,11 +817,20 @@ func (e *Execution) accountTool(tool string, a, w D) D {
 	if tool == "account_list" {
 		e.Transaction(func(tx *Execution) { expirePending(tx.S) })
 		out := []D{}
+		links := inviteExpiries(e.S)
 		for _, acct := range e.S.SiteRows(accountKind) {
-			out = append(out, publicAccount(acct))
+			row := publicAccount(acct)
+			// An invited account with no live link needs a new one.
+			if acct["state"] == accountInvited {
+				row["invite_expires_at"] = links[str(acct["sub"])]
+			}
+			out = append(out, row)
 		}
 		slices.SortFunc(out, func(x, y D) int { return strings.Compare(str(x["username"]), str(y["username"])) })
 		return D{"accounts": out}
+	}
+	if tool == "account_import" {
+		return e.accountImport(a, w)
 	}
 	name := str(a["username"])
 	if name == rootAccount {

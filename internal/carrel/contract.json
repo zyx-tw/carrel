@@ -7432,6 +7432,81 @@
       }
     },
     {
+      "name": "account_import",
+      "description": "Admin: invite a list of people in one call, such as a class or an outside organization's staff. Each row becomes an account in state invited with its own invite_url, a link good once for link_days (7 by default) that sets up their passkey or password, and a personal tenant made now, with quota when given. Hand each person their link; Carrel sends no mail. All or nothing: a row with a problem (a taken or repeated username, a username that makes no tenant name or a taken one) is reported in problems and nothing is created, so a rerun of the same list changes nothing. dry_run reports every row's problem. With renew, a row whose account has not signed in yet gets a new link (its old one stops) and a row that signed in is skipped: account_list shows invite_expires_at for the ones still waiting. Only on a site with no issuer, which signs people in with Carrel accounts; a site with an issuer answers unsupported with issuer_admin_url.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "description": "The people, 1 to 100: a username each, with a name and an email when known. A row's problem is reported in problems, not refused by the schema.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "username": {
+                  "type": "string",
+                  "description": "The account's username: 1 to 64 lower-case letters, digits, dots, dashes or underscores. It also names the person's tenant, so it starts with a letter and has at most 32 characters."
+                },
+                "name": {
+                  "type": "string",
+                  "description": "The person's full name, for the profile claim: at most 128 characters."
+                },
+                "email": {
+                  "type": "string",
+                  "description": "The person's email address, for the email claim. Carrel does not verify it."
+                }
+              },
+              "required": [
+                "username"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "group": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "description": "A group every row joins; it must exist. Not admins."
+          },
+          "quota": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Limits for each row's tenant, by dimension, such as {\"vcpu\": 4, \"memory_mb\": 8192}. The others keep the default; catalog_get lists the dimensions."
+          },
+          "link_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30,
+            "default": 7,
+            "description": "How many days each link lives."
+          },
+          "renew": {
+            "type": "boolean",
+            "default": false,
+            "description": "Give a new link to each row whose account has not signed in yet, and skip the ones that signed in, instead of refusing every username that has an account."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "description": "Preview only: each row's action and problems, and nothing changes."
+          }
+        },
+        "required": [
+          "accounts"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "account_approve",
       "description": "Admin: let a revoked account sign in again, with the passkey or password it had. If it had neither, its state becomes invited: account_create makes it a new link. It also lets in an account in state pending, which only a site from before sign-up was removed has. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys; a site with an issuer answers unsupported with issuer_admin_url, where people are added to its groups.",
       "inputSchema": {
@@ -7815,6 +7890,7 @@
     "org_list",
     "account_list",
     "account_create",
+    "account_import",
     "account_approve",
     "account_reject",
     "account_revoke",
@@ -7921,6 +7997,7 @@
     "org_claim_create",
     "org_report_approve",
     "account_create",
+    "account_import",
     "account_approve",
     "account_reject",
     "account_revoke",
@@ -8220,6 +8297,7 @@
       "org_list",
       "account_list",
       "account_create",
+      "account_import",
       "account_approve",
       "account_reject",
       "account_revoke",
