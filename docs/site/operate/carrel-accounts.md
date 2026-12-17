@@ -82,6 +82,7 @@ calls from the host as `local:root`.
 ## Related
 
 - [Invite a list of people](invite-a-list.md): many accounts in one call
+- [Move a tenant to another account](move-a-tenant.md): a person's old tenant to their new account
 - [`account_create`](../reference/tools-admin.md#account-create)
 - [`account_revoke`](../reference/tools-admin.md#account-revoke)
 - [Identity provider](identity-provider.md)

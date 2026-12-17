@@ -4119,6 +4119,50 @@
       }
     },
     {
+      "name": "tenant_transfer",
+      "description": "Admin: hand a personal tenant, with everything in it (machines, networks, names, ports, saved keys, quota), to another Carrel account of this site, such as a person's old tenant from a sign-in the site no longer takes. The tenant keeps its name, addresses and machines; only its owner changes. Refused while the tenant's own account can still sign in (account_revoke it first), for a project tenant or root's, and while the tenant has unfinished operations. When the account already has a personal tenant, pass replace_empty: that tenant must hold nothing; it is suspended and kept under the old sign-in, with its name. dry_run lists what moves and what blocks; the move needs confirm. follow_up names machines whose lab certificate login still names the old owner. Only on a site with no issuer.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "The personal tenant to move."
+          },
+          "account": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "description": "The username of the Carrel account that receives it: active or invited."
+          },
+          "replace_empty": {
+            "type": "boolean",
+            "default": false,
+            "description": "When the account already has a personal tenant that holds nothing, suspend that tenant and give the account this one."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "The tenant's name again; required unless dry_run."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "description": "Preview only: no resource writes or reservations (audit is recorded). Returns quota_before, delta, quota_after, requirements and ready_to_apply. No follow-up list/quota/key checks are needed to prove it made no changes."
+          }
+        },
+        "required": [
+          "tenant",
+          "account"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "request_approve",
       "description": "Admin: approve a pending quota, special domain, special port, public address or private site request. A domain or port request is checked again; a name that already has address records needs adopt, which replaces them once carrel serves the name. A public address request takes the first free address of the pool. A private site request gets a new site id, the next octet of 10.1 to 10.99 and the member's slug as its name.",
       "inputSchema": {
@@ -8317,6 +8361,7 @@
     "tenant_list",
     "tenant_suspend",
     "tenant_resume",
+    "tenant_transfer",
     "usage_get",
     "error_get",
     "error_list",
@@ -8415,6 +8460,7 @@
     "ssh_key_delete",
     "tenant_suspend",
     "tenant_resume",
+    "tenant_transfer",
     "vip_create",
     "vip_delete",
     "vpn_client_create",
@@ -8732,6 +8778,7 @@
       "tenant_list",
       "tenant_suspend",
       "tenant_resume",
+      "tenant_transfer",
       "usage_get",
       "error_get",
       "error_list",
