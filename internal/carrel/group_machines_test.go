@@ -197,7 +197,7 @@ func TestGroupMachinesCreateForEveryMember(t *testing.T) {
 		t.Fatalf("refusals: %v %v", done["p08"], done["p09"])
 	}
 	// The member sees their machine, made by the admin, and the audit entry.
-	got := g.ok(g.as("p03", "machine_get", D{"machine": "lab", "detail": "full"}))
+	got := g.ok(g.as("p03", "machine_get", D{"machine": "lab"}))
 	if obj(dicts(got["machines"])[0]["created_by"])["username"] != "alice" {
 		t.Fatalf("machine_get: %s", encoded(got))
 	}
@@ -422,7 +422,7 @@ func TestGroupMachinesStop(t *testing.T) {
 	if adminAction(g.machine("p01", "lab"))["action"] != nil || len(g.audits(groupPowerTool)) != 2 {
 		t.Fatal("the snapshot's machine was reached")
 	}
-	seen := dicts(g.ok(g.as("p00", "machine_get", D{"machine": "lab", "detail": "full"}))["machines"])[0]
+	seen := dicts(g.ok(g.as("p00", "machine_get", D{"machine": "lab"}))["machines"])[0]
 	if obj(seen["admin_action"])["action"] != "stopped" {
 		t.Fatalf("the member does not see who stopped it: %v", seen["admin_action"])
 	}

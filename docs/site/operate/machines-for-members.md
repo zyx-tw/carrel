@@ -122,6 +122,12 @@ holds the delete: the machine stays, and the admin sees `held` in the next `dry_
 3. Run the same `group_machines_create` again: every person shows `exists`, and no machine is made.
 4. `audit_list` with `"all": true`: 1 `group_machines_create` entry for each machine.
 
+## Roll back
+
+- Machines made by mistake: remove them with `group_machines_delete`. They go after the grace period.
+- A removal made by mistake: run the same `group_machines_delete` with `"undo": true` before the grace ends.
+- A shutdown: the member starts the machine with `machine_power`, or you leave it for them.
+
 ## If it fails
 
 | The code | Cause and fix |

@@ -178,7 +178,7 @@ func operationSummary(op D) D {
 // resize names the next step; its commands are in the result of
 // machine_update and in detail=full (#1751).
 func machineSummary(m D) D {
-	r := pick(m, "name", "site", "kind", "cpu", "memory_mb", "disk_gb", "data_disk_gb", "state", "power_state", "ssh_ready", "reason", "ssh", "ssh_short", "ssh_config", "tunnel", "install", "ip", "public_ip", "ipv6", "database", "labels")
+	r := pick(m, "name", "site", "kind", "cpu", "memory_mb", "disk_gb", "data_disk_gb", "state", "power_state", "ssh_ready", "reason", "ssh", "ssh_short", "ssh_config", "tunnel", "install", "ip", "public_ip", "ipv6", "database", "labels", "created_by", "admin_action")
 	// A machine from before #182 is shown with the spelling of today.
 	r["image"] = imageName(str(m["image"]))
 	if len(obj(r["labels"])) == 0 {
@@ -245,7 +245,7 @@ func changedMachine(tool string, m D) D {
 // next call. machine_get has the rest (#1744). reason and labels are there
 // only for a machine that has them.
 func machineListRow(m D) D {
-	r := pick(m, "name", "site", "kind", "state", "power_state", "ip", "cpu", "memory_mb", "disk_gb", "ssh_short", "reason", "labels")
+	r := pick(m, "name", "site", "kind", "state", "power_state", "ip", "cpu", "memory_mb", "disk_gb", "ssh_short", "reason", "labels", "admin_action")
 	if len(obj(r["labels"])) == 0 {
 		delete(r, "labels")
 	}
