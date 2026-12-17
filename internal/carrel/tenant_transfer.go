@@ -73,6 +73,10 @@ func (e *Execution) tenantTransfer(a, w D) D {
 	if follow := caFollowUp(e.S, n, name); len(follow) > 0 {
 		out["follow_up"] = D{"machines": follow, "next_step": "As " + name + ", run machine_access_update with grant [\"" + name + "\"] on each machine: its lab certificate login still names the old owner"}
 	}
+	keys := inheritedKeys(e.S, n)
+	if len(keys) > 0 {
+		out["inherited_keys"] = merge(keys, D{"next_step": "Tell " + name + " these keys come with the tenant. Saved keys go on every new machine and on machines that pull keys; " + name + " removes one they do not own with ssh_key_delete. Machine keys stay in each machine's ~/.ssh/authorized_keys until " + name + " removes them there"})
+	}
 	if dry {
 		return out
 	}
@@ -96,7 +100,13 @@ func (e *Execution) tenantTransfer(a, w D) D {
 				}
 			}
 		}
-		tx.S.Log(str(w["sub"]), n, "tenant_transfer_owner", D{"tenant": slug, "subject_before": from, "subject": to, "account": name}, "ok")
+		// The entry is in the tenant's audit_list: the new owner reads there
+		// which keys came with it, as machine_get shows no machine's keys.
+		entry := D{"tenant": slug, "subject_before": from, "subject": to, "account": name}
+		if len(keys) > 0 {
+			entry["inherited_keys"] = keys
+		}
+		tx.S.Log(str(w["sub"]), n, "tenant_transfer_owner", entry, "ok")
 	})
 	e.P.invalidateInventory()
 	// The nodes and NetBox learn the new owner; the move stands if one is
@@ -140,4 +150,58 @@ func caFollowUp(s *Store, n int, username string) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// inheritedKeys lists the SSH keys that come with tenant n: the saved keys,
+// with who saved them, and the keys installed on each machine, which only
+// the machine record holds. A key shows as its type, its SHA256 fingerprint
+// (as ssh-keygen -l prints it) and its comment, never in full.
+func inheritedKeys(s *Store, n int) D {
+	out := D{}
+	saved := []D{}
+	for _, k := range rowsOf[sshKey](s, "keys", n) {
+		saved = append(saved, merge(keyShown(k.Key), D{"id": k.ID, "by": k.By}))
+	}
+	slices.SortFunc(saved, func(a, b D) int { return strings.Compare(str(a["id"]), str(b["id"])) })
+	if len(saved) > 0 {
+		out["saved"] = saved
+	}
+	machines := []D{}
+	for _, m := range s.Objects("machines", n) {
+		shown, seen := []D{}, map[string]bool{}
+		for _, k := range arr(m["ssh_keys"]) {
+			if d := keyShown(str(k)); !seen[str(d["fingerprint"])] {
+				seen[str(d["fingerprint"])] = true
+				shown = append(shown, d)
+			}
+		}
+		if len(shown) > 0 {
+			machines = append(machines, D{"machine": m["name"], "keys": shown})
+		}
+	}
+	slices.SortFunc(machines, func(a, b D) int { return strings.Compare(str(a["machine"]), str(b["machine"])) })
+	if len(machines) > 0 {
+		out["machines"] = machines
+	}
+	return out
+}
+
+// keyShown is one key line as type, fingerprint and comment.
+func keyShown(line string) D {
+	f := strings.Fields(line)
+	d := D{"type": "", "fingerprint": ""}
+	if len(f) > 0 {
+		d["type"] = f[0]
+	}
+	if len(f) > 1 {
+		d["fingerprint"] = keyFingerprint(f[1])
+	}
+	if len(f) > 2 {
+		c := strings.Join(f[2:], " ")
+		if len(c) > 64 {
+			c = c[:64]
+		}
+		d["comment"] = c
+	}
+	return d
 }

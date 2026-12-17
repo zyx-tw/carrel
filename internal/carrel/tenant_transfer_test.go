@@ -239,3 +239,47 @@ func TestTenantTransferNeedsCarrelAccounts(t *testing.T) {
 	r := NewApp(p, nil).Call(context.Background(), "tenant_transfer", D{"tenant": "alice", "account": "bob", "dry_run": true}, person("admin", true))
 	assertCode(t, r, "unsupported")
 }
+
+// The keys that come with the tenant (#34 in the backlog): a key an admin
+// saved in the old tenant goes on the new owner's later machines, and keys
+// on the machines stay, though machine_get shows none. The dry run and the
+// owner's audit_list name each one by fingerprint and who saved it.
+func TestTenantTransferListsTheKeysThatComeWithIt(t *testing.T) {
+	x := newTransferSite(t)
+	s := x.p.Store
+	adminKey := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIATestAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA admin@laptop"
+	oldKey := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGoldAAA hhh"
+	s.Put("keys", "1-a1", 1, D{"id": "a1", "key": adminKey, "by": "alice"})
+	m := s.Get("machines", "10100")
+	m["ssh_keys"] = []any{oldKey, adminKey, adminKey + " again"}
+	s.Put("machines", 10100, 1, m)
+	adminPrint := keyFingerprint(strings.Fields(adminKey)[1])
+	check := func(where string, keys D) {
+		t.Helper()
+		saved, machines := dicts(keys["saved"]), dicts(keys["machines"])
+		if len(saved) != 1 || saved[0]["id"] != "a1" || saved[0]["by"] != "alice" || saved[0]["fingerprint"] != adminPrint || saved[0]["type"] != "ssh-ed25519" {
+			t.Fatalf("%s saved keys: %s", where, encoded(keys))
+		}
+		if len(machines) != 1 || machines[0]["machine"] != "web" || len(dicts(machines[0]["keys"])) != 2 || dicts(machines[0]["keys"])[1]["fingerprint"] != adminPrint {
+			t.Fatalf("%s machine keys: %s", where, encoded(keys))
+		}
+		if strings.Contains(string(encoded(keys)), "AAAAC3") {
+			t.Fatalf("%s shows a whole key: %s", where, encoded(keys))
+		}
+	}
+	args := D{"tenant": "hhh1715", "account": "jay", "replace_empty": true}
+	plan := x.call("tenant_transfer", merge(args, D{"dry_run": true}), x.admin)
+	assertOK(t, plan)
+	check("dry run", obj(plan["inherited_keys"]))
+	if !strings.Contains(str(obj(plan["inherited_keys"])["next_step"]), "ssh_key_delete") {
+		t.Fatalf("next step: %s", encoded(plan))
+	}
+	assertOK(t, x.call("tenant_transfer", merge(args, D{"confirm": "hhh1715"}), x.admin))
+	log := x.call("audit_list", D{"detail": "full"}, x.jay)
+	assertOK(t, log)
+	entry := find(dicts(log["entries"]), func(e D) bool { return e["tool"] == "tenant_transfer_owner" })
+	if entry == nil {
+		t.Fatalf("jay's audit_list has no transfer: %s", encoded(log))
+	}
+	check("audit", obj(decode(str(entry["args"]))["inherited_keys"]))
+}
