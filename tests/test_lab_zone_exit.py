@@ -158,3 +158,36 @@ def test_a_refused_zone_list_closes_its_ports_and_keeps_the_rest(star):  # noqa:
     rules = files["/etc/carrel/sites.nft"]
     assert "10.5.7.10" not in rules
     assert 'oifname "wg-sites" ip saddr 10.200.0.5 ip daddr 10.1.3.10 tcp dport 22 accept' in rules
+
+
+ZONE_DOMAIN = {
+    "id": "d7",
+    "tenant_n": 7,
+    "vmid": 10170,
+    "ip": "10.5.7.10",
+    "name": "web.seven.winlab.tw",
+    "target_port": 8080,
+    "state": "ready",
+    "site_entry": True,
+}
+
+
+def test_a_zone_name_enters_its_tenant_slice_from_the_gateway(star):  # noqa: F811
+    # #1851: the gateway proxies a zone machine's name over the star from
+    # 10.200.0.2; carrel_site admits it to that machine and port only.
+    module, _, files, _, _ = star
+    module.sites({**with_zone(), "domains": [ZONE_DOMAIN]})
+    rules = files["/etc/carrel/sites.nft"]
+    assert 'oifname "wg-sites" ip saddr 10.200.0.2 ip daddr 10.5.7.10 tcp dport 8080 accept' in rules
+    assert (
+        'iifname "wg-sites" ip saddr 10.5.7.10 tcp sport 8080 ip daddr 10.200.0.2 ct direction reply accept'
+        in rules
+    )
+    assert "10.5.4" not in "".join(r for r in rules.splitlines() if "10.200.0.2" in r)
+
+
+def test_a_zone_name_to_another_tenant_slice_is_refused(star):  # noqa: F811
+    module, _, files, _, _ = star
+    out = module.sites({**with_zone(), "domains": [{**ZONE_DOMAIN, "ip": "10.5.4.10"}]})
+    assert "error" in out
+    assert "10.5.4.10" not in files["/etc/carrel/sites.nft"]

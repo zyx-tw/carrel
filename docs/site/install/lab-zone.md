@@ -16,7 +16,8 @@ instead.
 | Where it is | The same network | Anywhere | Anywhere |
 | Moving a machine there | `machine_migrate` | Not possible | Not possible |
 | Public ports for its machines | Yes | Yes, on the site's public address | After an approval |
-| Names, virtual and public addresses | Yes | No | Names after an approval |
+| Names | Yes | Yes, through the site's HTTPS gateway | After an approval |
+| Virtual and public addresses | Yes | No | No |
 
 ## Before you begin
 
@@ -52,7 +53,8 @@ instead.
 
 It gets an address such as `10.2.1.12`, and answers from the member's other machines. Like a machine at home, it gets
 an SSH port on the site's public address, and `port_create` opens more. The machine sees `10.200.0.5` as the source of
-those connections, not the client's address. A request without a site still makes the machine at home.
+those connections, not the client's address. `domain_create` gives it a name, which the site's HTTPS gateway
+serves; the machine sees `10.200.0.2` as the source. A request without a site still makes the machine at home.
 
 ## Roll back
 
