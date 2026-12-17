@@ -3545,7 +3545,7 @@
     },
     {
       "name": "tenant_list",
-      "description": "Admin: list tenant registrations with what each uses. The limit is default_limit except for what own_limit names. detail=full adds the subject and the whole quota of each.",
+      "description": "Admin: list tenant registrations with what each uses. The limit is default_limit except for what own_limit names. detail=full adds the subject, the whole quota and images_gb of each.",
       "inputSchema": {
         "type": "object",
         "properties": {

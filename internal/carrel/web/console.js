@@ -129,7 +129,7 @@ const adminGroups = [
   { title: "People", pages: [
     { path: "/admin/tenants", title: "Tenants", list: action("tenant_list"), arg: "tenant", field: "slug", issuer: true,
       row: (t) => [t.slug, capital([t.kind === "project" && "project", used(t.used)].filter(Boolean).join(", ")), t.status],
-      actions: [action("quota_update", "Change a limit", { quiet: true }), action("machine_import", "Import a machine", { preview: true }), action("machine_migrate", "Move a machine"), action("machine_unfence", "Clear a machine's fence", { confirm: "the machine's name" }), action("plugin_record_delete", "Forget a plugin's record", { confirm: "the record's name" }), action("tenant_resume", "Resume", { quiet: true, when: (t) => t.status !== "active" }), action("tenant_transfer", "Give to another account", { preview: true, show: ["account", "replace_empty"], confirm: "the tenant's name", note: "The tenant keeps its name and machines; only its owner changes. The preview lists what moves and what blocks.", when: (t) => t.kind === "personal" && t.status === "active" }), action("tenant_suspend", "Suspend", { quiet: true, danger: true, note: "Its machines stop and it cannot change anything until you resume it.", when: (t) => t.status === "active" })] },
+      actions: [action("quota_update", "Change limits"), action("machine_import", "Import a machine", { preview: true }), action("machine_migrate", "Move a machine"), action("machine_unfence", "Clear a machine's fence", { confirm: "the machine's name" }), action("plugin_record_delete", "Forget a plugin's record", { confirm: "the record's name" }), action("tenant_resume", "Resume", { quiet: true, when: (t) => t.status !== "active" }), action("tenant_transfer", "Give to another account", { preview: true, show: ["account", "replace_empty"], confirm: "the tenant's name", note: "The tenant keeps its name and machines; only its owner changes. The preview lists what moves and what blocks.", when: (t) => t.kind === "personal" && t.status === "active" }), action("tenant_suspend", "Suspend", { quiet: true, danger: true, note: "Its machines stop and it cannot change anything until you resume it.", when: (t) => t.status === "active" })] },
     { path: "/admin/usage", title: "Usage", list: action("usage_get"), arg: "", field: "", bars: [["vCPU", "vcpu", 1, ""], ["Memory", "memory_mb", 1024, " GiB"], ["Disk", "disk_gb", 1, " GiB"], ["Machines", "machines", 1, ""]] },
     { path: "/admin/accounts", title: "Accounts", needs: "accounts", list: action("account_list"), arg: "username", field: "username",
       row: (a) => [a.username, [a.name, a.root ? "Site owner" : a.admin && "Admin", a.email, a.state === "invited" && (a.invite_expires_at ? `link until ${when(a.invite_expires_at)}` : "link ended")].filter(Boolean).join(", "), a.state],
@@ -558,10 +558,69 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     image.addEventListener("change", follow);
   }
 
+  // limits is the form of a tenant's quota (#1870): every limit with what is
+  // used of it, each one to change. Only the changed ones are sent, one call
+  // each, and every one is tried first, so a refused one changes nothing.
+  // With a site chosen, only the limits a site has of its own are shown.
+  async function limits(a, given, subject, after) {
+    const slot = h("div");
+    document.body.append(slot);
+    const close = () => slot.remove();
+    const [list, catalog] = await Promise.all([call("tenant_list", { detail: "full" }), call("catalog_get", {}).catch(() => ({}))]);
+    const t = (list.tenants || []).find((x) => x.slug === given.tenant) || {};
+    const q = t.quota || {};
+    const limit = { ...q.limit, images_gb: t.images_gb?.limit_gib };
+    const used = { ...q.used, images_gb: t.images_gb?.used_gib };
+    const perSite = "vcpu memory_mb disk_gb frozen_gb snapshots snapshot_gb backups_gb".split(" "); // as quota_update says of site
+    const dims = tools.all.get(a.tool).inputSchema.properties.dimension.enum.filter((d) => limit[d] !== undefined);
+    const rows = dims.map((d) => {
+      const field = h("input", { name: d, type: "number", min: 0, step: 1, required: true, "aria-label": label(d), autocomplete: "off" });
+      field.value = field.dataset.was = String(limit[d] ?? "");
+      return { d, field, el: h("label.row", h("div.grow", h("div.name", label(d)), h("div.sub", `${+(+used[d] || 0).toFixed(1)} used`)), h("span.field", field)) };
+    });
+    const sites = (catalog.sites || []).map((x) => x.name);
+    const site = sites.length > 1 && h("select", { "aria-label": "Site", onchange: () => {
+      for (const r of rows) {
+        r.el.hidden = !!site.value && !perSite.includes(r.d);
+        r.field.required = !site.value;
+        // A site's own limit is not known here: blank, the total as its hint.
+        r.field.value = r.field.dataset.was = site.value ? "" : String(limit[r.d] ?? "");
+        r.field.placeholder = site.value ? String(limit[r.d] ?? "") : "";
+      }
+    } }, h("option", { value: "" }, "All sites"), sites.map((n) => h("option", { value: n }, n)));
+    const status = h("span.sub.status.error", { role: "status" });
+    const submit = h("button.btn.default", { type: "submit" }, a.label);
+    const run = async () => {
+      status.textContent = "";
+      const changed = rows.filter((r) => !r.el.hidden && r.field.value.trim() !== r.field.dataset.was);
+      if (!changed.length) return close();
+      const args = (r) => ({ tenant: given.tenant, dimension: r.d, amount: Number(r.field.value), ...(site?.value ? { site: site.value } : {}) });
+      submit.disabled = true;
+      submit.textContent = "Working…";
+      const done = [];
+      let r;
+      try {
+        for (r of changed) await call(a.tool, { ...args(r), dry_run: true });
+        for (r of changed) await call(a.tool, args(r)), done.push(label(r.d));
+        after();
+        return close();
+      } catch (err) {
+        status.textContent = `${label(r.d)}: ${err.message.replace(/\.?$/, ".")} ${done.length ? `${done.join(", ")} changed.` : "Nothing changed."}`;
+        if (done.length) after();
+      }
+      submit.disabled = false;
+      submit.textContent = a.label;
+    };
+    const form = h("form.inline", { onsubmit: (e) => { e.preventDefault(); run(); } },
+      site ? h("label.named", h("span", "Site"), h("span.field", site)) : null, h("div.rows", rows.map((r) => r.el)), status, submit, h("button.btn.ghost", { type: "button", onclick: close }, "Cancel"));
+    modal(slot, `${a.label}: ${subject}`, form).addEventListener("close", close);
+  }
+
   // open shows an action's form, runs it and shows what came out of it. given
   // are the arguments the page already answers. Something to read is read at
   // once, with its options below.
   async function open(a, given, subject, after, row = {}) {
+    if (a.tool === "quota_update") return limits(a, given, subject, after);
     const tool = tools.all.get(a.tool);
     const { properties = {}, required = [] } = tool.inputSchema;
     const keys = a.keys && properties.ssh_keys && !("ssh_keys" in given) ? await keyField(given) : null;

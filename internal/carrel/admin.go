@@ -26,7 +26,8 @@ func (e *Execution) Admin(tool string, a, w D) D {
 		}
 		for _, t := range e.S.Tenants() {
 			if tool == "tenant_list" {
-				out = append(out, merge(t, D{"quota": e.Quota(t, "")}, e.graceFields(grace[integer(t["n"])])))
+				// images_gb is outside Quota: the admin form shows its limit too.
+				out = append(out, merge(t, D{"quota": e.Quota(t, ""), "images_gb": e.imageUsage(t)}, e.graceFields(grace[integer(t["n"])])))
 			} else {
 				out = append(out, D{"slug": t["slug"], "quota": e.Quota(t, "")})
 			}
