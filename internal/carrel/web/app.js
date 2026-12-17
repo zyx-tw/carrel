@@ -404,6 +404,7 @@ async function machinePage(name) {
   const usage = Promise.all([call("machine_metrics_get", { machine: name, detail: "full" }), import(`/web/chart.js${new URL(import.meta.url).search}`)])
     .then(([r, { charts }]) => ((r.metrics || []).some((s) => s.maxmem) ? h("div.charts", charts(h, r.metrics)) : empty("No numbers in the last hour.")));
   const snaps = call("snapshot_list", { machine: name }).catch((e) => ({ error: e.message }));
+  usage.catch(() => {}); // a page that fails below never shows it
   let m, domains, ports, apps;
   try {
     const [g, d, p, a] = await Promise.all([
