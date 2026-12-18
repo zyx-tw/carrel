@@ -137,5 +137,5 @@ U
 case "${1:-}" in
   net) net ;;
   zone) [ $# -eq 3 ] || { echo "usage: $0 zone <site> <address>"; exit 2; }; zone "$2" "$3" ;;
-  *) sed -n '2,26p' "$0"; exit 2 ;;
+  *) sed -n '2,25p' "$0"; exit 2 ;;
 esac
