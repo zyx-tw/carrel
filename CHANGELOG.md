@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.78.1](https://github.com/zyx-tw/carrel/compare/v0.78.0...v0.78.1) (2026-12-18)
+
+
+### Bug fixes
+
+* console sessions last 30 days idle and return to the page ([#1940](https://github.com/zyx-tw/carrel/issues/1940)) ([8d7d23a](https://github.com/zyx-tw/carrel/commit/8d7d23abad1b0eb5aa76a4c5d346b2d05855919a))
+* **network:** let an outer Carrel site's jump host reach a nested node ([#1943](https://github.com/zyx-tw/carrel/issues/1943)) ([ac7d47d](https://github.com/zyx-tw/carrel/commit/ac7d47dfbb3d243e604c1f00c8f2c8b7d9ee32b1)), closes [#1936](https://github.com/zyx-tw/carrel/issues/1936)
+
 ## [0.78.0](https://github.com/zyx-tw/carrel/compare/v0.77.0...v0.78.0) (2026-12-18)
 
 
