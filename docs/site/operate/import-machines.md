@@ -138,6 +138,51 @@ for SSH with `port_create` and port 22. The owner's saved keys work, and the fil
 
 A VM comes back without its cloud-init disk. Make a new one if it needs it.
 
+## Adopt a guest of a private site
+
+A guest that already runs on the host of a member's [private site](../install/private-site.md) is taken over where it
+is. Nothing is copied: the node gives the guest the tenant's VMID, and its disks keep their data. It works for virtual
+machines on the site's guest storage.
+
+1. On the host, as root, shut the guest down, then mark it. Carrel takes no guest without the mark:
+
+   ```sh
+   qm shutdown 118
+   qm set 118 --tags carrel-adopt
+   ```
+
+   Delete its snapshots and eject any ISO first.
+
+2. Look at the plan. It changes nothing:
+
+   ```sh
+   carrel tool machine_import '{"tenant": "alice", "site": "alice", "guest": 118, "dry_run": true}'
+   ```
+
+   `plan.path` is `in_place`, and `plan.changes` lists the new VMID, address and network card. The quota counts on
+   the private site, so raise it there if needed with `quota_update` and `site`.
+
+3. Adopt it:
+
+   ```sh
+   carrel tool machine_import '{"tenant": "alice", "site": "alice", "guest": 118, "confirm": true}'
+   ```
+
+   The guest starts once to be checked, as after an import. Its old configuration stays on the host as
+   `/var/lib/carrel/adopted/118-to-<VMID>.conf`.
+
+To give the guest back to plain Proxmox VE, shut it down, take it out of Carrel by ending the site or with your
+admin, then on the host move each disk back and put the old configuration in place:
+
+```sh
+cp /var/lib/carrel/adopted/118-to-10110.conf /etc/pve/qemu-server/118.conf
+sed -i '/^\(scsi\|virtio\|sata\|ide\)[0-9]*:/d' /etc/pve/qemu-server/118.conf
+qm disk move 10110 scsi0 --target-vmid 118 --target-disk scsi0
+```
+
+Run the last line once for each disk. The old cloud-init drive is gone; add one with `qm set 118 --ide2 local-lvm:cloudinit`
+if the guest needs it.
+
 ## When everything is over
 
 Delete both tokens, take `import_sources` out of the site file, and run `bootstrap-platform.py --firewall` again.

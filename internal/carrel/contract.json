@@ -4349,7 +4349,7 @@
     },
     {
       "name": "machine_import",
-      "description": "Admin: import a guest from a registered source (source_create) into a tenant. dry_run returns the target VMID, address and node, disk sizes, the quota the machine takes, every configuration change and warnings (a cloud-init disk to drop, offline volumes that need a directory storage hop, source and target storage types); it reserves and changes nothing on either side. It refuses a guest under Proxmox HA, with protection set, with a detached disk, with an ISO attached, or with disks on both ZFS and other storage. With confirm, a job moves the guest with Proxmox remote migration: it shuts a running guest down (a container that does not finish is stopped and the result says so; a VM is never stopped by force, so the import ends and the VM may still finish its shutdown), drops a VM's cloud-init disk, migrates offline, and, for a source that is not ZFS, moves the volumes from the directory storage hop to the guest storage. The source ends stopped with lock: migrate and is never deleted. The guest lands on import_target_node, on its tenant's bridge. The machine is registered under the tenant as imported_unverified. A failure before carrel sent anything to the source removes the machine record and its quota reservation; once the source was asked to shut down, change or migrate, a failure keeps them as import_failed for an admin.",
+      "description": "Admin: import a guest from a registered source (source_create) into a tenant. dry_run returns the target VMID, address and node, disk sizes, the quota the machine takes, every configuration change and warnings (a cloud-init disk to drop, offline volumes that need a directory storage hop, source and target storage types); it reserves and changes nothing on either side. It refuses a guest under Proxmox HA, with protection set, with a detached disk, with an ISO attached, or with disks on both ZFS and other storage. With confirm, a job moves the guest with Proxmox remote migration: it shuts a running guest down (a container that does not finish is stopped and the result says so; a VM is never stopped by force, so the import ends and the VM may still finish its shutdown), drops a VM's cloud-init disk, migrates offline, and, for a source that is not ZFS, moves the volumes from the directory storage hop to the guest storage. The source ends stopped with lock: migrate and is never deleted. The guest lands on import_target_node, on its tenant's bridge. The machine is registered under the tenant as imported_unverified. A failure before carrel sent anything to the source removes the machine record and its quota reservation; once the source was asked to shut down, change or migrate, a failure keeps them as import_failed for an admin. With site instead of source, a stopped virtual machine that root on a node of the tenant's private site tagged carrel-adopt is adopted in place: the node renumbers it to the tenant's VMID (its disks are reassigned, not copied), drops its cloud-init disk, keeps its old configuration in /var/lib/carrel/adopted, and the same normalization and checks follow; the quota counts on that private site. A running guest, a template, a guest with snapshots, a container, or a disk outside the site's guest storage is refused.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4360,13 +4360,18 @@
           "source": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$",
-            "description": "Name of a source registered with source_create."
+            "description": "Name of a source registered with source_create. Give source or site."
+          },
+          "site": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,62}$",
+            "description": "A private site of the tenant whose node already holds the guest: the guest is adopted in place, renumbered without a copy. Give source or site."
           },
           "guest": {
             "type": "integer",
             "minimum": 100,
             "maximum": 999999999,
-            "description": "VMID of the guest on the source."
+            "description": "VMID of the guest on the source, or on the private site's node."
           },
           "nested_virt": {
             "type": "boolean",
@@ -4453,7 +4458,6 @@
         },
         "required": [
           "tenant",
-          "source",
           "guest"
         ],
         "additionalProperties": false

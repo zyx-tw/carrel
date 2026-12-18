@@ -3714,6 +3714,157 @@ def import_finish(req):
     return {"state": "done", "moved": moved}
 
 
+ADOPTED = STATE / "adopted"
+# The keys of a VM's volumes, and of what Proxmox may leave of one.
+ADOPT_VOLUME = re.compile(r"(?:virtio|scsi|sata|ide)[0-9]+|efidisk0|tpmstate0")
+ADOPT_MARK = "carrel-adopt"
+GUEST_FIREWALLS = Path("/etc/pve/firewall")
+
+
+def adopt_guest_config(vmid):
+    """The VM vmid of this node, or None: its configuration file, the
+    configuration Proxmox reads from it, and its power state."""
+    path = PVE_NODES / NODE / "qemu-server" / f"{vmid}.conf"
+    if not path.exists():
+        return None
+    cfg = pve_get(f"/nodes/{NODE}/qemu/{vmid}/config")
+    status = pve_get(f"/nodes/{NODE}/qemu/{vmid}/status/current")
+    return path, cfg, status
+
+
+def adopt_refusal(cfg, status, snapshots):
+    """Why a VM of this node may not be adopted (#1970), or None. The host's
+    root marks a guest with the tag carrel-adopt: the control plane never
+    takes a guest its owner did not mark."""
+    tags = [t for t in str(cfg.get("tags", "")).split(";") if t]
+    if ADOPT_MARK not in tags:
+        return f"the guest has no {ADOPT_MARK} tag; root on the host adds it with qm set <vmid> --tags"
+    if "carrel" in tags or any(t.startswith("tenant-") for t in tags):
+        return "the guest is already a carrel machine"
+    if cfg.get("template"):
+        return "the guest is a template"
+    if cfg.get("lock"):
+        return f"the guest is locked ({cfg['lock']})"
+    if status.get("status") != "stopped":
+        return "the guest is not stopped; shut it down first"
+    if snapshots:
+        return "the guest has snapshots; delete them first"
+    storage = storage_id()
+    for key, value in cfg.items():
+        if not ADOPT_VOLUME.fullmatch(key) or not isinstance(value, str):
+            continue
+        volume = value.split(",")[0]
+        if volume == "none" or "cloudinit" in volume:
+            continue
+        if "media=cdrom" in value.split(","):
+            return f"the guest has an ISO in {key}; eject it first"
+        if volume.partition(":")[0] != storage:
+            return f"the disk {key} is not on {storage}, the guest storage of this site"
+    return None
+
+
+def adopt_read(req):
+    """On a private site's node (#1970): what machine_import plans an
+    adoption from. It reads and changes nothing. found is False when this
+    node holds no VM of that number; ct says it holds a container."""
+    vmid = integer(req["guest"], 100, 999999999)
+    found = adopt_guest_config(vmid)
+    if found is None:
+        return {"found": False, "ct": (PVE_NODES / NODE / "lxc" / f"{vmid}.conf").exists()}
+    _, cfg, status = found
+    snapshots = [s for s in pve_get(f"/nodes/{NODE}/qemu/{vmid}/snapshot") if s.get("name") != "current"]
+    types = {}
+    for key, value in cfg.items():
+        if ADOPT_VOLUME.fullmatch(key) and isinstance(value, str) and ":" in value.split(",")[0]:
+            storage = value.split(",")[0].partition(":")[0]
+            entry = storage_entry(storage)
+            types[storage] = entry["type"] if entry else ""
+    return {
+        "found": True,
+        "config": cfg,
+        "status": status.get("status", ""),
+        "ha": bool((status.get("ha") or {}).get("managed")),
+        "storage_types": types,
+        "storage_id": storage_id(),
+        "refusal": adopt_refusal(cfg, status, snapshots),
+    }
+
+
+def adopt_guest(req):
+    """On a private site's node (#1970): the marked, stopped VM guest becomes
+    VMID vmid of tenant N without a copy. Its configuration goes to the new
+    number without its volumes, and Proxmox reassigns each volume (a rename
+    on LVM thin and ZFS). The old cloud-init drive is dropped: carrel adds
+    its own. The old configuration and firewall file are kept in
+    /var/lib/carrel/adopted as <old>-to-<new> for give-back. A retry continues where it
+    stopped and ends without change once the guest has moved."""
+    n = integer(req["tenant_n"], 1, 254)
+    new = integer(req["vmid"], 10000 + n * 100, 10099 + n * 100)
+    old = integer(req["guest"], 100, 999999999)
+    configs = PVE_NODES / NODE / "qemu-server"
+    old_conf, new_conf = configs / f"{old}.conf", configs / f"{new}.conf"
+    # Named by both numbers: an old number used again later never meets
+    # the file of an earlier adoption.
+    saved = ADOPTED / f"{old}-to-{new}.conf"
+    if not old_conf.exists():
+        if new_conf.exists() and saved.exists():
+            return {"state": "done", "moved": []}
+        raise ValueError("the guest is not on this node")
+    _, cfg, status = adopt_guest_config(old)
+    started = saved.exists() and new_conf.exists()
+    if not started:
+        snapshots = [s for s in pve_get(f"/nodes/{NODE}/qemu/{old}/snapshot") if s.get("name") != "current"]
+        refusal = adopt_refusal(cfg, status, snapshots)
+        if refusal:
+            raise ValueError(refusal)
+        if any(PVE_NODES.glob(f"*/qemu-server/{new}.conf")) or any(PVE_NODES.glob(f"*/lxc/{new}.conf")):
+            raise ValueError("the target VMID is taken on this host")
+        ADOPTED.mkdir(mode=0o700, parents=True, exist_ok=True)
+        text = old_conf.read_text()
+        if not saved.exists():
+            tmp = ADOPTED / f".{old}-to-{new}.conf.tmp"
+            tmp.write_text(text)
+            tmp.replace(saved)
+    elif status.get("status") != "stopped":
+        raise ValueError("the guest is not stopped")
+    cloud_init = sorted(k for k, v in cfg.items() if ADOPT_VOLUME.fullmatch(k) and isinstance(v, str) and "cloudinit" in v.split(",")[0])
+    if cloud_init:
+        run("qm", "set", old, "--delete", ",".join(cloud_init))
+    if not new_conf.exists():
+        # The old file has no snapshot sections (refused above): one section.
+        kept = []
+        for line in saved.read_text().splitlines():
+            key = line.partition(":")[0].strip()
+            if ADOPT_VOLUME.fullmatch(key) or re.fullmatch(r"unused[0-9]+", key):
+                continue
+            if key == "tags":
+                tags = [t for t in line.partition(":")[2].strip().split(";") if t and t != ADOPT_MARK]
+                if not tags:
+                    continue
+                line = "tags: " + ";".join(tags)
+            kept.append(line)
+        new_conf.write_text("\n".join(kept) + "\n")
+    moved = []
+    current = pve_get(f"/nodes/{NODE}/qemu/{old}/config")
+    for key, value in sorted(current.items()):
+        if not ADOPT_VOLUME.fullmatch(key) or not isinstance(value, str):
+            continue
+        volume = value.split(",")[0]
+        if volume == "none" or "media=cdrom" in value.split(","):
+            continue
+        run("qm", "disk", "move", old, key, "--target-vmid", new, "--target-disk", key, timeout=600)
+        moved.append(key)
+    left = pve_get(f"/nodes/{NODE}/qemu/{old}/config")
+    if any(ADOPT_VOLUME.fullmatch(k) and "media=cdrom" not in str(v).split(",") for k, v in left.items()):
+        raise CommandFailure("a volume stayed with the old guest")
+    firewall = GUEST_FIREWALLS / f"{old}.fw"
+    if firewall.exists():
+        (ADOPTED / f"{old}-to-{new}.fw").write_text(firewall.read_text())
+        firewall.unlink()
+    old_conf.unlink()
+    return {"state": "done", "moved": moved}
+
+
 def cloud_init_drive(cfg):
     """The source's cloud-init disk stays behind (machine_import_move.go), and
     Proxmox builds the seed only for a `<storage>:cloudinit` volume: without
@@ -5031,10 +5182,10 @@ def main():
         console(req["machine"], req.get("mode"), req.get("ticket"))
     # A migration copies disks for minutes: it takes a lock of its machine
     # only, so reconciles and other machines on this node go on.
-    long = op in ("migrate", "migrate_finish", "import_finish", "import_network", "import_verify", "branch_copy", "branch_data_copy")
-    lock_path = STATE / (f"vm-{integer(req['vmid'], 10000, 99999999) if op == 'import_finish' else machine(req['machine'])}.lock" if long else "node.lock")
+    long = op in ("migrate", "migrate_finish", "import_finish", "adopt_guest", "import_network", "import_verify", "branch_copy", "branch_data_copy")
+    lock_path = STATE / (f"vm-{integer(req['vmid'], 10000, 99999999) if op in ('import_finish', 'adopt_guest') else machine(req['machine'])}.lock" if long else "node.lock")
     with lock_path.open("w") as lock:
-        if op not in ("inventory", "guest_memory", "status", "metrics", "node_files", "cloud_init_read", "disk_volume", "fetch_status", "fetch_store", "vmids_present", "probe_ssh"):
+        if op not in ("inventory", "guest_memory", "status", "metrics", "node_files", "cloud_init_read", "disk_volume", "fetch_status", "fetch_store", "vmids_present", "probe_ssh", "adopt_read"):
             fcntl.flock(lock, fcntl.LOCK_EX)
         journal = None
         if req.get("request_id") and op in ("create", "action"):
@@ -5130,6 +5281,10 @@ def main():
             out = migrate_finish(req)
         elif op == "import_finish":
             out = import_finish(req)
+        elif op == "adopt_read":
+            out = adopt_read(req)
+        elif op == "adopt_guest":
+            out = adopt_guest(req)
         elif op == "import_network":
             out = import_network(req)
         elif op == "import_verify":
