@@ -346,10 +346,11 @@ func (e *Execution) submitPlugin(pt *pluginTool, a, w D) D {
 	if a["machine"] != nil {
 		m := e.Machine(t, a["machine"])
 		// A machine on a site whose nodes run no such plugin would wait
-		// for one, then fail (#1924): say so at once.
+		// for one, then fail (#1924): say so at once. It is the site's
+		// make-up, not a fault, so it logs as a refusal.
 		at := p.siteOfNode(p.nodeOf(m).Name)
 		if why := p.pluginProblem(at, pt.Plugin); why != "" {
-			fail("unsupported", fmt.Sprintf("%s is not offered on site %s: %s", pt.Name, at.Name, why), D{"site": at.Name, "recovery": "revise_request"})
+			fail("unsupported", fmt.Sprintf("%s is not offered on site %s: %s", pt.Name, at.Name, why), D{"site": at.Name, "recovery": "use_another_site"})
 		}
 	}
 	if pt.ReadOnly || boolean(a["dry_run"]) {
