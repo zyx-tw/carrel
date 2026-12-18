@@ -146,7 +146,7 @@ func (e *Execution) groupTool(tool string, a, w D) D {
 	add, remove := stringList(a["add"]), stringList(a["remove"])
 	for _, u := range append(slices.Clone(add), remove...) {
 		if accountByName(e.S, u) == nil {
-			fail("not_found", "No account has the username "+u, D{"recovery": "use_account_list"})
+			failSaying("not_found", "", "No account has the username {username}", D{"username": u}, D{"recovery": "use_account_list"})
 		}
 	}
 	// A revoked account would come back with the group when approved.
@@ -188,7 +188,7 @@ func (e *Execution) groupTool(tool string, a, w D) D {
 		for _, u := range append(slices.Clone(add), remove...) {
 			acct := accountByName(tx, u)
 			if acct == nil {
-				fail("not_found", "No account has the username "+u, D{"recovery": "use_account_list"})
+				failSaying("not_found", "", "No account has the username {username}", D{"username": u}, D{"recovery": "use_account_list"})
 			}
 			in := slices.Contains(add, u)
 			if name == adminGroup {

@@ -77,7 +77,7 @@ func (e *Execution) groupMembersFor(a D) ([]machineMember, []D) {
 		}
 		row := e.S.SiteGet(groupKind, group)
 		if row == nil {
-			fail("not_found", "No group has the name "+group, D{"recovery": "use_group_list"})
+			failSaying("not_found", "group", "No group has the name {group}", D{"group": group}, D{"recovery": "use_group_list"})
 		}
 		if boolean(row["project"]) {
 			// A project group has a shared tenant: one machine there is machine_create.

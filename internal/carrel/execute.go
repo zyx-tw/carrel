@@ -292,7 +292,7 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 		validateKeys([]any{a["key"]})
 		id := digest(strings.Fields(str(a["key"]))[1])[:16]
 		if e.S.Get("keys", fmt.Sprintf("%d-%s", n, id)) == nil && len(rowsOf[sshKey](e.S, "keys", n)) >= maxSavedKeys {
-			fail("quota_exceeded", fmt.Sprintf("A tenant saves at most %d keys", maxSavedKeys), D{"recovery": "revise_request"})
+			failSaying("quota_exceeded", "", "A tenant saves at most {max} keys", D{"max": maxSavedKeys}, D{"recovery": "revise_request"})
 		}
 		if !dry {
 			e.Put("keys", fmt.Sprintf("%d-%s", n, id), n, D{"id": id, "key": a["key"], "by": w["username"]})

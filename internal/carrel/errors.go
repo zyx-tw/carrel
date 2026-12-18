@@ -216,7 +216,7 @@ func (e *Execution) errorGet(id string) D {
 	}
 	out["audit"] = rows
 	if !found {
-		fail("not_found", fmt.Sprintf("Nothing is kept under this error id; records last %d days", errorDays), D{"recovery": "revise_request"})
+		failSaying("not_found", "error_id", "Nothing is kept under this error id; records last {days} days", D{"days": errorDays}, D{"recovery": "revise_request"})
 	}
 	return out
 }

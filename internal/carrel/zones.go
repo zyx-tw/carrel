@@ -258,7 +258,7 @@ func (e *Execution) zoneTenants(a, old D) []int {
 	for _, slug := range arr(a["tenants"]) {
 		t := find(e.S.Tenants(), func(t D) bool { return t["slug"] == slug })
 		if t == nil {
-			fail("not_found", "Tenant not found: "+str(slug))
+			failSaying("not_found", "", "Tenant not found: {tenant}", D{"tenant": str(slug)})
 		}
 		if !slices.Contains(tenants, integer(t["n"])) {
 			tenants = append(tenants, integer(t["n"]))

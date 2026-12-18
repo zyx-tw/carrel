@@ -84,7 +84,7 @@ func (e *Execution) ownEntryOpen(a, t D) D {
 		}
 	}
 	if !recorded && len(e.ownEntries(n)) >= ownEntryLimit {
-		fail("quota_exceeded", fmt.Sprintf("At most %d records on your own addresses; close one with port_delete first", ownEntryLimit), D{"recovery": "resolve_prerequisite"})
+		failSaying("quota_exceeded", "", "At most {max} records on your own addresses; close one with port_delete first", D{"max": ownEntryLimit}, D{"recovery": "resolve_prerequisite"})
 	}
 	if !dry {
 		e.Put(ownEntryKind, entry.ID, n, entry)

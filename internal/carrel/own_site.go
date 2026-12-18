@@ -519,7 +519,7 @@ func (e *Execution) ownNameAdd(a, t D) D {
 		row.CreatedAt = x.CreatedAt
 	}
 	if len(names) >= ownNameLimit {
-		fail("quota_exceeded", fmt.Sprintf("At most %d names on your own address", ownNameLimit), D{"recovery": "resolve_prerequisite"})
+		failSaying("quota_exceeded", "", "At most {max} names on your own address", D{"max": ownNameLimit}, D{"recovery": "resolve_prerequisite"})
 	}
 	dry := boolean(a["dry_run"])
 	if dry || e.Op != nil && !e.publicationPrepared {

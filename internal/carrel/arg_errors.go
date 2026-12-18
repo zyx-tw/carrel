@@ -21,6 +21,8 @@ import (
 //	        pattern, unknown, min_items, max_items, unique, format or other
 //	min, max, allowed, type, chars, first, got: what the rule allows, and
 //	        the length or value it got, when the rule has one
+//	form, template, params: for a pattern that is not a name, what kind of
+//	        value it takes and the sentence that says so (#1946)
 func invalidArguments(err error) D {
 	out := D{"code": "invalid", "message": "Invalid tool arguments", "details": err.Error()}
 	var ve *jsonschema.ValidationError
@@ -70,12 +72,9 @@ func invalidArguments(err error) D {
 		why = fmt.Sprintf("%s must be %s, not %s", field, strings.Join(k.Want, " or "), k.Got)
 	case *kind.Pattern:
 		out["rule"], out["pattern"] = "pattern", k.Want
-		why = fmt.Sprintf("%s does not have the allowed form", field)
-		if c := nameForm(k.Want); c != nil {
-			for key, v := range c {
-				out[key] = v
-			}
-			why = fmt.Sprintf("%s takes only %s, starting with %s, at most %d characters", field, sayList(c["chars"].([]string)), sayList(c["first"].([]string)), c["max"])
+		why = describePattern(k.Want, field, out)
+		if why == "" {
+			why = fmt.Sprintf("%s does not have the allowed form", field)
 		}
 	case *kind.MinItems:
 		out["rule"], out["min"], out["got"] = "min_items", k.Want, k.Got

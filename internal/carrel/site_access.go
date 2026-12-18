@@ -110,7 +110,7 @@ func (e *Execution) SiteAccessSet(a D) D {
 		for _, v := range arr(a["tenants"]) {
 			t := find(e.S.Tenants(), func(t D) bool { return t["slug"] == v })
 			if t == nil {
-				fail("not_found", "Tenant not found: "+str(v))
+				failSaying("not_found", "", "Tenant not found: {tenant}", D{"tenant": str(v)})
 			}
 			if n := integer(t["n"]); !slices.Contains(r.Tenants, n) {
 				r.Tenants = append(r.Tenants, n)

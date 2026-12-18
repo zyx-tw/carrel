@@ -15,19 +15,19 @@ func (e *Execution) RenameMachine(a, t D) D {
 	m := e.Machine(t, a["machine"])
 	old, name := str(m["name"]), str(a["name"])
 	if a["confirm"] != old {
-		fail("invalid", "confirm must equal the machine's current name")
+		fail("invalid", "confirm must equal the machine's current name", D{"field": "confirm"})
 	}
 	if !labelPattern.MatchString(name) || contains(reservedLabels, name) {
-		fail("invalid", "Give the new name as a lowercase label", D{"recovery": "revise_request"})
+		fail("invalid", "Give the new name as a lowercase label", D{"recovery": "revise_request", "field": "name"})
 	}
 	if name == old {
 		return D{"machine": e.PublicMachine(m, e.ports(n)), "dry_run": dry}
 	}
 	if find(e.S.Objects("machines", n), func(x D) bool { return x["name"] == name }) != nil || e.frozenMachine(t, name) != nil || e.goneMachine(t, name) != nil {
-		fail("conflict", "Machine name is already allocated", D{"recovery": "revise_request", "machine": name})
+		fail("conflict", "Machine name is already allocated", D{"recovery": "revise_request", "machine": name, "field": "name"})
 	}
 	if state := str(m["state"]); state == "provisioning" || state == "deleting" || state == "migrating" {
-		fail("conflict", "The machine is "+state+"; rename it once that has finished", D{"recovery": "resolve_prerequisite"})
+		failSaying("conflict", "", "The machine is {state}; rename it once that has finished", D{"state": state}, D{"recovery": "resolve_prerequisite"})
 	}
 	if e.machineBusy(n, m) {
 		fail("conflict", "An operation on this machine is queued or running; rename it once that has finished", D{"recovery": "resolve_prerequisite"})

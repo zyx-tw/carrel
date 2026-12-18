@@ -113,7 +113,7 @@ func (e *Execution) VPNAction(tool string, a, t D) D {
 	}
 	if !found {
 		if len(e.vpnClients(n)) >= vpnClientLimit {
-			fail("quota_exceeded", fmt.Sprintf("A tenant keeps at most %d VPN clients; remove one first", vpnClientLimit), D{"recovery": "revise_request"})
+			failSaying("quota_exceeded", "", "A tenant keeps at most {max} VPN clients; remove one first", D{"max": vpnClientLimit}, D{"recovery": "revise_request"})
 		}
 		used := map[string]bool{}
 		for _, c := range e.vpnClients(n) {

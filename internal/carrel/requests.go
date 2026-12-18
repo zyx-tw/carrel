@@ -1,9 +1,6 @@
 package carrel
 
-import (
-	"fmt"
-	"time"
-)
+import "time"
 
 // requestKind is what one kind of member request adds to the shared flow:
 // the fields its idempotency fingerprint hashes (the bytes must not change,
@@ -56,7 +53,7 @@ func (e *Execution) FileRequest(k requestKind, a, w, t D) D {
 	if k.noun != "" {
 		pending := filter(e.S.Objects("requests", n), func(r D) bool { return r["kind"] == k.name && r["status"] == "pending" })
 		if len(pending) >= maxPendingDomainRequests {
-			fail("quota_exceeded", fmt.Sprintf("A tenant has at most %d pending %s requests; wait for a decision", maxPendingDomainRequests, k.noun), D{"recovery": "revise_request"})
+			failSaying("quota_exceeded", "", "A tenant has at most {max} pending {kind} requests; wait for a decision", D{"max": maxPendingDomainRequests, "kind": k.noun}, D{"recovery": "revise_request"})
 		}
 	}
 	r := merge(D{"id": randomID()[:16], "tenant_n": n, "kind": k.name, "status": "pending", "reason": a["reason"], "actor": w["sub"], "created_at": time.Now().Unix()}, fields)

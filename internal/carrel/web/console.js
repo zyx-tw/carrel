@@ -4,7 +4,7 @@
 // tool, so a new argument shows without a change here. cmd/carrel-actions
 // reads the action("...") calls below as what the pages offer, in full.
 
-const { t, lang, locale } = await import(`/web/i18n.js${new URL(import.meta.url).search}`);
+const { t, lang, locale, capital, label } = await import(`/web/i18n.js${new URL(import.meta.url).search}`);
 
 const action = (tool, label, more = {}) => ({ tool, label, ...more });
 const upper = (s) => String(s || "").toUpperCase();
@@ -235,11 +235,6 @@ const envelope = [...(onAdmin ? [] : ["tenant"]), "idempotency_key", "dry_run", 
 const noise = ["ok", "operation", "operations", "dry_run", "reserved", "resource_changes", "delta", "quota_before", "quota_after", "changed", "site", "readiness", "id", "verification", "poll_after_seconds", "suggestions", "attempts", "backend_code", "component", "recovery", "phase", "next_action_detail", "done", "code", "confirm", "sub", "root"];
 // Names that say nothing without the thing they are of.
 const bare = ["avg", "last", "max", "min", "total", "used", "free", "limit", "remaining", "committed"];
-const words = { proto: "Protocol", sub: "Subdomain", cidr: "Address range (CIDR)", guest: "VMID on the source", happened: "What happened", disk_serial: "Serial of the disk to erase", groups: "Groups", vip: "Virtual IP", hours: "Hours it works", public_key: "WireGuard public key", from_tenant: "From account or project", from_machine: "From machine", name: "Name", proxied: "Through Cloudflare", address: "Public IP", runcmd: "Commands at first boot" };
-const acronyms = /\b(id|ip|ips|ssh|url|cpu|vcpu|dhcp|mtu|iso|gpu|vpn|vip|nic|ca|os|sha256|vmid|ipv6|tpm|bios|uefi)\b/gi;
-const cased = { ips: "IPs", vcpu: "vCPU", ipv6: "IPv6" };
-const capital = (s) => (s ? (String(s)[0].toUpperCase() + String(s).slice(1).replaceAll("_", " ")).replace(acronyms, (w) => cased[w.toLowerCase()] || w.toUpperCase()) : "");
-const label = (name) => words[name] || capital(name).replace(/ gb$/, " (GiB)").replace(/ mb$/, " (MiB)");
 // titled is the label of a value that is shown: a number says its own unit.
 const titled = (name, v) => (typeof v === "number" ? label(name).replace(/ \([GM]iB\)$/, "") : label(name));
 // amount is a number to read: 2 decimals at most, and never 0 for a little.
