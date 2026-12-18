@@ -20,7 +20,6 @@
   ],
   "packages": {
     ".": {
-      "release-as": "0.79.1",
       "exclude-paths": ["plugins/snapshot", "plugins/freeze", "plugins/backup", "plugins/tag", "plugins/hpc"],
       "extra-files": [
         { "type": "generic", "path": "internal/carrel/version.go" }
