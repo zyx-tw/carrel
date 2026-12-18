@@ -359,7 +359,8 @@ def test_a_split_site_moves_only_the_tenant_network():
     nft = module.rendered_tenant_host(layout)
     assert 'iifname "bond0.202" ip saddr { 172.16.62.11, 172.16.62.13, 172.16.62.14 }' in nft
     assert "ip daddr 172.16.62.12 udp dport 4789 accept" in nft
-    assert '"vmbr0" ip saddr' not in nft
+    # The underlay peers' rules left vmbr0; only the outer site's (#1936) stay.
+    assert '"vmbr0" ip saddr { 192.168.19.' not in nft
     # Tenants are kept off both sets of node addresses.
     assert "192.168.19.104/32" in layout["protected"] and "172.16.62.14/32" in layout["protected"]
 
