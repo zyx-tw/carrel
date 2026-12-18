@@ -179,6 +179,11 @@ func (p *Platform) callFailed(ctx context.Context, tool string, tenant int, who,
 	if tenant > 0 {
 		d["tenant_n"] = tenant
 	}
+	// The site it failed on: the status page counts a fault against that
+	// site's part alone (#1923).
+	if site := str(e["site"]); site != "" {
+		d["site"] = site
+	}
 	if id := str(e["error_id"]); id != t.id {
 		// The call reports another call's error, such as an operation's.
 		d["error_id"] = id

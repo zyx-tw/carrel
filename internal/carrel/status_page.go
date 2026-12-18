@@ -7,6 +7,7 @@ import (
 	"html"
 	"math"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -114,7 +115,7 @@ func partRow(h partHealth, admin bool, lang string) string {
 	}
 	b.WriteString(`</div>`)
 	if admin && h.Detail != "" {
-		fmt.Fprintf(&b, `<p class="sub">%s</p>`, e(h.Detail))
+		fmt.Fprintf(&b, `<p class="sub">%s</p>`, e(detailText(lang, h.Detail)))
 	}
 	b.WriteString(`</div>`)
 	return b.String()
@@ -201,11 +202,17 @@ func siteResources(e *Execution, s site, lang string) string {
 	return b.String()
 }
 
-// meterHTML is app.js's meter: a used-of-limit line and a bar, amber past
-// 75% and red past 90%. status.js sets the bar's width, since the page's
-// policy allows no style attribute.
+// meterHTML is one resource of a site (#1923): what is free first, in whole
+// units, then what is used of the limit, and a bar, amber past 75% and red
+// past 90%. status.js sets the bar's width, since the page's policy allows no
+// style attribute. It fits a phone 375 px wide.
 func meterHTML(lang, label string, v D, unit string) string {
 	used, limit := num(v["committed"]), num(v["limit"])
+	free := limit - used
+	if r, ok := v["remaining"]; ok {
+		free = num(r)
+	}
+	free = math.Max(0, free)
 	pct := 0
 	if limit > 0 {
 		pct = int(math.Min(100, math.Round(used/limit*100)))
@@ -216,8 +223,23 @@ func meterHTML(lang, label string, v D, unit string) string {
 	} else if pct > 75 {
 		level = "bar mid"
 	}
-	round := func(f float64) string { return strconv.FormatFloat(math.Round(f*100)/100, 'f', -1, 64) }
+	whole := func(f float64) string { return strconv.Itoa(int(math.Round(f))) }
 	e := html.EscapeString
-	return fmt.Sprintf(`<div class="meter"><div class="line"><span>%s</span><span class="num muted">%s</span></div><div class="%s" role="meter" aria-label="%s" aria-valuenow="%d" aria-valuemax="%d"><i data-pct="%d"></i></div></div>`,
-		e(label), e(tr(lang, "{used} of {limit}{unit}", "used", round(used), "limit", round(limit), "unit", unit)), level, e(tr(lang, label)), int(math.Round(used)), int(math.Round(limit)), pct)
+	return fmt.Sprintf(`<div class="meter"><div class="line"><span class="name">%s</span><span class="free">%s</span></div><div class="%s" role="meter" aria-label="%s" aria-valuenow="%d" aria-valuemax="%d"><i data-pct="%d"></i></div><p class="sub">%s</p></div>`,
+		e(label), e(tr(lang, "{free}{unit} free", "free", whole(free), "unit", unit)), level, e(tr(lang, label)), int(math.Round(used)), int(math.Round(limit)), pct,
+		e(tr(lang, "{used} of {limit}{unit} in use", "used", whole(used), "limit", whole(limit), "unit", unit)))
+}
+
+// detailText is what a failed check saw, in the page's language where the
+// site wrote it; an error's own words stay as they came.
+var answeredDetail = regexp.MustCompile(`^(\S+) answered (\S+)$`)
+
+func detailText(lang, d string) string {
+	if m := answeredDetail.FindStringSubmatch(d); m != nil {
+		return tr(lang, "{tool} answered {code}", "tool", m[1], "code", m[2])
+	}
+	if rest, ok := strings.CutPrefix(d, "No answer from "); ok {
+		return tr(lang, "No answer from {nodes}", "nodes", rest)
+	}
+	return tr(lang, d)
 }

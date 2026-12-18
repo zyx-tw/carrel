@@ -239,3 +239,49 @@ func TestTheStatusPageShowsTheSiteResources(t *testing.T) {
 		t.Error("app.js still draws the site's capacity; it is on /status")
 	}
 }
+
+// A plugin call refused by the site's fault on another site marks that
+// site's part only: a lab zone without the plugin does not mark the home's
+// (#1923). A record that names no site, from before, counts as it did.
+func TestAPluginFaultMarksOnlyItsOwnSite(t *testing.T) {
+	p, b := fixture(t)
+	withSnapshotPlugin(t, p, b, nil)
+	at := time.Now()
+	state := func() string {
+		for _, f := range p.pluginsHealth(p.home(), at, at.Add(-time.Hour)) {
+			if f.part == "plugin:snapshot" {
+				return f.state
+			}
+		}
+		t.Fatal("no snapshot part")
+		return ""
+	}
+	if s := state(); s != healthOK {
+		t.Fatalf("before %s", s)
+	}
+	p.recordError("e1", D{"tool": "snapshot_list", "code": "unsupported", "fault": true, "site": "b09-b"}, nil)
+	if s := state(); s != healthOK {
+		t.Fatalf("another site's fault marked the home: %s", s)
+	}
+	p.recordError("e2", D{"tool": "snapshot_list", "code": "unavailable", "fault": true, "site": p.home().Name}, nil)
+	if s := state(); s != healthDegraded {
+		t.Fatalf("the home's own fault: %s", s)
+	}
+}
+
+// The status page's resources say what is free in whole units, with GiB, and
+// the detail of a check in the page's language (#1923).
+func TestTheStatusPageSaysWhatIsFreeInWholeUnits(t *testing.T) {
+	row := meterHTML(langZH, "Memory", D{"committed": 349.0, "limit": 480.62, "remaining": 131.62}, " GiB")
+	for _, want := range []string{"可用 132 GiB", "已用 349 / 481 GiB", `data-pct="73"`} {
+		if !strings.Contains(row, want) {
+			t.Errorf("no %q in %s", want, row)
+		}
+	}
+	if strings.Contains(row, `class="num`) {
+		t.Error("the health rows' num column is 4rem wide and cuts the numbers")
+	}
+	if got := detailText(langZH, "snapshot_create answered unsupported"); got != "snapshot_create 回應 unsupported" {
+		t.Errorf("detail %q", got)
+	}
+}
