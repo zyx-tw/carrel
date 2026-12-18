@@ -4164,7 +4164,7 @@
     },
     {
       "name": "request_approve",
-      "description": "Admin: approve a pending quota, special domain, special port, public address or private site request. A domain or port request is checked again; a name that already has address records needs adopt, which replaces them once carrel serves the name. A public address request takes the first free address of the pool. A private site request gets a new site id, the next octet of 10.1 to 10.99 and the member's slug as its name.",
+      "description": "Admin: approve a pending quota, special domain, special port, public address or private site request. A domain or port request is checked again; a name that already has address records needs adopt, which replaces them once carrel serves the name. A public address request takes the first free address of the pool. A private site request gets a new site id, the next octet of 10.1 to 10.99 and the member's slug as its name. A quota request replaces a grant carrel approved by itself on the dimension (that request reads superseded) and restores the limit from before it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4204,7 +4204,7 @@
     },
     {
       "name": "request_reject",
-      "description": "Admin: reject a pending quota, special domain or special port request.",
+      "description": "Admin: reject a pending quota, special domain, special port, public address, site or private site request. reason tells the member why: request_list shows it as rejection_reason.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4213,6 +4213,12 @@
             "minLength": 1,
             "maxLength": 256,
             "description": "The request's id from request_list."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 2000,
+            "description": "Why the request is rejected, shown to the member."
           },
           "idempotency_key": {
             "type": "string",

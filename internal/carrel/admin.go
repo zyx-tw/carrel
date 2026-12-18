@@ -308,6 +308,11 @@ func (e *Execution) Admin(tool string, a, w D) D {
 		if r["kind"] != "domain" && boolean(a["adopt"]) {
 			fail("invalid", "adopt applies only to domain requests", D{"recovery": "revise_request"})
 		}
+		if tool == "request_reject" && str(a["reason"]) != "" {
+			// Every kind saves r with its decision, so the member reads
+			// why in request_list; r["reason"] stays the member's own.
+			r["rejection_reason"] = a["reason"]
+		}
 		if r["kind"] == "domain" {
 			return e.approveDomain(tool, a, w, r, t)
 		}
@@ -564,20 +569,45 @@ func (e *Execution) siteApplyFailures(r D) []string {
 func (e *Execution) approveQuota(tool string, dry bool, w, r, t D) D {
 	dim := str(r["dimension"])
 	site := str(r["site"])
+	// Read before the transaction: it holds the store's only connection.
+	previous := e.limitAt(t, dim, site)
+	_, overridden := e.S.Get(SiteQuotaKind, siteQuotaID(integer(t["n"]), site))[dim]
+	var auto D
 	if tool == "request_approve" {
 		if site != "" {
 			e.quotaSite(t, dim, r)
 		}
-		e.validateQuotaLimit(t, dim, r["amount"], true, site)
+		// An admin's approval replaces a grant carrel approved by itself,
+		// as quota_update does (PLAN 5.3). The new grant counts from the
+		// limit before that one and, with an end date, restores it.
+		if w["sub"] != autoApprover {
+			auto = e.autoQuotaGrant(t, dim, site)
+		}
+		if auto != nil {
+			previous = auto["previous_limit"]
+			overridden, _ = auto["previous_override"].(bool)
+			if num(r["amount"]) < num(e.Usage(t, site)[dim]) {
+				fail("conflict", "New limit is below existing allocations")
+			}
+		}
+		e.validateQuotaLimit(t, dim, r["amount"], auto == nil, site)
+		if auto != nil && num(r["amount"]) <= num(previous) {
+			fail("invalid", "Request a total limit greater than the current limit", D{"dimension": dim, "current_limit": previous})
+		}
 		validateGrantExpiry(r["until"])
-		e.checkExpiring(t, dim, site)
+		if auto == nil {
+			e.checkExpiring(t, dim, site)
+		} else {
+			r["supersedes"] = auto["id"]
+		}
 	}
-	// Read before the transaction: it holds the store's only connection.
-	previous := e.limitAt(t, dim, site)
-	_, overridden := e.S.Get(SiteQuotaKind, siteQuotaID(integer(t["n"]), site))[dim]
 	if !dry {
 		e.Transaction(func(tx *Execution) {
 			if tool == "request_approve" {
+				if auto != nil {
+					auto["status"], auto["superseded_by"] = "superseded", w["sub"]
+					tx.Put("requests", auto["id"], integer(t["n"]), auto)
+				}
 				r["previous_limit"] = previous
 				if site != "" {
 					r["previous_override"] = overridden
