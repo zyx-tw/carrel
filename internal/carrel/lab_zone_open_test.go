@@ -79,6 +79,9 @@ func TestALabZoneWithoutTheSnapshotPluginHasNoSnapshots(t *testing.T) {
 	if f := failure(out); f["code"] != "unsupported" || !strings.Contains(str(f["message"]), zone.Name) {
 		t.Fatal("snapshot_create on the zone", string(encoded(out)))
 	}
+	if isFault(out) {
+		t.Fatal("a site's make-up counted as a fault", string(encoded(out)))
+	}
 	if ops := dicts(app.Call(ctx, "operation_list", D{}, alice)["operations"]); len(ops) != 0 {
 		t.Fatal("a refused snapshot was queued", string(encoded(ops)))
 	}
