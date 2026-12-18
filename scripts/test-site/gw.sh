@@ -21,6 +21,8 @@
 # site's CT 100 trusts. The site's config.json then has cloudflare_zone "test",
 # cloudflare_api http://<addr>:8053/client/v4, acme_directory
 # https://<addr>:14000/dir, and its site file infra_nameserver <addr>.
+# Pebble makes a new root each time it starts: a certificate signed before a
+# restart no longer verifies against https://<addr>:15000/roots/0 (curl -k).
 set -euo pipefail
 NIC=${NIC:-ens19} PEBBLE=v2.8.0
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -135,5 +137,5 @@ U
 case "${1:-}" in
   net) net ;;
   zone) [ $# -eq 3 ] || { echo "usage: $0 zone <site> <address>"; exit 2; }; zone "$2" "$3" ;;
-  *) sed -n '2,24p' "$0"; exit 2 ;;
+  *) sed -n '2,26p' "$0"; exit 2 ;;
 esac

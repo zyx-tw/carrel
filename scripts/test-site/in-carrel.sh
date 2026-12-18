@@ -18,21 +18,17 @@
 # the second NIC, the underlay address and the public address, and copy the
 # zone's cf.token and ca.pem from the helper to $DIR on the machine:
 #   PUB=198.18.99.50 NIC=ens19 IP=10.99.0.51 HELPER=198.18.99.42 SITE=e
-# The primary NIC then stays up for SSH only, with a route table of its own.
-# Known limit (#1936): the outer site's jump host connects from 10.200.0.4,
-# inside the inner site's own 10.200.0.0/16, so the inner node drops it. Reach
-# the machine through anvil's tenant VRF until that is fixed:
-#   ProxyCommand ssh anvil ip vrf exec vrf_tenants nc %h %p
+# The node then drops the outer jump host on the primary NIC (it comes from
+# 10.200.0.4, inside the node's own tenant range): reach it through the helper,
+#   ProxyJump testsite-gw.winfra, HostName 10.99.0.51
+# The outer site's jump host reaches a site without PUB on its primary NIC
+# since #1943: ssh testsite-h2.winfra.
 set -euo pipefail
 NAME=$(hostname -s)
 PUB=${PUB:-} HELPER=${HELPER:-}
 if [ -n "$PUB" ]; then
   : "${NIC:?PUB needs NIC}" "${IP:?PUB needs IP}" "${HELPER:?PUB needs HELPER}"
   GW=${GW:-10.99.0.1}
-  # The primary NIC keeps the tenant address, for SSH through the outer jump host.
-  MGMT=${MGMT:-ens18}
-  MGMT_IP=${MGMT_IP:-$(ip -4 -o addr show dev $MGMT scope global | awk '{print $4}' | head -1)}
-  MGMT_GW=${MGMT_GW:-$(echo "${MGMT_IP%/*}" | awk -F. '{print $1"."$2"."$3".1"}')}
 fi
 IP=${IP:-$(ip -4 -o addr show scope global | awk '{print $4}' | cut -d/ -f1 | head -1)}
 GW=${GW:-$(ip route show default | awk '{print $3}' | head -1)}
@@ -89,16 +85,6 @@ iface vmbr0 inet static
 	mtu 1450
 
 source /etc/network/interfaces.d/*
-N
-  [ -z "$PUB" ] || cat >> /etc/network/interfaces <<N
-
-auto $MGMT
-iface $MGMT inet static
-	address $MGMT_IP
-	mtu 1450
-	post-up ip route replace default via $MGMT_GW dev $MGMT table 128
-	post-up ip rule add from ${MGMT_IP%/*} table 128 priority 1500 || true
-	pre-down ip rule del from ${MGMT_IP%/*} table 128 priority 1500 || true
 N
   rm -f /etc/network/interfaces.new
   mkdir -p /root/netplan-off && mv /etc/netplan/*.yaml /root/netplan-off/ 2>/dev/null || true
