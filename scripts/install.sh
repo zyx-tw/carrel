@@ -12,8 +12,9 @@
 #      (debian-13-minimal.SHA256SUMS) must have, from a source other than
 #      the release (#1491)
 #   5. on a private site: carrel-agent and the node programs from the release
-#      archive (--agent-archive, checked against --agent-sha256), and the
-#      site's WireGuard key; the agent starts once it is paired (-pair)
+#      archive (--agent-archive, checked against --agent-sha256), the plugins
+#      the site file lists, and the site's WireGuard key; the agent starts
+#      once it is paired (-pair)
 #   6. on the first exit node, with --release: the release, through
 #      deploy-go.py --local; --config writes CT 100's config.json when it has
 #      none. A release that already serves is left alone. --release-archive
@@ -34,7 +35,7 @@ set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 site="" admin_key="" join="" storage="" prepared="" vmid_base="" images=() agent_archive="" agent_sha256="" release="" config=""
-release_archive="" release_sha256="" image_sums_sha256=""
+release_archive="" release_sha256="" image_sums_sha256="" plugins_failed=""
 # CARREL_DRY_RUN=1 prints each change instead of making it; checks still run.
 run() {
 	if [[ ${CARREL_DRY_RUN:-} == 1 ]]; then
@@ -68,7 +69,7 @@ while (($#)); do
 	--release-archive) release_archive=$2; shift 2 ;;
 	--release-sha256) release_sha256=$2; shift 2 ;;
 	--image-sums-sha256) image_sums_sha256=$2; shift 2 ;;
-	-h | --help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	-h | --help) sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	*) die "unknown argument $1" ;;
 	esac
 done
@@ -300,6 +301,13 @@ UNIT
 	if [[ -e $agent_config ]]; then
 		run systemctl restart carrel-agent.service
 	fi
+	# The plugins the site file lists, such as a lab zone's snapshot plugin
+	# (#1941): downloaded and checked here, as a lab site's deploy does.
+	# After the agent, as on a lab site: a plugin that does not answer fails
+	# the install at its end, never before the agent and the steps below.
+	if ! run python3 "$unpacked/scripts/configure-nodes.py" --plugins-here; then
+		plugins_failed=1
+	fi
 fi
 if [[ -n $private ]]; then
 	# The site's own WireGuard key, made once: the agent reports site.pub for
@@ -400,3 +408,4 @@ elif [[ -n $private ]]; then
 	echo "  $lib/carrel-agent -pair <pairing_url> -ca-sha256 <ca_sha256> -node $node < token-file"
 	echo "then: systemctl start carrel-agent"
 fi
+[[ -z $plugins_failed ]] || die "a plugin did not install (see above); everything else is installed: fix it and run install.sh again"
