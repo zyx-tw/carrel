@@ -337,6 +337,7 @@ func (e *Execution) siteFor(t, a D) site {
 	if e.Op != nil {
 		e.Op["site"] = chosen.Name
 	}
+	e.site = chosen.Name
 	return chosen
 }
 
@@ -346,6 +347,32 @@ func (e *Execution) recordSite(at site) {
 	if e.Op != nil && e.Op["site"] == nil {
 		e.Op["site"] = at.Name
 	}
+	if e.site == "" {
+		e.site = at.Name
+	}
+}
+
+// failureSite is the site a refused call names: the one it acts on, else
+// a configured site the arguments name, else none, which is the home site
+// (#1957). A request on a lab zone refused before placement, an unknown
+// ISO say, names the zone, not the home site.
+func (e *Execution) failureSite(a D) string {
+	if e.site != "" {
+		return e.site
+	}
+	name := str(a["site"])
+	if name == "" {
+		return ""
+	}
+	if s, ok := e.P.siteNamed(name); ok {
+		return s.Name
+	}
+	for _, s := range e.P.storedSites() {
+		if s.Name == name {
+			return s.Name
+		}
+	}
+	return ""
 }
 
 func slicesIndex(list []string, v string) int {

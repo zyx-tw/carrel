@@ -18,7 +18,7 @@ func (p *Platform) Execute(ctx context.Context, tool string, a, w D) (result D) 
 				r = errCallerLeft
 			}
 			logPanic(ctx, "execute", r, "tool", tool)
-			result = p.failureResult(r)
+			result = p.failureResultAt(r, e.failureSite(a))
 			logged := a
 			if id := errorID(ctx); id != "" {
 				logged = merge(a, D{"error_id": id})
