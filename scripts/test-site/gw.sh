@@ -13,7 +13,8 @@
 #   machine_nic_attach testsite-gw testsite-pub
 # Then, as root on it, each phase safe to run again:
 #   net                 the two networks, forwarding and NAT
-#   zone <site> <addr>  a DNS provider (dns.py, beside this script: the
+#   zone <site> <addr> [also]
+#                       a DNS provider (dns.py, beside this script: the
 #                       Cloudflare API on <addr>:8053 and DNS on <addr>:53)
 #                       and Pebble (ACME on <addr>:14000) for <site>.carrel.test
 # Files of a zone are in /root/testsite-<site>: cf.token for the site's
@@ -67,6 +68,9 @@ table ip testsite {
   chain postrouting {
     type nat hook postrouting priority srcnat;
     ip saddr { 10.99.0.0/16, 198.18.99.0/24 } oifname "$up" masquerade
+    # A lab zone's node pairs with its site's public address: the site would
+    # answer an underlay source on the underlay, past this machine.
+    ip saddr 10.99.0.0/24 oifname "$NIC.100" masquerade
   }
 }
 N
@@ -78,7 +82,7 @@ N
 }
 
 zone() {
-  site=$1 addr=$2 dir=/root/testsite-$1
+  site=$1 addr=$2 also=${3:-} dir=/root/testsite-$1
   mkdir -p "$dir" && cd "$dir" && umask 077
   grep -q "Address=$addr/24" /etc/systemd/network/10-testsite-pub.network ||
     sed -i "/^Address=198.18.99.1\/24/a Address=$addr/24" /etc/systemd/network/10-testsite-pub.network
@@ -108,6 +112,7 @@ After=network-online.target
 Wants=network-online.target
 [Service]
 WorkingDirectory=$dir
+Environment=ALSO=$also
 ExecStart=/usr/bin/python3 -u dns.py $addr $site.carrel.test cf.token records.json
 Restart=always
 RestartSec=3
@@ -136,6 +141,6 @@ U
 
 case "${1:-}" in
   net) net ;;
-  zone) [ $# -eq 3 ] || { echo "usage: $0 zone <site> <address>"; exit 2; }; zone "$2" "$3" ;;
-  *) sed -n '2,25p' "$0"; exit 2 ;;
+  zone) [ $# -ge 3 ] || { echo "usage: $0 zone <site> <address> [also, such as own.test]"; exit 2; }; zone "$2" "$3" "${4:-}" ;;
+  *) sed -n '2,26p' "$0"; exit 2 ;;
 esac

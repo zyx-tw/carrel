@@ -13,6 +13,7 @@
 #   site    vmbr0 on the primary NIC and a thin pool on the free disk, then reboot
 #   carrel  carrel <tag> with no public address, a test CA and a placed certificate
 #   smoke   health, sign-in gate, a nested VM made and deleted
+#   zone    instead of carrel: a lab zone's host, to pair with another site
 # A site with a public address, a DNS provider and ACME (#1942) has its node
 # on a winfra raw_l2 network instead, behind the helper machine (gw.sh): give
 # the second NIC, the underlay address and the public address, and copy the
@@ -119,6 +120,9 @@ J
 {"origin": "https://$ORIGIN", "domain": "$SITE.carrel.test", "database": "/var/lib/carrel/carrel.db",
  "site": "$SITE", "ssh_jump": true, "nodes": [{"name": "$NAME", "target": "$NAME"}], "report_to": "off"}
 J
+  # SITE_EXTRA: more keys for the site file, as JSON, such as
+  # '{"agent_nodes":["testsite-d1"],"pairing_listener":true,"fetch":true}'
+  [ -z "${SITE_EXTRA:-}" ] || python3 -c 'import json,sys; s=json.load(open("cluster.json")); s.update(json.loads(sys.argv[1])); json.dump(s,open("cluster.json","w"),indent=1)' "$SITE_EXTRA"
   if [ -n "$PUB" ]; then
     [ -f cf.token ] && [ -f ca.pem ] || { echo "copy cf.token and ca.pem of zone $SITE from the helper to $DIR"; exit 1; }
     (umask 077; python3 - "$PUB" "$HELPER" <<'PY'
@@ -164,6 +168,33 @@ PY
   echo "carrel: installed; run: $0 smoke (the catalog takes up to a minute to list the image)"
 }
 
+zone() {
+  # A lab zone's host, steps 1 to 4 of docs/site/install/private-site.md; then
+  # pair it with the site (site_pair lab_zone=<name>, carrel-agent -pair).
+  pvesm status | grep -q '^local-lvm' || pvesm add lvmthin local-lvm --vgname pve --thinpool data --content images,rootdir
+  systemctl restart pvestatd pve-firewall
+  mkdir -p $DIR && cd $DIR
+  base=https://github.com/zyx-tw/carrel/releases/download/$TAG
+  [ -f carrel-$TAG-linux-amd64.tar.gz ] || curl -fsSLO $base/carrel-$TAG-linux-amd64.tar.gz
+  curl -fsSLO $base/SHA256SUMS
+  grep "carrel-$TAG-linux-amd64.tar.gz" SHA256SUMS | sha256sum -c -
+  tar xzf carrel-$TAG-linux-amd64.tar.gz
+  p=/var/lib/carrel/prepared/$TAG; install -d -m 700 $p
+  if [ ! -f $p/debian-13-minimal.qcow2 ]; then
+    for f in debian-13-minimal.SHA256SUMS debian-13-minimal.json debian-13-minimal.qcow2.zst; do curl -fsSL -o $p/$f $base/$f; done
+    (cd $p && sha256sum -c --strict debian-13-minimal.SHA256SUMS && zstd -df --rm debian-13-minimal.qcow2.zst)
+  fi
+  cat > site.json <<J
+{"site": "$SITE", "private": true, "storage": "local-lvm", "underlay_interface": "vmbr0",
+ "nodes": [{"name": "$NAME", "address": "$IP"}]}
+J
+  sum=$(awk -v f=carrel-$TAG-linux-amd64.tar.gz '$2 == f {print $1}' SHA256SUMS)
+  carrel-$TAG-linux-amd64/scripts/install.sh --site site.json \
+    --agent-archive carrel-$TAG-linux-amd64.tar.gz --agent-sha256 "$sum" --prepared-dir $p --image debian-13-minimal
+  install -m 644 $p/templates.json /etc/carrel/templates.json
+  echo "zone: installed; pair: /usr/local/lib/carrel/carrel-agent -pair <pairing_url> -ca-sha256 <ca_sha256> -node $NAME < token"
+}
+
 smoke() {
   cd $DIR
   # With ACME, Pebble's root signs the origin certificate.
@@ -182,6 +213,6 @@ smoke() {
 }
 
 case "${1:-}" in
-  pve|site|carrel|smoke) "$1" ;;
+  pve|site|carrel|zone|smoke) "$1" ;;
   *) sed -n '2,20p' "$0"; exit 2 ;;
 esac
