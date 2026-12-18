@@ -479,3 +479,7 @@ label.named.of + * { margin-top: 1rem; }
 .list-head .sort:is(:hover, :focus-visible) { color: var(--foreground); }
 .filtered [hidden] { display: none; }
 .site-name { margin-top: 1.25rem; font-weight: 500; }
+/* A resource on the status page: what is free on the right, never cut on a phone (#1923). */
+.meter .line .name { flex: 1; min-width: 0; }
+.meter .free { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.meter p.sub { margin-top: .375rem; font-variant-numeric: tabular-nums; }
