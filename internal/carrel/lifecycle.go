@@ -177,6 +177,7 @@ func (e *Execution) Provision(m D, reconciled bool) {
 			e.Reconcile()
 		}
 		created := obj(e.Call(D{"op": "create", "machine": m}))
+		requireDataDisks(m, created)
 		e.keepCloudInit(m, created["cloud_init"])
 		keepDiskVolume(m, created["disk_volume"])
 		m["state"] = bootState(m)

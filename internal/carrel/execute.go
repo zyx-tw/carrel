@@ -490,7 +490,7 @@ func (e *Execution) MachineAction(tool string, a, w, t D) D {
 	if tool == "machine_metrics_get" {
 		return D{"metrics": e.Call(D{"op": "metrics", "machine": m})}
 	}
-	var delta, spec, nested D
+	var delta, spec, nested, disks D
 	shrinking := false
 	switch tool {
 	case "machine_delete":
@@ -525,6 +525,12 @@ func (e *Execution) MachineAction(tool string, a, w, t D) D {
 		if num(spec["disk_gb"]) < num(m["disk_gb"]) {
 			fail("invalid", "Virtual disks cannot shrink")
 		}
+		// data_disks is the whole list: the disks there, then new ones (#1937).
+		if a["data_disks"] != nil {
+			if list := parseDataDisks(m, a["data_disks"], dicts(m["data_disks"])); !equal(list, dicts(m["data_disks"])) {
+				disks = D{"data_disks": list}
+			}
+		}
 		shrinking = num(spec["cpu"]) < num(m["cpu"]) || num(spec["memory_mb"]) < num(m["memory_mb"])
 		if shrinking && !dry {
 			status := obj(e.Call(D{"op": "status", "machine": m}))
@@ -533,17 +539,20 @@ func (e *Execution) MachineAction(tool string, a, w, t D) D {
 			}
 		}
 		delta = D{"vcpu": num(spec["cpu"]) - num(m["cpu"]), "memory_mb": num(spec["memory_mb"]) - num(m["memory_mb"]), "disk_gb": num(spec["disk_gb"]) - num(m["disk_gb"])}
+		if disks != nil {
+			delta["disk_gb"] = num(delta["disk_gb"]) + dataDisksGB(disks) - dataDisksGB(m)
+		}
 		if num(delta["disk_gb"]) > 0 {
 			e.refusePluginHeld(n, m["vmid"], "resize", "a larger disk")
 		}
 		e.Quota(t, e.P.siteOf(m).Name, delta)
 		for _, v := range delta {
 			if num(v) > 0 {
-				e.admitResize(m, spec, w)
+				e.admitResize(m, merge(spec, disks), w)
 				break
 			}
 		}
-		request = merge(request, spec, nested, D{"action": "resize"})
+		request = merge(request, spec, nested, disks, D{"action": "resize"})
 	}
 	reconcileFailed := false
 	if !dry {
@@ -552,6 +561,12 @@ func (e *Execution) MachineAction(tool string, a, w, t D) D {
 			for k, v := range spec {
 				m[k] = max(num(m[k]), num(v))
 			}
+			// Counted from now on, like a larger disk: a failed call leaves
+			// them reserved, and the same machine_update again finishes it.
+			if disks != nil {
+				m["resize_from"] = merge(obj(m["resize_from"]), D{"data_disks": fallback(obj(m["resize_from"]), "data_disks", dicts(m["data_disks"]))})
+				m["data_disks"] = disks["data_disks"]
+			}
 			e.Put("machines", m["vmid"], n, m)
 		}
 		// A machine kept on a revoked private site has no node to call: carrel
@@ -559,7 +574,10 @@ func (e *Execution) MachineAction(tool string, a, w, t D) D {
 		// owner's host (#1201).
 		_, keptOnRevoked := e.P.revokedSiteOf(m)
 		if !(tool == "machine_delete" && keptOnRevoked) {
-			e.Call(request)
+			result := obj(e.Call(request))
+			if disks != nil {
+				requireDataDisks(disks, result)
+			}
 		}
 		e.P.invalidateInventory()
 		switch tool {
@@ -603,8 +621,8 @@ func (e *Execution) MachineAction(tool string, a, w, t D) D {
 			}
 		case "machine_update":
 			previous := obj(m["resize_from"])
-			m["resize"] = resizeCompletion(m, previous, spec, nested)
-			m = merge(m, spec, nested)
+			m["resize"] = resizeCompletion(m, previous, merge(spec, disks), nested)
+			m = merge(m, spec, nested, disks)
 			delete(m, "resize_from")
 			e.Put("machines", m["vmid"], n, m)
 		}

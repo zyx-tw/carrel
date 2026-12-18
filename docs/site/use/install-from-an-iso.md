@@ -53,6 +53,24 @@ installation yourself. Carrel cannot set up keys or a name in such a machine.
 
    > Detach the ISO from alp, then reboot it.
 
+### Add data disks
+
+An installer that picks its disk by serial number needs more disks than the boot disk. Ask for them with the machine:
+
+```json
+{ "name": "i1", "iso": "carrel-agent", "firmware": "uefi", "disk_gb": 10,
+  "data_disks": [{ "size_gb": 4, "serial": "7VQ08G3S" }, { "size_gb": 90, "serial": "ZK30MJVP" }] }
+```
+
+- The disks are `scsi1`, `scsi2` and on, in the order you list them, blank.
+- A serial has up to 20 letters, digits, `-` or `_`, and differs on each disk.
+- They count in your disk quota and go when the machine is deleted.
+- To add one later, call `machine_update` with the whole list: the disks the machine has, then the new one. A disk
+  can grow, but never shrink or go.
+- The same works for a machine from an image, but not for a CT or a database.
+
+`lsblk -o NAME,SIZE,SERIAL` in the machine shows each disk with its serial.
+
 ## Verify
 
 `machine_get` shows `"state": "ready"` and `"ssh_ready": true`. Log in with the command it shows.
