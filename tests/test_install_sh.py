@@ -182,7 +182,9 @@ def test_a_private_site_installs_the_agent_from_the_archive(tmp_path):
     # node-agent needs the reader token; no deploy makes it on a private site.
     assert any(l.startswith("+ python3 ") and l.endswith("/scripts/configure-reader.py") for l in lines)
     # The plugins the site file lists, such as a lab zone's (#1941).
-    assert any(l.startswith("+ python3 ") and l.endswith("/scripts/configure-nodes.py --plugins-here") for l in lines)
+    assert any(
+        l.startswith("+ python3 ") and l.endswith("/scripts/configure-nodes.py --plugins-here") for l in lines
+    )
     # Nothing over SSH, and the agent waits for its pairing.
     assert not any(l.split()[1] in ("ssh", "scp") for l in lines)
     assert "carrel-agent -pair" in r.stdout
