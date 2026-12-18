@@ -21,9 +21,16 @@ import (
 
 const (
 	webCookie = "__Host-carrel_session"
-	// webSessionTTL is the longest a session lasts, refreshed or not. The
-	// issuer ends it sooner when it refuses the refresh token.
-	webSessionTTL = 12 * 3600
+	// webSessionIdle ends a session nobody has used for this long: each
+	// refresh of its access token starts the time again. It matches the
+	// offline refresh token the issuer gives (offline_access, 30 days idle
+	// in Keycloak's default), so a member stays signed in on a device they
+	// use every week (#1934). The issuer ends it sooner when it refuses the
+	// refresh token: an account disabled or removed from the lab.
+	webSessionIdle = 30 * 24 * 3600
+	// webSessionMax is the longest a session lasts, used or not. The
+	// browser keeps the cookie this long; the server's row decides.
+	webSessionMax = 90 * 24 * 3600
 	// webRefreshEarly refreshes an access token this many seconds before it
 	// expires, so a call does not race the expiry.
 	webRefreshEarly = 30
@@ -45,11 +52,11 @@ func (o *OAuth) startSession(w http.ResponseWriter, r *http.Request, tokens D) {
 	o.Store.OAuthPut("web", digest(id), D{
 		"access": tokens["access_token"], "refresh": tokens["refresh_token"], "id": tokens["id_token"],
 		"expires": time.Now().Unix() + int64(intAt(tokens, "expires_in", 60)), "created": time.Now().Unix(),
-	}, webSessionTTL)
+	}, webSessionIdle)
 	// Lax, not Strict: the first page after the issuer's redirect is a
 	// cross-site navigation and must carry the cookie. Requests that change
 	// something are checked for the site's own Origin (sameOrigin).
-	http.SetCookie(w, &http.Cookie{Name: webCookie, Value: id, MaxAge: webSessionTTL, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, Path: "/"})
+	http.SetCookie(w, &http.Cookie{Name: webCookie, Value: id, MaxAge: webSessionMax, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, Path: "/"})
 }
 
 // sessionID is the session cookie's digest, or "" without one.
@@ -68,7 +75,7 @@ func (o *OAuth) sessionAccess(ctx context.Context, id string) (string, error) {
 		return "", errNoSession
 	}
 	s := o.Store.OAuthGet("web", id)
-	if s == nil || time.Now().Unix()-int64(integer(s["created"])) > webSessionTTL {
+	if s == nil || time.Now().Unix()-int64(integer(s["created"])) > webSessionMax {
 		return "", errNoSession
 	}
 	if time.Now().Unix() < int64(integer(s["expires"]))-webRefreshEarly {
@@ -105,8 +112,8 @@ func (o *OAuth) sessionAccess(ctx context.Context, id string) (string, error) {
 	if idToken, ok := tokens["id_token"].(string); ok && idToken != "" {
 		s["id"] = idToken
 	}
-	remaining := webSessionTTL - int(time.Now().Unix()-int64(integer(s["created"])))
-	o.Store.OAuthPut("web", id, s, max(1, remaining))
+	remaining := webSessionMax - int(time.Now().Unix()-int64(integer(s["created"])))
+	o.Store.OAuthPut("web", id, s, max(1, min(webSessionIdle, remaining)))
 	return access, nil
 }
 

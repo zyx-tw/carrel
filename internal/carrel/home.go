@@ -85,10 +85,11 @@ func (o *OAuth) signInFailed(w http.ResponseWriter, status int) {
 }
 
 // signIn sends the browser to the issuer. The callback comes back through
-// /oauth/callback, which hands it to signedIn.
+// /oauth/callback, which hands it to signedIn. next is the site's page the
+// person was on, where signedIn sends them back (#1934).
 func (o *OAuth) signIn(w http.ResponseWriter, r *http.Request) {
 	state, cookie, verifier := random(32), random(32), random(48)
-	o.Store.OAuthPut("state", state, D{"home": true, "verifier": verifier, "cookie": digest(cookie)}, 600)
+	o.Store.OAuthPut("state", state, D{"home": true, "verifier": verifier, "cookie": digest(cookie), "next": localPath(r.URL.Query().Get("next"))}, 600)
 	params := url.Values{"client_id": {o.ClientID}, "redirect_uri": {o.Origin + "/oauth/callback"}, "response_type": {"code"}, "scope": {strings.Join(scopes, " ")}, "state": {state}, "code_challenge": {challenge(verifier)}, "code_challenge_method": {"S256"}}
 	http.SetCookie(w, &http.Cookie{Name: oauthCookie, Value: cookie, MaxAge: 600, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, Path: "/"})
 	http.Redirect(w, r, o.authorizeURL(params), 302)
@@ -113,9 +114,13 @@ func (o *OAuth) signedIn(w http.ResponseWriter, r *http.Request, txn D, code str
 	case err != nil:
 		o.home(w, "Sign-in failed. Try again.")
 	default:
-		// A member gets a session and lands on the site's own pages.
+		// A member gets a session and lands back on the page they were on.
 		o.startSession(w, r, tokens)
-		http.Redirect(w, r, "/", 303)
+		next := localPath(str(txn["next"]))
+		if next == "" {
+			next = "/"
+		}
+		http.Redirect(w, r, next, 303)
 	}
 }
 
@@ -151,3 +156,27 @@ var howItWorks = func() string {
 	b.WriteString(`</div><p class="input"><span class="muted" aria-hidden="true">&gt; </span><span class="typed"></span><span class="blink" aria-hidden="true">█</span></p></div></section>`)
 	return b.String()
 }()
+
+// localPath is path when it is a page of this site ("/m/box?tenant=x"), or
+// "". Anything a browser could read as another site ("//evil", "/\\evil",
+// "https://evil") is refused, so a link to /signin?next= cannot send a
+// person elsewhere after they sign in.
+func localPath(path string) string {
+	if len(path) > 2048 || !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") || strings.ContainsAny(path, "\\\x00\r\n\t") {
+		return ""
+	}
+	u, err := url.Parse(path)
+	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil {
+		return ""
+	}
+	return path
+}
+
+// signInFrom is the sign-in address that comes back to r's page.
+func signInFrom(r *http.Request) string {
+	next := localPath(r.URL.RequestURI())
+	if next == "" || next == "/" {
+		return "/signin"
+	}
+	return "/signin?" + url.Values{"next": {next}}.Encode()
+}

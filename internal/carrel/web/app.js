@@ -18,7 +18,7 @@ const tools = { all: new Map() };
 const keep = `tools ${new URL(import.meta.url).search} ${document.body.dataset.user}`;
 try { tools.all = new Map(JSON.parse(sessionStorage.getItem(keep) || "[]").map((t) => [t.name, t])); } catch { /* ask again */ }
 tools.ready = noSidebar() ? Promise.resolve() : fetch("/v1/tools", { credentials: "same-origin" }).then(async (r) => {
-  if (r.status === 401) location.href = "/";
+  if (r.status === 401) signIn();
   if (!r.ok) throw new Error(t("The site's actions did not load (HTTP {status})", { status: r.status }));
   const list = (await r.json()).tools;
   tools.all = new Map(list.map((t) => [t.name, t]));
@@ -26,8 +26,11 @@ tools.ready = noSidebar() ? Promise.resolve() : fetch("/v1/tools", { credentials
 });
 function noSidebar() { return !document.querySelector("main > .side"); }
 
-// call runs one tool with the session cookie. A missing or ended session goes
-// back to the home page to sign in again.
+// signIn starts a sign-in that comes back to this page (#1934).
+function signIn() { location.href = `/signin?next=${encodeURIComponent(location.pathname + location.search)}`; }
+
+// call runs one tool with the session cookie. A missing or ended session
+// signs in again and comes back here.
 async function call(name, args = {}) {
   if (tenant && !("tenant" in args)) {
     if (!tools.all.size) await tools.ready;
@@ -40,7 +43,7 @@ async function call(name, args = {}) {
     body: JSON.stringify(args),
   });
   if (r.status === 401) {
-    location.href = "/";
+    signIn();
     throw new Error("Signed out");
   }
   const body = await r.json().catch(() => ({ ok: false, error: { message: `HTTP ${r.status}` } }));

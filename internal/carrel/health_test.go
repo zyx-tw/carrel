@@ -23,7 +23,7 @@ func statusPageAs(t *testing.T, p *Platform, who D, accept string) *httptest.Res
 	t.Helper()
 	headers := map[string]string{"Accept": accept}
 	if who != nil {
-		p.Store.OAuthPut("web", digest("sid"), D{"access": "token", "expires": time.Now().Unix() + 300, "created": time.Now().Unix()}, webSessionTTL)
+		p.Store.OAuthPut("web", digest("sid"), D{"access": "token", "expires": time.Now().Unix() + 300, "created": time.Now().Unix()}, webSessionIdle)
 		headers["Cookie"] = webCookie + "=sid"
 	}
 	return requestApp(NewApp(p, testVerifier{who: who}), "GET", "/status", "", headers)
@@ -146,7 +146,7 @@ func TestThePageShowsIncidentsAndProgramsKeepTheirJSON(t *testing.T) {
 		}
 	}
 	// Without a session the page asks for one.
-	if w := statusPageAs(t, p, nil, "text/html"); w.Code != 303 || w.Header().Get("Location") != "/signin" {
+	if w := statusPageAs(t, p, nil, "text/html"); w.Code != 303 || w.Header().Get("Location") != "/signin?next=%2Fstatus" {
 		t.Errorf("no sign-in asked: %d %s", w.Code, w.Body)
 	}
 	if w := statusPageAs(t, p, nil, "*/*"); !strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") || decode(w.Body.String())["allocated"] == nil {

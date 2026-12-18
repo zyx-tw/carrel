@@ -160,7 +160,7 @@ func previewHour() []D {
 }
 
 func servePreview(t *testing.T, p *Platform, app *App, addr string) {
-	p.Store.OAuthPut("web", digest("preview"), D{"access": "preview", "expires": time.Now().Unix() + 3600, "created": time.Now().Unix()}, webSessionTTL)
+	p.Store.OAuthPut("web", digest("preview"), D{"access": "preview", "expires": time.Now().Unix() + 3600, "created": time.Now().Unix()}, webSessionIdle)
 	origin := p.Config.Origin
 	srv := &http.Server{Addr: addr, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// The browser's origin is the preview address; the pages check carrel's.
@@ -259,7 +259,7 @@ func TestMainSitePreview(t *testing.T) {
 	for _, who := range []D{person("alice", false), person("bob", false)} {
 		app.Call(context.Background(), "whoami", D{}, who)
 	}
-	p.Store.OAuthPut("web", digest("preview"), D{"access": "preview", "expires": time.Now().Unix() + 3600, "created": time.Now().Unix()}, webSessionTTL)
+	p.Store.OAuthPut("web", digest("preview"), D{"access": "preview", "expires": time.Now().Unix() + 3600, "created": time.Now().Unix()}, webSessionIdle)
 	origin := p.Config.Origin
 	srv := &http.Server{Addr: addr, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Origin") != "" {
