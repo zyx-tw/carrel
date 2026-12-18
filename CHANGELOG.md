@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.78.0](https://github.com/zyx-tw/carrel/compare/v0.77.0...v0.78.0) (2026-12-18)
+
+
+### Features
+
+* **status:** show the resources of each site a member may use ([#1930](https://github.com/zyx-tw/carrel/issues/1930)) ([1de38a3](https://github.com/zyx-tw/carrel/commit/1de38a3f11932fba23398d2acedaf1af6c381dfd))
+* **test-site:** shut down idle nested test sites after 12 hours ([#1935](https://github.com/zyx-tw/carrel/issues/1935)) ([37d7fa3](https://github.com/zyx-tw/carrel/commit/37d7fa338e2426a903b574ada8cd41f841adc72c))
+
+
+### Bug fixes
+
+* a plugin tool refused for its machine's site is no fault ([#1932](https://github.com/zyx-tw/carrel/issues/1932)) ([f55d086](https://github.com/zyx-tw/carrel/commit/f55d086172ac6ffce22b01aed2b075a0a2d9b0f6)), closes [#1924](https://github.com/zyx-tw/carrel/issues/1924)
+* **console:** ask for quota in the project of the page, with an optional end date ([#1933](https://github.com/zyx-tw/carrel/issues/1933)) ([5362830](https://github.com/zyx-tw/carrel/commit/53628302943ddf54affc4b69fde42373adfbdc08))
+* **status:** fit the resources on a phone, say what is free, count a fault on its own site ([#1938](https://github.com/zyx-tw/carrel/issues/1938)) ([7fbfecd](https://github.com/zyx-tw/carrel/commit/7fbfecd53a6c7bd8e684d3564de84ccc5867e8dc))
+
 ## [0.77.0](https://github.com/zyx-tw/carrel/compare/v0.76.3...v0.77.0) (2026-12-18)
 
 
