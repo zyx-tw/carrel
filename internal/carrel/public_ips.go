@@ -126,7 +126,7 @@ func (e *Execution) approvePublicIP(tool string, a, w, r, t D) D {
 			detail := D{"recovery": "resolve_prerequisite"}
 			if taken := e.publicIPsTaken(); len(taken) > 0 {
 				detail["taken_in_netbox"] = taken
-				fail("conflict", "No public address of the pool is free; NetBox holds an address object carrel does not own at "+strings.Join(taken, ", ")+": the network team removes it or hands it to carrel", detail)
+				failSaying("conflict", "", "No public address of the pool is free; NetBox holds an address object carrel does not own at {taken}: the network team removes it or hands it to carrel", D{"taken": strings.Join(taken, ", ")}, detail)
 			}
 			fail("conflict", "No public address of the pool is free", detail)
 		}
@@ -230,13 +230,13 @@ func (e *Execution) PublicIPAction(tool string, a, t D) D {
 	}
 	for _, h := range held {
 		if h.ID != b.ID && h.VMID == integer(m["vmid"]) {
-			fail("conflict", "The machine already has public address "+h.Address+"; release it or bind it elsewhere first", D{"recovery": "revise_request"})
+			failSaying("conflict", "", "The machine already has public address {address}; release it or bind it elsewhere first", D{"address": h.Address}, D{"recovery": "revise_request"})
 		}
 	}
 	// NetBox may take an address back from carrel (PLAN 6.12): a binding
 	// that stands keeps working, but no new one is made.
 	if !slices.Contains(e.publicPool(), b.Address) {
-		fail("conflict", "NetBox no longer assigns "+b.Address+" to carrel; release it", D{"recovery": "revise_request"})
+		failSaying("conflict", "", "NetBox no longer assigns {address} to carrel; release it", D{"address": b.Address}, D{"recovery": "revise_request"})
 	}
 	// Binding again moves the address or changes its ports.
 	b.VMID, b.Ports, b.BoundAt, b.Site = integer(m["vmid"]), publicPorts(a["ports"]), now(), e.P.recordedSite(e.P.siteOf(m))

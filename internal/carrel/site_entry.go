@@ -1,7 +1,6 @@
 package carrel
 
 import (
-	"fmt"
 	"log/slog"
 	"strconv"
 )
@@ -165,11 +164,9 @@ func (e *Execution) entryGrant(n, vmid, port int, proto string, public int) spec
 			return g
 		}
 	}
-	what := "a port of your block"
-	if public != 0 {
-		what = fmt.Sprintf("public port %d", public)
+	if public == 0 {
+		fail("forbidden", "A machine on a private site takes a lab port only after an admin approves it: file port_request with machine, port and proto for a port of your block", D{"recovery": "resolve_prerequisite"})
 	}
-	fail("forbidden", "A machine on a private site takes a lab port only after an admin approves it: file port_request with machine, port and proto for "+what,
-		D{"recovery": "resolve_prerequisite"})
+	failSaying("forbidden", "", "A machine on a private site takes a lab port only after an admin approves it: file port_request with machine, port and proto for public port {port}", D{"port": public}, D{"recovery": "resolve_prerequisite"})
 	return specialPort{}
 }

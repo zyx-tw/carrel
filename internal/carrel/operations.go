@@ -291,7 +291,7 @@ func (o *Operations) Cancel(t D, id string, w D, dry bool) D {
 		return D{"operation": publicOperation(op)}
 	}
 	if !fresh && !waiting {
-		fail("conflict", fmt.Sprintf("Only an operation that has changed nothing can be cancelled; this one is %s (%s)", op["state"], op["phase"]), D{"state": op["state"], "phase": op["phase"]})
+		failSaying("conflict", "", "Only an operation that has changed nothing can be cancelled; this one is {state} ({phase})", D{"state": op["state"], "phase": op["phase"]}, D{"state": op["state"], "phase": op["phase"]})
 	}
 	if dry {
 		return D{"operation": publicOperation(op)}
@@ -330,10 +330,10 @@ func (o *Operations) cancelPlugin(op D) {
 		if state == "" {
 			state = "unknown"
 		}
-		fail("conflict", fmt.Sprintf("Plugin %s did not cancel the operation; it is %s", name, state), D{"plugin_state": state, "recovery": "revise_request"})
+		failSaying("conflict", "", "Plugin {plugin} did not cancel the operation; it is {state}", D{"plugin": name, "state": state}, D{"plugin_state": state, "recovery": "revise_request"})
 	}
 	pluginRefusal(err, name, str(plug["node"]))
-	fail("backend_unavailable", fmt.Sprintf("Plugin %s on node %s did not answer the cancel", name, plug["node"]), D{"recovery": "retry_infrastructure"})
+	failSaying("backend_unavailable", "", "Plugin {plugin} on node {node} did not answer the cancel", D{"plugin": name, "node": plug["node"]}, D{"recovery": "retry_infrastructure"})
 }
 
 // The FIFO writer applies durable changes. Guest readiness runs outside this writer.

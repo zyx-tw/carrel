@@ -491,7 +491,10 @@ func TestAPluginRecordOfAnotherSiteIsNotSettled(t *testing.T) {
 		e := &Execution{P: p, S: p.Store, Ctx: context.Background(), Op: D{"id": "op1", "tenant_n": 1,
 			"plugin": D{"object": id, "object_effect": "create", "node": node}}}
 		e.Put(pluginObjectRows, id, 1, pluginObject{ID: id, Plugin: "copies", Kind: "copy", Name: "x", VMID: 10100, State: "creating", OperationID: "op1", Site: site})
-		refusal := e.settlePluginObject(true)
+		refusal := ""
+		if mismatch := e.settlePluginObject(true); mismatch != nil {
+			refusal = fill("Plugin object {object} belongs to site {site}, but the operation ran on node {node} of site {here}", mismatch)
+		}
 		row, _ := rowOf[pluginObject](p.Store, pluginObjectRows, id)
 		return refusal, row
 	}

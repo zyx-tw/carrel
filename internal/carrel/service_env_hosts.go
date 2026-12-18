@@ -101,7 +101,7 @@ func (p *Platform) sealServiceEnvFor(s *Store, f D, pairs []string) string {
 func (p *Platform) AgentHostKey(ctx context.Context, token, source string, body D) D {
 	host := p.serviceHostOf(token, source)
 	if integer(body["kem"]) != int(envSetKEM.ID()) {
-		fail("invalid", fmt.Sprintf("The key must be for HPKE KEM %#04x", envSetKEM.ID()))
+		failSaying("invalid", "", "The key must be for HPKE KEM {kem}", D{"kem": fmt.Sprintf("%#04x", envSetKEM.ID())})
 	}
 	public := str(body["public"])
 	raw, err := base64.StdEncoding.DecodeString(public)
@@ -251,7 +251,7 @@ func (p *Platform) TrustServiceHostKey(host, fingerprint string) (result D, err 
 		rec := p.Store.SiteGet("service_host_keys", host)
 		pending := str(rec["pending"])
 		if pending == "" {
-			fail("conflict", "The host "+host+" registered no new key")
+			failSaying("conflict", "", "The host {host} registered no new key", D{"host": host})
 		}
 		if keyFingerprint(pending) != fingerprint {
 			fail("invalid", "The fingerprint does not match the host's new key")

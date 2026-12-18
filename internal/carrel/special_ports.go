@@ -1,7 +1,6 @@
 package carrel
 
 import (
-	"fmt"
 	"log/slog"
 	"slices"
 	"time"
@@ -58,7 +57,7 @@ func (e *Execution) checkSpecialPort(port int, proto, ignore string) {
 		fail("invalid", "Give a port from 1 to 65535 and tcp or udp", D{"recovery": "revise_request"})
 	}
 	if neverGranted(port) {
-		fail("conflict", fmt.Sprintf("Public port %d is never granted", port), D{"recovery": "revise_request"})
+		failSaying("conflict", "", "Public port {port} is never granted", D{"port": port}, D{"recovery": "revise_request"})
 	}
 	for _, g := range e.specialPorts() {
 		if g.PublicPort == port && g.Proto == proto {
@@ -142,7 +141,7 @@ func (e *Execution) specialPortFor(n, port int, proto string) specialPort {
 	for _, g := range e.specialPorts(n) {
 		if g.PublicPort == port && g.Proto == proto {
 			if g.VMID != 0 {
-				fail("conflict", "This public port was approved for "+g.Machine+" only", D{"recovery": "revise_request"})
+				failSaying("conflict", "", "This public port was approved for {machine} only", D{"machine": g.Machine}, D{"recovery": "revise_request"})
 			}
 			return g
 		}

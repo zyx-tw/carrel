@@ -749,18 +749,19 @@ func accountActiveSub(s *Store, sub string) bool {
 
 var clientAuthMethods = []string{string(oidc.AuthMethodBasic), string(oidc.AuthMethodPost), string(oidc.AuthMethodNone)}
 
-// redirectFault says what is wrong with a registered redirect URI, or "".
+// redirectFault says what is wrong with a registered redirect URI, or "":
+// a sentence that names it as {uri}.
 func redirectFault(u string) string {
 	p, err := url.Parse(u)
 	switch {
 	case err != nil || p.Host == "" || p.Fragment != "" || p.User != nil:
-		return "is not an absolute URL without a fragment"
+		return "{uri} is not an absolute URL without a fragment"
 	case p.Scheme == "https":
 		return ""
 	case p.Scheme == "http" && (p.Hostname() == "localhost" || p.Hostname() == "127.0.0.1" || p.Hostname() == "::1"):
 		return ""
 	}
-	return "uses https, or http on a loopback address"
+	return "{uri} uses https, or http on a loopback address"
 }
 
 func publicClient(c D) D {
@@ -812,7 +813,7 @@ func (e *Execution) clientTool(tool string, a, w D) D {
 	}
 	for _, u := range append(slices.Clone(uris), logout...) {
 		if f := redirectFault(u); f != "" {
-			fail("invalid", u+" "+f, D{"recovery": "revise_request"})
+			failSaying("invalid", "", f, D{"uri": u}, D{"recovery": "revise_request"})
 		}
 	}
 	c := D{"client_id": "carrel-" + randomID()[:16], "name": name, "redirect_uris": uris, "post_logout_redirect_uris": logout, "auth_method": method, "created_at": time.Now().Unix(), "by": w["username"]}

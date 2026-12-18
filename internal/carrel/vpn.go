@@ -109,7 +109,7 @@ func (e *Execution) VPNAction(tool string, a, t D) D {
 		hours = integer(a["hours"])
 	}
 	if hours < 1 || hours > vpnMaxHours {
-		fail("invalid", fmt.Sprintf("hours is 1 to %d", vpnMaxHours), D{"recovery": "revise_request"})
+		failSaying("invalid", "", "hours is 1 to {max}", D{"max": vpnMaxHours}, D{"recovery": "revise_request"})
 	}
 	if !found {
 		if len(e.vpnClients(n)) >= vpnClientLimit {

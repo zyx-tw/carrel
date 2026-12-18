@@ -58,7 +58,7 @@ func sourceWrite(ctx context.Context, client *http.Client, method, base, tokenID
 	var d D
 	body := io.LimitReader(resp.Body, 1<<20)
 	if resp.StatusCode != http.StatusOK {
-		fail("backend_unavailable", "The source refused the request"+sourceReason(body), D{"component": "source", "backend_code": "source_refused", "recovery": "retry_infrastructure"})
+		failSaying("backend_unavailable", "", "The source refused the request{reason}", D{"reason": sourceReason(body)}, D{"component": "source", "backend_code": "source_refused", "recovery": "retry_infrastructure"})
 	}
 	if json.NewDecoder(body).Decode(&d) != nil {
 		fail("backend_unavailable", "The source refused the request", D{"component": "source", "backend_code": "source_request_failed", "recovery": "retry_infrastructure"})
@@ -531,10 +531,10 @@ func (e *Execution) startMigration(job D, client *http.Client, base, tokenID, se
 	config := obj(sourceGet(e.Ctx, client, base, tokenID, secret, path+"/config")["data"])
 	for key := range config {
 		if matches(`^net[0-9]+$`, key) && key != "net0" {
-			fail("conflict", "The guest has more than one network device ("+key+"); remove it on the source, then import again", D{"component": "source", "backend_code": "source_changed", "recovery": "contact_administrator"})
+			failSaying("conflict", "", "The guest has more than one network device ({key}); remove it on the source, then import again", D{"key": key}, D{"component": "source", "backend_code": "source_changed", "recovery": "contact_administrator"})
 		}
 		if matches(`^unused[0-9]+$`, key) {
-			fail("conflict", "The guest has a detached disk ("+key+"); delete or reattach it on the source, then import again", D{"component": "source", "backend_code": "source_changed", "recovery": "contact_administrator"})
+			failSaying("conflict", "", "The guest has a detached disk ({key}); delete or reattach it on the source, then import again", D{"key": key}, D{"component": "source", "backend_code": "source_changed", "recovery": "contact_administrator"})
 		}
 	}
 	// The cloud-init disk does not move: carrel writes its own after the
@@ -545,7 +545,7 @@ func (e *Execution) startMigration(job D, client *http.Client, base, tokenID, se
 		current := str(config[key])
 		// An empty slot means a resumed job already deleted it.
 		if current != "" && !strings.Contains(strings.SplitN(current, ",", 2)[0], "cloudinit") {
-			fail("conflict", "The guest's "+key+" is no longer its cloud-init disk; plan the import again", D{"component": "source", "backend_code": "source_changed", "recovery": "revise_request"})
+			failSaying("conflict", "", "The guest's {key} is no longer its cloud-init disk; plan the import again", D{"key": key}, D{"component": "source", "backend_code": "source_changed", "recovery": "revise_request"})
 		}
 		note("source_changed", true)
 		if current != "" {

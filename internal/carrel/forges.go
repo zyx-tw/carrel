@@ -3,7 +3,6 @@ package carrel
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -215,7 +214,7 @@ func parseRepo(repo string, gitlabIssuers []string) (string, string) {
 	if err == nil {
 		host = u.Host
 	}
-	fail("invalid", fmt.Sprintf("%s is not an allowed GitLab instance; carrel accepts GitHub and %s", host, strings.Join(gitlabIssuers, ", ")))
+	failSaying("invalid", "", "{host} is not an allowed GitLab instance; carrel accepts GitHub and {allowed}", D{"host": host, "allowed": strings.Join(gitlabIssuers, ", ")})
 	return "", ""
 }
 

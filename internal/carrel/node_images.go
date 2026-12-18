@@ -195,8 +195,7 @@ func (p *Platform) imageRefusal(s site, n nodeRef, machines []D) any {
 		}
 		if !has {
 			return attempt(func() {
-				fail("unsupported", "No node of site "+s.Name+" has the image "+image+"; catalog_get lists the images there are",
-					D{"site": s.Name, "image": image, "kind": m["kind"], "recovery": "revise_request"})
+				failSaying("unsupported", "", "No node of site {site} has the image {image}; catalog_get lists the images there are", D{"site": s.Name, "image": image}, D{"site": s.Name, "image": image, "kind": m["kind"], "recovery": "revise_request"})
 			})
 		}
 	}

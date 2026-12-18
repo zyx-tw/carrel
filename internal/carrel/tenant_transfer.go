@@ -38,7 +38,7 @@ func (e *Execution) tenantTransfer(a, w D) D {
 	// Its holder can still sign in: moving it would take their machines
 	// from under them. They are revoked first, on purpose.
 	if old := accountGet(e.S, strings.TrimPrefix(from, "user:")); old != nil && old["state"] != accountRevoked && old["state"] != accountRejected {
-		fail("conflict", "The tenant's account "+str(old["username"])+" can still sign in; account_revoke it first", D{"recovery": "resolve_prerequisite", "account": old["username"]})
+		failSaying("conflict", "", "The tenant's account {account} can still sign in; account_revoke it first", D{"account": str(old["username"])}, D{"recovery": "resolve_prerequisite", "account": old["username"]})
 	}
 	name := str(a["account"])
 	if name == rootAccount {
@@ -49,7 +49,7 @@ func (e *Execution) tenantTransfer(a, w D) D {
 		fail("not_found", "No account has this username")
 	}
 	if acct["state"] != accountActive && acct["state"] != accountInvited {
-		fail("conflict", "The account is "+str(acct["state"])+"; only an active or invited account receives a tenant", D{"recovery": "revise_request"})
+		failSaying("conflict", "", "The account is {state}; only an active or invited account receives a tenant", D{"state": str(acct["state"])}, D{"recovery": "revise_request"})
 	}
 	// The tenant cannot be acct's own already: acct can sign in, so the
 	// check on the tenant's account above refused it.
@@ -60,10 +60,10 @@ func (e *Execution) tenantTransfer(a, w D) D {
 	have := e.S.Tenant(to)
 	if have != nil {
 		if !boolean(a["replace_empty"]) {
-			fail("conflict", "The account already has its personal tenant "+str(have["slug"])+"; pass replace_empty when that tenant holds nothing", D{"recovery": "revise_request", "account_tenant": have["slug"]})
+			failSaying("conflict", "", "The account already has its personal tenant {tenant}; pass replace_empty when that tenant holds nothing", D{"tenant": str(have["slug"])}, D{"recovery": "revise_request", "account_tenant": have["slug"]})
 		}
 		if holds := tenantHoldings(e.S, integer(have["n"])); len(holds) > 0 {
-			fail("conflict", "The account's tenant "+str(have["slug"])+" still holds things; they would stay behind with it", D{"recovery": "resolve_prerequisite", "account_tenant": have["slug"], "holdings": holds})
+			failSaying("conflict", "", "The account's tenant {tenant} still holds things; they would stay behind with it", D{"tenant": str(have["slug"])}, D{"recovery": "resolve_prerequisite", "account_tenant": have["slug"], "holdings": holds})
 		}
 	}
 	out := D{"dry_run": dry, "tenant": slug, "account": name, "from_subject": from, "to_subject": to, "holdings": tenantHoldings(e.S, n)}

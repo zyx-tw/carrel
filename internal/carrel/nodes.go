@@ -57,6 +57,18 @@ func (p *Platform) Nodes() []nodeRef {
 	return out
 }
 
+// starSiteRefusals say why a machine on a star site that is not active
+// takes no call, by whether its owner placed the site (a private site, not
+// a lab zone) and the site's state.
+var starSiteRefusals = map[[2]any]string{
+	{true, siteRevoked}:  "The private site of this machine is revoked; its machine records are kept (machines_kept)",
+	{true, sitePending}:  "The private site of this machine is not active yet",
+	{true, siteHeld}:     "The private site of this machine is held after a control plane restore; an administrator lifts the hold",
+	{false, siteRevoked}: "The lab zone of this machine is revoked; its machine records are kept (machines_kept)",
+	{false, sitePending}: "The lab zone of this machine is not active yet",
+	{false, siteHeld}:    "The lab zone of this machine is held after a control plane restore; an administrator lifts the hold",
+}
+
 // nodeOf returns the node that holds a machine.
 func (p *Platform) nodeOf(m D) nodeRef {
 	n, ok := p.lookupNode(m)
@@ -66,18 +78,12 @@ func (p *Platform) nodeOf(m D) nodeRef {
 		for _, s := range p.starSites(sitePending, siteActive, siteRevoked) {
 			if s.admits(m) {
 				state := p.privateSiteState(s)
-				what := "private site"
-				if !s.ownerPlaced() {
-					what = "lab zone"
-				}
-				msg := "The " + what + " of this machine is revoked; its machine records are kept (machines_kept)"
-				switch state {
-				case sitePending:
-					msg = "The " + what + " of this machine is not active yet"
-				case siteHeld:
-					msg = "The " + what + " of this machine is held after a control plane restore; an administrator lifts the hold"
-				case siteActive:
+				if state == siteActive {
 					continue
+				}
+				msg := starSiteRefusals[[2]any{s.ownerPlaced(), state}]
+				if msg == "" {
+					msg = starSiteRefusals[[2]any{s.ownerPlaced(), siteRevoked}]
 				}
 				fail("backend_unavailable", msg, D{"site": s.Name, "site_state": state, "recovery": "contact_administrator"})
 			}
@@ -385,14 +391,13 @@ func (e *Execution) admits(c D, cpu, memory, disk float64, proposed D, snapshot 
 		allocation := obj(obj(c["allocatable"])[k])
 		if amount+num(allocation["committed"]) > num(allocation["limit"]) {
 			detail := D{"dimension": k, "requested": amount, "remaining": allocation["remaining"]}
-			message := "Node admission limit"
 			if k == "memory_gib" {
 				// Say why a small host admits little (#1200).
 				reserve := num(obj(c["policy"])["memory_reserve_gib"])
 				detail["memory_reserve_gib"] = reserve
-				message = fmt.Sprintf("Node admission limit: %.2f GiB of the node's RAM is kept as a reserve", reserve)
+				failSaying("capacity_exhausted", "", "Node admission limit: {reserve} GiB of the node's RAM is kept as a reserve", D{"reserve": fmt.Sprintf("%.2f", reserve)}, detail)
 			}
-			fail("capacity_exhausted", message, detail)
+			fail("capacity_exhausted", "Node admission limit", detail)
 		}
 	}
 	policy := obj(c["policy"])
@@ -429,7 +434,7 @@ func (e *Execution) PlaceNew(s site, cpu, memory, disk float64, machines []D, sk
 		}
 	}
 	if len(nodes) == 0 {
-		fail("capacity_exhausted", "No node of site "+s.Name+" accepts new machines", D{"recovery": "retry_infrastructure", "site": s.Name})
+		failSaying("capacity_exhausted", "", "No node of site {site} accepts new machines", D{"site": s.Name}, D{"recovery": "retry_infrastructure", "site": s.Name})
 	}
 	if len(nodes) == 1 && len(s.Nodes) == 1 {
 		admission, _ := e.admitOn(nodes[0], cpu, memory, disk, nil, false)

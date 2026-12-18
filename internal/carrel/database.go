@@ -3,7 +3,6 @@ package carrel
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
 	"net"
 	"regexp"
 	"slices"
@@ -327,7 +326,7 @@ func withDatabase(m, a D, parent D) D {
 			size = integer(db["data_disk_gb"])
 		}
 		if size < minDataDiskGB || size > maxDataDiskGB {
-			fail("invalid", fmt.Sprintf("database.data_disk_gb must be from %d to %d", minDataDiskGB, maxDataDiskGB), D{"recovery": "revise_request"})
+			failSaying("invalid", "", "database.data_disk_gb must be from {min} to {max}", D{"min": minDataDiskGB, "max": maxDataDiskGB}, D{"recovery": "revise_request"})
 		}
 		m["data_disk_gb"] = size
 		record["data_disk"] = true
@@ -409,10 +408,10 @@ func (e *Execution) DatabaseAccess(a, w, t D) D {
 		fail("invalid", "This machine is not a database; create one with machine_create database", D{"recovery": "revise_request"})
 	}
 	if db["certificates"] != true {
-		fail("invalid", "This database predates certificate access; connect with the password in "+databaseCredentials, D{"recovery": "revise_request"})
+		failSaying("invalid", "", "This database predates certificate access; connect with the password in {path}", D{"path": databaseCredentials}, D{"recovery": "revise_request"})
 	}
 	if e.P.databaseCA() == nil {
-		fail("unsupported", "This site has no database CA; connect with the password in "+databaseCredentials, D{"recovery": "resolve_prerequisite"})
+		failSaying("unsupported", "", "This site has no database CA; connect with the password in {path}", D{"path": databaseCredentials}, D{"recovery": "resolve_prerequisite"})
 	}
 	pair := func(v any) (D, string) {
 		d := obj(v)
@@ -457,7 +456,7 @@ func (e *Execution) DatabaseAccess(a, w, t D) D {
 		// never asks for a certificate, so the grant would never work. A
 		// machine that has not reported yet runs the current one.
 		if r := e.S.guestReport(c["vmid"]); r.ReportedAt != nil && !r.DatabaseCertificates {
-			fail("invalid", "This machine's guest reporter predates database certificates and would never fetch one; recreate the machine, or connect with the password in "+databaseCredentials, D{"recovery": "revise_request", "machine": c["name"]})
+			failSaying("invalid", "", "This machine's guest reporter predates database certificates and would never fetch one; recreate the machine, or connect with the password in {path}", D{"path": databaseCredentials}, D{"recovery": "revise_request", "machine": c["name"]})
 		}
 		if slices.ContainsFunc(grants, func(g databaseGrant) bool {
 			return g.VMID == integer(c["vmid"]) && g.AllocationID == str(c["allocation_id"]) && g.Role == role

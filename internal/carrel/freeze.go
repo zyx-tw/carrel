@@ -303,7 +303,7 @@ func (e *Execution) freezeChecks(n int, m D) {
 	// A thaw writes state stopped, which would lift the import gate.
 	refuseUnnormalizedImport(m)
 	if state := str(m["state"]); contains([]string{"provisioning", "deleting", "migrating", "needs_owner_fix"}, state) || m["resize_from"] != nil {
-		fail("conflict", "The machine is "+state+"; freeze it once that has finished", D{"recovery": "resolve_prerequisite"})
+		failSaying("conflict", "", "The machine is {state}; freeze it once that has finished", D{"state": state}, D{"recovery": "resolve_prerequisite"})
 	}
 	if e.machineBusy(n, m) && e.Op == nil {
 		fail("conflict", "An operation on this machine is queued or running; freeze it once that has finished", D{"recovery": "resolve_prerequisite"})
@@ -311,9 +311,9 @@ func (e *Execution) freezeChecks(n int, m D) {
 	if status := obj(e.Call(D{"op": "status", "machine": m})); powerState(status) != "stopped" {
 		fail("conflict", "Shut the machine down with machine_power before freezing it", D{"recovery": "resolve_prerequisite", "requirements": []string{"machine_stopped"}})
 	}
-	e.refusePluginHeld(n, m["vmid"], "freeze", "a frozen machine")
+	e.refusePluginHeld(n, m["vmid"], "freeze")
 	if held := e.freezeHeld(n, m); len(held) > 0 {
-		fail("conflict", "Release "+str(held[0]["name"])+" first: it is a shared resource that a frozen machine cannot keep", D{"recovery": "resolve_prerequisite", "held": held})
+		failSaying("conflict", "", "Release {name} first: it is a shared resource that a frozen machine cannot keep", D{"name": str(held[0]["name"])}, D{"recovery": "resolve_prerequisite", "held": held})
 	}
 	e.refuseFrozenTotal(m)
 }
@@ -820,7 +820,7 @@ func (e *Execution) DeleteFrozen(f D, a, t D) D {
 	if a["confirm"] != f["name"] {
 		fail("invalid", "confirm must equal the machine name")
 	}
-	e.refusePluginHeld(n, f["vmid"], "delete", "deleting the machine would lose it")
+	e.refusePluginHeld(n, f["vmid"], "delete")
 	if live := e.S.Get("machines", str(f["vmid"])); live != nil && str(f["thaw_node"]) != "" {
 		// The thaw already restored the machine and recorded it. It may be the
 		// only copy, so a frozen delete never discards it: it drops the stale

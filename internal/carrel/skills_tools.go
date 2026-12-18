@@ -16,7 +16,7 @@ import (
 func (e *Execution) visibleSkills() []skills.Skill {
 	all, err := skills.List()
 	if err != nil {
-		fail("internal", "skills are unavailable: "+err.Error())
+		failSaying("internal", "", "skills are unavailable: {error}", D{"error": err.Error()})
 	}
 	hidden := map[string]bool{}
 	for _, n := range e.P.Config.SkillsHidden {

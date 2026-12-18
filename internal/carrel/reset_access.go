@@ -31,7 +31,7 @@ func (e *Execution) ResetAccess(a, w, t D) D {
 		fail("invalid", "Only a VM that Carrel configures through cloud-init takes new keys; a CT, a machine installed from an ISO and one that serves its own ports do not", D{"recovery": "revise_request"})
 	}
 	if state := str(m["state"]); contains([]string{"provisioning", "deleting", "migrating"}, state) {
-		fail("conflict", "The machine is "+state+"; reset its access once that has finished", D{"recovery": "resolve_prerequisite"})
+		failSaying("conflict", "", "The machine is {state}; reset its access once that has finished", D{"state": state}, D{"recovery": "resolve_prerequisite"})
 	}
 	// A retry resumes the reset it started: the same keys and the same
 	// restart, even after the first attempt left the VM shut down, and even
@@ -86,7 +86,7 @@ func (e *Execution) ResetAccess(a, w, t D) D {
 		}
 	}
 	if power != "running" && power != "stopped" {
-		fail("conflict", "The machine is "+power+"; resume it or shut it down first", D{"recovery": "resolve_prerequisite"})
+		failSaying("conflict", "", "The machine is {state}; resume it or shut it down first", D{"state": power}, D{"recovery": "resolve_prerequisite"})
 	}
 	have := arr(m["ssh_keys"])
 	for _, k := range keys {

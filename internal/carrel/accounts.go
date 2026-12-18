@@ -228,7 +228,7 @@ func SetRootPassword(store *Store, cfg Config, secret string, hashed bool) (resu
 		}
 	} else {
 		if f := passwordFault(secret); f != "" {
-			return nil, errors.New(f)
+			return nil, errors.New(fill(f, passwordLimits))
 		}
 		hash = hashPassword(secret)
 	}
@@ -726,7 +726,7 @@ func (l *localIssuer) invite(r *http.Request, body D) D {
 	if body["password"] != nil {
 		pw := str(body["password"])
 		if f := passwordFault(pw); f != "" {
-			fail("invalid", f)
+			failSaying("invalid", "", f, passwordLimits)
 		}
 		hash := hashPassword(pw)
 		l.store.Transaction(func(tx *Store) {
@@ -889,7 +889,7 @@ func (e *Execution) accountTool(tool string, a, w D) D {
 		return D{"account": publicAccount(acct), "changed": false}
 	}
 	if !slices.Contains(from, state) {
-		fail("conflict", fmt.Sprintf("The account is %s, so %s does not apply", state, tool), D{"state": state, "recovery": "use_account_list"})
+		failSaying("conflict", "", "The account is {state}, so {tool} does not apply", D{"state": state, "tool": tool}, D{"state": state, "recovery": "use_account_list"})
 	}
 	if tool == "account_revoke" && acct["sub"] == w["sub"] {
 		fail("conflict", "You cannot revoke your own account", D{"recovery": "revise_request"})

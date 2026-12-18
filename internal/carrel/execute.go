@@ -499,7 +499,7 @@ func (e *Execution) MachineAction(tool string, a, w, t D) D {
 		}
 		request["action"] = "delete"
 		request["confirm"] = a["confirm"]
-		e.refusePluginHeld(n, m["vmid"], "delete", "deleting the machine would lose it")
+		e.refusePluginHeld(n, m["vmid"], "delete")
 		delta = machineDelta(m)
 		for k, v := range delta {
 			delta[k] = -num(v)
@@ -543,7 +543,7 @@ func (e *Execution) MachineAction(tool string, a, w, t D) D {
 			delta["disk_gb"] = num(delta["disk_gb"]) + dataDisksGB(disks) - dataDisksGB(m)
 		}
 		if num(delta["disk_gb"]) > 0 {
-			e.refusePluginHeld(n, m["vmid"], "resize", "a larger disk")
+			e.refusePluginHeld(n, m["vmid"], "resize")
 		}
 		e.Quota(t, e.P.siteOf(m).Name, delta)
 		for _, v := range delta {

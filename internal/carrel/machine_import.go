@@ -218,15 +218,15 @@ func (e *Execution) importPlan(a D) (D, importContext) {
 		// import_network normalizes net0 only and the guest firewall covers
 		// net0 only: another NIC would boot on the tenant bridge unfiltered.
 		if matches(`^net[0-9]+$`, key) && key != "net0" {
-			fail("conflict", "The guest has more than one network device ("+key+"); remove it on the source first", D{"recovery": "resolve_prerequisite"})
+			failSaying("conflict", "", "The guest has more than one network device ({key}); remove it on the source first", D{"key": key}, D{"recovery": "resolve_prerequisite"})
 		}
 		if matches(`^unused[0-9]+$`, key) {
-			fail("conflict", "The guest has a detached disk ("+key+"); delete or reattach it on the source first", D{"recovery": "resolve_prerequisite"})
+			failSaying("conflict", "", "The guest has a detached disk ({key}); delete or reattach it on the source first", D{"key": key}, D{"recovery": "resolve_prerequisite"})
 		}
 		// An attached ISO would travel with the guest and stop the move.
 		v := str(value)
 		if importDiskKey.MatchString(key) && strings.Contains(v, "media=cdrom") && !strings.HasPrefix(v, "none") && !strings.Contains(strings.SplitN(v, ",", 2)[0], "cloudinit") {
-			fail("conflict", "The guest has an ISO in "+key+"; eject it on the source first", D{"recovery": "resolve_prerequisite"})
+			failSaying("conflict", "", "The guest has an ISO in {key}; eject it on the source first", D{"key": key}, D{"recovery": "resolve_prerequisite"})
 		}
 	}
 	zfs, other := false, false

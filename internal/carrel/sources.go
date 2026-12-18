@@ -89,7 +89,7 @@ func (e *Execution) sourceSecretOf(a D, name string) (secret string, fromFile bo
 	if secret == "" {
 		b, err := readSmall(e.sourceSecretPath(name), 4096)
 		if err != nil {
-			fail("invalid", "Give secret, or first place it on the control plane as "+name+".secret in the source directory (source_dir, /var/lib/carrel/sources by default)", D{"recovery": "resolve_prerequisite"})
+			failSaying("invalid", "", "Give secret, or first place it on the control plane as {name}.secret in the source directory (source_dir, /var/lib/carrel/sources by default)", D{"name": name}, D{"recovery": "resolve_prerequisite"})
 		}
 		secret, fromFile = strings.TrimSpace(string(b)), true
 	}

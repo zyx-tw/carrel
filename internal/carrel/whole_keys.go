@@ -46,7 +46,7 @@ func keyName(line string) string {
 func requireWholeKeys(keys []any) {
 	for _, k := range keys {
 		if !wholeKey(str(k)) {
-			fail("invalid", fmt.Sprintf("The SSH key %q is not a whole public key; copy the full line of the .pub file again", keyName(str(k))), D{"recovery": "revise_request"})
+			failSaying("invalid", "", "The SSH key {key} is not a whole public key; copy the full line of the .pub file again", D{"key": fmt.Sprintf("%q", keyName(str(k)))}, D{"recovery": "revise_request"})
 		}
 	}
 }
@@ -56,7 +56,7 @@ func requireWholeKeys(keys []any) {
 func requireWholeSavedKeys(keys []sshKey) {
 	for _, k := range keys {
 		if !wholeKey(k.Key) {
-			fail("invalid", fmt.Sprintf("The saved SSH key %s (%q) is not a whole public key; remove it with ssh_key_delete and save it again", k.ID, keyName(k.Key)), D{"recovery": "resolve_prerequisite", "ssh_key_id": k.ID})
+			failSaying("invalid", "", "The saved SSH key {id} ({key}) is not a whole public key; remove it with ssh_key_delete and save it again", D{"id": k.ID, "key": fmt.Sprintf("%q", keyName(k.Key))}, D{"recovery": "resolve_prerequisite", "ssh_key_id": k.ID})
 		}
 	}
 }

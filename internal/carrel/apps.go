@@ -323,7 +323,8 @@ func (e *Execution) authorizeRelease(app D, c CIClaims) {
 		fail("forbidden", "Only the linked branch can deploy")
 	}
 	if events := deployEvents[c.Forge()]; !contains(events, c.Event) {
-		fail("forbidden", "Only "+strings.Join(events, " and ")+" events can deploy")
+		// Each forge deploys on 2 events.
+		failSaying("forbidden", "", "Only {first} and {second} events can deploy", D{"first": events[0], "second": events[1]})
 	}
 	if boolean(app["protected_only"]) && !c.RefProtected {
 		fail("forbidden", "Only a protected branch can deploy this app; protect the linked branch in the project settings")

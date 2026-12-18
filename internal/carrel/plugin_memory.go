@@ -1,7 +1,6 @@
 package carrel
 
 import (
-	"fmt"
 	"sort"
 	"time"
 )
@@ -67,8 +66,7 @@ func (e *Execution) refuseUnreported(tool string, w D) {
 	if !boolean(r["member"]) && !boolean(w["admin"]) {
 		fail("forbidden", "admin membership required")
 	}
-	fail("unavailable", fmt.Sprintf("No node reports the %s plugin now; try again in a minute", str(r["plugin"])),
-		D{"recovery": "retry", "plugin": r["plugin"]})
+	failSaying("unavailable", "", "No node reports the {plugin} plugin now; try again in a minute", D{"plugin": str(r["plugin"])}, D{"recovery": "retry", "plugin": r["plugin"]})
 }
 
 // reportedQuota are the plugin quota dimensions the nodes report now, as

@@ -60,7 +60,7 @@ func (e *Execution) ownEntryOpen(a, t D) D {
 		fail("invalid", "Give ports from 1 to 65535 and tcp or udp", D{"recovery": "revise_request"})
 	}
 	if served && ownPortReserved(public) {
-		fail("invalid", fmt.Sprintf("Port %d belongs to the site's host (SSH, the Proxmox page, HTTPS names); choose another public_port", public), D{"recovery": "revise_request"})
+		failSaying("invalid", "", "Port {port} belongs to the site's host (SSH, the Proxmox page, HTTPS names); choose another public_port", D{"port": public}, D{"recovery": "revise_request"})
 	}
 	vmid := integer(m["vmid"])
 	entry := ownEntry{Served: served, ID: fmt.Sprintf("own-%d-%d-%s", vmid, public, proto), TenantN: n, VMID: vmid, Address: address, PublicPort: public, Port: port, Proto: proto, CreatedAt: time.Now().Unix()}

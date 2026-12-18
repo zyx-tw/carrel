@@ -1,7 +1,5 @@
 package carrel
 
-import "fmt"
-
 // UnfenceMachine clears a machine's plugin fence (#682). A fence stays while
 // a plugin run of unknown fate may still write the guest's disk, and no
 // plugin answer can prove the run ended. An admin clears it here once the
@@ -44,8 +42,7 @@ func (e *Execution) UnfenceMachine(a, w D) D {
 		if m["kind"] == "ct" {
 			command = "pct unlock"
 		}
-		fail("conflict", fmt.Sprintf("The guest holds a %s lock with no task running; check the guest, run %s %d on %s, then run this again", lock, command, integer(m["vmid"]), node),
-			merge(out, D{"recovery": "resolve_prerequisite"}))
+		failSaying("conflict", "", "The guest holds a {lock} lock with no task running; check the guest, run {command} {vmid} on {node}, then run this again", D{"lock": lock, "command": command, "vmid": integer(m["vmid"]), "node": node}, merge(out, D{"recovery": "resolve_prerequisite"}))
 	}
 	if boolean(a["dry_run"]) {
 		return merge(out, D{"dry_run": true, "fenced": true})

@@ -49,7 +49,7 @@ func (e *Execution) accountImport(a, w D) D {
 	if a["link_days"] != nil {
 		days = integer(a["link_days"])
 		if num(a["link_days"]) != float64(days) || days < 1 || days > maxImportLinkDays {
-			fail("invalid", fmt.Sprintf("link_days is a whole number of days from 1 to %d", maxImportLinkDays), D{"recovery": "revise_request"})
+			failSaying("invalid", "", "link_days is a whole number of days from 1 to {max}", D{"max": maxImportLinkDays}, D{"recovery": "revise_request"})
 		}
 	}
 	group := str(a["group"])
@@ -324,9 +324,9 @@ func refuseImport(problems []D) {
 		}
 		named = append(named, fmt.Sprintf("row %v %s: %s", p["row"], str(p["username"]), str(p["code"])))
 	}
-	more := ""
+	details := D{"problems": problems, "recovery": "revise_request"}
 	if len(problems) > 5 {
-		more = fmt.Sprintf(" and %d more", len(problems)-5)
+		failSaying("conflict", "", "{count} of the rows have a problem ({named} and {more} more); nothing was created", D{"count": len(problems), "named": strings.Join(named, ", "), "more": len(problems) - 5}, details)
 	}
-	fail("conflict", fmt.Sprintf("%d of the rows have a problem (%s%s); nothing was created", len(problems), strings.Join(named, ", "), more), D{"problems": problems, "recovery": "revise_request"})
+	failSaying("conflict", "", "{count} of the rows have a problem ({named}); nothing was created", D{"count": len(problems), "named": strings.Join(named, ", ")}, details)
 }

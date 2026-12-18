@@ -83,7 +83,7 @@ func (e *Execution) carrelNodeTaken(rows []site, carrel string) {
 	}
 	for _, cn := range taken {
 		if cn.Name == carrel || cn.Target == carrel {
-			fail("conflict", "A lab node already uses the node name "+carrel+"; rename that node or reject the request", D{"recovery": "revise_request"})
+			failSaying("conflict", "", "A lab node already uses the node name {node}; rename that node or reject the request", D{"node": carrel}, D{"recovery": "revise_request"})
 		}
 	}
 }

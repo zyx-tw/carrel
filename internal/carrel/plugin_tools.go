@@ -350,7 +350,7 @@ func (e *Execution) submitPlugin(pt *pluginTool, a, w D) D {
 		// make-up, not a fault, so it logs as a refusal.
 		at := p.siteOfNode(p.nodeOf(m).Name)
 		if why := p.pluginProblem(at, pt.Plugin); why != "" {
-			fail("unsupported", fmt.Sprintf("%s is not offered on site %s: %s", pt.Name, at.Name, why), D{"site": at.Name, "recovery": "use_another_site"})
+			failSaying("unsupported", "", "{tool} is not offered on site {site}: {reason}", D{"tool": pt.Name, "site": at.Name, "reason": why}, D{"site": at.Name, "recovery": "use_another_site"})
 		}
 	}
 	if pt.ReadOnly || boolean(a["dry_run"]) {
@@ -391,7 +391,7 @@ func pluginFailure(name string, r D) {
 	message := pluginText(textAt(r, "error", ""))
 	code := str(r["error_code"])
 	if !pluginErrorCodes[code] {
-		fail("plugin_failed", fmt.Sprintf("Plugin %s failed: %s", name, message), D{"recovery": "retry_infrastructure"})
+		failSaying("plugin_failed", "", "Plugin {plugin} failed: {reason}", D{"plugin": name, "reason": message}, D{"recovery": "retry_infrastructure"})
 	}
 	if message == "" {
 		message = fmt.Sprintf("Plugin %s refused the operation", name)
@@ -415,13 +415,13 @@ func pluginRefusal(err any, name, node string) {
 	}
 	switch code {
 	case "invalid":
-		fail("invalid", fmt.Sprintf("Plugin %s refused the arguments%s", name, reason), D{"recovery": "revise_request"})
+		failSaying("invalid", "", "Plugin {plugin} refused the arguments{reason}", D{"plugin": name, "reason": reason}, D{"recovery": "revise_request"})
 	case "conflict":
-		fail("conflict", fmt.Sprintf("Plugin %s refused the operation in its current state%s", name, reason), D{"recovery": "revise_request"})
+		failSaying("conflict", "", "Plugin {plugin} refused the operation in its current state{reason}", D{"plugin": name, "reason": reason}, D{"recovery": "revise_request"})
 	case "plugin_refused":
-		fail("unsupported", fmt.Sprintf("Plugin %s does not run on node %s now", name, node), D{"recovery": "retry_infrastructure"})
+		failSaying("unsupported", "", "Plugin {plugin} does not run on node {node} now", D{"plugin": name, "node": node}, D{"recovery": "retry_infrastructure"})
 	case "not_found", "plugin_error":
-		fail("plugin_failed", fmt.Sprintf("Plugin %s failed", name), D{"recovery": "retry_infrastructure"})
+		failSaying("plugin_failed", "", "Plugin {plugin} failed", D{"plugin": name}, D{"recovery": "retry_infrastructure"})
 	}
 }
 
@@ -473,15 +473,13 @@ func (e *Execution) pluginInline(pt *pluginTool, a, w, t D) D {
 		}
 	}
 	if node == "" {
-		fail("unsupported", fmt.Sprintf("No node that could run it reports plugin %s with operation %s", pt.Plugin, pt.Operation),
-			D{"recovery": "retry_infrastructure"})
+		failSaying("unsupported", "", "No node that could run it reports plugin {plugin} with operation {operation}", D{"plugin": pt.Plugin, "operation": pt.Operation}, D{"recovery": "retry_infrastructure"})
 	}
 	op, ok := e.P.pluginOperation(node, pt.Plugin, pt.Operation)
 	// The node that runs it decides: one that no longer reports it, or now
 	// reports it as a change, does not answer it inline.
 	if !ok || pt.ReadOnly && !op.ReadOnly && !boolean(a["dry_run"]) {
-		fail("unsupported", fmt.Sprintf("Node %s no longer reports plugin %s with operation %s as it was listed", node, pt.Plugin, pt.Operation),
-			D{"recovery": "retry_infrastructure"})
+		failSaying("unsupported", "", "Node {node} no longer reports plugin {plugin} with operation {operation} as it was listed", D{"node": node, "plugin": pt.Plugin, "operation": pt.Operation}, D{"recovery": "retry_infrastructure"})
 	}
 	sel, _ := e.Ctx.Value(selectionKey{}).(selection)
 	if !op.Member && !boolean(w["admin"]) {
@@ -513,8 +511,7 @@ func (e *Execution) pluginInline(pt *pluginTool, a, w, t D) D {
 	}
 	if op.Stopped {
 		if pluginPowerProblem(op) != "" {
-			fail("unsupported", fmt.Sprintf("Node %s no longer reports plugin %s with operation %s as it was listed", node, pt.Plugin, pt.Operation),
-				D{"recovery": "retry_infrastructure"})
+			failSaying("unsupported", "", "Node {node} no longer reports plugin {plugin} with operation {operation} as it was listed", D{"node": node, "plugin": pt.Plugin, "operation": pt.Operation}, D{"recovery": "retry_infrastructure"})
 		}
 		planned["downtime_expected"], planned["power_state"] = true, "restored_to_previous"
 	}
@@ -523,8 +520,7 @@ func (e *Execution) pluginInline(pt *pluginTool, a, w, t D) D {
 	if op.ObjectKind != "" {
 		pl, _ := e.P.pluginInfo(node, pt.Plugin)
 		if pluginObjectProblem(pl, op) != "" || m == nil {
-			fail("unsupported", fmt.Sprintf("Node %s no longer reports plugin %s with operation %s as it was listed", node, pt.Plugin, pt.Operation),
-				D{"recovery": "retry_infrastructure"})
+			failSaying("unsupported", "", "Node {node} no longer reports plugin {plugin} with operation {operation} as it was listed", D{"node": node, "plugin": pt.Plugin, "operation": pt.Operation}, D{"recovery": "retry_infrastructure"})
 		}
 		k, _ := pl.kind(op.ObjectKind)
 		n := integer(t["n"])
@@ -586,17 +582,19 @@ func (e *Execution) pluginInline(pt *pluginTool, a, w, t D) D {
 	v, err := e.P.Backend.Call(e.Ctx, job, e.P.nodeTarget(node))
 	if err != nil {
 		pluginRefusal(err, pt.Plugin, node)
-		fail("backend_unavailable", fmt.Sprintf("Plugin %s on node %s did not answer", pt.Plugin, node), D{"recovery": "retry_infrastructure"})
+		failSaying("backend_unavailable", "", "Plugin {plugin} on node {node} did not answer", D{"plugin": pt.Plugin, "node": node}, D{"recovery": "retry_infrastructure"})
 	}
 	r := obj(v)
 	if !boolean(r["done"]) {
-		fail("plugin_failed", fmt.Sprintf("Plugin %s did not answer %s at once", pt.Plugin, map[bool]string{true: "a dry run", false: "a read"}[dry]),
-			D{"recovery": "retry_infrastructure"})
+		if dry {
+			failSaying("plugin_failed", "", "Plugin {plugin} did not answer a dry run at once", D{"plugin": pt.Plugin}, D{"recovery": "retry_infrastructure"})
+		}
+		failSaying("plugin_failed", "", "Plugin {plugin} did not answer a read at once", D{"plugin": pt.Plugin}, D{"recovery": "retry_infrastructure"})
 	}
 	switch r["state"] {
 	case "succeeded":
 	case "cancelled":
-		fail("cancelled", fmt.Sprintf("Plugin %s cancelled the call", pt.Plugin), D{"recovery": "retry"})
+		failSaying("cancelled", "", "Plugin {plugin} cancelled the call", D{"plugin": pt.Plugin}, D{"recovery": "retry"})
 	default:
 		pluginFailure(pt.Plugin, r)
 	}
@@ -640,8 +638,7 @@ func (e *Execution) dispatchPlugin(a, w D) D {
 		if now()-num(e.Op["queued_at"]) < pluginWaitForNode {
 			panic(Waiting{"waiting_for_plugin", now() + pluginRecheck})
 		}
-		fail("unsupported", fmt.Sprintf("No node that could run it reports plugin %s with operation %s", plug["plugin"], plug["operation"]),
-			D{"recovery": "retry_infrastructure"})
+		failSaying("unsupported", "", "No node that could run it reports plugin {plugin} with operation {operation}", D{"plugin": plug["plugin"], "operation": plug["operation"]}, D{"recovery": "retry_infrastructure"})
 	}
 	op, _ := e.P.pluginOperation(node, str(plug["plugin"]), str(plug["operation"]))
 	// The node that runs it decides the access, whatever another node reports.
@@ -663,8 +660,7 @@ func (e *Execution) dispatchPlugin(a, w D) D {
 			if now()-num(e.Op["queued_at"]) < pluginWaitForNode {
 				panic(Waiting{"waiting_for_plugin", now() + pluginRecheck})
 			}
-			fail("unsupported", fmt.Sprintf("Node %s, which ran this operation, no longer reports plugin %s", plug["node"], plug["plugin"]),
-				D{"recovery": "retry_infrastructure"})
+			failSaying("unsupported", "", "Node {node}, which ran this operation, no longer reports plugin {plugin}", D{"node": plug["node"], "plugin": plug["plugin"]}, D{"recovery": "retry_infrastructure"})
 		}
 		e.resetPower(false)
 		e.prepareRun(node, op, a)
@@ -689,7 +685,7 @@ func (e *Execution) prepareRun(node string, op PluginOperation, a D) {
 	plug := obj(e.Op["plugin"])
 	pl, _ := e.P.pluginInfo(node, str(plug["plugin"]))
 	if problem := pluginObjectProblem(pl, op) + pluginPowerProblem(op); problem != "" {
-		fail("unsupported", fmt.Sprintf("Plugin %s on node %s: %s", plug["plugin"], node, problem), D{"recovery": "retry_infrastructure"})
+		failSaying("unsupported", "", "Plugin {plugin} on node {node}: {problem}", D{"plugin": plug["plugin"], "node": node, "problem": problem}, D{"recovery": "retry_infrastructure"})
 	}
 	plug["operation_spec"], plug["rewinds"] = PluginOperationSpec(pl, op), op.Rewinds
 	plug["max_run"] = pluginRunLimit(op).Seconds()
@@ -826,7 +822,7 @@ func (e *Execution) runPlugin() {
 				if plug["power"] != nil {
 					details["machine_left_stopped"] = true
 				}
-				fail("plugin_failed", fmt.Sprintf("Plugin %s has no record of the operation", name), details)
+				failSaying("plugin_failed", "", "Plugin {plugin} has no record of the operation", D{"plugin": name}, details)
 			}
 			first = false
 			pluginRefusal(err, name, str(plug["node"]))
@@ -839,7 +835,7 @@ func (e *Execution) runPlugin() {
 					// The plugin may still be writing the disk.
 					details["machine_left_stopped"] = true
 				}
-				fail("backend_unavailable", fmt.Sprintf("Plugin %s on node %s did not answer", name, plug["node"]), details)
+				failSaying("backend_unavailable", "", "Plugin {plugin} on node {node} did not answer", D{"plugin": name, "node": plug["node"]}, details)
 			}
 			if !sleep(e.Ctx, pluginPoll) {
 				panic(e.Ctx.Err())
@@ -879,7 +875,7 @@ func (e *Execution) runPlugin() {
 				slog.Warn("plugin cancel after run limit failed", "plugin", name, "operation", plug["operation"], "error", err)
 			}
 			stop()
-			fail("plugin_failed", fmt.Sprintf("Plugin %s ran longer than its limit of %s", name, time.Duration(limit*float64(time.Second))), D{"recovery": "retry"})
+			failSaying("plugin_failed", "", "Plugin {plugin} ran longer than its limit of {limit}", D{"plugin": name, "limit": time.Duration(limit * float64(time.Second))}, D{"recovery": "retry"})
 		}
 		if !sleep(e.Ctx, pluginPoll) {
 			panic(e.Ctx.Err())
@@ -893,14 +889,12 @@ func (e *Execution) runPlugin() {
 		e.P.writer.Lock()
 		e.Op["plugin_outcome"] = pick(r, "result", "task")
 		plug["succeeded"] = true
-		refusal := e.settlePluginObject(true)
+		mismatch := e.settlePluginObject(true)
 		e.P.Operations.Save(e.Op)
 		e.P.writer.Unlock()
-		if refusal != "" {
-			fail("site_mismatch", refusal, D{"recovery": "contact_administrator"})
-		}
+		refuseSiteMismatch(mismatch)
 	case "cancelled":
-		fail("cancelled", fmt.Sprintf("Plugin %s cancelled the operation", name), D{"recovery": "retry"})
+		failSaying("cancelled", "", "Plugin {plugin} cancelled the operation", D{"plugin": name}, D{"recovery": "retry"})
 	default:
 		// Kept for the record: a delete the plugin answers not_found has
 		// nothing left to delete.
@@ -918,9 +912,7 @@ func (e *Execution) runPlugin() {
 func (e *Execution) FinishPlugin() D {
 	plug := obj(e.Op["plugin"])
 	out := obj(e.Op["plugin_outcome"])
-	if refusal := e.settlePluginObject(true); refusal != "" {
-		fail("site_mismatch", refusal, D{"recovery": "contact_administrator"})
-	}
+	refuseSiteMismatch(e.settlePluginObject(true))
 	// The plugin's result keys at the top, as a core tool's; carrel's own win.
 	r := merge(pluginResult(out["result"], str(plug["object_kind"])), D{"plugin": plug["plugin"], "operation": plug["operation"], "node": plug["node"],
 		"task": out["task"], "resource_changes": !boolean(plug["read_only"])})

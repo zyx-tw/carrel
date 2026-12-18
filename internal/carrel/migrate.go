@@ -82,7 +82,7 @@ func (e *Execution) PlanMigration(a D) D {
 			fail("conflict", "The target node is drained", D{"recovery": "revise_request"})
 		}
 		if !here.has(target.Name) {
-			fail("conflict", "The target node is on another site; a machine stays on site "+here.Name, D{"recovery": "revise_request", "site": here.Name})
+			failSaying("conflict", "", "The target node is on another site; a machine stays on site {site}", D{"site": here.Name}, D{"recovery": "revise_request", "site": here.Name})
 		}
 	}
 	if from.Name == target.Name {
@@ -94,7 +94,7 @@ func (e *Execution) PlanMigration(a D) D {
 		}
 		fail("conflict", "Only a ready or stopped machine, or one installing from an ISO, can move", D{"recovery": "resolve_prerequisite"})
 	}
-	e.refusePluginHeld(integer(t["n"]), m["vmid"], "migrate", "a machine that moves")
+	e.refusePluginHeld(integer(t["n"]), m["vmid"], "migrate")
 	if obj(e.Call(D{"op": "inventory"}, target.Target))["tenant_route"] == false {
 		fail("conflict", "The target node has no tenant route", D{"recovery": "retry_infrastructure"})
 	}

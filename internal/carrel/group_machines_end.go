@@ -144,7 +144,7 @@ func deleteConfirm(a D, rows []D) string {
 func graceDays(a D) int {
 	days := intAt(a, "grace_days", groupGraceDays)
 	if days < 1 || days > maxGraceDays {
-		fail("invalid", fmt.Sprintf("grace_days is 1 to %d", maxGraceDays), D{"recovery": "revise_request"})
+		failSaying("invalid", "", "grace_days is 1 to {max}", D{"max": maxGraceDays}, D{"recovery": "revise_request"})
 	}
 	return days
 }
@@ -170,7 +170,7 @@ func (e *Execution) checkDeleteConfirm(a D, rows []D) {
 		return
 	}
 	if want := deleteConfirm(a, rows); str(a["confirm"]) != want {
-		fail("invalid", "confirm must be the group's name, or accounts, and the number of machines: "+want, D{"recovery": "revise_request", "confirm": want})
+		failSaying("invalid", "", "confirm must be the group's name, or accounts, and the number of machines: {confirm}", D{"confirm": want}, D{"recovery": "revise_request", "confirm": want})
 	}
 }
 

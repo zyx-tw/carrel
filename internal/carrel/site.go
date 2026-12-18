@@ -324,7 +324,7 @@ func (e *Execution) siteFor(t, a D) site {
 	case name != "":
 		i := slicesIndex(names, name)
 		if i < 0 {
-			fail("invalid", "Unknown site "+name+"; this tenant can use "+strings.Join(names, ", "), D{"sites": names, "recovery": "revise_request"})
+			failSaying("invalid", "", "Unknown site {site}; this tenant can use {sites}", D{"site": name, "sites": strings.Join(names, ", ")}, D{"sites": names, "recovery": "revise_request"})
 		}
 		chosen = usable[i]
 	case slicesIndex(names, e.P.home().Name) >= 0:
@@ -332,7 +332,7 @@ func (e *Execution) siteFor(t, a D) site {
 	case len(usable) == 1:
 		chosen = usable[0]
 	default:
-		fail("invalid", "Name a site with site: this tenant can use "+strings.Join(names, ", "), D{"sites": names, "recovery": "revise_request"})
+		failSaying("invalid", "", "Name a site with site: this tenant can use {sites}", D{"sites": strings.Join(names, ", ")}, D{"sites": names, "recovery": "revise_request"})
 	}
 	if e.Op != nil {
 		e.Op["site"] = chosen.Name
@@ -399,7 +399,7 @@ func (p *Platform) frozenSite(f D) site {
 				return s
 			}
 		}
-		fail("conflict", "Node "+node+" is no longer configured", D{"node": node})
+		failSaying("conflict", "", "Node {node} is no longer configured", D{"node": node}, D{"node": node})
 	}
 	if sites := p.Sites(); len(sites) == 1 {
 		return sites[0]
@@ -415,7 +415,7 @@ func (p *Platform) savedSite(name string) site {
 	if s, ok := p.siteNamed(name); ok {
 		return s
 	}
-	fail("conflict", "Site "+name+" is no longer configured", D{"site": name})
+	failSaying("conflict", "", "Site {site} is no longer configured", D{"site": name}, D{"site": name})
 	return site{}
 }
 

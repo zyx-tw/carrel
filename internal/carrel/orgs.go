@@ -79,7 +79,7 @@ func (e *Execution) orgCreate(a, w D) D {
 	e.requireOrgs()
 	name := str(a["name"])
 	if !orgNamePattern.MatchString(name) || slices.Contains(orgReserved, name) {
-		fail("invalid", "An organization name is a lower-case letter, then up to 30 letters, digits or hyphens, and not one of "+strings.Join(orgReserved, ", "), D{"recovery": "revise_request"})
+		failSaying("invalid", "", "An organization name is a lower-case letter, then up to 30 letters, digits or hyphens, and not one of {reserved}", D{"reserved": strings.Join(orgReserved, ", ")}, D{"recovery": "revise_request"})
 	}
 	org := D{"name": name, "origin": e.P.Config.orgOrigin(str(a["origin"]))}
 	if boolean(a["dry_run"]) {

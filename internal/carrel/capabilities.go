@@ -366,8 +366,7 @@ func (p *Platform) require(f feature, at ...site) {
 			have = append(have, str(s["name"]))
 		}
 	}
-	fail("unsupported", fmt.Sprintf("This site does not support %s: %s", f.name, reason),
-		D{"feature": f.name, "site": s.Name, "sites_with_feature": have, "recovery": "revise_request"})
+	failSaying("unsupported", "", "This site does not support {feature}: {reason}", D{"feature": f.name, "reason": reason}, D{"feature": f.name, "site": s.Name, "sites_with_feature": have, "recovery": "revise_request"})
 }
 
 // GatewayConflict names what a site configured with no gateway still holds

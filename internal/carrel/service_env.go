@@ -64,17 +64,17 @@ func parseServiceEnv(content []byte) []string {
 		key, value, ok := strings.Cut(text, "=")
 		key = strings.TrimSpace(key)
 		if !ok || !serviceEnvKeyRE.MatchString(key) {
-			fail("invalid", "Line "+strconv.Itoa(line)+" is not KEY=VALUE with a key of letters, digits and _")
+			failSaying("invalid", "", "Line {line} is not KEY=VALUE with a key of letters, digits and _", D{"line": line})
 		}
 		if reservedServiceEnv[key] {
-			fail("invalid", key+" is set by the platform")
+			failSaying("invalid", "", "{key} is set by the platform", D{"key": key})
 		}
 		value = strings.TrimSpace(value)
 		if len(value) >= 2 && (value[0] == '"' || value[0] == '\'') && value[len(value)-1] == value[0] {
 			value = value[1 : len(value)-1]
 		}
 		if strings.IndexFunc(value, func(r rune) bool { return r < 0x20 && r != '\t' || r == 0x7f }) >= 0 {
-			fail("invalid", "Line "+strconv.Itoa(line)+" holds a control character")
+			failSaying("invalid", "", "Line {line} holds a control character", D{"line": line})
 		}
 		if _, seen := values[key]; !seen {
 			order = append(order, key)

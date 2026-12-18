@@ -76,7 +76,7 @@ func (e *Execution) DomainProxy(a, w D) D {
 	why := e.probeProxied(name, g.ID)
 	e.P.writer.Lock()
 	if why != "" {
-		fail("conflict", "Through Cloudflare the name did not reach the gateway ("+why+"); the proxy is off again. Set the zone's SSL mode to Full (strict) first", D{"recovery": "resolve_prerequisite"})
+		failSaying("conflict", "", "Through Cloudflare the name did not reach the gateway ({reason}); the proxy is off again. Set the zone's SSL mode to Full (strict) first", D{"reason": why}, D{"recovery": "resolve_prerequisite"})
 	}
 	e.storeProxied(g, true)
 	kept = true
