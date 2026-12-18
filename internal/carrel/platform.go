@@ -167,6 +167,9 @@ type Execution struct {
 	Op                  D
 	publicationPrepared bool
 	placement           nodeRef
+	// site is the site the call acts on, once siteFor or recordSite chose
+	// it, so a refusal names it (#1957).
+	site string
 }
 
 func NewPlatform(s *Store, b Backend, c Config) *Platform {
