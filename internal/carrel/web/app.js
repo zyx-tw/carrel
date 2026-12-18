@@ -161,7 +161,6 @@ function h(tag, props, ...children) {
 const gib = (mb) => Math.round((mb || 0) / 1024);
 const size = (m) => `${m.cpu ?? m.vcpu ?? "?"} vCPU, ${gib(m.memory_mb)} GiB, ${m.disk_gb ?? "?"} GiB`;
 const capital = (s) => (s ? s[0].toUpperCase() + s.slice(1).replaceAll("_", " ") : "");
-const noMachines = "noMachines" in document.body.dataset;
 
 // section is a titled group of the page: [TITLE] and an action on its right.
 const section = (title, action, ...children) => h("section", h("h2.section-title", h("span.name", title), action || null), ...children);
@@ -283,13 +282,11 @@ async function overview() {
   const head = h("div.hero", h("div.head", h("h1.headline", "Machines"), actions));
   tools.ready.then(() => actions.replaceChildren(...pages.headActions(pages.page("/"), {}, overview).filter(Boolean)), () => {});
   const list = h("div", skeleton(4));
-  const side = h("div.stack", section("Quota", null, skeleton(3)), section("Site", null, skeleton(3)));
+  const side = h("div.stack", section("Quota", null, skeleton(3)));
   const banners = h("div");
   const objects = h("div");
   app.replaceChildren(head, banners, h("div.grid", h("div.stack", h("section", list), objects), side));
   app.removeAttribute("aria-busy");
-  // capacity_get reads the nodes: the site part fills in when it answers.
-  const capacity = call("capacity_get", { detail: "full" }).then((r) => r.capacity).catch(() => null);
   let who, machines, ops;
   try {
     [who, machines, ops] = await Promise.all([call("whoami", { detail: "full" }), call("machine_list"), call("operation_list", { state: "unfinished" })]);
@@ -318,7 +315,7 @@ async function overview() {
         return row(m.name, s.dot, [size(m), ...labels].join(", "), made.some((op) => op.target === m.name) ? "Creating" : s.word, labels);
       })))
     : firstSteps());
-  side.replaceChildren(quota(own), later(capacity, site, 3, "Site"));
+  side.replaceChildren(quota(own));
   call("plugin_object_list", { tenant: own?.slug }).then((r) => objects.replaceChildren(pluginObjects(r.objects || [], own)), () => {});
 }
 
@@ -466,16 +463,6 @@ function requestForm(slot, tenant, after, close) {
   h("label.named", h("span", "Reason"), h("span.field", reason), hint),
   status, submit, h("button.btn.ghost", { type: "button", onclick: () => slot.replaceChildren() }, "Cancel"));
   return form;
-}
-
-function site(c) {
-  if (!c) return section("Site", null, h("div.rows", h("div.row", h("div.grow.muted", "Capacity is not available right now."))));
-  const a = c.allocatable || {};
-  const blocked = c.policy?.storage_admission_blocked;
-  return section("Site", null, h("div",
-    h("div.row", h(blocked ? "span.dot.busy" : "span.dot"), h("div.grow", "Free to create"), h("span.sub", blocked ? "Storage full" : "Normal")),
-    meter("vCPU", a.vcpu?.committed || 0, a.vcpu?.limit || 0),
-    meter("Memory", a.memory_gib?.committed || 0, a.memory_gib?.limit || 0, " GiB")));
 }
 
 // ---- One machine: power, SSH, services, snapshots ----
@@ -723,17 +710,8 @@ function typedForm(slot, placeholder, label, submit, danger = false, value = "")
 function adminPage() {
   const after = () => adminPage();
   app.removeAttribute("aria-busy");
-  const capacity = noMachines ? null : later(call("capacity_get", { detail: "full" }).then((r) => r.capacity), capacitySection, 3, "Capacity");
   app.replaceChildren(h("div.hero", h("h1.headline", "Admin")), h("div.groups",
-    pages.brief("/admin/requests", { keep: (r) => r.status === "pending", none: "Nothing waits for you.", after }), capacity, pages.brief("/admin/nodes", { after }), pages.brief("/admin/errors", { after })));
-}
-
-function capacitySection(c) {
-  const a = c?.allocatable || {};
-  return section("Capacity", null, c ? h("div",
-    meter("vCPU", a.vcpu?.committed || 0, a.vcpu?.limit || 0),
-    meter("Memory", a.memory_gib?.committed || 0, a.memory_gib?.limit || 0, " GiB"),
-    meter("Storage", a.disk_gib?.committed || 0, a.disk_gib?.limit || 0, " GiB")) : empty("Capacity is not available right now."));
+    pages.brief("/admin/requests", { keep: (r) => r.status === "pending", none: "Nothing waits for you.", after }), pages.brief("/admin/nodes", { after }), pages.brief("/admin/errors", { after })));
 }
 
 // ---- The sidebar, the project menu and the generated pages ----

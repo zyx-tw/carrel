@@ -52,7 +52,7 @@ var webExemptions = map[string]string{
 
 // serverPages are the reads a page shows without its script calling them: the
 // server writes the answer into the page.
-var serverPages = map[string]string{"status_get": "GET /status"}
+var serverPages = map[string]string{"status_get": "GET /status", "capacity_get": "GET /status"}
 
 // SurfacesOf is every registered action with what each way in offers of it,
 // the core's first and then the given plugins' operations, each sorted by
