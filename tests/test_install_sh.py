@@ -200,6 +200,11 @@ def test_a_paired_node_restarts_its_agent_on_the_new_programs(tmp_path):
         "+ systemctl enable carrel-agent.service"
     )
     assert "carrel-agent -pair" not in r.stdout and "is paired" in r.stdout
+    # The plugins come after the agent (#1941): one that fails must not keep
+    # the new programs from running, nor skip the steps after it.
+    plugins = next(i for i, l in enumerate(lines) if l.endswith("configure-nodes.py --plugins-here"))
+    assert plugins > lines.index("+ systemctl restart carrel-agent.service")
+    assert plugins < next(i for i, l in enumerate(lines) if "wg genkey" in l or "wg pubkey" in l)
 
 
 def test_a_wrong_digest_installs_nothing(tmp_path):

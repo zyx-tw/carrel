@@ -35,7 +35,7 @@ set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 site="" admin_key="" join="" storage="" prepared="" vmid_base="" images=() agent_archive="" agent_sha256="" release="" config=""
-release_archive="" release_sha256="" image_sums_sha256=""
+release_archive="" release_sha256="" image_sums_sha256="" plugins_failed=""
 # CARREL_DRY_RUN=1 prints each change instead of making it; checks still run.
 run() {
 	if [[ ${CARREL_DRY_RUN:-} == 1 ]]; then
@@ -278,9 +278,6 @@ if [[ -n $private && -n $agent_archive ]]; then
 	# node-agent reads the PVE API with the reader token. On a lab site
 	# deploy-go.py makes it; a private site has no deploy, so it is made here.
 	run python3 "$unpacked/scripts/configure-reader.py"
-	# The plugins the site file lists, such as a lab zone's snapshot plugin
-	# (#1941): downloaded and checked here, as a lab site's deploy does.
-	run python3 "$unpacked/scripts/configure-nodes.py" --plugins-here
 	# Not started until carrel-agent -pair has written its configuration.
 	run sh -c "cat > /etc/systemd/system/carrel-agent.service" <<'UNIT'
 [Unit]
@@ -303,6 +300,13 @@ UNIT
 	# it, so node_list shows the new release. It waits for running work.
 	if [[ -e $agent_config ]]; then
 		run systemctl restart carrel-agent.service
+	fi
+	# The plugins the site file lists, such as a lab zone's snapshot plugin
+	# (#1941): downloaded and checked here, as a lab site's deploy does.
+	# After the agent, as on a lab site: a plugin that does not answer fails
+	# the install at its end, never before the agent and the steps below.
+	if ! run python3 "$unpacked/scripts/configure-nodes.py" --plugins-here; then
+		plugins_failed=1
 	fi
 fi
 if [[ -n $private ]]; then
@@ -404,3 +408,4 @@ elif [[ -n $private ]]; then
 	echo "  $lib/carrel-agent -pair <pairing_url> -ca-sha256 <ca_sha256> -node $node < token-file"
 	echo "then: systemctl start carrel-agent"
 fi
+[[ -z $plugins_failed ]] || die "a plugin did not install (see above); everything else is installed: fix it and run install.sh again"
