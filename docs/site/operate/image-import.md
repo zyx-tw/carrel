@@ -34,6 +34,18 @@ downloads the file, so a bad file never reaches the control plane.
 
 3. [Apply the site file](turn-a-feature-on.md#steps). This installs the program in the container.
 
+## On a lab zone
+
+A lab zone runs its own fetcher, on its first node. It downloads through the zone's own uplink, as the
+zone's machines do, and the files stay on that node's `local` storage.
+
+1. Add `"fetch": true` to the zone's site file, the one you gave `install.sh`. The zone needs no change in
+   `config.json`.
+2. Run `install.sh` with the same site file, `--agent-archive` and `--agent-sha256` again. Wait a minute
+   and run it once more: the first run makes the fetch network, the second makes CT 103 in it.
+
+`catalog_get` then shows `image_import` available on the zone.
+
 ## Verify
 
 `pct status 103` prints `status: running`. Then

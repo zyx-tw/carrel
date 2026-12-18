@@ -209,6 +209,32 @@ def test_a_paired_node_restarts_its_agent_on_the_new_programs(tmp_path):
     assert plugins < next(i for i, l in enumerate(lines) if "wg genkey" in l or "wg pubkey" in l)
 
 
+def test_a_zone_with_fetch_makes_its_fetcher_after_the_agent(tmp_path):
+    # #1941: the zone's site file sets fetch; CT 103 and the release's
+    # carrel-fetch come after the agent and the plugins.
+    global PRIVATE
+    saved = PRIVATE
+    PRIVATE = saved | {"fetch": True}
+    try:
+        (tmp_path / "agent.json").write_text("{}")
+        path, digest = archive(tmp_path)
+        r = private_install(tmp_path, "n1", "--agent-archive", path, "--agent-sha256", digest)
+    finally:
+        PRIVATE = saved
+    assert r.returncode == 0, r.stderr
+    lines = [l for l in r.stdout.splitlines() if l.startswith("+ ")]
+    fetch = next(i for i, l in enumerate(lines) if l.endswith("bootstrap-platform.py --zone-fetch"))
+    assert fetch > next(i for i, l in enumerate(lines) if l.endswith("--plugins-here"))
+    assert any(l.startswith("+ pct push 103 ") and "/dist/carrel-fetch " in l for l in lines[fetch:])
+
+
+def test_a_zone_without_fetch_makes_no_fetcher(tmp_path):
+    path, digest = archive(tmp_path)
+    r = private_install(tmp_path, "n1", "--agent-archive", path, "--agent-sha256", digest)
+    assert r.returncode == 0, r.stderr
+    assert "--zone-fetch" not in r.stdout and "pct push 103" not in r.stdout
+
+
 def test_a_wrong_digest_installs_nothing(tmp_path):
     path, digest = archive(tmp_path)
     wrong = ("0" if digest[0] != "0" else "1") + digest[1:]

@@ -1355,6 +1355,13 @@ key injection, the SSH check and graceful shutdown.
   server that lies about size cannot fill a node. (Decided 2026-10-21 instead of a network
   namespace per node: with the files on shared storage one fetch point is enough, and an
   unprivileged container gives the same isolation with no plumbing of its own.)
+- **A lab zone's fetcher** (#1941): a lab zone has no shared storage with the lab, so it runs its own
+  CT 103 on its first node, set by `fetch` in the zone's site file. It sits on `t255` in the zone's
+  range (`10.O.255.10`), resolves through the zone's resolver at `10.O.255.1`, leaves through the
+  zone's own uplink as the zone's machines do, and stores on the node's own storage. The zone's agent
+  reports `fetch` once the container is there, and the control plane offers imports on a trusted
+  zone only then; a private site's word is never taken. The firewall also drops `198.18.0.0/15`,
+  the range test sites use as their public addresses.
 - **Rules on the host side**: the container's Proxmox firewall, written by node-agent, drops
   everything inbound and, outbound, allows only DNS to the infra resolver and TCP 80 and 443 to
   addresses outside the private ranges and the site's own; its NIC is capped at 25 MB/s. The

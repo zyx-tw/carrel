@@ -121,8 +121,7 @@ def ct(vmid, name, ip, bridge, gateway, memory, key, storage, template, disk=12,
         + (",firewall=1" if firewall else ""),
         "--nameserver",
         nameserver,
-        "--ssh-public-keys",
-        key,
+        *(["--ssh-public-keys", key] if key else []),
     )
     run("pct", "start", str(vmid))
     infra_mtu(vmid, bridge)
@@ -597,15 +596,59 @@ WantedBy=multi-user.target
     run("systemctl", "enable", "--now", "carrel-infra-firewall")
 
 
+SITE_PREFIX = Path("/var/lib/carrel/site-prefix")
+FETCH_LINK = Path("/sys/class/net/t255")
+
+
+def fetch_container(storage, template, ip, gateway, nameserver, key=None):
+    """The fetch container (PLAN 7.8) on the fetch network t255, which the
+    node adapter creates on its first reconcile with fetch enabled."""
+    ct(103, "carrel-fetch", ip, "t255", gateway, 1024, key, storage, template,
+       disk=64, nameserver=nameserver, firewall=True)
+    packages(103, "fetch")
+    run("pct", "exec", "103", "--", "sh", "-c",
+        "id carrel-fetch >/dev/null 2>&1 || useradd --system --shell /usr/sbin/nologin carrel-fetch; "
+        "install -d -m 700 -o carrel-fetch -g carrel-fetch /var/lib/carrel-fetch")
+
+
+def zone_fetch(config):
+    """A lab zone's fetch container (#1941), on its first node: N = 255 in the
+    zone's own range, 10.O.255.10, resolved by the zone's resolver at .1.
+    Its traffic leaves through the zone's own uplink, as its machines' does.
+    The control plane sends the zone its range when it pairs, and the node
+    makes t255 on the reconcile after the site file sets fetch."""
+    if config["nodes"][0]["name"] != run("hostname", "-s", capture=True):
+        return {"fetch": "not the first node"}
+    if not SITE_PREFIX.exists():
+        raise SystemExit("this zone has no range yet: pair it first, then run install.sh again")
+    net = ipaddress.IPv4Network(SITE_PREFIX.read_text().strip())
+    if net.prefixlen != 16 or net.network_address.packed[0] != 10:
+        raise SystemExit(f"invalid zone range {net}")
+    base = ".".join(str(b) for b in net.network_address.packed[:2])
+    if not FETCH_LINK.exists():
+        raise SystemExit("the fetch network t255 is not there yet: it comes with the next reconcile "
+                         "after fetch is set in the site file; run install.sh again in a minute")
+    template = ct_template_file(*DEBIAN_CT, config)
+    fetch_container(config["storage"], template, f"{base}.255.10", f"{base}.255.1", f"{base}.255.1")
+    return {"fetch": "ready"}
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--admin-key")
     p.add_argument("--firewall", action="store_true",
                    help="Only rewrite the infra firewalls, for example after a node joins the site (issue #48)")
+    p.add_argument("--zone-fetch", action="store_true",
+                   help="On a lab zone's first node: make the fetch container when the site file sets fetch (#1941)")
     a = p.parse_args()
     assert os.geteuid() == 0
-    host = run("hostname", "-s", capture=True)
     config = json.loads(SITE.read_text())
+    if a.zone_fetch:
+        if config.get("private") is not True:
+            raise SystemExit("--zone-fetch is for a lab zone; a lab site makes CT 103 with --admin-key")
+        print(json.dumps(zone_fetch(config) if config.get("fetch") is True else {"fetch": "off"}))
+        return
+    host = run("hostname", "-s", capture=True)
     assert host == config["exit_nodes"][0], "run on the first exit node of the site file"
     if a.firewall:
         infra_firewall(config, host)
@@ -661,14 +704,7 @@ iface vmbr98 inet static
         jump(102, config)
         infra.append(102)
     if config.get("fetch"):
-        # The fetch container (PLAN 7.8) on the fetch network t255, which the
-        # node adapter creates on its first reconcile with fetch enabled.
-        ct(103, "carrel-fetch", "10.200.255.10", "t255", "10.200.255.1", 1024, a.admin_key, storage, template,
-           disk=64, nameserver="10.200.0.2", firewall=True)
-        packages(103, "fetch")
-        run("pct", "exec", "103", "--", "sh", "-c",
-            "id carrel-fetch >/dev/null 2>&1 || useradd --system --shell /usr/sbin/nologin carrel-fetch; "
-            "install -d -m 700 -o carrel-fetch -g carrel-fetch /var/lib/carrel-fetch")
+        fetch_container(storage, template, "10.200.255.10", "10.200.255.1", "10.200.0.2", a.admin_key)
         infra.append(103)
     print(json.dumps({"node": host, "infra_cts": infra}))
 

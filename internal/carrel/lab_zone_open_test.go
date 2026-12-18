@@ -117,3 +117,44 @@ func TestTheStatusPageShowsEachSiteTheMemberMayUse(t *testing.T) {
 		t.Errorf("%d vCPU meters, want 2", n)
 	}
 }
+
+// #1941: a lab zone offers image import once its agent reports its own
+// fetch container ready, and only from the zone's first node; a private
+// site's agent saying the same is never believed.
+func TestALabZoneImportsImagesOnceItsFetcherIsReady(t *testing.T) {
+	p, _, zone, _, _ := labZoneFixture(t, siteActive)
+	feature := func() D {
+		for _, st := range p.sites() {
+			if st["name"] == zone.Name {
+				return obj(obj(st["features"])["image_import"])
+			}
+		}
+		t.Fatal("not in the catalog", zone.Name)
+		return nil
+	}
+	if f := feature(); f["available"] != false || !strings.Contains(str(f["reason"]), "site file") {
+		t.Fatal("a zone with no fetcher", f)
+	}
+	node := pairedNodeName(zone.ID, "pve1")
+	hello := func(capabilities ...string) {
+		p.Hub.Hello(node, "s", AgentProtocol, "test", nil, capabilities...)
+		p.Hub.Heartbeat(node, "s", uint64(time.Now().UnixNano()), nil)
+	}
+	hello("stream")
+	if feature()["available"] != false {
+		t.Fatal("open without the fetch capability")
+	}
+	hello("stream", "fetch")
+	if f := feature(); f["available"] != true {
+		t.Fatal("the zone's fetcher is ready", f)
+	}
+	if !p.fetches(zone) {
+		t.Fatal("fetches disagrees with the catalog")
+	}
+	// The same word from an untrusted site's agent counts for nothing.
+	private := zone
+	private.siteAttributes = siteAttributesOf(siteKindPrivate)
+	if p.fetches(private) {
+		t.Fatal("a private site's agent opened image import")
+	}
+}

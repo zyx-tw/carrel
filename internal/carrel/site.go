@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 )
 
 // unnamedSite names a site whose config has no site key: the name every
@@ -64,6 +65,20 @@ func (p *Platform) configSites() []site {
 			siteAttributes: configSiteAttributes(len(out) == 0)})
 	}
 	return out
+}
+
+// fetches is whether site s has an image fetcher (PLAN 7.8): a config
+// site's fetch key, or a lab zone whose first node's agent reports its own
+// fetch container ready (#1941). A private site never has one: its host is
+// its owner's, so its agent's word is not taken.
+func (p *Platform) fetches(s site) bool {
+	if s.untrusted() {
+		return false
+	}
+	if !s.onStar() {
+		return s.Fetch
+	}
+	return p.Hub != nil && len(s.Nodes) > 0 && p.Hub.Capable(s.first().Name, "fetch", time.Now())
 }
 
 // home is the first site: what serves a request that does not name a site
