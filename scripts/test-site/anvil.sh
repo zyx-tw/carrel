@@ -47,6 +47,10 @@ iface vmbrt inet static
 auto vmbrt.100
 iface vmbrt.100 inet static
 	address 198.18.99.1/24
+	# The test sites' DNS and ACME helpers (d1-dns .2, e1-dns .42). Written here,
+	# not added by hand, so an ifreload (a lab zone runs one per machine) keeps them.
+	address 198.18.99.2/24
+	address 198.18.99.42/24
 	post-up iptables -t nat -C POSTROUTING -s 198.18.99.0/24 -o vmbr0 -j MASQUERADE 2>/dev/null || iptables -t nat -A POSTROUTING -s 198.18.99.0/24 -o vmbr0 -j MASQUERADE
 NET
   ifreload -a
