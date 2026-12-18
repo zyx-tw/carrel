@@ -172,6 +172,30 @@ func (e *Execution) Capacity(proposed D, cached bool, sites ...site) D {
 	return c
 }
 
+// capacitySites are the lab sites the caller's tenant (a["tenant"], or its
+// first) may create machines on, home first: the sites whose capacity a
+// member sees one by one (#1924). Without a tenant it is home alone.
+func (e *Execution) capacitySites(w, a D) []site {
+	home := e.P.home()
+	t := e.catalogTenant(w, a)
+	if t == nil {
+		return []site{home}
+	}
+	out := []site{}
+	for _, s := range e.usableSites(t) {
+		if !s.ownerPlaced() && s.Name != home.Name {
+			out = append(out, s)
+		}
+	}
+	if e.siteOpenTo(home.Name, t) {
+		out = append([]site{home}, out...)
+	}
+	if len(out) == 0 {
+		return []site{home}
+	}
+	return out
+}
+
 // Admission checks one node of a site: the node of the machine that grows. New
 // machines get their node from Place first.
 func (e *Execution) Admission(s site, node nodeRef, cpu, memory, disk float64, proposed D, snapshot bool) D {

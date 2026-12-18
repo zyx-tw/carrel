@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 )
 
 // A feature is a group of tools a site may lack (PLAN 8.5). check names why
@@ -26,8 +27,9 @@ type feature struct {
 // last reported, so catalog_get and the gate never call a node.
 var features = []feature{
 	// Guest storage is a ZFS pool or an LVM thin pool (node-agent.py), and
-	// both take snapshots, so every site has it.
-	{"snapshot", []string{"snapshot_create", "snapshot_list", "snapshot_delete", "snapshot_rollback"}, func(*Platform, site) string { return "" }, true, ""},
+	// both take snapshots, but the snapshot plugin takes them (#663): a site
+	// whose nodes run none, such as a lab zone, has none (#1924).
+	{"snapshot", []string{"snapshot_create", "snapshot_list", "snapshot_delete", "snapshot_rollback"}, func(p *Platform, s site) string { return p.pluginProblem(s, "snapshot") }, true, ""},
 	// Freezing runs in the freeze plugin (#720): its Probe says why a node
 	// cannot, such as no backup storage or a token that lacks a privilege.
 	{"machine_freeze", []string{"machine_freeze", "machine_thaw"}, func(p *Platform, s site) string { return p.freezeProblem(s) }, true, "Freeze"},
@@ -108,6 +110,28 @@ var features = []feature{
 		}
 		return ""
 	}, false, "Public entry"},
+}
+
+// pluginProblem is why no node of site s runs plugin name, or "". Until a
+// node of s has reported, nothing is known and nothing is closed: after a
+// restart the agents report a moment later.
+func (p *Platform) pluginProblem(s site, name string) string {
+	known := false
+	for _, n := range s.Nodes {
+		if p.Hub.Status(n.Name, time.Now())["connected"] != true {
+			continue
+		}
+		known = true
+		for _, pl := range p.Hub.Plugins(n.Name, time.Now()) {
+			if pl.Name == name && pl.Supported {
+				return ""
+			}
+		}
+	}
+	if !known {
+		return ""
+	}
+	return "No node of the site runs the " + name + " plugin"
 }
 
 // reason is why site s lacks f, or "". A private site has none of these

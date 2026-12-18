@@ -119,7 +119,17 @@ func (e *Execution) Dispatch(tool string, a, w D) (D, any) {
 		if str(a["site"]) != "" {
 			return D{"capacity": e.Capacity(nil, true, e.siteFor(nil, a))}, nil
 		}
-		return D{"capacity": e.Capacity(nil, true, e.P.home())}, nil
+		c := e.Capacity(nil, true, e.P.home())
+		// A tenant that may use more than one site sees each one: the sum
+		// would hide a site that is full (#1924).
+		if sites := e.capacitySites(w, a); len(sites) > 1 {
+			each := []D{}
+			for _, s := range sites {
+				each = append(each, merge(D{"site": s.Name}, e.Capacity(nil, true, s)))
+			}
+			c = merge(c, D{"sites": each})
+		}
+		return D{"capacity": c}, nil
 	case "status_get":
 		return e.statusGet(w), nil
 	case "skill_list":

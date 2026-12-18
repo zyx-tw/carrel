@@ -3,7 +3,7 @@ title: Add a zone at another place
 description: Run a Proxmox VE host in another room or building as a zone of your site, for the tenants you choose.
 type: task
 audience: site admins
-verified: v0.73.0, 2026-12-17
+verified: v0.76.3, 2026-12-18
 ---
 
 A lab zone is a host of yours that is too far away to join the Proxmox VE cluster. It connects to the site through one
@@ -18,6 +18,11 @@ instead.
 | Public ports for its machines | Yes | Yes, on the site's public address | After an approval |
 | Names | Yes | Yes, through the site's HTTPS gateway | After an approval |
 | Virtual and public addresses | Yes | No | No |
+| Snapshots, frozen machines, backups | Yes | No: the zone runs no plugins | No |
+| Services and image import | Yes | No | No |
+| Database branches | On ZFS | No, unless the host's guest storage is ZFS | No |
+
+`catalog_get` lists what each zone lacks under `features`, with the reason. A request for it is refused at once.
 
 ## Before you begin
 
@@ -55,6 +60,24 @@ It gets an address such as `10.2.1.12`, and answers from the member's other mach
 an SSH port on the site's public address, and `port_create` opens more. The machine sees `10.200.0.5` as the source of
 those connections, not the client's address. `domain_create` gives it a name, which the site's HTTPS gateway
 serves; the machine sees `10.200.0.2` as the source. A request without a site still makes the machine at home.
+
+In the console, the New machine form has a Site list when the member may use more than one site. `capacity_get`
+lists the room on each of those sites under `sites`.
+
+## Upgrade the zone
+
+After each upgrade of the site, upgrade the zone's host with the same release, on the host, in the directory of the
+site file:
+
+```sh
+tag=vX.Y.Z
+curl -fsSLO https://github.com/zyx-tw/carrel/releases/download/$tag/carrel-$tag-linux-amd64.tar.gz
+tar xzf carrel-$tag-linux-amd64.tar.gz
+carrel-$tag-linux-amd64/scripts/install.sh --site site.json \
+  --agent-archive carrel-$tag-linux-amd64.tar.gz --agent-sha256 <its line in the release's SHA256SUMS>
+```
+
+`node_list` then shows the zone's node at the new version, and `stale_nodes` no longer names it.
 
 ## Roll back
 
