@@ -83,3 +83,34 @@ func TestALabZoneWithoutTheSnapshotPluginHasNoSnapshots(t *testing.T) {
 		t.Fatal("a refused snapshot was queued", string(encoded(ops)))
 	}
 }
+
+// #1923: the status page draws the resources of each site a member may use,
+// under the site's name; with one site it names none.
+func TestTheStatusPageShowsEachSiteTheMemberMayUse(t *testing.T) {
+	p, b, zone, _, _ := labZoneFixture(t, siteActive)
+	b.call = func(r D, target string) (any, error) {
+		if r["op"] == "inventory" {
+			b.mu.Lock()
+			defer b.mu.Unlock()
+			inv := clone(b.inventory)
+			delete(inv, "node")
+			return inv, nil
+		}
+		return D{"status": "running"}, nil
+	}
+	bob := person("bob", false)
+	page := statusPageAs(t, p, bob, "text/html").Body.String()
+	if strings.Contains(page, `class="sub site-name"`) {
+		t.Fatal("one site is named")
+	}
+	p.Store.SitePut(siteAccessKind, zone.Name, D{"mode": siteOpen})
+	page = statusPageAs(t, p, bob, "text/html").Body.String()
+	for _, name := range []string{p.home().Name, zone.Name} {
+		if !strings.Contains(page, `<h3 class="sub site-name">`+name+`</h3>`) {
+			t.Errorf("no group for %s", name)
+		}
+	}
+	if n := strings.Count(page, `aria-label="vCPU"`); n != 2 {
+		t.Errorf("%d vCPU meters, want 2", n)
+	}
+}

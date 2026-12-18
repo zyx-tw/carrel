@@ -80,7 +80,7 @@ func (o *OAuth) statusSite(w http.ResponseWriter, r *http.Request, p *Platform) 
 		b.WriteString(`</div></section>`)
 	}
 	if !p.Config.NoMachines {
-		b.WriteString(resourcesSection(r.Context(), p, w.Header().Get("Content-Language")))
+		b.WriteString(resourcesSection(r.Context(), p, who, w.Header().Get("Content-Language")))
 	}
 	b.WriteString(`<section><h2 class="section-title"><span class="name">Incidents</span></h2>`)
 	notes := p.Store.incidents()
@@ -157,19 +157,36 @@ func stampTag(v string) string {
 // resourcesSection is what the site has room for (#1923): of the vCPU,
 // memory and storage admission admits, how much machines hold. Every signed-in
 // member sees it; capacity_get gives the same numbers. It moved here from the
-// console's overview and admin pages.
-func resourcesSection(ctx context.Context, p *Platform, lang string) string {
+// console's overview and admin pages. With more than one site the member may
+// use (capacitySites, the sites capacity_get lists), each has its own group.
+func resourcesSection(ctx context.Context, p *Platform, who D, lang string) string {
 	// The inventory fetch is shared with capacity_get: a reader who leaves
 	// must not cancel it.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), statusTimeout)
 	defer cancel()
-	var c D
-	err := attempt(func() { c = p.execution(ctx).Capacity(nil, true, p.home()) })
+	e := p.execution(ctx)
+	sites := []site{p.home()}
+	_ = attempt(func() { sites = e.capacitySites(who, D{}) })
 	var b strings.Builder
 	b.WriteString(`<section><h2 class="section-title"><span class="name">Resources</span></h2>`)
+	for _, s := range sites {
+		if len(sites) > 1 {
+			fmt.Fprintf(&b, `<h3 class="sub site-name">%s</h3>`, html.EscapeString(s.Name))
+		}
+		b.WriteString(siteResources(e, s, lang))
+	}
+	b.WriteString(`</section>`)
+	return b.String()
+}
+
+// siteResources is one site's group: whether machines can be created there,
+// then its vCPU, memory and storage.
+func siteResources(e *Execution, s site, lang string) string {
+	var c D
+	err := attempt(func() { c = e.Capacity(nil, true, s) })
+	var b strings.Builder
 	if err != nil || c == nil {
-		b.WriteString(`<p class="muted">Capacity is not available right now.</p></section>`)
-		return b.String()
+		return `<p class="muted">Capacity is not available right now.</p>`
 	}
 	a := obj(c["allocatable"])
 	blocked := boolean(obj(c["policy"])["storage_admission_blocked"])
@@ -181,7 +198,6 @@ func resourcesSection(ctx context.Context, p *Platform, lang string) string {
 	b.WriteString(meterHTML(lang, "vCPU", obj(a["vcpu"]), ""))
 	b.WriteString(meterHTML(lang, "Memory", obj(a["memory_gib"]), " GiB"))
 	b.WriteString(meterHTML(lang, "Storage", obj(a["disk_gib"]), " GiB"))
-	b.WriteString(`</section>`)
 	return b.String()
 }
 
