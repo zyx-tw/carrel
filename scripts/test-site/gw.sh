@@ -17,6 +17,12 @@
 #                       a DNS provider (dns.py, beside this script: the
 #                       Cloudflare API on <addr>:8053 and DNS on <addr>:53)
 #                       and Pebble (ACME on <addr>:14000) for <site>.carrel.test
+#   dhcp <mac> <addr>   DHCP on the underlay for a machine that installs from an
+#                       image (#1967: i1, the unattended install), only for the
+#                       MACs given here; safe to run for each machine
+#   reports             the address an unattended install reports to,
+#                       http://10.99.0.1:8099/report: it answers 204 and keeps
+#                       each report in /root/testsite-reports/reports.log
 # Files of a zone are in /root/testsite-<site>: cf.token for the site's
 # cloudflare_token, and ca.pem, the CA of Pebble's own certificate, which the
 # site's CT 100 trusts. The site's config.json then has cloudflare_zone "test",
@@ -68,6 +74,11 @@ N
 #!/usr/sbin/nft -f
 flush ruleset
 table ip testsite {
+  # A machine that takes MTU 1500 (an installer) still fits its TCP in 1450.
+  chain forward {
+    type filter hook forward priority mangle;
+    tcp flags syn tcp option maxseg size set rt mtu
+  }
   chain postrouting {
     type nat hook postrouting priority srcnat;
     ip saddr { 10.99.0.0/16, 198.18.99.0/24 } oifname "$up" masquerade
@@ -142,8 +153,69 @@ U
   curl -fsS --cacert ca.pem https://$addr:14000/dir >/dev/null && echo "zone $site: ACME answers on $addr"
 }
 
+dhcp() {
+  # dnsmasq reads its hosts as nobody: not under /root.
+  mac=$1 addr=$2 hosts=/etc/testsite-dhcp.hosts
+  command -v dnsmasq >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -yq dnsmasq-base
+  touch "$hosts"; chmod 644 "$hosts"
+  grep -qi "^$mac," "$hosts" || echo "$mac,$addr" >> "$hosts"
+  # Option 26: the network has MTU 1450, an installer's own default is 1500.
+  cat > /etc/systemd/system/testsite-dhcp.service <<U
+[Unit]
+Description=Test sites: DHCP on 10.99.0.0/24 for the MACs in $hosts
+After=network-online.target
+Wants=network-online.target
+[Service]
+ExecStart=/usr/sbin/dnsmasq -k --conf-file=/dev/null --port=0 --interface=$NIC --bind-dynamic --dhcp-range=10.99.0.0,static --dhcp-hostsfile=$hosts --dhcp-option=3,10.99.0.1 --dhcp-option=6,1.1.1.1 --dhcp-option=26,1450 --dhcp-leasefile=/var/lib/misc/testsite-dhcp.leases --log-dhcp
+Restart=always
+RestartSec=3
+[Install]
+WantedBy=multi-user.target
+U
+  systemctl daemon-reload
+  systemctl enable -q testsite-dhcp
+  systemctl restart testsite-dhcp
+  sleep 1; systemctl is-active testsite-dhcp; cat "$hosts"
+}
+
+reports() {
+  dir=/root/testsite-reports
+  mkdir -p "$dir"
+  cat > "$dir/reports.py" <<'P'
+import http.server
+LOG = "/root/testsite-reports/reports.log"
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(s):
+        b = s.rfile.read(int(s.headers.get("content-length") or 0)).decode(errors="replace")
+        with open(LOG, "a") as f:
+            f.write((s.headers.get("Authorization") or "-")[:12] + " " + b + "\n")
+        s.send_response(204)  # an unattended install refuses any other answer
+        s.end_headers()
+http.server.ThreadingHTTPServer(("10.99.0.1", 8099), H).serve_forever()
+P
+  cat > /etc/systemd/system/testsite-reports.service <<U
+[Unit]
+Description=Test sites: the address unattended installs report to, 10.99.0.1:8099
+After=network-online.target
+Wants=network-online.target
+[Service]
+ExecStart=/usr/bin/python3 -u $dir/reports.py
+Restart=always
+RestartSec=3
+[Install]
+WantedBy=multi-user.target
+U
+  systemctl daemon-reload
+  systemctl enable -q testsite-reports
+  systemctl restart testsite-reports
+  sleep 1; curl -s -o /dev/null -w 'reports: %{http_code}\n' -X POST -d '{}' http://10.99.0.1:8099/report
+  : > "$dir/reports.log"
+}
+
 case "${1:-}" in
   net) net ;;
+  dhcp) [ $# -eq 3 ] || { echo "usage: $0 dhcp <mac> <address>"; exit 2; }; dhcp "$2" "$3" ;;
+  reports) reports ;;
   zone) [ $# -ge 3 ] || { echo "usage: $0 zone <site> <address> [also, such as own.test]"; exit 2; }; zone "$2" "$3" "${4:-}" ;;
-  *) sed -n '2,29p' "$0"; exit 2 ;;
+  *) sed -n '2,35p' "$0"; exit 2 ;;
 esac
