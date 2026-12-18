@@ -1,6 +1,7 @@
 package carrel
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"html"
@@ -78,6 +79,9 @@ func (o *OAuth) statusSite(w http.ResponseWriter, r *http.Request, p *Platform) 
 		}
 		b.WriteString(`</div></section>`)
 	}
+	if !p.Config.NoMachines {
+		b.WriteString(resourcesSection(r.Context(), p, w.Header().Get("Content-Language")))
+	}
 	b.WriteString(`<section><h2 class="section-title"><span class="name">Incidents</span></h2>`)
 	notes := p.Store.incidents()
 	if len(notes) == 0 {
@@ -148,4 +152,56 @@ func stampTag(v string) string {
 		return html.EscapeString(v)
 	}
 	return `<time datetime="` + t.UTC().Format(time.RFC3339) + `">` + t.UTC().Format("2006-01-02 15:04") + ` UTC</time>`
+}
+
+// resourcesSection is what the site has room for (#1923): of the vCPU,
+// memory and storage admission admits, how much machines hold. Every signed-in
+// member sees it; capacity_get gives the same numbers. It moved here from the
+// console's overview and admin pages.
+func resourcesSection(ctx context.Context, p *Platform, lang string) string {
+	// The inventory fetch is shared with capacity_get: a reader who leaves
+	// must not cancel it.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), statusTimeout)
+	defer cancel()
+	var c D
+	err := attempt(func() { c = p.execution(ctx).Capacity(nil, true, p.home()) })
+	var b strings.Builder
+	b.WriteString(`<section><h2 class="section-title"><span class="name">Resources</span></h2>`)
+	if err != nil || c == nil {
+		b.WriteString(`<p class="muted">Capacity is not available right now.</p></section>`)
+		return b.String()
+	}
+	a := obj(c["allocatable"])
+	blocked := boolean(obj(c["policy"])["storage_admission_blocked"])
+	dot, word := "", "Normal"
+	if blocked {
+		dot, word = " busy", "Storage full"
+	}
+	fmt.Fprintf(&b, `<div class="rows"><div class="row"><span class="dot%s"></span><div class="grow">Free to create</div><span class="sub">%s</span></div></div>`, dot, word)
+	b.WriteString(meterHTML(lang, "vCPU", obj(a["vcpu"]), ""))
+	b.WriteString(meterHTML(lang, "Memory", obj(a["memory_gib"]), " GiB"))
+	b.WriteString(meterHTML(lang, "Storage", obj(a["disk_gib"]), " GiB"))
+	b.WriteString(`</section>`)
+	return b.String()
+}
+
+// meterHTML is app.js's meter: a used-of-limit line and a bar, amber past
+// 75% and red past 90%. status.js sets the bar's width, since the page's
+// policy allows no style attribute.
+func meterHTML(lang, label string, v D, unit string) string {
+	used, limit := num(v["committed"]), num(v["limit"])
+	pct := 0
+	if limit > 0 {
+		pct = int(math.Min(100, math.Round(used/limit*100)))
+	}
+	level := "bar"
+	if pct > 90 {
+		level = "bar high"
+	} else if pct > 75 {
+		level = "bar mid"
+	}
+	round := func(f float64) string { return strconv.FormatFloat(math.Round(f*100)/100, 'f', -1, 64) }
+	e := html.EscapeString
+	return fmt.Sprintf(`<div class="meter"><div class="line"><span>%s</span><span class="num muted">%s</span></div><div class="%s" role="meter" aria-label="%s" aria-valuenow="%d" aria-valuemax="%d"><i data-pct="%d"></i></div></div>`,
+		e(label), e(tr(lang, "{used} of {limit}{unit}", "used", round(used), "limit", round(limit), "unit", unit)), level, e(tr(lang, label)), int(math.Round(used)), int(math.Round(limit)), pct)
 }

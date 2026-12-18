@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -216,5 +217,25 @@ func TestTheFirstCheckOfAPartCanBeABlipToo(t *testing.T) {
 	p.CheckHealth(context.Background(), probe, at, at)
 	if h := partOf(t, p, at, "entry"); h.State != healthOK {
 		t.Fatalf("%+v", h)
+	}
+}
+
+// The site's resources are on the status page for every signed-in member
+// (#1923), not on the console's overview and admin pages.
+func TestTheStatusPageShowsTheSiteResources(t *testing.T) {
+	p, b := fixture(t)
+	b.call = func(D, string) (any, error) { return baseInventory(), nil }
+	page := statusPageAs(t, p, person("alice", false), "text/html").Body.String()
+	for _, want := range []string{"Resources", "Free to create", ">vCPU<", ">Memory<", ">Storage<", `role="meter"`, "data-pct="} {
+		if !strings.Contains(page, want) {
+			t.Errorf("no %q on the status page", want)
+		}
+	}
+	src, err := os.ReadFile("web/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(src), `call("capacity_get"`) {
+		t.Error("app.js still draws the site's capacity; it is on /status")
 	}
 }
