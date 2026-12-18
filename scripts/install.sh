@@ -12,8 +12,9 @@
 #      (debian-13-minimal.SHA256SUMS) must have, from a source other than
 #      the release (#1491)
 #   5. on a private site: carrel-agent and the node programs from the release
-#      archive (--agent-archive, checked against --agent-sha256), and the
-#      site's WireGuard key; the agent starts once it is paired (-pair)
+#      archive (--agent-archive, checked against --agent-sha256), the plugins
+#      the site file lists, and the site's WireGuard key; the agent starts
+#      once it is paired (-pair)
 #   6. on the first exit node, with --release: the release, through
 #      deploy-go.py --local; --config writes CT 100's config.json when it has
 #      none. A release that already serves is left alone. --release-archive
@@ -68,7 +69,7 @@ while (($#)); do
 	--release-archive) release_archive=$2; shift 2 ;;
 	--release-sha256) release_sha256=$2; shift 2 ;;
 	--image-sums-sha256) image_sums_sha256=$2; shift 2 ;;
-	-h | --help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	-h | --help) sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	*) die "unknown argument $1" ;;
 	esac
 done
@@ -277,6 +278,9 @@ if [[ -n $private && -n $agent_archive ]]; then
 	# node-agent reads the PVE API with the reader token. On a lab site
 	# deploy-go.py makes it; a private site has no deploy, so it is made here.
 	run python3 "$unpacked/scripts/configure-reader.py"
+	# The plugins the site file lists, such as a lab zone's snapshot plugin
+	# (#1941): downloaded and checked here, as a lab site's deploy does.
+	run python3 "$unpacked/scripts/configure-nodes.py" --plugins-here
 	# Not started until carrel-agent -pair has written its configuration.
 	run sh -c "cat > /etc/systemd/system/carrel-agent.service" <<'UNIT'
 [Unit]

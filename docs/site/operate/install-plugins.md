@@ -62,6 +62,16 @@ most sites want:
 4. [Apply the site file](turn-a-feature-on.md#steps). The nodes need no internet access: your workstation
    downloads each archive and checks it.
 
+## On a lab zone
+
+A lab zone's node takes nothing from your workstation, so it downloads the plugins itself:
+
+1. Add the same `plugins` list to the zone's site file, the one you gave `install.sh`. `snapshot` needs
+   nothing else.
+2. On the zone's node, run step 3 for each plugin, in the `scripts` directory of the release.
+3. Run `install.sh` with the same site file, `--agent-archive` and `--agent-sha256` again. It downloads each
+   archive, checks it and installs the plugin. The node needs outbound HTTPS.
+
 ## Verify
 
 `catalog_get` with `"detail": "full"` lists the tools under `plugins`, and `machine_freeze` is available.

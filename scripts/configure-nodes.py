@@ -41,6 +41,7 @@ import shlex
 import socket
 import subprocess
 import time
+import urllib.request
 from pathlib import Path
 
 SITE = Path("/etc/carrel/site.json")
@@ -791,6 +792,36 @@ def plugins_on_nodes():
     return out
 
 
+def plugins_here(fetch=None):
+    """Install the site file's plugins on this host alone (#1941).
+
+    A lab zone's node takes nothing over SSH from the lab, so install.sh runs
+    this on it: each artifact is downloaded from its url, checked against its
+    sha256, and installed as plugins_on_nodes() installs it. An artifact
+    already here with the right checksum is kept. An empty list removes the
+    plugins installed here before."""
+    plugins = plugin_list(json.loads(SITE.read_text()))
+    Path(PLUGIN_ARTIFACTS).mkdir(mode=0o700, parents=True, exist_ok=True)
+    for p in plugins:
+        path = Path(PLUGIN_ARTIFACTS, plugin_artifact(p))
+        if path.exists() and hashlib.sha256(path.read_bytes()).hexdigest() == p["sha256"]:
+            continue
+        data = (fetch or _download)(p["url"])
+        if hashlib.sha256(data).hexdigest() != p["sha256"]:
+            raise SystemExit(f"plugin {p['name']} {p['version']}: {p['url']} does not match its sha256 in the site file")
+        partial = path.with_name(path.name + ".partial")
+        partial.write_bytes(data)
+        partial.chmod(0o600)
+        os.replace(partial, path)
+    run("sh", "-c", plugin_apply(plugins))
+    return [f"{p['name']} {p['version']}" for p in plugins]
+
+
+def _download(url):
+    with urllib.request.urlopen(url, timeout=120) as response:
+        return response.read()
+
+
 def peers_connected(since, wait=60):
     """The other agent nodes whose agent logged agent_connected after since, within wait seconds.
 
@@ -1350,6 +1381,8 @@ if __name__ == "__main__":
             report["plugins_error"] = str(e)
         print(json.dumps(report))
         sys.exit(1 if "plugins_error" in report else 0)
+    elif sys.argv[1:] == ["--plugins-here"]:
+        print(json.dumps({"plugins": plugins_here()}))
     elif sys.argv[1:] == ["--retire-node-key"]:
         print(json.dumps(retire_node_key()))
     elif sys.argv[1:] == ["--retire-node-key", "--restored"]:

@@ -1816,3 +1816,46 @@ def test_the_jump_access_token_is_made_once_in_ct_100_and_the_config_names_it(mo
     assert module.jump_access_token() == "abc123"
     script = seen[0][-1]
     assert "if ! [ -s $f ]" in script and module.JUMP_ACCESS_TOKEN in script and "chmod 600" in script
+
+
+def test_plugins_here_downloads_checks_and_installs_on_this_host(tmp_path, monkeypatch):
+    # #1941: a lab zone's node installs the site file's plugins itself.
+    module = load("configure-nodes.py")
+    snap, blob = plugin()
+    site = tmp_path / "site.json"
+    site.write_text(json.dumps({"private": True, "plugins": [snap]}))
+    artifacts = tmp_path / "artifacts"
+    monkeypatch.setattr(module, "SITE", site)
+    monkeypatch.setattr(module, "PLUGIN_ARTIFACTS", str(artifacts))
+    applied, ran = [], []
+    monkeypatch.setattr(module, "plugin_apply", lambda plugins: applied.append(plugins) or "true")
+    monkeypatch.setattr(module, "run", lambda *a, **k: ran.append(a))
+    fetched = []
+    fetch = lambda url: fetched.append(url) or blob  # noqa: E731
+    assert module.plugins_here(fetch) == ["snap 1.0.0"]
+    assert fetched == [snap["url"]] and applied == [[snap]] and ran == [("sh", "-c", "true")]
+    assert (artifacts / module.plugin_artifact(snap)).read_bytes() == blob
+    assert oct((artifacts / module.plugin_artifact(snap)).stat().st_mode & 0o777) == "0o600"
+
+    # An artifact already here with its checksum is not downloaded again.
+    assert module.plugins_here(fetch) == ["snap 1.0.0"] and len(fetched) == 1
+
+    # A download that does not match its sha256 installs nothing.
+    (artifacts / module.plugin_artifact(snap)).unlink()
+    applied.clear()
+    with pytest.raises(SystemExit, match="does not match its sha256"):
+        module.plugins_here(lambda url: b"other")
+    assert applied == [] and not list(artifacts.iterdir())
+
+
+def test_plugins_here_with_no_list_removes_what_it_installed(tmp_path, monkeypatch):
+    module = load("configure-nodes.py")
+    site = tmp_path / "site.json"
+    site.write_text(json.dumps({"private": True}))
+    monkeypatch.setattr(module, "SITE", site)
+    monkeypatch.setattr(module, "PLUGIN_ARTIFACTS", str(tmp_path / "artifacts"))
+    applied = []
+    monkeypatch.setattr(module, "plugin_apply", lambda plugins: applied.append(plugins) or "true")
+    monkeypatch.setattr(module, "run", lambda *a, **k: None)
+    assert module.plugins_here(lambda url: pytest.fail("nothing to download")) == []
+    assert applied == [[]]
