@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.81.0](https://github.com/zyx-tw/carrel/compare/v0.80.0...v0.81.0) (2026-12-18)
+
+
+### Features
+
+* **console:** say every remaining refusal in zh-TW ([#1966](https://github.com/zyx-tw/carrel/issues/1966)) ([9cc6e5b](https://github.com/zyx-tw/carrel/commit/9cc6e5b1971d34940bf3e59dbe31c1452dec6fac))
+* **console:** say in zh-TW why a tool refused when it is not a schema error ([#1963](https://github.com/zyx-tw/carrel/issues/1963)) ([5c6169e](https://github.com/zyx-tw/carrel/commit/5c6169e07dfb99c501735bfdbbf03aa1265b94e4))
+* **import:** adopt a stopped guest of a private site in place ([#1971](https://github.com/zyx-tw/carrel/issues/1971)) ([08b4a2a](https://github.com/zyx-tw/carrel/commit/08b4a2a609efe99ad00e6e85dd9374514ff7de2d))
+* **test-site:** d1 and its lab zone f1 inside winfra ([#1942](https://github.com/zyx-tw/carrel/issues/1942)) ([#1958](https://github.com/zyx-tw/carrel/issues/1958)) ([c81fdc8](https://github.com/zyx-tw/carrel/commit/c81fdc89cc6638f483a685f15dcc49865626bf4c))
+
+
+### Bug fixes
+
+* **errors:** name the site a refused request named, not the home site ([#1962](https://github.com/zyx-tw/carrel/issues/1962)) ([25022b6](https://github.com/zyx-tw/carrel/commit/25022b691076f5a614c7e6e2757b56f0e5abe6e5)), closes [#1957](https://github.com/zyx-tw/carrel/issues/1957)
+* **release:** refuse a tag whose code says another version ([#1960](https://github.com/zyx-tw/carrel/issues/1960)) ([1694eb2](https://github.com/zyx-tw/carrel/commit/1694eb2db0238b29827d0ff10c0895fc5af15352))
+
 ## [0.80.0](https://github.com/zyx-tw/carrel/compare/v0.79.1...v0.80.0) (2026-12-18)
 
 
