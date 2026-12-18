@@ -306,7 +306,8 @@ func checkPluginArgs(schema json.RawMessage, a D) {
 		fail("unsupported", "The plugin's schema does not compile", D{"recovery": "retry_infrastructure"})
 	}
 	if err := s.Validate(map[string]any(clone(a))); err != nil {
-		fail("invalid", "Invalid tool arguments", D{"details": err.Error()})
+		e := invalidArguments(err)
+		fail("invalid", str(e["message"]), e)
 	}
 }
 

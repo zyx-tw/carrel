@@ -2,7 +2,7 @@
 // the same tools a member's agent calls on /mcp. Nothing here talks to any
 // other API. Text from the server is always set as text, never as HTML.
 
-const { t, locale, siteText } = await import(`/web/i18n.js${new URL(import.meta.url).search}`);
+const { t, lang, locale, siteText } = await import(`/web/i18n.js${new URL(import.meta.url).search}`);
 
 // The console's pages have a sidebar beside the page itself.
 const app = document.querySelector("main > .page") || document.getElementById("app");
@@ -44,13 +44,95 @@ async function call(name, args = {}) {
     throw new Error("Signed out");
   }
   const body = await r.json().catch(() => ({ ok: false, error: { message: `HTTP ${r.status}` } }));
-  if (!body.ok) {
-    // The id is what a person quotes to an admin (error_get finds it).
-    const id = body.error?.error_id || r.headers.get("X-Request-Id");
-    throw new Error((body.error?.message || t("The request failed")).replace(/\.$/, "") + (id ? `. Error ID ${id}` : ""));
-  }
+  // The id is what a person quotes to an admin (error_get finds it).
+  if (!body.ok) throw problem(body.error, r.headers.get("X-Request-Id"));
   return body;
 }
+
+// Problem is a failure a page shows: why, in the page's language, and apart
+// from it the id a person quotes to an admin (#1923).
+class Problem extends Error {
+  constructor(message, id, field) {
+    super(message);
+    this.id = id;
+    this.field = field;
+  }
+}
+function problem(e = {}, id) {
+  return new Problem(why(e), e.error_id || id, e.field);
+}
+
+// why says what was wrong with an argument and what is allowed, from the
+// field, rule and limits the site names (arg_errors.go); any other failure is
+// its message.
+const rules = {
+  min_length: "{field} needs at least {min} characters; it has {got}.",
+  max_length: "{field} takes at most {max} characters; it has {got}.",
+  minimum: "{field} must be at least {min}.",
+  maximum: "{field} must be at most {max}.",
+  required: "{field} is required.",
+  unknown: "{field} is not an argument here.",
+  enum: "{field} must be one of: {allowed}.",
+  type: "{field} has the wrong kind of value.",
+  pattern: "{field} does not have the allowed form.",
+  min_items: "{field} needs at least {min} entries; it has {got}.",
+  max_items: "{field} takes at most {max} entries; it has {got}.",
+  unique: "{field} lists the same entry twice.",
+  format: "{field} is not valid.",
+};
+const listed = (words) => words.map((w) => t(w)).join(lang === "zh-TW" ? "、" : ", ");
+function why(e) {
+  const message = e.message || t("The request failed");
+  if (!e.field || !rules[e.rule]) return t(message) !== message ? t(message) : t(message.replace(/\.?$/, "."));
+  const field = fieldName(e.field);
+  if (e.rule === "pattern" && e.chars) {
+    return t("{field} takes only {chars}, starting with {first}, at most {max} characters.", { field, chars: listed(e.chars), first: listed(e.first), max: e.max });
+  }
+  return t(rules[e.rule], { field, min: e.min, max: e.max, got: e.got, allowed: (e.allowed || []).join(", ") });
+}
+
+// fieldName is how a form calls an argument: connections.0.port is Port.
+function fieldName(path) {
+  const name = String(path).split(".").filter((p) => !/^\d+$/.test(p)).pop() || path;
+  return t(capital(name).replace(/ gb$/, " (GiB)").replace(/ mb$/, " (MiB)"));
+}
+
+// tell shows a failure in a form: why next to the field at fault, when the
+// form has it, otherwise in status; the error id is a small line under it.
+function tell(status, err, form = status.closest("form")) {
+  for (const old of form?.querySelectorAll(".why") || []) old.remove();
+  const input = err.field && form?.querySelector(`[name="${CSS.escape(err.field)}"]`);
+  const note = h("span.sub.why.error", { role: "alert" }, err.message);
+  if (input) {
+    input.setAttribute("aria-invalid", "true");
+    (input.closest(".field, label") || input).after(note);
+    input.focus();
+    input.addEventListener("input", () => { note.remove(); input.removeAttribute("aria-invalid"); }, { once: true });
+  }
+  status.replaceChildren(input ? "" : err.message, idLine(err.id));
+}
+
+// idLine is the error id, small, for a person to quote to an admin.
+const idLine = (id) => (id ? h("span.errid", t("Error ID {id}", { id })) : "");
+
+// The browser's own word for a field that is wrong is in the browser's
+// language; every form says it in the page's language, with the limit.
+document.addEventListener("invalid", (e) => {
+  const el = e.target;
+  if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
+  el.setCustomValidity("");
+  const v = el.validity;
+  const named = el.closest("label")?.querySelector("span")?.textContent || el.getAttribute("aria-label") || el.name;
+  const field = named ? t(named) : t("This field");
+  const say = v.valueMissing ? t(rules.required, { field })
+    : v.tooShort ? t(rules.min_length, { field, min: el.minLength, got: [...el.value].length })
+    : v.tooLong ? t(rules.max_length, { field, max: el.maxLength, got: [...el.value].length })
+    : v.rangeUnderflow ? t(rules.minimum, { field, min: el.min })
+    : v.rangeOverflow ? t(rules.maximum, { field, max: el.max })
+    : "";
+  if (say) el.setCustomValidity(say);
+  el.addEventListener("input", () => el.setCustomValidity(""), { once: true });
+}, true);
 
 // h builds an element: h("div.row", {onclick}, child, "text", ...).
 function h(tag, props, ...children) {
@@ -105,7 +187,7 @@ function later(promise, render, lines = 3, title = "") {
   const slot = h("div", title ? section(title, null, skeleton(lines)) : skeleton(lines));
   promise.then(
     (v) => slot.replaceChildren(render(v)),
-    (e) => slot.replaceChildren(title ? section(title, null, h("div.rows", h("div.row", h("div.grow.error", e.message)))) : h("div.rows", h("div.row", h("div.grow.error", e.message)))),
+    (e) => slot.replaceChildren(title ? section(title, null, h("div.rows", h("div.row", h("div.grow.error", e.message, idLine(e.id))))) : h("div.rows", h("div.row", h("div.grow.error", e.message, idLine(e.id))))),
   );
   return slot;
 }
@@ -150,6 +232,7 @@ function doing(op) {
 }
 
 function failed(message, retry) {
+  if (message instanceof Problem) message = [message.message, idLine(message.id)];
   return h("div.rows", h("div.row", h("div.grow.error", message), h("button.btn.outline", { onclick: retry }, "Try again")));
 }
 
@@ -186,7 +269,7 @@ function progress(op) {
     if (op.state === "succeeded") said.textContent = t("Done in {time}", { time: took(op.updated_at) });
     else {
       dot.className = op.state === "cancelled" ? "dot off" : "dot bad";
-      said.textContent = `${t(capital(op.state))}: ${(op.error?.message || t("it did not finish")).replace(/\.$/, "")}. Error ID ${op.error?.error_id || op.id}`;
+      said.replaceChildren(`${t(capital(op.state))}: ${why(op.error || { message: "It did not finish" })}`, idLine(op.error?.error_id || op.id));
     }
     return op;
   })();
@@ -211,7 +294,7 @@ async function overview() {
   try {
     [who, machines, ops] = await Promise.all([call("whoami", { detail: "full" }), call("machine_list"), call("operation_list", { state: "unfinished" })]);
   } catch (e) {
-    list.replaceChildren(failed(e.message, overview));
+    list.replaceChildren(failed(e, overview));
     return;
   }
   const own = who.tenants?.find((t) => t.slug === (tenant || who.default_tenant)) || who.tenants?.[0];
@@ -312,29 +395,77 @@ function quota(tenant) {
       return meter(label, r.quota?.used?.[d] || 0, r.quota?.limit?.[d] || 0, units[d] ? ` ${t(units[d])}` : "");
     }));
   }, () => {});
-  return section("Quota", h("button.btn.ghost", { onclick: () => modal(slot, "Request more quota", requestForm(slot, tenant)) }, "Request more"), slot, box);
+  return section("Quota", h("button.btn.ghost", { onclick: () => modal(slot, "Request more quota", requestForm(slot, tenant, overview)) }, "Request more"), slot, box);
 }
 
-function requestForm(slot, tenant) {
-  let chosen = dimensions[0];
-  const dim = menu(chosen[1], [], false);
-  const pick = (d) => { chosen = d; dim.querySelector("summary").textContent = t(d[1]); };
-  dim.querySelector(".window").append(...dimensions.map((d) => h("button.item", { type: "button", role: "menuitem", onclick: () => { pick(d); dim.open = false; } }, d[1])));
-  dim.querySelector("summary").className = "btn outline";
-  const amount = h("input", { name: "amount", type: "number", min: 1, required: true, placeholder: "New total", "aria-label": "New total" });
-  const reason = h("input", { name: "reason", required: true, placeholder: "Reason", "aria-label": "Reason" });
-  const status = h("span.sub.status");
-  return h("form.inline", {
+// requestForm asks for more of one quota (#1923): it shows the limit and what
+// is used of it, takes how much more, and shows the new total before it is
+// sent; quota_request takes the total. after runs once a limit changed;
+// close, when given, ends the form instead of saying what came of it.
+const unitOf = (d) => (d === "memory_mb" ? [1024, " GiB"] : /_gb$/.test(d) ? [1, " GiB"] : [1, ""]);
+const quotaNames = { vcpu: "vCPU", memory_mb: "Memory", disk_gb: "Disk", machines: "Machines", ips: "IP addresses", public_ports: "Public ports", domains: "Domains",
+  networks: "Networks", snapshots: "Snapshots", snapshot_gb: "Snapshot storage", backups_gb: "Backup storage", frozen_gb: "Frozen storage", images_gb: "Image storage",
+  services: "Services", service_gb: "Service storage" };
+function requestForm(slot, tenant, after, close) {
+  let schema = {};
+  const choose = h("select", { name: "dimension", required: true });
+  const now = h("span.sub");
+  const more = h("input", { name: "amount", type: "number", min: 1, step: 1, required: true, autocomplete: "off" });
+  const unit = h("span.sub");
+  const total = h("span.sub.num", { "aria-live": "polite" });
+  const reason = h("textarea", { name: "reason", rows: 2, required: true, placeholder: "What you will run with it" });
+  const hint = h("span.sub");
+  const status = h("span.sub.status.error", { role: "status" });
+  const submit = h("button.btn.default", { type: "submit", disabled: true }, "Send");
+  let q = { limit: {}, used: {} };
+  const show = () => {
+    const d = choose.value;
+    const [div, u] = unitOf(d);
+    const limit = (q.limit[d] || 0) / div;
+    const used = (q.used[d] || 0) / div;
+    now.textContent = t("Limit {limit}{unit}, {used}{unit} used", { limit: num(limit), used: num(used), unit: u });
+    unit.textContent = u.trim();
+    total.textContent = more.value && Number(more.value) > 0 ? t("New limit: {from} → {to}{unit}", { from: num(limit), to: num(limit + Number(more.value)), unit: u }) : "";
+  };
+  Promise.all([call("quota_get", { tenant: tenant?.slug, detail: "full" }), tools.ready]).then(([r]) => {
+    // The limits of the reason are the tool's own, so the form and the site agree.
+    schema = tools.all.get("quota_request")?.inputSchema?.properties || {};
+    if (schema.reason?.minLength) reason.minLength = schema.reason.minLength;
+    if (schema.reason?.maxLength) reason.maxLength = schema.reason.maxLength;
+    hint.textContent = t("At least {n} characters.", { n: schema.reason?.minLength || 1 });
+    q = { limit: r.quota?.limit || {}, used: r.quota?.used || {} };
+    const order = [...Object.keys(quotaNames), ...(schema.dimension?.enum || [])];
+    const dims = [...new Set(order)].filter((d) => (schema.dimension?.enum || []).includes(d) && q.limit[d] !== undefined);
+    choose.replaceChildren(...dims.map((d) => h("option", { value: d }, quotaNames[d] || capital(d).replace(/ (gb|mb)$/, ""))));
+    submit.disabled = false;
+    show();
+  }, (e) => tell(status, e));
+  choose.addEventListener("change", show);
+  more.addEventListener("input", show);
+  const form = h("form.inline", {
     onsubmit: async (e) => {
       e.preventDefault();
+      const d = choose.value;
+      submit.disabled = true;
+      status.replaceChildren();
       try {
-        await call("quota_request", { tenant: tenant?.slug, dimension: chosen[0], amount: Number(amount.value) * chosen[2], reason: reason.value });
-        slot.replaceChildren(h("div.row", h("div.grow.muted", "Sent. An admin decides.")));
+        const r = await call("quota_request", { tenant: tenant?.slug, dimension: d, amount: (q.limit[d] || 0) + Number(more.value) * unitOf(d)[0], reason: reason.value.trim() });
+        const approved = r.request?.status === "approved";
+        if (close) return close();
+        slot.replaceChildren(h("div.rows", h("div.row", h("div.grow.muted", approved ? "Approved. The new limit holds now." : "Sent. An admin decides; the Requests page shows the answer."))));
+        if (approved) setTimeout(() => after?.(), 1500);
+        return;
       } catch (err) {
-        status.textContent = err.message;
+        tell(status, err, form);
       }
+      submit.disabled = false;
     },
-  }, dim, h("span.field.narrow", amount), h("span.field.grow", reason), h("button.btn.default", { type: "submit" }, "Send"), h("button.btn.ghost", { type: "button", onclick: () => slot.replaceChildren() }, "Cancel"), status);
+  },
+  h("label.named", h("span", "Resource"), h("span.field", choose), now),
+  h("label.named", h("span", "How much more"), h("span.field.narrow", more), unit, total),
+  h("label.named", h("span", "Reason"), h("span.field", reason), hint),
+  status, submit, h("button.btn.ghost", { type: "button", onclick: () => slot.replaceChildren() }, "Cancel"));
+  return form;
 }
 
 function site(c) {
@@ -371,7 +502,7 @@ function act(button, status, run, after, place) {
       }
       after();
     } catch (e) {
-      status.textContent = e.message;
+      tell(status, e);
       button.disabled = false;
     }
   };
@@ -429,7 +560,7 @@ async function creating(name, op) {
   if (current.state === "succeeded") return reload();
   dot.className = "dot bad";
   word.textContent = t("Failed");
-  const message = `${(current.error?.message || t("The machine was not created")).replace(/\.$/, "")}. Error ID ${current.error?.error_id || current.id}`;
+  const message = [why(current.error || { message: "The machine was not created" }), idLine(current.error?.error_id || current.id)];
   problem.replaceChildren(h("div.rows", h("div.row", h("div.grow.error", message), h("a.btn.outline", { href: to("/") }, "Back to machines"))));
 }
 
@@ -464,7 +595,7 @@ async function machinePage(name) {
     apps = (a.apps || []).filter((x) => x.machine === name);
   } catch (e) {
     if (made && made.state !== "succeeded") return creating(name, made);
-    app.replaceChildren(failed(e.message, reload));
+    app.replaceChildren(failed(e, reload));
     return;
   }
   const status = h("span.sub.status");
@@ -499,7 +630,7 @@ async function machinePage(name) {
       const url = r.url || r.console?.url;
       if (url) window.open(url, "_blank", "noopener");
     } catch (e) {
-      consoleStatus.textContent = e.message;
+      tell(consoleStatus, e);
     }
   });
   const ssh = section("SSH", h("div.actions", consoleStatus, open),
@@ -574,7 +705,7 @@ function typedForm(slot, placeholder, label, submit, danger = false, value = "")
         await submit(input.value);
         slot.replaceChildren();
       } catch (err) {
-        status.textContent = err.message;
+        tell(status, err);
         button.disabled = false;
       }
     },
@@ -623,7 +754,7 @@ let pages;
 const route = location.pathname.match(/^\/m\/([^/]+)$/);
 if (!noSidebar()) {
   const { default: build } = await import(`/web/console.js${new URL(import.meta.url).search}`);
-  pages = build({ h, call, modal, menu, empty, failed, section, skeleton, later, tools, to, app, progress });
+  pages = build({ h, call, modal, menu, empty, failed, section, skeleton, later, tools, to, app, progress, problem, tell, idLine, requestForm });
   const path = route ? "/" : location.pathname;
   const draw = () => document.querySelector("main > .side").replaceChildren(...pages.sidebar(path));
   if (tools.all.size) draw();

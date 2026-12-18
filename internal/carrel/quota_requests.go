@@ -65,10 +65,10 @@ func (e *Execution) validateQuotaLimit(t D, dim string, amount any, increase boo
 	hard := D{"public_ports": 10, "networks": 99, "machines": 100, "ips": 100}
 	maximum := num(fallback(hard, dim, 1000000))
 	if num(amount) < 0 || num(amount) > maximum {
-		fail("invalid", "Quota exceeds the fixed address or resource limit", D{"dimension": dim, "maximum": maximum})
+		fail("invalid", "Quota exceeds the fixed address or resource limit", D{"dimension": dim, "maximum": maximum, "field": "amount", "rule": "maximum", "max": maximum})
 	}
 	if current := e.limitAt(t, dim, site); increase && num(amount) <= num(current) {
-		fail("invalid", "Request a total limit greater than the current limit", D{"dimension": dim, "current_limit": current})
+		fail("invalid", "Request a total limit greater than the current limit", D{"dimension": dim, "current_limit": current, "field": "amount", "rule": "minimum", "min": num(current) + 1})
 	}
 }
 
