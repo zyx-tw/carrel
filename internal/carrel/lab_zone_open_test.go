@@ -203,3 +203,14 @@ func TestAnISOImportedToALabZoneGoesToTheZonesNode(t *testing.T) {
 		t.Fatal("the image's site", rec)
 	}
 }
+
+// #1941: an installer on a lab zone is told the zone's resolver, its
+// gateway, not the lab's CT 101.
+func TestAnInstallOnALabZoneUsesTheZonesResolver(t *testing.T) {
+	if got := installInfo(D{"ip": "10.7.1.16"})["dns"]; got != "10.7.1.1" {
+		t.Fatal("zone", got)
+	}
+	if got := installInfo(D{"ip": "10.200.3.16"})["dns"]; got != "10.200.0.2" {
+		t.Fatal("lab", got)
+	}
+}

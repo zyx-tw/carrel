@@ -460,7 +460,13 @@ func (e *Execution) Media(tool string, m, a, t D) D {
 func installInfo(m D) D {
 	ip := str(m["ip"])
 	gateway := ip[:len(ip)-len(ip[lastDot(ip):])] + ".1"
-	return D{"iso": m["iso"], "media": map[bool]string{true: "inserted", false: "ejected"}[m["iso_volume"] != nil], "address": ip + "/24", "gateway": gateway, "dns": "10.200.0.2", "mtu": 1450, "firmware": m["firmware"]}
+	// The lab's resolver is CT 101; a star site's is its gateway, as
+	// node-agent's nameserver() gives its guests (#1941).
+	dns := gatewayAddress
+	if !strings.HasPrefix(ip, "10.200.") {
+		dns = gateway
+	}
+	return D{"iso": m["iso"], "media": map[bool]string{true: "inserted", false: "ejected"}[m["iso_volume"] != nil], "address": ip + "/24", "gateway": gateway, "dns": dns, "mtu": 1450, "firmware": m["firmware"]}
 }
 
 func lastDot(s string) int {
