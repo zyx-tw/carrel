@@ -187,8 +187,64 @@ PRIVATE_NODE_INPUT = [
 ]
 
 
-def tenant_host_nft(underlay, ipv6=False, mtu6=1420, private=False, own_address=None):
+# A Carrel site inside a machine of another Carrel site (#1936). The outer
+# site's jump host (10.200.0.4) and lab entry (10.200.0.5, lab zone ports)
+# sit in the same 10.200.0.0/16 as this site's platform, and reach the node on
+# its underlay address. Their connections carry this mark, and their replies
+# leave through OUTER_TABLE, the underlay's default route, instead of
+# vmbr98, where this site's own 10.200.0.4 lives. 0x61, not a VMID: Proxmox
+# marks a guest's connections with its VMID, 100 or more.
+OUTER_MARK = "0x61"
+OUTER_TABLE = 161
+OUTER_SOURCES = "10.200.0.4, 10.200.0.5"
+
+
+def outer_rules(interface, address):
+    """The input rules that admit the outer site's jump host and lab entry to the node itself.
+
+    Only to the node's underlay address: nothing is forwarded into vmbr98 or
+    the tenants, and 10.200.0.2 and 10.200.0.3, which the node trusts on
+    vmbr98, stay dropped from anywhere else.
+    """
+    if not interface or not address:
+        return ""
+    return (
+        f'  iifname "{interface}" ip saddr {{ {OUTER_SOURCES} }} ip daddr {address} ct state new'
+        f" ct mark set {OUTER_MARK} accept\n"
+        f'  iifname "{interface}" ip daddr {address} ct mark {OUTER_MARK} accept\n'
+    )
+
+
+def outer_route_rule():
+    return f"fwmark {OUTER_MARK} lookup {OUTER_TABLE} priority 1590"
+
+
+def outer_route_commands(interface, defaults):
+    """Shell commands for OUTER_TABLE: the underlay's default route and the mark's rule.
+
+    defaults is `ip -j -4 route show default`. Empty when the default route is
+    not on the underlay.
+    """
+    route = next((r for r in defaults if r.get("dev") == interface and r.get("gateway")), None)
+    if route is None:
+        return []
+    gateway = str(ipaddress.IPv4Address(route["gateway"]))
+    rule = outer_route_rule()
+    return [f"ip route replace default via {gateway} dev {interface} table {OUTER_TABLE}",
+            # Only a missing one: deleting a present rule would leave a gap.
+            f"ip rule list priority 1590 | grep -q . || ip rule add {rule}"]
+
+
+def tenant_host_nft(underlay, ipv6=False, mtu6=1420, private=False, own_address=None, outer=None):
     rules = "\n".join("  " + rule for rule in underlay)
+    outer_in = outer_rules(*outer) if outer else ""
+    outer_out = (
+        " chain output {\n"
+        "  type route hook output priority mangle; policy accept;\n"
+        f"  ct mark {OUTER_MARK} ct direction reply meta mark set {OUTER_MARK}\n"
+        " }\n"
+        if outer_in else ""
+    )
     own = "".join(f"  {r}\n" for r in PRIVATE_NODE_INPUT) if private else ""
     if own_address:
         # The site's names on its own address (#1745), as the internet has them.
@@ -211,7 +267,7 @@ table inet carrel_tenant_host {{
  chain input {{
   type filter hook input priority -25; policy accept;
   iifname "vmbr98" ip saddr {{ 10.200.0.2, 10.200.0.3 }} accept
-  # Answers to the node's own connections, such as its public address
+{outer_in}  # Answers to the node's own connections, such as its public address
   # forwarded to a tenant port (issue #48); nothing new from tenants.
   ip saddr 10.200.0.0/16 ct direction reply ct state established accept
   ip saddr 10.200.0.0/16 counter drop
@@ -229,7 +285,7 @@ table inet carrel_tenant_host {{
   # back from the far end of one: clamp lower there (staging run, #568).
   oifname {{ "wg-sites", "wg-lab" }} tcp flags syn / syn,rst tcp option maxseg size > {SITE_MSS} tcp option maxseg size set {SITE_MSS}
 {forward6} }}
-}}
+{outer_out}}}
 """
 
 
@@ -518,7 +574,8 @@ def rendered_tenant_host(layout):
     return tenant_host_nft(underlay_rules(layout["tenant_interface"], layout["tenant_address"], layout["tenant_peers"],
                                           layout["peer_macs"]),
                            ipv6=bool(layout["ipv6"]), mtu6=layout["ipv6"]["mtu"] if layout["ipv6"] else 1420,
-                           private=layout["private"], own_address=layout["own_address"])
+                           private=layout["private"], own_address=layout["own_address"],
+                           outer=(layout["interface"], layout["address"]))
 
 
 def check_underlay(interface, address, node):
@@ -707,6 +764,10 @@ WantedBy=multi-user.target
     forward6_mark = Path("/etc/carrel/ipv6-forwarding")
     if layout["ipv6"]:
         mark(forward6_mark)
+    # The outer site's replies (#1936) leave by the underlay's default route.
+    # A node whose default route is elsewhere has no outer site to answer.
+    outer_route = outer_route_commands(layout["interface"], json.loads(run("ip", "-j", "-4", "route", "show", "default")))
+    outer_post = "".join(f"ExecStartPost=-/bin/sh -c '{c}'\n" for c in outer_route)
     Path("/etc/systemd/system/carrel-tenant-host.service").write_text(f"""[Unit]
 Description=Carrel tenant host and underlay protection
 After=network.target
@@ -715,7 +776,7 @@ Before=pve-guests.service
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/sbin/nft -f /etc/carrel/tenant-host.nft
-{forward6}ExecReload=/usr/sbin/nft -f /etc/carrel/tenant-host.nft
+{forward6}{outer_post}ExecReload=/usr/sbin/nft -f /etc/carrel/tenant-host.nft
 [Install]
 WantedBy=multi-user.target
 """)
@@ -793,6 +854,8 @@ WantedBy=multi-user.target
     )
     # enable --now leaves an already active oneshot unit with its old rules.
     run("systemctl", "reload", "carrel-tenant-host")
+    for command in outer_route:
+        subprocess.run(["sh", "-c", command], check=True)
     if layout["private"]:
         # After carrel_tenant_host, which admits the guests' queries (#1113).
         run("systemctl", "enable", "carrel-resolver")
