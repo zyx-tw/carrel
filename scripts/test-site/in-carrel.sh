@@ -22,6 +22,8 @@ NAME=$(hostname -s)
 IP=${IP:-$(ip -4 -o addr show scope global | awk '{print $4}' | cut -d/ -f1 | head -1)}
 GW=${GW:-$(ip route show default | awk '{print $3}' | head -1)}
 NIC=${NIC:-$(ip route show default | awk '{print $5}' | head -1)}
+# Once vmbr0 exists the default route leaves through it: take its port instead.
+[ -d /sys/class/net/$NIC/brif ] && NIC=$(ls /sys/class/net/$NIC/brif | grep -v -E '^(tap|fwpr|veth)' | head -1)
 SITE=${SITE:-${NAME#testsite-}} TAG=${TAG:-v0.76.3}
 ORIGIN=carrel.$SITE.carrel.test DIR=/root/carrel
 export DEBIAN_FRONTEND=noninteractive
