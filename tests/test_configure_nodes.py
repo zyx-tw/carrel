@@ -1831,7 +1831,7 @@ def test_plugins_here_downloads_checks_and_installs_on_this_host(tmp_path, monke
     monkeypatch.setattr(module, "plugin_apply", lambda plugins: applied.append(plugins) or "true")
     monkeypatch.setattr(module, "run", lambda *a, **k: ran.append(a))
     fetched = []
-    fetch = lambda url: fetched.append(url) or blob  # noqa: E731
+    fetch = lambda url: fetched.append(url) or blob
     assert module.plugins_here(fetch) == ["snap 1.0.0"]
     assert fetched == [snap["url"]] and applied == [[snap]] and ran == [("sh", "-c", "true")]
     assert (artifacts / module.plugin_artifact(snap)).read_bytes() == blob
