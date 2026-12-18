@@ -23,7 +23,10 @@
 # cloudflare_api http://<addr>:8053/client/v4, acme_directory
 # https://<addr>:14000/dir, and its site file infra_nameserver <addr>.
 # Pebble makes a new root each time it starts: a certificate signed before a
-# restart no longer verifies against https://<addr>:15000/roots/0 (curl -k).
+# restart no longer verifies against https://<addr>:15000/roots/0. To get a new
+# origin certificate, on the site's node:
+#   pct exec 100 -- mv /var/lib/carrel/certificates/live/_origin /root/_origin.old
+#   pct exec 100 -- systemctl restart carrel
 set -euo pipefail
 NIC=${NIC:-ens19} PEBBLE=v2.8.0
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -142,5 +145,5 @@ U
 case "${1:-}" in
   net) net ;;
   zone) [ $# -ge 3 ] || { echo "usage: $0 zone <site> <address> [also, such as own.test]"; exit 2; }; zone "$2" "$3" "${4:-}" ;;
-  *) sed -n '2,26p' "$0"; exit 2 ;;
+  *) sed -n '2,29p' "$0"; exit 2 ;;
 esac
