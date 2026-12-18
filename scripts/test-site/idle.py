@@ -16,6 +16,7 @@ deletes a VM or touches its disks.
 QM names the qm program (a fake one in the tests), STATE the directory of
 the claims (default /var/lib/testsite-idle), HOURS the idle limit.
 """
+
 import argparse
 import json
 import os
@@ -53,11 +54,21 @@ def sites():
             continue
         config = fields(qm("config", str(vmid)))
         tags = config.get("tags", "").replace(",", ";").split(";")
-        if not config.get("name", "").startswith("carrel-") or "carrel" in tags or config.get("template") == "1":
+        if (
+            not config.get("name", "").startswith("carrel-")
+            or "carrel" in tags
+            or config.get("template") == "1"
+        ):
             continue
         status = fields(qm("status", str(vmid), "--verbose"))
-        out.append({"vmid": vmid, "name": config["name"], "running": status.get("status") == "running",
-                    "uptime": int(status.get("uptime") or 0)})
+        out.append(
+            {
+                "vmid": vmid,
+                "name": config["name"],
+                "running": status.get("status") == "running",
+                "uptime": int(status.get("uptime") or 0),
+            }
+        )
     return out
 
 
@@ -119,9 +130,11 @@ def status(args, now):
         c = read_claim(s["vmid"])
         held = c and c["until"] > now
         idle = 0 if held or not s["running"] else (now - idle_since(s, now)) / 3600
-        print(f"{s['vmid']} {s['name']} {'running' if s['running'] else 'stopped'}"
-              + (f" claimed by {c['by']} for {(c['until'] - now) / 3600:.1f} h" if held else "")
-              + (f" idle {idle:.1f} h" if s["running"] and not held else ""))
+        print(
+            f"{s['vmid']} {s['name']} {'running' if s['running'] else 'stopped'}"
+            + (f" claimed by {c['by']} for {(c['until'] - now) / 3600:.1f} h" if held else "")
+            + (f" idle {idle:.1f} h" if s["running"] and not held else "")
+        )
 
 
 def run(args, now):
@@ -131,7 +144,9 @@ def run(args, now):
         idle = now - idle_since(s, now)
         if idle < HOURS * 3600:
             continue
-        print(f"{s['vmid']} {s['name']} idle {idle / 3600:.1f} h: {'would shut down' if args.dry_run else 'shutting down'}")
+        print(
+            f"{s['vmid']} {s['name']} idle {idle / 3600:.1f} h: {'would shut down' if args.dry_run else 'shutting down'}"
+        )
         if not args.dry_run:
             qm("shutdown", str(s["vmid"]), "--timeout", "300")
 
