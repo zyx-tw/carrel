@@ -478,3 +478,4 @@ label.named.of + * { margin-top: 1rem; }
 .list-head .sort { min-height: 2.5rem; color: var(--muted-foreground); font-size: var(--text-small); cursor: pointer; transition: color 150ms var(--ease); }
 .list-head .sort:is(:hover, :focus-visible) { color: var(--foreground); }
 .filtered [hidden] { display: none; }
+.site-name { margin-top: 1.25rem; font-weight: 500; }
