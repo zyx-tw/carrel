@@ -13,6 +13,10 @@ func resizeCompletion(m, before, requested, nested D) D {
 		r["cpu_type"] = cpuType
 		r["cpu_type_effective"] = "at the next VM start; a running VM needs a shutdown and start, a reboot inside the guest is not enough"
 	}
+	if requested["data_disks"] != nil {
+		// New disks are blank; a grown one shows its size after a rescan.
+		r["data_disks"] = "attached; the guest sees a new disk at once and a grown one after it rescans; check with lsblk -o NAME,SIZE,SERIAL"
+	}
 	if num(requested["disk_gb"]) > num(before["disk_gb"]) {
 		r["guest_filesystem"] = "unverified"
 		r["next_action"] = "verify_guest_capacity_over_ssh"

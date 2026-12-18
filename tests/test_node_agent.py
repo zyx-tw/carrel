@@ -3952,3 +3952,130 @@ def test_an_empty_wireguard_key_is_made_again(tmp_path, monkeypatch):
     key.write_bytes(b"")
     assert module.wireguard_key(key) == "second"
     assert key.read_text() == "second\n" and oct(key.stat().st_mode & 0o777) == "0o600"
+
+
+DISKS = [
+    {"slot": "scsi1", "size_gb": 4, "serial": "7VQ08G3S"},
+    {"slot": "scsi2", "size_gb": 90, "serial": "ZK30MJVP"},
+]
+
+
+def test_data_disks_are_attached_once_with_their_serials(monkeypatch, tmp_path):
+    module = load("node-agent.py")
+    monkeypatch.setattr(module, "STATE", tmp_path)
+    monkeypatch.setattr(module, "owned", lambda m, **kw: {})
+    monkeypatch.setattr(module, "ensure_pool", lambda: None)
+    monkeypatch.setattr(module, "pool_add", lambda vmid: None)
+    marker = module.provision_marker(MACHINE)
+    (tmp_path / "create-10100.json").write_text(json.dumps({"marker": marker, "complete": False}))
+    monkeypatch.setattr(module, "cloud_init_files", lambda m: {})
+    monkeypatch.setattr(module, "vm_template", lambda image: {"vmid": 9010, "prepared": True})
+    monkeypatch.setattr(module, "cloud_init", lambda m, **kw: "snippet")
+    monkeypatch.setattr(module, "first_firewall", lambda m: None)
+    config = {}
+    monkeypatch.setattr(module, "storage_id", lambda: "local-zfs")
+    monkeypatch.setattr(module, "pve_get", lambda *a: config)
+    calls = []
+    monkeypatch.setattr(module, "run", lambda *a, **k: calls.append(a) or "status: running")
+    real_exists = module.Path.exists
+    monkeypatch.setattr(
+        module.Path,
+        "exists",
+        lambda self: True if str(self) == "/etc/pve/qemu-server/10100.conf" else real_exists(self),
+    )
+    assert module.create({**MACHINE, "data_disks": DISKS})["data_disks"] == 2
+    sets = [c for c in calls if c[:2] == ("qm", "set") and c[3] in ("--scsi1", "--scsi2")]
+    assert sets == [
+        ("qm", "set", 10100, "--scsi1", "local-zfs:4,iothread=1,discard=on,ssd=1,serial=7VQ08G3S"),
+        ("qm", "set", 10100, "--scsi2", "local-zfs:90,iothread=1,discard=on,ssd=1,serial=ZK30MJVP"),
+    ]
+    # A retry finds them and attaches nothing.
+    config.update(
+        scsi1="local-zfs:vm-10100-disk-1,iothread=1,serial=7VQ08G3S,size=4G",
+        scsi2="local-zfs:vm-10100-disk-2,iothread=1,serial=ZK30MJVP,size=90G",
+    )
+    calls.clear()
+    assert module.create({**MACHINE, "data_disks": DISKS})["data_disks"] == 2
+    assert not [c for c in calls if c[:2] == ("qm", "set") and c[3] in ("--scsi1", "--scsi2")]
+    # A slot that holds another disk is never taken over, on a retry of a
+    # create that did not finish.
+    (tmp_path / "create-10100.json").write_text(json.dumps({"marker": marker, "complete": False}))
+    config["scsi2"] = "local-zfs:vm-10100-disk-9,serial=OTHER,size=90G"
+    with pytest.raises(ValueError, match="scsi2"):
+        module.create({**MACHINE, "data_disks": DISKS})
+
+
+def test_data_disks_refuse_what_could_reach_a_drive_option():
+    module = load("node-agent.py")
+    for bad in (
+        [{"slot": "scsi1", "size_gb": 4, "serial": "A,cache=unsafe"}],
+        [{"slot": "scsi1", "size_gb": 4, "serial": "A=B"}],
+        [{"slot": "scsi1", "size_gb": 4, "serial": "X" * 21}],
+        [{"slot": "scsi2", "size_gb": 4}],
+        [{"slot": "scsi1", "size_gb": 0}],
+        [{"slot": "scsi1", "size_gb": 4.5}],
+        [{"slot": "scsi1", "size_gb": 4, "file": "x"}],
+        [{"slot": "scsi1", "size_gb": 4, "serial": "S"}, {"slot": "scsi2", "size_gb": 4, "serial": "S"}],
+        [{"slot": f"scsi{i + 1}", "size_gb": 1} for i in range(5)],
+    ):
+        with pytest.raises(ValueError):
+            module.data_disks({"data_disks": bad})
+    with pytest.raises(ValueError, match="database"):
+        module.data_disks({"data_disks": DISKS[:1], "data_disk_gb": 20})
+
+
+def test_an_iso_machine_gets_its_data_disks(monkeypatch, tmp_path):
+    module = load("node-agent.py")
+    monkeypatch.setattr(module, "STATE", tmp_path)
+    monkeypatch.setattr(module, "content_storage", lambda kind: "shared")
+    monkeypatch.setattr(module, "storage_entry", lambda s: {"type": "nfs", "path": str(tmp_path)})
+    monkeypatch.setattr(module, "storage_id", lambda: "local-zfs")
+    monkeypatch.setattr(module, "first_firewall", lambda m: None)
+    monkeypatch.setattr(module, "ensure_pool", lambda: None)
+    monkeypatch.setattr(module, "pve_get", lambda *a: {})
+    calls = []
+    monkeypatch.setattr(module, "run", lambda *a, **k: calls.append(a) or "status: stopped")
+    vm = dict(
+        MACHINE,
+        kind="vm",
+        iso_volume="shared:iso/carrel-t001-netinst-abababababab.iso",
+        firmware="uefi",
+        disk_gb=10,
+        cpu=2,
+        memory_mb=2048,
+        nics=[],
+        data_disks=DISKS,
+    )
+    result = module.create_from_iso(vm, False, tmp_path / "m.json", {}, "marker")
+    assert result["data_disks"] == 2
+    create = next(i for i, c in enumerate(calls) if c[:2] == ("qm", "create"))
+    attach = [i for i, c in enumerate(calls) if c[:2] == ("qm", "set") and c[3] in ("--scsi1", "--scsi2")]
+    start = next(i for i, c in enumerate(calls) if c[:2] == ("qm", "start"))
+    assert len(attach) == 2 and create < attach[0] and attach[-1] < start
+
+
+def test_resize_adds_and_grows_data_disks(monkeypatch):
+    module = load("node-agent.py")
+    cfg = {
+        "cores": 2,
+        "memory": 2048,
+        "scsi0": "z:vm-10100-disk-0,size=20G",
+        "scsi1": "z:vm-10100-disk-1,serial=7VQ08G3S,size=4G",
+        "rootfs": "z:subvol-10100,size=20G",
+    }
+    monkeypatch.setattr(module, "owned", lambda m, **kw: cfg)
+    monkeypatch.setattr(module, "pve_get", lambda *a: cfg)
+    monkeypatch.setattr(module, "storage_id", lambda: "z")
+    calls = []
+    monkeypatch.setattr(module, "run", lambda *a, **k: calls.append(a) or "status: running")
+    grown = [dict(DISKS[0], size_gb=8), DISKS[1]]
+    base = {"machine": MACHINE, "action": "resize", "cpu": 2, "memory_mb": 2048, "disk_gb": 20}
+    assert module.action({**base, "data_disks": grown}) == {"state": "done", "data_disks": 2}
+    assert ("qm", "resize", 10100, "scsi1", "8G") in calls
+    assert ("qm", "set", 10100, "--scsi2", "z:90,iothread=1,discard=on,ssd=1,serial=ZK30MJVP") in calls
+    calls.clear()
+    with pytest.raises(ValueError):
+        module.action({**base, "data_disks": [dict(DISKS[0], serial="BAD,x=y")]})
+    assert calls == []
+    with pytest.raises(ValueError):
+        module.action({**base, "machine": {**MACHINE, "kind": "ct"}, "data_disks": DISKS})

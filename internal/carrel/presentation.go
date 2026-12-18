@@ -178,7 +178,7 @@ func operationSummary(op D) D {
 // resize names the next step; its commands are in the result of
 // machine_update and in detail=full (#1751).
 func machineSummary(m D) D {
-	r := pick(m, "name", "site", "kind", "cpu", "memory_mb", "disk_gb", "data_disk_gb", "state", "power_state", "ssh_ready", "reason", "ssh", "ssh_short", "ssh_config", "tunnel", "install", "ip", "public_ip", "ipv6", "database", "labels", "created_by", "admin_action")
+	r := pick(m, "name", "site", "kind", "cpu", "memory_mb", "disk_gb", "data_disk_gb", "data_disks", "state", "power_state", "ssh_ready", "reason", "ssh", "ssh_short", "ssh_config", "tunnel", "install", "ip", "public_ip", "ipv6", "database", "labels", "created_by", "admin_action")
 	// A machine from before #182 is shown with the spelling of today.
 	r["image"] = imageName(str(m["image"]))
 	if len(obj(r["labels"])) == 0 {

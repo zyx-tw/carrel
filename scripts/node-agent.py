@@ -739,6 +739,62 @@ def integer(value, lo, hi):
     return value
 
 
+SERIAL = r"[A-Za-z0-9_-]{1,20}"
+
+
+def data_disks(m):
+    """The data disks carrel asked for (#1937), checked: scsi1 onwards in
+    order, 1 to 1000 GiB, and a serial that cannot carry another drive option."""
+    disks = m.get("data_disks") or []
+    if not isinstance(disks, list) or len(disks) > 4:
+        raise ValueError("invalid data disks")
+    out, serials = [], set()
+    for i, d in enumerate(disks):
+        if not isinstance(d, dict) or d.get("slot") != f"scsi{i + 1}" or set(d) - {"slot", "size_gb", "serial"}:
+            raise ValueError("invalid data disk")
+        serial = d.get("serial")
+        if serial is not None and (not isinstance(serial, str) or not re.fullmatch(SERIAL, serial) or serial in serials):
+            raise ValueError("invalid data disk serial")
+        serials.add(serial)
+        out.append((d["slot"], integer(d["size_gb"], 1, 1000), serial))
+    if out and (m.get("data_disk_gb") or m.get("branch_of")):
+        raise ValueError("a database keeps its own data disk")
+    return out
+
+
+def volume_bytes(value):
+    """The size= option of a Proxmox drive, in bytes."""
+    size = re.search(r"(?:^|,)size=(\d+(?:\.\d+)?)([KMGT])(?:,|$)", str(value))
+    if not size:
+        raise ValueError("cannot verify current disk size")
+    return float(size[1]) * 1024 ** {"K": 1, "M": 2, "G": 3, "T": 4}[size[2]]
+
+
+def attach_data_disks(vmid, m):
+    """Attach the data disks a VM lacks and grow the smaller ones. A retry
+    finds the ones made; a slot that holds another disk is an error, never
+    replaced. Returns how many there are."""
+    disks = data_disks(m)
+    cfg = pve_get(f"/nodes/{NODE}/qemu/{vmid}/config") if disks else {}
+    for slot, size, serial in disks:
+        have = cfg.get(slot)
+        if not have:
+            value = f"{storage_id()}:{size},iothread=1,discard=on,ssd=1" + (f",serial={serial}" if serial else "")
+            run("qm", "set", vmid, f"--{slot}", value)
+            continue
+        options = dict(o.partition("=")[::2] for o in str(have).split(",")[1:])
+        if options.get("serial") != serial or "media" in options or not str(have).startswith(storage_id() + ":"):
+            raise ValueError(f"{slot} is not the data disk carrel made")
+        if size * 1024**3 > volume_bytes(have):
+            run("qm", "resize", vmid, slot, f"{size}G")
+    return len(disks)
+
+
+def data_disk_count(m):
+    """The data disk count for carrel's check, on a VM that has them."""
+    return {"data_disks": len(data_disks(m))} if m.get("data_disks") else {}
+
+
 def label(value):
     if not isinstance(value, str) or not re.fullmatch(r"[a-z][a-z0-9-]{0,31}", value):
         raise ValueError("invalid label")
@@ -4028,13 +4084,14 @@ def create_from_iso(m, exists, manifest, saved, marker):
         elif m.get("tpm"):
             raise ValueError("a TPM needs UEFI firmware")
         run(*args, timeout=600)
+    attach_data_disks(vmid, m)
     for nic in m["nics"]:
         run("qm", "set", vmid, f"--net{integer(nic['index'], 1, 7)}", nic_value(m, nic))
     first_firewall(m)
     if "running" not in run("qm", "status", vmid):
         run("qm", "start", vmid)
     write(manifest, json.dumps({**saved, "marker": marker, "complete": True}), 0o600)
-    return {"state": "running", "vmid": vmid}
+    return {"state": "running", "vmid": vmid, **data_disk_count(m)}
 
 
 # Reads of shared storage share the nodes' one link with corosync (PLAN
@@ -4396,7 +4453,7 @@ def create(m):
             if saved.get("marker") != marker or str(cfg.get("description", "")).strip() != marker:
                 raise
         if saved.get("complete") and saved.get("marker") == marker:
-            return {"state": "exists", "vmid": vmid, **cloud_init_files(m)}
+            return {"state": "exists", "vmid": vmid, **cloud_init_files(m), **data_disk_count(m)}
         if saved.get("marker") != marker:
             # Older, already handed-over guests are never reconfigured by retry.
             return {"state": "exists", "vmid": vmid, **cloud_init_files(m)}
@@ -4506,6 +4563,7 @@ def create(m):
         elif m.get("data_disk_gb") and "scsi1" not in pve_get(f"/nodes/{NODE}/qemu/{vmid}/config"):
             # A database's data disk (#1374): a second disk on the same storage.
             run("qm", "set", vmid, "--scsi1", f"{storage_id()}:{integer(m['data_disk_gb'], 5, 1000)},iothread=1,discard=on,ssd=1")
+        attach_data_disks(vmid, m)
         for nic in m["nics"]:
             run("qm", "set", vmid, f"--net{integer(nic['index'], 1, 7)}", nic_value(m, nic))
         first_firewall(m)
@@ -4583,7 +4641,7 @@ def create(m):
             run("pct", "exec", vmid, "--", "systemctl", "try-restart", "ssh.service")
     write(manifest, json.dumps({**saved, "marker": marker, "complete": True}), 0o600)
     keyfile.unlink(missing_ok=True)
-    return {"state": "running", "vmid": vmid, **cloud_init_files(m)}
+    return {"state": "running", "vmid": vmid, **cloud_init_files(m), **data_disk_count(m)}
 
 
 def power_status(m):
@@ -4884,9 +4942,15 @@ def action_locked(req):
             # Like creation: host for nested virtualization, x86-64-v3 otherwise.
             # A running VM picks the new type up at its next shutdown and start.
             cpu_type = ["--cpu", "host" if req["nested_virt"] else "x86-64-v3"]
+        if "data_disks" in req:
+            if cmd != "qm":
+                raise ValueError("only a VM takes data disks")
+            data_disks({**m, "data_disks": req["data_disks"]})  # checked before anything changes
         run(cmd, "set", vmid, "--cores", cpu, "--memory", mem, *cpu_type)
         if disk * 1024**3 > actual:
             run(cmd, "resize", vmid, volume, f"{disk}G")
+        if "data_disks" in req:
+            return {"state": "done", "data_disks": attach_data_disks(vmid, {**m, "data_disks": req["data_disks"]})}
     elif op in ["snapshot", "delsnapshot", "rollback"]:
         name = label(req["name"])
         if op in ("snapshot", "delsnapshot"):

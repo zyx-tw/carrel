@@ -211,8 +211,8 @@ const (
 )
 
 // diskGB is every virtual disk of a machine that counts in quota and
-// placement: the boot disk and a database's data disk.
-func diskGB(m D) float64 { return num(m["disk_gb"]) + num(m["data_disk_gb"]) }
+// placement: the boot disk, a database's data disk and the data disks (#1937).
+func diskGB(m D) float64 { return num(m["disk_gb"]) + num(m["data_disk_gb"]) + dataDisksGB(m) }
 
 // maxBranchDisk is the largest parent disk a branch copies, in GiB.
 const maxBranchDisk = 100

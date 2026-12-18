@@ -561,6 +561,11 @@ func validateBootstrapArguments(tool string, args D) {
 // for, with the caller's own labels (#1476).
 func (e *Execution) MachineSpec(t, a D, dry bool) D {
 	m := e.machineSpec(t, a, dry)
+	if a["data_disks"] != nil {
+		if disks := parseDataDisks(m, a["data_disks"], nil); len(disks) > 0 {
+			m["data_disks"] = disks
+		}
+	}
 	if labels := obj(a["labels"]); len(labels) > 0 {
 		m["labels"] = labels
 	}
@@ -669,7 +674,7 @@ func plannedMachine(m D) D {
 	if len(arr(m["ssh_keys"])) == 0 && !unmanaged(m) {
 		req = append(req, "ssh_public_key")
 	}
-	return merge(pick(m, "name", "kind", "image", "cpu", "memory_mb", "disk_gb", "data_disk_gb", "swap_mb", "nested_virt", "packages", "health_checks", "network_access", "database", "labels"), D{"state": "planned", "reserved": false, "requirements": req})
+	return merge(pick(m, "name", "kind", "image", "cpu", "memory_mb", "disk_gb", "data_disk_gb", "data_disks", "swap_mb", "nested_virt", "packages", "health_checks", "network_access", "database", "labels"), D{"state": "planned", "reserved": false, "requirements": req})
 }
 func mutationResult(before, result D, dry bool) D {
 	after := obj(fallback(result, "quota_after", before))

@@ -402,7 +402,7 @@ func (e *Execution) admits(c D, cpu, memory, disk float64, proposed D, snapshot 
 	growing := disk > 0
 	if proposed != nil {
 		old := e.S.Get("machines", str(proposed["vmid"]))
-		growing = growing || num(proposed["disk_gb"]) > num(old["disk_gb"])
+		growing = growing || diskGB(proposed) > diskGB(old)
 		// A machine that moves writes its whole disk into the new node's pool.
 		growing = growing || (len(old) > 0 && proposed["node"] != nil && str(proposed["node"]) != str(old["node"]))
 	}

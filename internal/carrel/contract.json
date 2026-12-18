@@ -257,6 +257,31 @@
             "default": false,
             "description": "VM only. true sets the CPU type to host (the node's own CPU, for nested virtualization such as KVM or Mininet, or a CPU feature x86-64-v3 lacks); false keeps x86-64-v3. machine_update changes it later without recreating the VM. There is no setting for single CPU flags."
           },
+          "data_disks": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "size_gb"
+              ],
+              "properties": {
+                "size_gb": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000,
+                  "description": "Size in GiB."
+                },
+                "serial": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,20}$",
+                  "description": "Optional serial number the guest sees (lsblk -o NAME,SERIAL), different on each disk."
+                }
+              }
+            },
+            "description": "VMs only, not with database. Extra blank disks beside the boot disk, in order as scsi1, scsi2 and on, each with an optional serial number; for example an install test that picks its target disk by serial. Counted in the disk quota and deleted with the machine."
+          },
           "ipv6": {
             "type": "boolean",
             "default": false,
@@ -721,7 +746,7 @@
     },
     {
       "name": "machine_update",
-      "description": "Change only the requested CPU, memory_mb, disk_gb or nested_virt on the named machine; nested_virt switches an existing VM's CPU type without recreating it. Performs quota/capacity checks and waits up to 55 seconds. CPU/RAM reductions require a stopped guest; do not shut down running work without authorization. Disk shrinking is unsupported. Returns the resulting allocation; configured CPU/RAM may require a restart to become effective in the guest. Confirms allocated resources, not guest filesystem growth. Follow machine.resize owner actions over SSH; do not reboot without authorization.",
+      "description": "Change only the requested CPU, memory_mb, disk_gb, data_disks or nested_virt on the named machine; nested_virt switches an existing VM's CPU type without recreating it. Performs quota/capacity checks and waits up to 55 seconds. CPU/RAM reductions require a stopped guest; do not shut down running work without authorization. Disk shrinking is unsupported. Returns the resulting allocation; configured CPU/RAM may require a restart to become effective in the guest. Confirms allocated resources, not guest filesystem growth. Follow machine.resize owner actions over SSH; do not reboot without authorization.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -751,6 +776,31 @@
           "nested_virt": {
             "type": "boolean",
             "description": "VMs only. true sets the CPU type to host for nested virtualization (KVM, Mininet); false returns it to x86-64-v3; either replaces a custom CPU type. Takes effect at the next VM start (a running VM needs a shutdown and start; a reboot inside the guest is not enough). A snapshot or backup restore keeps the CPU type set here."
+          },
+          "data_disks": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "size_gb"
+              ],
+              "properties": {
+                "size_gb": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000,
+                  "description": "Size in GiB."
+                },
+                "serial": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,20}$",
+                  "description": "Optional serial number the guest sees (lsblk -o NAME,SERIAL), different on each disk."
+                }
+              }
+            },
+            "description": "VMs only. The whole list of data disks: the ones the machine has, in the same order with the same serial, then new ones. A disk may grow, never shrink or go; new disks are attached blank to the running VM. Counted in the disk quota."
           },
           "tenant": {
             "type": "string",
