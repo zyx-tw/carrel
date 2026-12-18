@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.76.3](https://github.com/zyx-tw/carrel/compare/v0.76.2...v0.76.3) (2026-12-18)
+
+
+### Bug fixes
+
+* request_approve supersedes a grant carrel approved by itself, and request_reject takes a reason ([#1921](https://github.com/zyx-tw/carrel/issues/1921)) ([7144d5e](https://github.com/zyx-tw/carrel/commit/7144d5eb0a9b1b94f93ac425be8e1b3d1df435d2))
+
 ## [0.76.2](https://github.com/zyx-tw/carrel/compare/v0.76.1...v0.76.2) (2026-12-17)
 
 
