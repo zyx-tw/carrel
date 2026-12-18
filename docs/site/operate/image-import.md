@@ -3,7 +3,7 @@ title: Let members import images
 description: Add the container that downloads a member's image or ISO, away from the control plane and the nodes.
 type: task
 audience: site admins
-verified: v0.73.0, 2026-12-16
+verified: v0.78.0, 2026-12-18
 ---
 
 With image import, a member can make a machine from their own disk image or ISO. A container of its own, 103,
@@ -24,7 +24,17 @@ downloads the file, so a bad file never reaches the control plane.
    "fetch": true
    ```
 
-2. In the `scripts` directory of the release, update the network and make the container. `admin.pub` is
+2. Restart Carrel, and ask your agent to reconcile, so the node makes the fetch network `t255`:
+
+   ```sh
+   pct exec 100 -- systemctl restart carrel
+   ```
+
+   > Run reconcile_run on Carrel.
+
+   `ip link show t255` on the first exit node then shows it.
+
+3. In the `scripts` directory of the release, update the network and make the container. `admin.pub` is
    your SSH public key:
 
    ```sh
@@ -32,7 +42,9 @@ downloads the file, so a bad file never reaches the control plane.
    python3 bootstrap-platform.py --admin-key admin.pub
    ```
 
-3. [Apply the site file](turn-a-feature-on.md#steps). This installs the program in the container.
+   Without `t255`, `pct create 103` fails with `bridge 't255' does not exist`.
+
+4. [Apply the site file](turn-a-feature-on.md#steps). This installs the program in the container.
 
 ## On a lab zone
 

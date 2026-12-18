@@ -8,11 +8,15 @@ The API is http://<address>:8053/client/v4 and the zone's ID is "test". DNS is
 <address>:53; a name outside the zone goes to 1.1.1.1. Point carrel at
 it with cloudflare_api, cloudflare_zone and cloudflare_token in config.json,
 and infra_nameserver in the site file. An ACME server such as Pebble, started
-with -dnsserver <address>:53, then signs the certificates (acme_directory)."""
+with -dnsserver <address>:53, then signs the certificates (acme_directory).
+
+ALSO=own.test in the environment makes it answer for that zone too, from the
+same records: names a private site brings of its own (#1745)."""
 
 import http.server
 import ipaddress
 import json
+import os
 import pathlib
 import socket
 import socketserver
@@ -22,6 +26,7 @@ import threading
 import urllib.parse
 
 UPSTREAM = ("1.1.1.1", 53)
+ALSO = [z for z in os.environ.get("ALSO", "").split(",") if z]
 TYPES = {"A": 1, "TXT": 16, "SRV": 33}
 
 
@@ -84,7 +89,7 @@ def answer(records, zone, packet):
         at += packet[at] + 1
     question, kind = packet[12 : at + 5], struct.unpack("!H", packet[at + 1 : at + 3])[0]
     name = ".".join(labels).lower()
-    if name != zone and not name.endswith("." + zone):
+    if name != zone and not name.endswith("." + zone) and not any(name == z or name.endswith("." + z) for z in ALSO):
         return None
     rows, exists = records.resolve(name, next((k for k, v in TYPES.items() if v == kind), ""))
     out = b""
