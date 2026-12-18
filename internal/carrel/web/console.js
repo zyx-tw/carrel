@@ -245,7 +245,7 @@ const titled = (name, v) => (typeof v === "number" ? label(name).replace(/ \([GM
 const amount = (name, v) => `${+v.toFixed(2) || +v.toPrecision(1)}${/_gb$/.test(name) ? " GiB" : /_mb$/.test(name) ? " MiB" : ""}`;
 const when = (at) => new Date(typeof at === "number" ? at * 1000 : at).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
 
-export default function ({ h, call, modal, menu, empty, failed, section, skeleton, later, tools, to, app, progress }) {
+export default function ({ h, call, modal, menu, empty, failed, section, skeleton, later, tools, to, app, progress, problem, tell, idLine, requestForm }) {
   // A network or a port holds no data, so its tool is not marked destructive.
   const risky = (a) => a.danger || dangerous(a.tool);
   const dangerous = (name) => /[_-](delete|remove)$/.test(name) || !!tools.all.get(name).annotations?.destructiveHint;
@@ -308,7 +308,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       op = await p.done;
       place?.replaceChildren();
     }
-    if (op && op.state !== "succeeded") throw new Error(`${(op.error?.message || t("It failed")).replace(/\.$/, "")}. Error ID ${op.error?.error_id || op.id}`);
+    if (op && op.state !== "succeeded") throw problem(op.error || { message: "It failed" }, op.id);
     return op ? { ...result, ...op.result } : result;
   }
 
@@ -609,7 +609,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
         after();
         return close();
       } catch (err) {
-        status.textContent = `${t(label(r.d))}: ${err.message.replace(/\.?$/, ".")} ${done.length ? t("{names} changed.", { names: done.map((x) => t(x)).join(", ") }) : t("Nothing changed.")}`;
+        status.replaceChildren(`${t(label(r.d))}: ${err.message.replace(/\.?$/, ".")} ${done.length ? t("{names} changed.", { names: done.map((x) => t(x)).join(", ") }) : t("Nothing changed.")}`, idLine(err.id));
         if (done.length) after();
       }
       submit.disabled = false;
@@ -620,11 +620,22 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     modal(slot, t("{action}: {name}", { action: t(a.label), name: subject }), form).addEventListener("close", close);
   }
 
+  // requestQuota is the form of quota_request (app.js): how much more, not
+  // the new total (#1923).
+  function requestQuota(a, given, after) {
+    const slot = h("div");
+    document.body.append(slot);
+    const close = () => slot.remove();
+    const form = requestForm(slot, given.tenant ? { slug: given.tenant } : null, after, () => { close(); after(); });
+    modal(slot, a.label, form).addEventListener("close", close);
+  }
+
   // open shows an action's form, runs it and shows what came out of it. given
   // are the arguments the page already answers. Something to read is read at
   // once, with its options below.
   async function open(a, given, subject, after, row = {}) {
     if (a.tool === "quota_update") return limits(a, given, subject, after);
+    if (a.tool === "quota_request") return requestQuota(a, given, after);
     const tool = tools.all.get(a.tool);
     const { properties = {}, required = [] } = tool.inputSchema;
     const keys = a.keys && properties.ssh_keys && !("ssh_keys" in given) ? await keyField(given) : null;
@@ -655,7 +666,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
         const code = form.querySelector('[name="confirm"]');
         if (typeof answer.confirm === "string" && code) code.value = answer.confirm;
       } catch (err) {
-        status.textContent = err.message;
+        tell(status, err, form);
       }
       preview.disabled = false;
     } }, "Preview");
@@ -683,7 +694,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
           return;
         }
       } catch (err) {
-        status.textContent = err.message;
+        tell(status, err, form);
       }
       submit.disabled = false;
       submit.textContent = name;
@@ -748,7 +759,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     try {
       result = await call(p.list.tool, given);
     } catch (e) {
-      list.replaceChildren(failed(e.message, reload));
+      list.replaceChildren(failed(e, reload));
       return;
     }
     if (p.bars) return list.replaceChildren(bars(p, result));

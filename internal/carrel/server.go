@@ -393,7 +393,7 @@ func (a *App) call(ctx context.Context, name string, args, who D) D {
 		return D{"ok": false, "error": operationGetWithoutID()}
 	}
 	if err := schema.Validate(args); err != nil {
-		return D{"ok": false, "error": D{"code": "invalid", "message": "Invalid tool arguments", "details": err.Error()}}
+		return D{"ok": false, "error": invalidArguments(err)}
 	}
 	return memberResponse(name, args, a.Platform.Execute(ctx, name, without(args, "detail"), who))
 }
