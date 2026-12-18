@@ -4113,3 +4113,175 @@ def test_resize_adds_and_grows_data_disks(monkeypatch):
     assert calls == []
     with pytest.raises(ValueError):
         module.action({**base, "machine": {**MACHINE, "kind": "ct"}, "data_disks": DISKS})
+
+
+ADOPT_CONF = """agent: enabled=1
+boot: order=scsi0
+cores: 4
+ide2: local-lvm:vm-118-cloudinit,media=cdrom,size=4M
+memory: 6144
+name: dev-demo
+net0: virtio=BC:24:11:C6:85:CC,bridge=vnet10,firewall=1
+scsi0: local-lvm:vm-118-disk-0,size=100G
+scsi1: local-lvm:vm-118-disk-1,size=10G
+tags: carrel-adopt;web
+"""
+
+
+def adopter(monkeypatch, tmp_path, conf=ADOPT_CONF, status="stopped", snapshots=()):
+    """A node with VM 118 as conf describes it: pve_get reads the files, and
+    qm set --delete and qm disk move change them as Proxmox does."""
+    module = load("node-agent.py")
+    nodes = tmp_path / "nodes"
+    configs = nodes / "pve" / "qemu-server"
+    configs.mkdir(parents=True)
+    (configs / "118.conf").write_text(conf)
+    monkeypatch.setattr(module, "GUEST_FIREWALLS", tmp_path / "firewall")
+    monkeypatch.setattr(module, "PVE_NODES", nodes)
+    monkeypatch.setattr(module, "NODE", "pve")
+    monkeypatch.setattr(module, "STATE", tmp_path / "state")
+    monkeypatch.setattr(module, "ADOPTED", tmp_path / "state" / "adopted")
+    monkeypatch.setattr(module, "storage_id", lambda: "local-lvm")
+    monkeypatch.setattr(module, "storage_entry", lambda s: {"type": "lvmthin"} if s == "local-lvm" else None)
+
+    def parse(vmid):
+        out = {}
+        for line in (configs / f"{vmid}.conf").read_text().splitlines():
+            key, _, value = line.partition(": ")
+            out[key] = value
+        return out
+
+    def pve_get(path, **_):
+        vmid = path.split("/")[4]
+        if path.endswith("/config"):
+            return parse(vmid)
+        if path.endswith("/status/current"):
+            return {"status": status}
+        if path.endswith("/snapshot"):
+            return [{"name": "current"}] + [{"name": s} for s in snapshots]
+        raise AssertionError(path)
+
+    commands = []
+
+    def run(*args, **kwargs):
+        args = [str(a) for a in args]
+        commands.append(args)
+        if args[:2] == ["qm", "set"] and args[3] == "--delete":
+            path = configs / f"{args[2]}.conf"
+            drop = args[4].split(",")
+            path.write_text(
+                "".join(l + "\n" for l in path.read_text().splitlines() if l.partition(":")[0] not in drop)
+            )
+        elif args[:3] == ["qm", "disk", "move"]:
+            old, key, new = args[3], args[4], args[6]
+            src, dst = configs / f"{old}.conf", configs / f"{new}.conf"
+            line = next(l for l in src.read_text().splitlines() if l.startswith(key + ":"))
+            src.write_text("".join(l + "\n" for l in src.read_text().splitlines() if l != line))
+            dst.write_text(dst.read_text() + line.replace(f"vm-{old}-", f"vm-{new}-") + "\n")
+        else:
+            raise AssertionError(args)
+        return ""
+
+    monkeypatch.setattr(module, "pve_get", pve_get)
+    monkeypatch.setattr(module, "run", run)
+    return module, configs, commands
+
+
+def test_adopt_read_reports_the_guest_and_whether_the_node_takes_it(monkeypatch, tmp_path):
+    module, _, _ = adopter(monkeypatch, tmp_path)
+    out = module.adopt_read({"guest": 118})
+    assert out["found"] and out["refusal"] is None and out["status"] == "stopped"
+    assert out["storage_types"] == {"local-lvm": "lvmthin"} and out["storage_id"] == "local-lvm"
+    assert module.adopt_read({"guest": 119}) == {"found": False, "ct": False}
+
+
+@pytest.mark.parametrize(
+    "conf, status, snapshots, reason",
+    [
+        (ADOPT_CONF.replace("tags: carrel-adopt;web", "tags: web"), "stopped", (), "no carrel-adopt tag"),
+        (
+            ADOPT_CONF.replace("carrel-adopt;web", "carrel-adopt;carrel;tenant-1"),
+            "stopped",
+            (),
+            "already a carrel machine",
+        ),
+        (ADOPT_CONF, "running", (), "not stopped"),
+        (ADOPT_CONF, "stopped", ("before",), "snapshots"),
+        (ADOPT_CONF + "lock: backup\n", "stopped", (), "locked"),
+        (ADOPT_CONF + "template: 1\n", "stopped", (), "template"),
+        (ADOPT_CONF + "ide0: local:iso/x.iso,media=cdrom\n", "stopped", (), "ISO in ide0"),
+        (
+            ADOPT_CONF.replace("local-lvm:vm-118-disk-1", "tank:vm-118-disk-1"),
+            "stopped",
+            (),
+            "scsi1 is not on local-lvm",
+        ),
+    ],
+)
+def test_adoption_refuses_a_guest_the_host_did_not_give(
+    monkeypatch, tmp_path, conf, status, snapshots, reason
+):
+    module, configs, commands = adopter(monkeypatch, tmp_path, conf, status, snapshots)
+    assert reason in module.adopt_read({"guest": 118})["refusal"]
+    with pytest.raises(ValueError, match=reason):
+        module.adopt_guest({"tenant_n": 1, "vmid": 10110, "guest": 118})
+    # Nothing changed: no command ran and the guest keeps its number.
+    assert commands == [] and (configs / "118.conf").read_text() == conf
+    assert not (configs / "10110.conf").exists()
+
+
+def test_adoption_renumbers_the_guest_in_place_and_keeps_the_old_config(monkeypatch, tmp_path):
+    module, configs, commands = adopter(monkeypatch, tmp_path)
+    fw = tmp_path / "pvefw"
+    fw.mkdir()
+    (fw / "118.fw").write_text("[OPTIONS]\nenable: 1\n")
+    monkeypatch.setattr(module, "GUEST_FIREWALLS", fw)
+    out = module.adopt_guest({"tenant_n": 1, "vmid": 10110, "guest": 118})
+    assert out == {"state": "done", "moved": ["scsi0", "scsi1"]}
+    assert ["qm", "set", "118", "--delete", "ide2"] in commands
+    assert not (configs / "118.conf").exists()
+    new = (configs / "10110.conf").read_text()
+    assert (
+        "scsi0: local-lvm:vm-10110-disk-0,size=100G" in new
+        and "scsi1: local-lvm:vm-10110-disk-1,size=10G" in new
+    )
+    # The cloud-init drive is gone, the mark is dropped, the rest stays.
+    assert "cloudinit" not in new and "tags: web" in new and "net0: virtio=BC:24:11:C6:85:CC" in new
+    kept = tmp_path / "state" / "adopted"
+    assert (kept / "118-to-10110.conf").read_text() == ADOPT_CONF
+    assert (kept / "118-to-10110.fw").read_text().startswith("[OPTIONS]") and not (fw / "118.fw").exists()
+    # A retry after the end changes nothing.
+    commands.clear()
+    assert module.adopt_guest({"tenant_n": 1, "vmid": 10110, "guest": 118}) == {"state": "done", "moved": []}
+    assert commands == []
+
+
+def test_an_adoption_cut_short_continues_on_a_retry(monkeypatch, tmp_path):
+    module, configs, _ = adopter(monkeypatch, tmp_path)
+    moves = []
+    run = module.run
+
+    def flaky(*args, **kwargs):
+        if args[:3] == ("qm", "disk", "move") and args[4] == "scsi1" and not moves:
+            moves.append(args)
+            raise module.CommandFailure("agent stopped")
+        return run(*args, **kwargs)
+
+    monkeypatch.setattr(module, "run", flaky)
+    with pytest.raises(module.CommandFailure):
+        module.adopt_guest({"tenant_n": 1, "vmid": 10110, "guest": 118})
+    assert (configs / "118.conf").exists() and "vm-10110-disk-0" in (configs / "10110.conf").read_text()
+    out = module.adopt_guest({"tenant_n": 1, "vmid": 10110, "guest": 118})
+    assert out == {"state": "done", "moved": ["scsi1"]}
+    assert not (configs / "118.conf").exists()
+    assert (tmp_path / "state" / "adopted" / "118-to-10110.conf").read_text() == ADOPT_CONF
+
+
+def test_adoption_takes_only_the_tenants_range_and_a_free_number(monkeypatch, tmp_path):
+    module, configs, commands = adopter(monkeypatch, tmp_path)
+    with pytest.raises(ValueError):
+        module.adopt_guest({"tenant_n": 1, "vmid": 10210, "guest": 118})
+    (configs / "10110.conf").write_text("name: other\n")
+    with pytest.raises(ValueError, match="target VMID is taken"):
+        module.adopt_guest({"tenant_n": 1, "vmid": 10110, "guest": 118})
+    assert commands == []

@@ -172,23 +172,26 @@ func (e *Execution) importTargetSecret() string {
 // slow part to PerformMachineImport.
 func (e *Execution) importStart(a, w D, c importContext, plan D, grants []importGrant) D {
 	cfg := e.P.Config
-	if cfg.ImportTargetEndpoint == "" || cfg.ImportTargetNode == "" || cfg.ImportTargetTokenID == "" || cfg.ImportTargetFingerprint == "" {
-		fail("invalid", "This site does not say where imported guests go: set import_target_endpoint, import_target_node, import_target_token_id and import_target_fingerprint", D{"recovery": "resolve_prerequisite"})
-	}
-	if !importTargetHost.MatchString(cfg.ImportTargetEndpoint) || !sourceTokenID.MatchString(cfg.ImportTargetTokenID) || !sourceFingerprint.MatchString(cfg.ImportTargetFingerprint) ||
-		!matches(`^[a-z][a-z0-9_.-]{0,62}$`, cfg.ImportHopStorage) {
-		fail("invalid", "The import target settings of this site are malformed", D{"recovery": "contact_administrator"})
-	}
-	e.importTargetSecret()
-	if c.Target.Name != cfg.ImportTargetNode {
-		fail("conflict", "The import was planned for another node; plan it again", D{"recovery": "revise_request"})
+	// An adoption stays on its node: it needs no import target (#1970).
+	if !c.Adopt {
+		if cfg.ImportTargetEndpoint == "" || cfg.ImportTargetNode == "" || cfg.ImportTargetTokenID == "" || cfg.ImportTargetFingerprint == "" {
+			fail("invalid", "This site does not say where imported guests go: set import_target_endpoint, import_target_node, import_target_token_id and import_target_fingerprint", D{"recovery": "resolve_prerequisite"})
+		}
+		if !importTargetHost.MatchString(cfg.ImportTargetEndpoint) || !sourceTokenID.MatchString(cfg.ImportTargetTokenID) || !sourceFingerprint.MatchString(cfg.ImportTargetFingerprint) ||
+			!matches(`^[a-z][a-z0-9_.-]{0,62}$`, cfg.ImportHopStorage) {
+			fail("invalid", "The import target settings of this site are malformed", D{"recovery": "contact_administrator"})
+		}
+		e.importTargetSecret()
+		if c.Target.Name != cfg.ImportTargetNode {
+			fail("conflict", "The import was planned for another node; plan it again", D{"recovery": "revise_request"})
+		}
 	}
 	t := c.Tenant
 	e.RequireActive(integer(t["n"]))
 	name := e.importName(t, c.Config, c.VMID)
 	// The same guest is not imported twice at once.
 	for _, m := range e.S.Objects("machines", integer(t["n"])) {
-		if (m["state"] == "importing" || m["state"] == "import_failed") && obj(m["import"])["source"] == c.Source && integer(obj(m["import"])["guest"]) == c.VMID {
+		if rec := obj(m["import"]); (m["state"] == "importing" || m["state"] == "import_failed") && str(rec["source"]) == c.Source && str(rec["site"]) == c.Site && integer(rec["guest"]) == c.VMID {
 			fail("conflict", "This guest is already being imported", D{"recovery": "resolve_prerequisite"})
 		}
 	}
@@ -205,6 +208,10 @@ func (e *Execution) importStart(a, w D, c importContext, plan D, grants []import
 	hop := c.Hop
 	job := D{"source": c.Source, "guest": c.VMID, "node": c.SourceNode, "api": c.API, "kind": c.Kind, "running": c.Running,
 		"cloud_init_key": cloudInitKey, "hop": hop, "target_storage": c.TargetStorage, "target_node": c.Target.Name, "target_vmid": integer(obj(obj(plan["plan"])["target"])["vmid"])}
+	if c.Adopt {
+		job["site"], job["adopt"] = c.Site, true
+		delete(job, "source")
+	}
 	spec := D{"name": name, "kind": c.Kind, "image": "imported", "cpu": c.CPU, "memory_mb": c.Memory, "disk_gb": c.DiskGiB, "node": c.Target.Name,
 		"public_ssh": false, "imported": true, "nested_virt": c.Kind == "vm" && boolean(a["nested_virt"]), "import": pickImport(job),
 		// An imported guest has no carrel reporter: unmanaged, so its
@@ -269,7 +276,7 @@ func (e *Execution) importResume() (D, bool) {
 	return D{"machine": D{"name": m["name"]}, "state": "importing"}, true
 }
 
-func pickImport(job D) D { return pick(job, "source", "guest", "kind") }
+func pickImport(job D) D { return pick(job, "source", "site", "guest", "kind") }
 
 func init() {
 	registerPhases(Phases{Perform: (*Execution).PerformMachineImport, Finish: func(e *Execution, t D) D { return e.FinishMachineImport(t) }}, "machine_import")
@@ -312,6 +319,10 @@ func (e *Execution) PerformMachineImport() {
 }
 
 func (e *Execution) moveGuest(job D) {
+	if job["adopt"] == true {
+		e.adoptGuest(job)
+		return
+	}
 	cfg := e.P.Config
 	rec := e.S.SiteGet("source", str(job["source"]))
 	if rec == nil {
@@ -361,6 +372,38 @@ func (e *Execution) moveGuest(job D) {
 	}
 	target := e.importTargetNode(str(job["target_node"]))
 	e.Call(D{"op": "import_finish", "tenant_n": e.Op["tenant_n"], "vmid": job["target_vmid"], "kind": job["kind"], "hop_storage": hopStorage, "bwlimit": cfg.MigrationBwlimitKiB}, target)
+	e.importSettle(job, target, note)
+}
+
+// adoptGuest is moveGuest for an adoption (#1970): the node renumbers the
+// guest in place, and the import's normalization and checks follow. The
+// guest is stopped and nothing is sent to it before adopt_guest, which a
+// retry runs again and which ends without change once it is done.
+func (e *Execution) adoptGuest(job D) {
+	note := func(k string, v any) {
+		e.P.writer.Lock()
+		defer e.P.writer.Unlock()
+		e.Op["import"] = merge(obj(e.Op["import"]), D{k: v})
+		e.Op["phase"] = "importing_guest"
+		e.P.Operations.Save(e.Op)
+	}
+	target := e.adoptTarget(job)
+	if job["migrated"] != true {
+		note("step", "adopt_guest")
+		// From here the guest may be half renumbered: a failure keeps the
+		// record as import_failed, as a sent migration does.
+		note("source_changed", true)
+		e.Call(D{"op": "adopt_guest", "tenant_n": e.Op["tenant_n"], "vmid": job["target_vmid"], "guest": job["guest"]}, target)
+		note("migrated", true)
+	}
+	note("step", "tag_guest")
+	e.Call(D{"op": "import_finish", "tenant_n": e.Op["tenant_n"], "vmid": job["target_vmid"], "kind": job["kind"], "hop_storage": ""}, target)
+	e.importSettle(job, target, note)
+}
+
+// importSettle normalizes, reconciles and verifies a guest that sits on its
+// node with carrel's tags.
+func (e *Execution) importSettle(job D, target string, note func(string, any)) {
 	m := e.S.Get("machines", str(job["target_vmid"]))
 	if m == nil {
 		fail("not_found", "The imported machine record is gone")
@@ -645,6 +688,11 @@ func (e *Execution) FinishMachineImport(t D) D {
 	}
 	e.P.invalidateInventory()
 	r := D{"machine": D{"name": m["name"]}, "state": state, "source": D{"name": job["source"], "guest": job["guest"], "state": "stopped", "lock": "migrate"}}
+	if job["adopt"] == true {
+		// The old guest is gone from its number; its configuration is kept
+		// on the node for give-back.
+		r["source"] = D{"site": job["site"], "guest": job["guest"], "state": "adopted", "kept": "/var/lib/carrel/adopted/" + str(integer(job["guest"])) + "-to-" + str(integer(job["target_vmid"])) + ".conf"}
+	}
 	if used := str(job["stopped_with"]); used != "" {
 		r["stopped_with"] = used
 	}

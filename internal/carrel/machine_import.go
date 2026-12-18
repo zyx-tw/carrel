@@ -1,7 +1,6 @@
 package carrel
 
 import (
-	"fmt"
 	"maps"
 	"math"
 	"net/url"
@@ -91,14 +90,18 @@ func importDisks(config D, storageTypes map[string]string) []importDisk {
 type importContext struct {
 	Tenant, Config, Plan                   D
 	Source, SourceNode, API, Kind, TokenID string
-	URL, Fingerprint                       string
-	VMID, N, Slot                          int
-	Running, CloudInit, Hop                bool
-	Disks                                  []importDisk
-	Delta                                  D
-	DiskGiB, CPU, Memory                   float64
-	Target                                 nodeRef
-	TargetStorage                          string
+	// Site names the private site of an adoption (#1970); Source is then
+	// empty and Adopt is true.
+	Site                    string
+	Adopt                   bool
+	URL, Fingerprint        string
+	VMID, N, Slot           int
+	Running, CloudInit, Hop bool
+	Disks                   []importDisk
+	Delta                   D
+	DiskGiB, CPU, Memory    float64
+	Target                  nodeRef
+	TargetStorage           string
 }
 
 // MachineImport runs machine_import: dry_run plans, confirm moves the guest.
@@ -167,37 +170,54 @@ func (e *Execution) importPlan(a D) (D, importContext) {
 	if t["status"] != "active" {
 		fail("forbidden", "Tenant is suspended")
 	}
-	name := str(a["source"])
-	rec := e.S.SiteGet("source", name)
-	if rec == nil {
-		fail("not_found", "This source is not registered; add it with source_create", D{"recovery": "resolve_prerequisite"})
+	name, siteName := str(a["source"]), str(a["site"])
+	if (name == "") == (siteName == "") {
+		fail("invalid", "Name the guest's place with source (another Proxmox host) or site (a private site of the tenant), not both", D{"recovery": "revise_request"})
 	}
-	secret, _ := e.sourceSecretOf(D{}, name)
-	client := sourceClient(str(rec["fingerprint"]))
-	defer client.CloseIdleConnections()
-	base, tokenID := str(rec["api_url"]), str(rec["token_id"])
-	get := func(path string) D { return sourceGet(e.Ctx, client, base, tokenID, secret, path) }
-
-	// Find the guest: the node and the kind come from the source.
+	var (
+		guest, config D
+		storageTypes  map[string]string
+		node, api     string
+		adoptAt       nodeRef
+		adoptStorage  string
+		rec           D
+		base, tokenID string
+	)
 	vmid := integer(a["guest"])
-	guest := find(dicts(get("/cluster/resources?type=vm")["data"]), func(g D) bool {
-		return integer(g["vmid"]) == vmid && (g["type"] == "qemu" || g["type"] == "lxc") && num(g["template"]) == 0
-	})
-	if guest == nil {
-		fail("not_found", "The source has no such guest", D{"recovery": "revise_request"})
-	}
-	node, api := str(guest["node"]), str(guest["type"])
-	if !matches(`^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}$`, node) {
-		fail("backend_unavailable", "The source did not answer as a Proxmox host", D{"component": "source", "backend_code": "source_response_invalid", "recovery": "retry_infrastructure"})
+	if siteName != "" {
+		guest, config, storageTypes, adoptAt, adoptStorage = e.adoptRead(t, siteName, vmid)
+		node, api = adoptAt.Name, "qemu"
+	} else {
+		rec = e.S.SiteGet("source", name)
+		if rec == nil {
+			fail("not_found", "This source is not registered; add it with source_create", D{"recovery": "resolve_prerequisite"})
+		}
+		secret, _ := e.sourceSecretOf(D{}, name)
+		client := sourceClient(str(rec["fingerprint"]))
+		defer client.CloseIdleConnections()
+		base, tokenID = str(rec["api_url"]), str(rec["token_id"])
+		get := func(path string) D { return sourceGet(e.Ctx, client, base, tokenID, secret, path) }
+
+		// Find the guest: the node and the kind come from the source.
+		guest = find(dicts(get("/cluster/resources?type=vm")["data"]), func(g D) bool {
+			return integer(g["vmid"]) == vmid && (g["type"] == "qemu" || g["type"] == "lxc") && num(g["template"]) == 0
+		})
+		if guest == nil {
+			fail("not_found", "The source has no such guest", D{"recovery": "revise_request"})
+		}
+		node, api = str(guest["node"]), str(guest["type"])
+		if !matches(`^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}$`, node) {
+			fail("backend_unavailable", "The source did not answer as a Proxmox host", D{"component": "source", "backend_code": "source_response_invalid", "recovery": "retry_infrastructure"})
+		}
+		config = obj(get("/nodes/" + url.PathEscape(node) + "/" + api + "/" + strconv.Itoa(vmid) + "/config")["data"])
+		storageTypes = map[string]string{}
+		for _, s := range dicts(get("/storage")["data"]) {
+			storageTypes[str(s["storage"])] = str(s["type"])
+		}
 	}
 	kind := "vm"
 	if api == "lxc" {
 		kind = "ct"
-	}
-	config := obj(get("/nodes/" + url.PathEscape(node) + "/" + api + "/" + strconv.Itoa(vmid) + "/config")["data"])
-	storageTypes := map[string]string{}
-	for _, s := range dicts(get("/storage")["data"]) {
-		storageTypes[str(s["storage"])] = str(s["type"])
 	}
 	running := guest["status"] == "running"
 	disks := importDisks(config, storageTypes)
@@ -267,10 +287,22 @@ func (e *Execution) importPlan(a D) (D, importContext) {
 	delta := D{"vcpu": cpu, "memory_mb": memory, "disk_gb": math.Ceil(diskGiB), "machines": 1, "ips": 1, "public_ports": 0}
 	n := integer(t["n"])
 	slot := e.freeSlot(t)
-	target, admission := e.importPlace(cpu, memory, math.Ceil(diskGiB))
-
-	// Which way the disks move (PLAN 10.6, storage rules).
-	targetStorage, targetType := e.importTargetStorage(target)
+	adopt := siteName != ""
+	var (
+		target                    nodeRef
+		admission                 D
+		targetStorage, targetType string
+	)
+	if adopt {
+		// The guest stays where it is: its node is the only choice, and its
+		// disks are on the node's guest storage already (adopt_read).
+		target, admission = e.adoptPlace(adoptAt, cpu, memory, math.Ceil(diskGiB))
+		targetStorage, targetType = adoptStorage, storageTypes[adoptStorage]
+	} else {
+		target, admission = e.importPlace(cpu, memory, math.Ceil(diskGiB))
+		// Which way the disks move (PLAN 10.6, storage rules).
+		targetStorage, targetType = e.importTargetStorage(target)
+	}
 	// A disk goes straight to the target only when source and target storage
 	// are both ZFS; every other pairing passes through the hop storage.
 	allZFS, hasCloudInit, offline := targetType == "zfspool", false, []string{}
@@ -285,7 +317,9 @@ func (e *Execution) importPlan(a D) (D, importContext) {
 		}
 	}
 	path := "direct"
-	if !allZFS {
+	if adopt {
+		path, allZFS = "in_place", true
+	} else if !allZFS {
 		path = "directory_hop"
 	}
 	warnings := []string{}
@@ -295,16 +329,26 @@ func (e *Execution) importPlan(a D) (D, importContext) {
 		change("cloud-init disk", "present", "dropped; carrel writes its own")
 		warnings = append(warnings, "The cloud-init disk is dropped before the move")
 	}
+	at := e.P.siteOfNode(target.Name)
+	address := machineAddress(at, n, 10+slot)
+	if adopt {
+		change("vmid", vmid, 10000+n*100+slot)
+		warnings = append(warnings, "The guest is renumbered in place: its disks are renamed, not copied, and its old configuration is kept on the host in /var/lib/carrel/adopted")
+	}
 	if !allZFS {
 		warnings = append(warnings, "Source and target storage are not both ZFS: offline volumes land on a directory storage on the target, then move to "+targetStorage)
 	}
 	if len(offline) > 0 && path == "directory_hop" {
 		warnings = append(warnings, "Offline volumes ("+strings.Join(offline, ", ")+") need a directory storage on the target")
 	}
-	if running {
+	if running && !adopt {
 		warnings = append(warnings, "The guest is shut down first and moves offline; a container that does not shut down is stopped, a VM is not")
 	}
-	change("storage", "per disk", targetStorage+" ("+targetType+")")
+	if adopt {
+		change("storage", targetStorage, "unchanged")
+	} else {
+		change("storage", "per disk", targetStorage+" ("+targetType+")")
+	}
 	net := "net0"
 	netValue := str(config[net])
 	change("network", netValue, "tenant primary network with firewall=1, mtu=1, security group, ipfilter and rate")
@@ -313,9 +357,9 @@ func (e *Execution) importPlan(a D) (D, importContext) {
 		ipKey = "net0"
 	}
 	if strings.Contains(netValue, "ip=dhcp") || strings.Contains(str(config["ipconfig0"]), "ip=dhcp") {
-		change("address", "dhcp", fmt.Sprintf("10.200.%d.%d in the DHCP reservation", n, 10+slot))
+		change("address", "dhcp", address+" in the DHCP reservation")
 	} else {
-		change("address", str(config[ipKey]), fmt.Sprintf("10.200.%d.%d in %s", n, 10+slot, ipKey))
+		change("address", str(config[ipKey]), address+" in "+ipKey)
 	}
 	if kind == "vm" {
 		change("cloud-init keys", "as found", "only the owner's keys")
@@ -329,17 +373,25 @@ func (e *Execution) importPlan(a D) (D, importContext) {
 		}
 	}
 
+	plan := D{
+		"guest":  D{"vmid": vmid, "name": config["name"], "hostname": config["hostname"], "kind": kind, "node": node, "state": str(guest["status"])},
+		"target": D{"vmid": 10000 + n*100 + slot, "ip": address, "node": target.Name, "storage": targetStorage, "storage_type": targetType, "admission": admission},
+		"path":   path, "disks": volumes, "disk_gib": math.Ceil(diskGiB), "quota_delta": delta, "changes": changes, "warnings": warnings,
+	}
+	if adopt {
+		plan["site"] = siteName
+	} else {
+		plan["source"] = name
+	}
 	r := D{
 		"dry_run": true,
-		"plan": D{
-			"source": name, "guest": D{"vmid": vmid, "name": config["name"], "hostname": config["hostname"], "kind": kind, "node": node, "state": str(guest["status"])},
-			"target": D{"vmid": 10000 + n*100 + slot, "ip": fmt.Sprintf("10.200.%d.%d", n, 10+slot), "node": target.Name, "storage": targetStorage, "storage_type": targetType, "admission": admission},
-			"path":   path, "disks": volumes, "disk_gib": math.Ceil(diskGiB), "quota_delta": delta, "changes": changes, "warnings": warnings,
-		},
-		"quota_after":  e.Quota(t, e.P.siteOfNode(target.Name).Name, delta),
+		"plan":    plan,
+		// A private site holds its own quota (#1406): the adopted guest
+		// counts there, not on the lab sites' shared one.
+		"quota_after":  e.Quota(t, at.Name, delta),
 		"requirements": []any{},
 	}
-	return r, importContext{Tenant: t, Config: config, Plan: obj(r["plan"]), Source: name, SourceNode: node, API: api, Kind: kind, TokenID: tokenID,
+	return r, importContext{Tenant: t, Config: config, Plan: obj(r["plan"]), Source: name, Site: siteName, Adopt: adopt, SourceNode: node, API: api, Kind: kind, TokenID: tokenID,
 		URL: base, Fingerprint: str(rec["fingerprint"]), VMID: vmid, N: n, Slot: slot, Running: running, CloudInit: hasCloudInit, Hop: !allZFS, TargetStorage: targetStorage,
 		Disks: disks, Delta: delta, DiskGiB: math.Ceil(diskGiB), CPU: cpu, Memory: memory, Target: target}
 }
