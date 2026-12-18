@@ -100,7 +100,8 @@ function why(e) {
 }
 
 // parts are a template's params as a page says them: the field by its label,
-// a quota by its name and unit, a state or a kind in the page's language.
+// a quota by its name and unit, a state, a kind or a reason in the page's
+// language.
 function parts(e) {
   const p = { ...e.params };
   if (e.field || p.field) p.field = fieldName(e.field || p.field);
@@ -110,6 +111,9 @@ function parts(e) {
     p.dimension = t(quotaNames[p.dimension] || label(p.dimension).replace(/ \([GM]iB\)$/, ""));
   }
   for (const k of ["state", "kind"]) if (p[k] && lang === "zh-TW") p[k] = t(capital(p[k]));
+  // A reason carrel words itself, such as why a site lacks a feature, is in
+  // the table; a plugin's own stays as it came.
+  if (typeof p.reason === "string" && lang === "zh-TW") p.reason = t(p.reason);
   return p;
 }
 

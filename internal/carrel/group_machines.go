@@ -85,11 +85,11 @@ func (e *Execution) groupMembersFor(a D) ([]machineMember, []D) {
 		}
 		names = groupMembers(e.S, group)
 		if len(names) == 0 {
-			fail("invalid", "The group "+group+" has no members", D{"recovery": "revise_request"})
+			failSaying("invalid", "", "The group {group} has no members", D{"group": group}, D{"recovery": "revise_request"})
 		}
 	}
 	if len(names) > maxGroupMembers {
-		fail("invalid", fmt.Sprintf("One call serves at most %d people", maxGroupMembers), D{"recovery": "revise_request"})
+		failSaying("invalid", "", "One call serves at most {max} people", D{"max": maxGroupMembers}, D{"recovery": "revise_request"})
 	}
 	slices.Sort(names)
 	names = slices.Compact(names)
@@ -114,7 +114,7 @@ func groupMachineSpec(a D) (D, []any) {
 	spec := obj(a["spec"])
 	for k := range spec {
 		if !slices.Contains(groupMachineArgs, k) {
-			fail("invalid", "The spec takes machine_create's "+strings.Join(groupMachineArgs, ", ")+"; not "+k, D{"recovery": "revise_request"})
+			failSaying("invalid", "", "The spec takes machine_create's {args}; not {arg}", D{"args": strings.Join(groupMachineArgs, ", "), "arg": k}, D{"recovery": "revise_request"})
 		}
 	}
 	if str(spec["name"]) == "" {
@@ -292,7 +292,7 @@ func groupCounts(rows []D) D {
 func groupBatch(a D) int {
 	b := intAt(a, "batch", defaultGroupBatch)
 	if b < 1 || b > maxGroupBatch {
-		fail("invalid", fmt.Sprintf("batch is 1 to %d machines started at once", maxGroupBatch), D{"recovery": "revise_request"})
+		failSaying("invalid", "", "batch is 1 to {max} machines started at once", D{"max": maxGroupBatch}, D{"recovery": "revise_request"})
 	}
 	return b
 }

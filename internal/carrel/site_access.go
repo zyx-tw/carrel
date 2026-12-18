@@ -82,7 +82,7 @@ func (e *Execution) labSite(name string) site {
 		for _, s := range e.P.Sites() {
 			names = append(names, s.Name)
 		}
-		fail("invalid", "Unknown site "+name+"; the sites are "+strings.Join(names, ", "), D{"sites": names, "recovery": "revise_request"})
+		failSaying("invalid", "", "Unknown site {site}; the sites are {sites}", D{"site": name, "sites": strings.Join(names, ", ")}, D{"sites": names, "recovery": "revise_request"})
 	}
 	return s
 }
@@ -140,12 +140,12 @@ func (e *Execution) checkSiteRequest(name string, t D, ignore string) {
 	e.labSite(name)
 	switch mode := e.siteAccessOf(name).Mode; {
 	case mode == siteOpen:
-		fail("conflict", "Site "+name+" is open to every tenant", D{"recovery": "revise_request"})
+		failSaying("conflict", "", "Site {site} is open to every tenant", D{"site": name}, D{"recovery": "revise_request"})
 	case mode == siteLimited:
-		fail("forbidden", "Site "+name+" is limited; an admin sets who may use it", D{"recovery": "revise_request"})
+		failSaying("forbidden", "", "Site {site} is limited; an admin sets who may use it", D{"site": name}, D{"recovery": "revise_request"})
 	}
 	if e.siteOpenTo(name, t) {
-		fail("conflict", "This tenant can already use site "+name, D{"recovery": "revise_request"})
+		failSaying("conflict", "", "This tenant can already use site {site}", D{"site": name}, D{"recovery": "revise_request"})
 	}
 	for _, r := range e.S.Objects("requests", integer(t["n"])) {
 		if r["kind"] == siteRequestKind && r["status"] == "pending" && r["site"] == name && r["id"] != ignore {

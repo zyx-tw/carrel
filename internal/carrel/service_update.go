@@ -22,7 +22,7 @@ func (e *Execution) serviceUpdate(a, w, t D) D {
 	for _, part := range serviceUpdateParts {
 		given := a[part] != nil
 		if given && cleared[part] {
-			fail("invalid", part+" is both given and in clear; choose one", D{"recovery": "revise_request"})
+			failSaying("invalid", "", "{part} is both given and in clear; choose one", D{"part": part}, D{"recovery": "revise_request"})
 		}
 		if !given && !cleared[part] {
 			continue

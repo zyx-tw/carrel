@@ -110,7 +110,7 @@ func (e *Execution) MachineAccess(a, w, t D) D {
 		fail("invalid", "This machine was created before Carrel could change who logs in; add the username to its principals file by hand, or recreate it", D{"recovery": "revise_request"})
 	}
 	if state := str(m["state"]); state != "ready" {
-		fail("conflict", "The machine is "+state+"; change access once it is ready", D{"recovery": "resolve_prerequisite"})
+		failSaying("conflict", "", "The machine is {state}; change access once it is ready", D{"state": state}, D{"recovery": "resolve_prerequisite"})
 	}
 	for _, v := range grant {
 		if contains(revoke, v) {

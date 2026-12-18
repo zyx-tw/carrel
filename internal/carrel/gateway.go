@@ -55,7 +55,7 @@ func checkedPair(bundle D, host string) D {
 	block, _ := pem.Decode([]byte(crt))
 	leaf, err := x509.ParseCertificate(block.Bytes)
 	if err != nil || leaf.VerifyHostname(host) != nil {
-		fail("conflict", "Certificate does not cover "+host)
+		failSaying("conflict", "", "Certificate does not cover {host}", D{"host": host})
 	}
 	if time.Now().After(leaf.NotAfter) {
 		fail("conflict", "Certificate expired", D{"host": host})

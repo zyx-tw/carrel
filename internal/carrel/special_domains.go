@@ -246,7 +246,7 @@ func (e *Execution) checkName(t D, kind, name, ignore, ignoreGrant string) (stri
 			fail("conflict", "This name is under another tenant's domain", D{"recovery": "revise_request"})
 		}
 		if name != owner && kind != "srv" {
-			fail("invalid", "Names under "+owner+" need no request; use domain_create with sub", D{"recovery": "revise_request"})
+			failSaying("invalid", "", "Names under {owner} need no request; use domain_create with sub", D{"owner": owner}, D{"recovery": "revise_request"})
 		}
 	}
 	return zone, e.checkGrantOverlap(t, kind, name, ignore, ignoreGrant, zone)
@@ -313,7 +313,7 @@ func (e *Execution) checkGrantOverlap(t D, kind, name, ignore, ignoreGrant, zone
 		owner := r["type"] == "TXT" && recorded == ownerRecordName(kind, name) && strings.Trim(str(r["content"]), `"`) == ownerRecordValue(t)
 		if covering(kind) && !owner && under(recorded, strings.TrimPrefix(name, "*.")) && recorded != strings.TrimPrefix(name, "*.") && recorded != name {
 			// A wildcard never covers a name that belongs to someone else.
-			fail("conflict", "The wildcard would cover an existing name: "+recorded, D{"recovery": "revise_request"})
+			failSaying("conflict", "", "The wildcard would cover an existing name: {name}", D{"name": recorded}, D{"recovery": "revise_request"})
 		}
 		if recorded == name && (addressRecord(r) && kind != "srv" || r["type"] == "SRV" && kind == "srv") {
 			existing = true

@@ -25,16 +25,20 @@ const (
 	maxPassword = 256
 )
 
-// passwordFault says what is wrong with a new password, or "".
+// passwordFault says what is wrong with a new password, or "": a sentence
+// that passwordLimits fill.
 func passwordFault(pw string) string {
 	switch n := utf8.RuneCountInString(pw); {
 	case n < minPassword:
-		return fmt.Sprintf("Use at least %d characters.", minPassword)
+		return "Use at least {min} characters."
 	case len(pw) > maxPassword:
-		return fmt.Sprintf("Use at most %d bytes.", maxPassword)
+		return "Use at most {max} bytes."
 	}
 	return ""
 }
+
+// passwordLimits are the parts of passwordFault's sentences.
+var passwordLimits = D{"min": minPassword, "max": maxPassword}
 
 // hashPassword is the PHC string of pw with a fresh salt.
 func hashPassword(pw string) string {

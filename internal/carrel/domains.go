@@ -320,7 +320,7 @@ func (e *Execution) domainName(a, t D, vmid int, vip vipRecord, service string) 
 	if m := e.S.Get("machines", strconv.Itoa(vmid)); g.Kind == "delegated" && vmid != 0 && m != nil && e.P.siteOf(m).onStar() {
 		// The control plane asks the target before the gateway obtains a
 		// certificate, and the star carries no flow from it (#1851).
-		fail("invalid", "A delegated name asks its target from the control plane first, which does not reach a machine on "+e.P.siteOf(m).Name+"; use sub, or an exact or wildcard grant", D{"recovery": "revise_request"})
+		failSaying("invalid", "", "A delegated name asks its target from the control plane first, which does not reach a machine on {site}; use sub, or an exact or wildcard grant", D{"site": e.P.siteOf(m).Name}, D{"recovery": "revise_request"})
 	}
 	if g.Kind == "srv" && service != "" {
 		fail("invalid", "An SRV name points at a public port; a service has none", D{"recovery": "revise_request"})

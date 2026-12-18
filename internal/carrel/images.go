@@ -73,7 +73,7 @@ func (e *Execution) refuseForeignImage(t, m D, at site) {
 		return
 	}
 	if home := e.P.recordSite(r.Site); home != at.Name {
-		fail("invalid", fmt.Sprintf("The image %s is stored on site %s; create the machine there or import the image on site %s", r.Name, home, at.Name), D{"image": r.Name, "site": home, "recovery": "revise_request"})
+		failSaying("invalid", "", "The image {image} is stored on site {site}; create the machine there or import the image on site {here}", D{"image": r.Name, "site": home, "here": at.Name}, D{"image": r.Name, "site": home, "recovery": "revise_request"})
 	}
 }
 
@@ -131,11 +131,11 @@ func (e *Execution) ImageAction(tool string, a, t D) D {
 		}
 		for _, m := range e.S.Objects("machines", n) {
 			if m["iso"] == r.Name && m["iso_volume"] != nil {
-				fail("conflict", "Eject the ISO from "+str(m["name"])+" first (machine_iso_detach)", D{"recovery": "resolve_prerequisite"})
+				failSaying("conflict", "", "Eject the ISO from {name} first (machine_iso_detach)", D{"name": str(m["name"])}, D{"recovery": "resolve_prerequisite"})
 			}
 			// A VM still being created imports its disk from the image.
 			if m["import_volume"] == r.Volume && m["state"] == "provisioning" {
-				fail("conflict", str(m["name"])+" is being created from this image; wait for it", D{"recovery": "resolve_prerequisite"})
+				failSaying("conflict", "", "{name} is being created from this image; wait for it", D{"name": str(m["name"])}, D{"recovery": "resolve_prerequisite"})
 			}
 		}
 		// A queued creation names the image before it has a machine record.
@@ -377,7 +377,7 @@ func (e *Execution) ISOMachineSpec(t, a D) D {
 	}
 	for _, k := range []string{"image", "packages", "runcmd", "health_checks", "ssh_keys", "user_data"} {
 		if a[k] != nil {
-			fail("invalid", k+" does not apply to a machine installed from an ISO", D{"recovery": "revise_request"})
+			failSaying("invalid", "", "{arg} does not apply to a machine installed from an ISO", D{"arg": k}, D{"recovery": "revise_request"})
 		}
 	}
 	r, ok := e.imageNamed(integer(t["n"]), str(a["iso"]))
@@ -570,7 +570,7 @@ func (e *Execution) ImportedMachineSpec(t, a D, m D) D {
 	}
 	least := int((r.VirtualSize + GiB - 1) / GiB)
 	if a["disk_gb"] != nil && integer(a["disk_gb"]) < least {
-		fail("invalid", fmt.Sprintf("disk_gb must be at least the image's %d GiB", least), D{"recovery": "revise_request"})
+		failSaying("invalid", "", "disk_gb must be at least the image's {least} GiB", D{"least": least}, D{"recovery": "revise_request"})
 	}
 	if integer(m["disk_gb"]) < least {
 		m["disk_gb"] = least
@@ -584,7 +584,7 @@ func (e *Execution) ImportedMachineSpec(t, a D, m D) D {
 	}
 	for _, k := range []string{"packages", "runcmd", "health_checks", "ssh_keys", "swap_mb"} {
 		if a[k] != nil {
-			fail("invalid", k+" does not apply to an image without SSH", D{"recovery": "revise_request"})
+			failSaying("invalid", "", "{arg} does not apply to an image without SSH", D{"arg": k}, D{"recovery": "revise_request"})
 		}
 	}
 	if a["public_ssh"] == true {

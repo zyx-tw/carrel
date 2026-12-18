@@ -183,8 +183,7 @@ func (e *Execution) freezeCall(node, operation, key string, params, machine D, r
 	}
 	pl, _ := e.P.pluginInfo(node, frozenPlugin)
 	if !ok {
-		fail("backend_unavailable", fmt.Sprintf("Node %s does not report the freeze plugin with operation %s", node, operation),
-			D{"recovery": "retry_infrastructure"})
+		failSaying("backend_unavailable", "", "Node {node} does not report the freeze plugin with operation {operation}", D{"node": node, "operation": operation}, D{"recovery": "retry_infrastructure"})
 	}
 	job := D{"op": "plugin", "plugin": frozenPlugin, "operation": operation, "idempotency_key": key}
 	target := e.P.nodeTarget(node)
@@ -221,7 +220,7 @@ func (e *Execution) freezeCall(node, operation, key string, params, machine D, r
 			case resent && slices.Contains([]string{"invalid", "conflict", "plugin_refused"}, code):
 				// A start sent again after one whose answer was lost: the
 				// first may be running, so the key stays and a retry asks.
-				fail("backend_unavailable", fmt.Sprintf("The freeze plugin on node %s refused a start sent again", node), D{"recovery": "retry_infrastructure"})
+				failSaying("backend_unavailable", "", "The freeze plugin on node {node} refused a start sent again", D{"node": node}, D{"recovery": "retry_infrastructure"})
 			case call == "start" && slices.Contains([]string{"invalid", "conflict", "plugin_refused"}, code):
 				// Refused before it ran: nothing was done under the key.
 				ended(nil)
@@ -232,7 +231,7 @@ func (e *Execution) freezeCall(node, operation, key string, params, machine D, r
 			if unreachable.IsZero() {
 				unreachable = time.Now()
 			} else if time.Since(unreachable) > pluginPatience {
-				fail("backend_unavailable", fmt.Sprintf("The freeze plugin on node %s did not answer", node), D{"recovery": "retry_infrastructure"})
+				failSaying("backend_unavailable", "", "The freeze plugin on node {node} did not answer", D{"node": node}, D{"recovery": "retry_infrastructure"})
 			}
 			if !sleep(e.Ctx, pluginPoll) {
 				panic(e.Ctx.Err())

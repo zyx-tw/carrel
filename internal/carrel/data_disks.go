@@ -43,7 +43,7 @@ func parseDataDisks(m D, value any, have []D) []D {
 		fail("invalid", "data_disks must be a list of {size_gb, serial}", D{"recovery": "revise_request"})
 	}
 	if len(list) > maxDataDisks {
-		fail("invalid", fmt.Sprintf("A machine has at most %d data disks", maxDataDisks), D{"recovery": "revise_request"})
+		failSaying("invalid", "", "A machine has at most {max} data disks", D{"max": maxDataDisks}, D{"recovery": "revise_request"})
 	}
 	if len(list) < len(have) {
 		fail("invalid", "Data disks cannot be removed; list the disks the machine has first, then new ones", D{"recovery": "revise_request", "data_disks": have})
@@ -59,7 +59,7 @@ func parseDataDisks(m D, value any, have []D) []D {
 		}
 		size := integer(d["size_gb"])
 		if num(d["size_gb"]) != float64(size) || size < minDataDiskSize || size > maxDataDiskSize {
-			fail("invalid", fmt.Sprintf("data_disks[%d].size_gb must be a whole number from %d to %d", i, minDataDiskSize, maxDataDiskSize), D{"recovery": "revise_request"})
+			failSaying("invalid", "", "data_disks[{index}].size_gb must be a whole number from {min} to {max}", D{"index": i, "min": minDataDiskSize, "max": maxDataDiskSize}, D{"recovery": "revise_request"})
 		}
 		disk := D{"slot": dataDiskSlot(i), "size_gb": size}
 		if d["serial"] != nil {
@@ -67,7 +67,7 @@ func parseDataDisks(m D, value any, have []D) []D {
 			// The serial goes into a Proxmox drive option: no comma or equals
 			// sign may reach it.
 			if !ok || !matches(dataDiskSerialRE, serial) {
-				fail("invalid", fmt.Sprintf("data_disks[%d].serial must match %s", i, dataDiskSerialRE), D{"recovery": "revise_request"})
+				failSaying("invalid", "", "data_disks[{index}].serial must match {pattern}", D{"index": i, "pattern": dataDiskSerialRE}, D{"recovery": "revise_request"})
 			}
 			if seen[serial] {
 				fail("invalid", "Each data disk serial must be different", D{"recovery": "revise_request", "serial": serial})
@@ -78,7 +78,7 @@ func parseDataDisks(m D, value any, have []D) []D {
 		if i < len(have) {
 			old := have[i]
 			if str(old["serial"]) != str(disk["serial"]) {
-				fail("invalid", fmt.Sprintf("data_disks[%d] is a disk the machine has; keep its serial", i), D{"recovery": "revise_request", "data_disks": have})
+				failSaying("invalid", "", "data_disks[{index}] is a disk the machine has; keep its serial", D{"index": i}, D{"recovery": "revise_request", "data_disks": have})
 			}
 			if size < integer(old["size_gb"]) {
 				fail("invalid", "Virtual disks cannot shrink", D{"recovery": "revise_request", "data_disks": have})

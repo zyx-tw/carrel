@@ -230,7 +230,7 @@ func (e *Execution) zoneRemove(a D) D {
 	}
 	for _, g := range e.grants() {
 		if g.zone() == name {
-			fail("conflict", "Special domains in this zone are still granted: "+g.Name, D{"recovery": "resolve_prerequisite"})
+			failSaying("conflict", "", "Special domains in this zone are still granted: {name}", D{"name": g.Name}, D{"recovery": "resolve_prerequisite"})
 		}
 	}
 	for _, r := range e.S.Objects("requests") {
@@ -276,7 +276,7 @@ func (e *Execution) zoneToken(a D, name string) (token string, fromFile bool) {
 	if token == "" {
 		b, err := readSmall(e.zoneTokenPath(name), 4096)
 		if err != nil {
-			fail("invalid", "Give token, or first place it on the control plane as "+name+".token in the zone directory (zone_dir, /var/lib/carrel/zones by default)", D{"recovery": "resolve_prerequisite"})
+			failSaying("invalid", "", "Give token, or first place it on the control plane as {name}.token in the zone directory (zone_dir, /var/lib/carrel/zones by default)", D{"name": name}, D{"recovery": "resolve_prerequisite"})
 		}
 		token, fromFile = strings.TrimSpace(string(b)), true
 	}
@@ -341,7 +341,7 @@ func (e *Execution) zoneAdd(a, w D) D {
 	}
 	for _, z := range e.zones() {
 		if z.Name != name && (under(name, z.Name) || under(z.Name, name)) {
-			fail("conflict", "This zone overlaps the managed zone "+z.Name)
+			failSaying("conflict", "", "This zone overlaps the managed zone {zone}", D{"zone": z.Name})
 		}
 	}
 	old := e.S.SiteGet("zone", name)
@@ -355,7 +355,7 @@ func (e *Execution) zoneAdd(a, w D) D {
 	// A delegated grant needs the zone to stay its tenant's alone.
 	for _, g := range e.grants() {
 		if g.zone() == name && g.Kind == "delegated" && (len(tenants) != 1 || tenants[0] != g.TenantN) {
-			fail("conflict", "A delegated name in this zone needs it to stay open to its tenant alone: "+g.Name, D{"recovery": "resolve_prerequisite"})
+			failSaying("conflict", "", "A delegated name in this zone needs it to stay open to its tenant alone: {name}", D{"name": g.Name}, D{"recovery": "resolve_prerequisite"})
 		}
 	}
 	if old != nil && str(old["id"]) != z.ID {

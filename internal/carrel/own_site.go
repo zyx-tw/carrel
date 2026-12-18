@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -321,8 +320,11 @@ func (e *Execution) requireOwnAddress(n int, m D, raw string) (served bool) {
 		fail("invalid", "The machine is not on the site that has this address", D{"site": st.Name, "recovery": "revise_request"})
 	}
 	if o.State != ownVerified {
-		fail("conflict", "The site's address is not verified: "+or(o.Reason, "it has not been checked yet")+". Open TCP port 80 to the node at that address; carrel asks again every few minutes",
-			D{"address": o.Address, "state": o.State, "recovery": "resolve_prerequisite"})
+		details := D{"address": o.Address, "state": o.State, "recovery": "resolve_prerequisite"}
+		if o.Reason == "" {
+			fail("conflict", "The site's address is not verified: it has not been checked yet. Open TCP port 80 to the node at that address; carrel asks again every few minutes", details)
+		}
+		failSaying("conflict", "", "The site's address is not verified: {reason}. Open TCP port 80 to the node at that address; carrel asks again every few minutes", D{"reason": o.Reason}, details)
 	}
 	return true
 }
@@ -445,7 +447,7 @@ func (e *Execution) ownNameArgs(a, t D) (D, string) {
 	}
 	for _, z := range zones {
 		if z != "" && (under(name, z) || under(z, name)) {
-			fail("invalid", "Names in "+z+" go through the lab: use domain_request", D{"recovery": "revise_request"})
+			failSaying("invalid", "", "Names in {zone} go through the lab: use domain_request", D{"zone": z}, D{"recovery": "revise_request"})
 		}
 	}
 	if e.platformName(name) {
@@ -497,7 +499,7 @@ func (e *Execution) checkOwnNameDNS(name, address string, t D) {
 	for _, ip := range found {
 		// An AAAA record too: the certificate authority would ask there.
 		if ip.Unmap().String() != address {
-			fail("conflict", fmt.Sprintf("The name also resolves to %s: it must lead to %s alone", ip.Unmap(), address), D{"records": records, "recovery": "resolve_prerequisite"})
+			failSaying("conflict", "", "The name also resolves to {other}: it must lead to {address} alone", D{"other": ip.Unmap(), "address": address}, D{"records": records, "recovery": "resolve_prerequisite"})
 		}
 	}
 }

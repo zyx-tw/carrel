@@ -96,7 +96,7 @@ func (e *Execution) groupTool(tool string, a, w D) D {
 				fail("invalid", "A project group's name starts with a letter, has at most 32 characters and is not reserved", D{"recovery": "revise_request"})
 			}
 			if t := find(e.S.Tenants(), func(t D) bool { return t["slug"] == s }); t != nil && t["subject"] != projectSubject+name {
-				fail("conflict", "A tenant already has the name "+s, D{"recovery": "revise_request"})
+				failSaying("conflict", "", "A tenant already has the name {name}", D{"name": s}, D{"recovery": "revise_request"})
 			}
 		}
 		row = D{"name": name, "description": description, "project": boolean(a["project"]), "created_at": time.Now().Unix(), "by": w["username"]}
@@ -152,12 +152,12 @@ func (e *Execution) groupTool(tool string, a, w D) D {
 	// A revoked account would come back with the group when approved.
 	for _, u := range add {
 		if st := accountByName(e.S, u)["state"]; st == accountRevoked || st == accountRejected {
-			fail("conflict", u+" is "+str(st)+": approve the account first", D{"recovery": "use_account_list"})
+			failSaying("conflict", "", "{account} is {state}: approve the account first", D{"account": u, "state": str(st)}, D{"recovery": "use_account_list"})
 		}
 	}
 	for _, u := range add {
 		if slices.Contains(remove, u) {
-			fail("invalid", u+" is in both add and remove", D{"recovery": "revise_request"})
+			failSaying("invalid", "", "{account} is in both add and remove", D{"account": u}, D{"recovery": "revise_request"})
 		}
 	}
 	if name == adminGroup && slices.Contains(remove, rootAccount) {

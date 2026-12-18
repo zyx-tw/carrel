@@ -30,7 +30,7 @@ func (e *Execution) importGrants(a, t D) ([]importGrant, []D) {
 	in := obj(a["grants"])
 	domains, ports := dicts(in["domains"]), dicts(in["ports"])
 	if len(domains) > maxImportGrants || len(ports) > maxImportGrants {
-		fail("invalid", fmt.Sprintf("An import grants at most %d names and %d ports", maxImportGrants, maxImportGrants), D{"recovery": "revise_request"})
+		failSaying("invalid", "", "An import grants at most {max} names and {max} ports", D{"max": maxImportGrants}, D{"recovery": "revise_request"})
 	}
 	if len(domains) > 0 {
 		e.P.requireNamed("domains")

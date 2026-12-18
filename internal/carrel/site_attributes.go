@@ -284,9 +284,9 @@ func (e *Execution) refuseGPU(t, a D) {
 	}
 	want := fmt.Sprintf("%d %s", need.Count, need.Model)
 	if len(offering) == 0 {
-		fail("capacity_exhausted", "No site this tenant can use offers "+want+" GPU", D{"gpu": D{"model": need.Model, "count": need.Count},
+		failSaying("capacity_exhausted", "", "No site this tenant can use offers {gpu} GPU", D{"gpu": want}, D{"gpu": D{"model": need.Model, "count": need.Count},
 			"sites": offered, "recovery": "revise_request"})
 	}
-	fail("unsupported", "Carrel does not attach GPUs to machines yet; "+strings.Join(offering, ", ")+" offers "+want, D{"gpu": D{"model": need.Model, "count": need.Count},
+	failSaying("unsupported", "", "Carrel does not attach GPUs to machines yet; {sites} offers {gpu}", D{"sites": strings.Join(offering, ", "), "gpu": want}, D{"gpu": D{"model": need.Model, "count": need.Count},
 		"sites": offering, "recovery": "revise_request"})
 }

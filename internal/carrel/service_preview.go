@@ -71,19 +71,19 @@ func (e *Execution) previewFor(t, f D, pr int, headRef string) (D, bool) {
 	n := integer(t["n"])
 	name := previewName(pr, str(f["name"]))
 	if !serviceHostName.MatchString(name) {
-		fail("invalid", "The preview name "+name+" is longer than 32 characters; give the service a shorter name")
+		failSaying("invalid", "", "The preview name {name} is longer than 32 characters; give the service a shorter name", D{"name": name})
 	}
 	if pf := e.S.Get("services", serviceID(n, name)); pf != nil {
 		if pf["preview_of"] != f["id"] || integer(pf["pr"]) != pr {
-			fail("conflict", "A service named "+name+" exists and is not this pull request's preview")
+			failSaying("conflict", "", "A service named {name} exists and is not this pull request's preview", D{"name": name})
 		}
 		return pf, false
 	}
 	if len(e.previewsOf(f)) >= maxPreviews {
-		fail("conflict", fmt.Sprintf("This service has %d previews, the most it may have; close a pull request first", maxPreviews))
+		failSaying("conflict", "", "This service has {max} previews, the most it may have; close a pull request first", D{"max": maxPreviews})
 	}
 	if d, found := domainNamed(e.domains(n), previewHost(t, name)); found && d.Service != serviceID(n, name) {
-		fail("conflict", "The name "+previewHost(t, name)+" already points elsewhere")
+		failSaying("conflict", "", "The name {name} already points elsewhere", D{"name": previewHost(t, name)})
 	}
 	return D{"id": serviceID(n, name), "name": name, "tenant_n": n, "host": f["host"], "seq": 0, "created_at": now(),
 		"preview_of": f["id"], "pr": pr, "head_ref": headRef}, true

@@ -389,7 +389,7 @@ func (p *Platform) recordSite(name string) string {
 func (e *Execution) refuseVMIDOnAnotherSite(id string, vmid int, site string) {
 	for _, o := range rowsOf[pluginObject](e.S, pluginObjectRows) {
 		if o.VMID == vmid && o.ID != id && e.P.recordSite(o.Site) != site {
-			fail("conflict", fmt.Sprintf("VMID %d is held on site %s", vmid, e.P.recordSite(o.Site)), D{"recovery": "contact_administrator"})
+			failSaying("conflict", "", "VMID {vmid} is held on site {site}", D{"vmid": vmid, "site": e.P.recordSite(o.Site)}, D{"recovery": "contact_administrator"})
 		}
 	}
 }
@@ -400,11 +400,11 @@ func (e *Execution) refuseVMIDOnAnotherSite(id string, vmid int, site string) {
 func (e *Execution) planPluginObject(pl PluginInfo, op PluginOperation, a, t, m D) (string, *pluginObject, D) {
 	name := str(a[op.ObjectParam])
 	if name == "" || WireLen(name) > MaxPluginObjectName {
-		fail("invalid", fmt.Sprintf("%s must name the %s in at most %d bytes", op.ObjectParam, op.ObjectKind, MaxPluginObjectName))
+		failSaying("invalid", "", "{arg} must name the {kind} in at most {max} bytes", D{"arg": op.ObjectParam, "kind": op.ObjectKind, "max": MaxPluginObjectName})
 	}
 	k, _ := pl.kind(op.ObjectKind)
 	if m["resize_from"] != nil && (k.Disk && op.ObjectEffect == "create" || op.Rewinds) {
-		fail("conflict", fmt.Sprintf("Finish the pending machine_update before %s operations", op.ObjectKind), D{"recovery": "resolve_prerequisite"})
+		failSaying("conflict", "", "Finish the pending machine_update before {kind} operations", D{"kind": op.ObjectKind}, D{"recovery": "resolve_prerequisite"})
 	}
 	id := pluginObjectID(pl.Name, op.ObjectKind, m["vmid"], name)
 	row, found := rowOf[pluginObject](e.S, pluginObjectRows, id)
@@ -416,12 +416,11 @@ func (e *Execution) planPluginObject(pl PluginInfo, op PluginOperation, a, t, m 
 				// A retry runs on the record it made, so only under the
 				// declaration that record holds by.
 				if row.Spec != PluginOperationSpec(pl, op) {
-					fail("conflict", fmt.Sprintf("Plugin %s now declares a %s otherwise than when this operation reserved it; delete the %s, then create it again", pl.Name, op.ObjectKind, op.ObjectKind),
-						D{"recovery": "revise_request"})
+					failSaying("conflict", "", "Plugin {plugin} now declares a {kind} otherwise than when this operation reserved it; delete the {kind}, then create it again", D{"plugin": pl.Name, "kind": op.ObjectKind}, D{"recovery": "revise_request"})
 				}
 				return id, &row, nil
 			}
-			fail("conflict", titled(op.ObjectKind)+" exists", D{"recovery": "revise_request", "state": row.State})
+			failSaying("conflict", "", "{kind} exists", D{"kind": titled(op.ObjectKind)}, D{"recovery": "revise_request", "state": row.State})
 		}
 		e.refuseVMIDOnAnotherSite(id, integer(m["vmid"]), e.P.siteOf(m).Name)
 		charge := pluginCharge(k, m)
@@ -448,18 +447,18 @@ func (e *Execution) planPluginObject(pl PluginInfo, op PluginOperation, a, t, m 
 			failSaying("not_found", "", "{kind} not found", D{"kind": titled(op.ObjectKind)})
 		}
 		if row.State != "ready" {
-			fail("conflict", fmt.Sprintf("The %s %s is %s", op.ObjectKind, name, row.State), D{"recovery": "resolve_prerequisite"})
+			failSaying("conflict", "", "The {kind} {name} is {state}", D{"kind": op.ObjectKind, "name": name, "state": row.State}, D{"recovery": "resolve_prerequisite"})
 		}
 		// A record with no configuration cannot show the machine unchanged.
 		// A kind without disk keeps no configuration: its plugin compares
 		// the machine with what it rewinds to.
 		if op.Rewinds && k.Disk && (row.Configuration == nil || !equal(row.Configuration, diskConfiguration(m))) {
-			fail("conflict", fmt.Sprintf("Resources or NICs changed since this %s; administrator review required", op.ObjectKind))
+			failSaying("conflict", "", "Resources or NICs changed since this {kind}; administrator review required", D{"kind": op.ObjectKind})
 		}
 	}
 	// After the record, as a core rollback checks it.
 	if op.Confirm && a["confirm"] != a[op.ObjectParam] {
-		fail("invalid", fmt.Sprintf("confirm must equal %s name", op.ObjectKind))
+		failSaying("invalid", "", "confirm must equal {kind} name", D{"kind": op.ObjectKind})
 	}
 	return id, &row, nil
 }
@@ -516,17 +515,17 @@ func (e *Execution) reservePluginObject(pl PluginInfo, op PluginOperation, a, t,
 
 // settlePluginObject brings the record in line with how the operation
 // ended. It runs under the writer. A record of another site than the
-// operation's node is left as it is and the refusal comes back as a message
-// naming both sites (#1047); the caller fails the operation with it.
-func (e *Execution) settlePluginObject(succeeded bool) (refusal string) {
+// operation's node is left as it is and the mismatch comes back, naming both
+// sites (#1047); the caller fails the operation with refuseSiteMismatch.
+func (e *Execution) settlePluginObject(succeeded bool) (mismatch D) {
 	plug := obj(e.Op["plugin"])
 	id := str(plug["object"])
 	if id == "" {
-		return ""
+		return nil
 	}
 	row, ok := rowOf[pluginObject](e.S, pluginObjectRows, id)
 	if !ok {
-		return ""
+		return nil
 	}
 	if node := str(plug["node"]); row.Site != "" {
 		// An unknown name is the first site, as objectSite reads it: a
@@ -536,7 +535,7 @@ func (e *Execution) settlePluginObject(succeeded bool) (refusal string) {
 			held = s.Name
 		}
 		if opSite := e.P.siteOfNode(node).Name; opSite != held {
-			return fmt.Sprintf("Plugin object %s belongs to site %s, but the operation ran on node %s of site %s", id, row.Site, node, opSite)
+			return D{"object": id, "site": row.Site, "node": node, "here": opSite}
 		}
 	}
 	self := str(e.Op["id"])
@@ -547,7 +546,7 @@ func (e *Execution) settlePluginObject(succeeded bool) (refusal string) {
 	switch plug["object_effect"] {
 	case "create":
 		if row.OperationID != self || row.State != "creating" {
-			return ""
+			return nil
 		}
 		if succeeded {
 			row.State = "ready"
@@ -560,7 +559,7 @@ func (e *Execution) settlePluginObject(succeeded bool) (refusal string) {
 		}
 	case "delete":
 		if row.DeletingBy != self {
-			return ""
+			return nil
 		}
 		if succeeded || plug["plugin_code"] == "not_found" || boolean(plug["made_nothing"]) {
 			e.S.Remove(pluginObjectRows, id)
@@ -572,7 +571,15 @@ func (e *Execution) settlePluginObject(succeeded bool) (refusal string) {
 			e.Put(pluginObjectRows, id, integer(e.Op["tenant_n"]), row)
 		}
 	}
-	return ""
+	return nil
+}
+
+// refuseSiteMismatch fails an operation whose plugin object belongs to
+// another site than the node it ran on: settlePluginObject's mismatch.
+func refuseSiteMismatch(mismatch D) {
+	if mismatch != nil {
+		failSaying("site_mismatch", "", "Plugin object {object} belongs to site {site}, but the operation ran on node {node} of site {here}", mismatch, D{"recovery": "contact_administrator"})
+	}
 }
 
 // pluginObjects are the records of a tenant's machine.
@@ -623,28 +630,30 @@ func heldReason(held []D) string {
 
 // refusePluginHeld fails an action a machine's plugin objects hold, in the
 // words carrel's own snapshots used for freeze and migrate.
-func (e *Execution) refusePluginHeld(n int, vmid any, action, verb string) {
+func (e *Execution) refusePluginHeld(n int, vmid any, action string) {
 	held := e.pluginHeld(n, vmid, action)
 	if len(held) == 0 {
 		return
 	}
-	plural, noun, disk, count := heldWords(held)
+	plural, _, disk, count := heldWords(held)
 	details := D{"recovery": "resolve_prerequisite", "plugin_objects": held}
+	// kind is said in the page's language; the English says it in the plural.
+	kind := D{"kind": held[0]["kind"]}
 	switch action {
 	case "freeze":
 		details[plural] = count
 		if disk {
-			fail("conflict", "Delete the machine's "+noun+" first; they are not part of the backup", details)
+			failSaying("conflict", "", "Delete the machine's disk {kind}s first; they are not part of the backup", kind, details)
 		}
-		fail("conflict", "Delete the machine's "+noun+" first; a frozen machine cannot keep them", details)
+		failSaying("conflict", "", "Delete the machine's {kind}s first; a frozen machine cannot keep them", kind, details)
 	case "migrate":
-		fail("conflict", "Delete the machine's "+plural+" before moving it", details)
+		failSaying("conflict", "", "Delete the machine's {kind}s before moving it", kind, details)
 	case "resize":
 		// A charge per disk_gb was set at the disk's size: a larger disk
 		// would outgrow it (#572).
-		fail("conflict", "Delete the machine's "+plural+" before growing its disk; they are charged by its size", details)
+		failSaying("conflict", "", "Delete the machine's {kind}s before growing its disk; they are charged by its size", kind, details)
 	}
-	fail("conflict", fmt.Sprintf("Delete the machine's %s %s first; %s cannot keep it", held[0]["kind"], held[0]["name"], verb), details)
+	failSaying("conflict", "", "Delete the machine's {kind} {name} first; deleting the machine would lose it", D{"kind": held[0]["kind"], "name": held[0]["name"]}, details)
 }
 
 // pluginUsage adds what a tenant's plugin objects charge to used. For a site,

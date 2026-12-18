@@ -130,7 +130,7 @@ func (e *Execution) nicAttach(a, t D) D {
 	// A network reaches only machines on its own site; a network from before
 	// sites were recorded belongs to the home site.
 	if at, home := e.P.siteOf(m).Name, e.P.home().Name; or(str(network["site"]), home) != at {
-		fail("invalid", "This network belongs to site "+or(str(network["site"]), home)+" and this machine is on "+at+"; cross-site traffic uses the primary network", D{"recovery": "revise_request", "site": at})
+		failSaying("invalid", "", "This network belongs to site {site} and this machine is on {here}; cross-site traffic uses the primary network", D{"site": or(str(network["site"]), home), "here": at}, D{"recovery": "revise_request", "site": at})
 	}
 	existing := find(nics, func(v D) bool { return v["network"] == network["id"] })
 	if existing != nil && !e.sameOperation(existing) {
@@ -305,7 +305,7 @@ func (e *Execution) peerAllow(a, t D) D {
 		// The exit node lets a star site's machine reach its own tenant's
 		// lab network only, so a peer from it would never carry (#1851).
 		if st := e.P.siteOf(from); str(from["node"]) != "" && st.onStar() {
-			fail("invalid", "from_machine is on "+st.Name+", which reaches its own tenant's lab network only: the star carries no traffic to another tenant", D{"from_machine": from["name"], "site": st.Name, "recovery": "revise_request"})
+			failSaying("invalid", "", "from_machine is on {site}, which reaches its own tenant's lab network only: the star carries no traffic to another tenant", D{"site": st.Name}, D{"from_machine": from["name"], "site": st.Name, "recovery": "revise_request"})
 		}
 		src = str(from["ip"]) + "/32"
 	}
@@ -404,7 +404,7 @@ func (e *Execution) VIPAction(tool string, a, t D) D {
 				}
 			}
 			if vip.Address == "" {
-				fail("conflict", fmt.Sprintf("A tenant keeps at most %d virtual addresses", len(vipHosts)), D{"recovery": "revise_request"})
+				failSaying("conflict", "", "A tenant keeps at most {max} virtual addresses", D{"max": len(vipHosts)}, D{"recovery": "revise_request"})
 			}
 		}
 		vip.VMIDs, vip.State = holders, "ready"
@@ -415,12 +415,12 @@ func (e *Execution) VIPAction(tool string, a, t D) D {
 		// A public port or domain at the address would point nowhere (issue #146).
 		for _, p := range e.ports(n) {
 			if p.VIP == vip.ID {
-				fail("conflict", fmt.Sprintf("Public port %d targets this address; close it with port_delete first", p.PublicPort), D{"recovery": "resolve_prerequisite"})
+				failSaying("conflict", "", "Public port {port} targets this address; close it with port_delete first", D{"port": p.PublicPort}, D{"recovery": "resolve_prerequisite"})
 			}
 		}
 		for _, d := range e.domains(n) {
 			if d.VIP == vip.ID {
-				fail("conflict", d.Name+" targets this address; remove it with domain_delete first", D{"recovery": "resolve_prerequisite"})
+				failSaying("conflict", "", "{domain} targets this address; remove it with domain_delete first", D{"domain": d.Name}, D{"recovery": "resolve_prerequisite"})
 			}
 		}
 		vip.State = "deleted"

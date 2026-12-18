@@ -2,15 +2,19 @@ package carrel
 
 import (
 	"context"
+	"encoding/json"
 	"go/ast"
 	"go/parser"
+	"go/printer"
 	"go/token"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A machine that would go over the tenant's vCPU says so with the field to
@@ -148,9 +152,11 @@ func TestEveryArgumentLabelIsInTheChineseTable(t *testing.T) {
 	}
 }
 
-// A refusal a person meets in the console is in the table: every
-// failSaying template, every pattern's words, and each fail() that is about a field,
-// that something is not found or that a quota is full (#1946).
+// A refusal a person meets in the console is in the table (#1946, #1964):
+// every failSaying template, every pattern's words and every fail(), of
+// any code, whose message is a literal. A fail() whose message is not a
+// literal says words that come from elsewhere, and is listed in
+// passThrough with where they come from.
 func TestRefusalsAreInTheChineseTable(t *testing.T) {
 	for _, f := range patternForms {
 		if _, ok := zhTW[f.say]; !ok {
@@ -162,6 +168,23 @@ func TestRefusalsAreInTheChineseTable(t *testing.T) {
 			t.Errorf("%q has no zh-TW entry", say)
 		}
 	}
+	words := []string{}
+	for _, say := range labZoneRefusals {
+		words = append(words, say)
+	}
+	for _, say := range starSiteRefusals {
+		words = append(words, say)
+	}
+	for _, say := range words {
+		if _, ok := zhTW[say]; !ok {
+			t.Errorf("refusal %q has no zh-TW entry", say)
+		}
+	}
+	// says is each function that takes a refusal's words, and the argument
+	// they are in; sayers return a refusal's words.
+	says := map[string]int{"fail": 1, "failSaying": 2, "targetPort": 1, "abandon": 1}
+	sayers := map[string]bool{"passwordFault": true, "redirectFault": true}
+	used := map[string]bool{}
 	files, _ := filepath.Glob("*.go")
 	fs := token.NewFileSet()
 	for _, name := range files {
@@ -172,6 +195,24 @@ func TestRefusalsAreInTheChineseTable(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		table := func(n ast.Node, say string) {
+			if _, ok := zhTW[say]; !ok && zhTW[say+"."] == "" {
+				t.Errorf("%s: %q has no zh-TW entry", fs.Position(n.Pos()), say)
+			}
+		}
+		for _, d := range f.Decls {
+			if fn, ok := d.(*ast.FuncDecl); ok && sayers[fn.Name.Name] {
+				ast.Inspect(fn, func(n ast.Node) bool {
+					if r, ok := n.(*ast.ReturnStmt); ok && len(r.Results) > 0 {
+						if l, ok := r.Results[0].(*ast.BasicLit); ok && l.Value != `""` {
+							s, _ := strconv.Unquote(l.Value)
+							table(l, s)
+						}
+					}
+					return true
+				})
+			}
+		}
 		ast.Inspect(f, func(n ast.Node) bool {
 			c, ok := n.(*ast.CallExpr)
 			if !ok {
@@ -181,43 +222,66 @@ func TestRefusalsAreInTheChineseTable(t *testing.T) {
 			if !ok {
 				return true
 			}
-			text := func(i int) string {
-				if i >= len(c.Args) {
-					return ""
-				}
-				l, ok := c.Args[i].(*ast.BasicLit)
-				if !ok || l.Kind != token.STRING {
-					return ""
-				}
-				s, _ := strconv.Unquote(l.Value)
-				return s
+			at, ok := says[id.Name]
+			// A local fail, such as the NetBox sync's, is not a refusal.
+			if !ok || id.Name == "fail" && id.Obj != nil && id.Obj.Kind != ast.Fun || at >= len(c.Args) {
+				return true
 			}
-			var say string
-			switch id.Name {
-			case "failSaying":
-				if say = text(2); say == "" {
-					t.Errorf("%s: failSaying takes its sentence as a literal", fs.Position(c.Pos()))
+			l, ok := c.Args[at].(*ast.BasicLit)
+			if !ok || l.Kind != token.STRING {
+				var b strings.Builder
+				printer.Fprint(&b, fs, c.Args[at])
+				key := name + ": " + b.String()
+				if _, ok := passThrough[key]; !ok {
+					t.Errorf("%s: %s(..., %s) says words that are not a literal: use a literal or a failSaying template, or list %q in passThrough", fs.Position(c.Pos()), id.Name, b.String(), key)
 				}
-			case "fail":
-				code, field := text(0), false
-				for _, d := range c.Args[2:] {
-					ast.Inspect(d, func(n ast.Node) bool {
-						if l, ok := n.(*ast.BasicLit); ok && l.Value == `"field"` {
-							field = true
-						}
-						return true
-					})
-				}
-				if field || code == "not_found" || code == "quota_exceeded" {
-					if say = text(1); say == "" {
-						t.Errorf("%s: a %s refusal a person reads is a literal or a failSaying template", fs.Position(c.Pos()), code)
-					}
-				}
+				used[key] = true
+				return true
 			}
-			if _, ok := zhTW[say]; say != "" && !ok && zhTW[say+"."] == "" {
-				t.Errorf("%s: %q has no zh-TW entry", fs.Position(c.Pos()), say)
-			}
+			say, _ := strconv.Unquote(l.Value)
+			table(c, say)
 			return true
 		})
+	}
+	for key := range passThrough {
+		if !used[key] {
+			t.Errorf("passThrough lists %q, which no fail() says", key)
+		}
+	}
+}
+
+// passThrough is each fail() whose words come from elsewhere, by its file
+// and the expression of its message, with where they come from.
+var passThrough = map[string]string{
+	"accounts.go: f":          "passwordFault's sentences, which the test checks",
+	"provider.go: f":          "redirectFault's sentences, which the test checks",
+	"gateway_sources.go: msg": "targetPort's callers, which the test checks",
+	"images.go: message":      "abandon's callers, which the test checks",
+	`images.go: textAt(res, "error", "The download failed")`: "the image fetcher's words",
+	"nodes.go: msg":                      "starSiteRefusals, which the test checks",
+	"site.go: labZoneRefusals[kind]":     "labZoneRefusals, which the test checks",
+	`plugin_tools.go: str(e["message"])`: "the plugin's schema: the console says it by the field and the rule",
+	"plugin_tools.go: message":           "the plugin's own refusal",
+	`refusals.go: str(out["message"])`:   "failSaying itself",
+	"service_schedule.go: err.Error()":   "the schedule package's check",
+}
+
+// The console fills a template from params as they come through JSON: a
+// duration or an address is its text, so the page says what the message
+// says (#1964).
+func TestATemplateFilledFromJSONSaysTheMessage(t *testing.T) {
+	f, ok := attempt(func() {
+		failSaying("plugin_failed", "", "Plugin {plugin} ran longer than its limit of {limit} on {address}", D{"plugin": "p", "limit": 2 * time.Hour, "address": netip.MustParseAddr("192.0.2.1")})
+	}).(Failure)
+	if !ok {
+		t.Fatal("no failure")
+	}
+	e := obj(f.Result["error"])
+	var back D
+	if err := json.Unmarshal(encoded(e), &back); err != nil {
+		t.Fatal(err)
+	}
+	if got := fill(str(back["template"]), obj(back["params"])); got != e["message"] || got != "Plugin p ran longer than its limit of 2h0m0s on 192.0.2.1" {
+		t.Fatalf("filled %q, message %q", got, e["message"])
 	}
 }

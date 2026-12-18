@@ -29,7 +29,7 @@ func incidentTime(v any, name string) any {
 	}
 	t, err := time.Parse(time.RFC3339, str(v))
 	if err != nil {
-		fail("invalid", name+" must be a time such as 2026-12-16T11:53:00+08:00", D{"recovery": "revise_request"})
+		failSaying("invalid", "", "{arg} must be a time such as 2026-12-16T11:53:00+08:00", D{"arg": name}, D{"recovery": "revise_request"})
 	}
 	return t.UTC().Format(time.RFC3339)
 }
@@ -54,7 +54,7 @@ func (e *Execution) incidentSave(a D) D {
 	}
 	for _, k := range []string{"title", "started_at", "happened", "impact"} {
 		if str(note[k]) == "" {
-			fail("invalid", k+" is required", D{"recovery": "revise_request"})
+			failSaying("invalid", "", "{arg} is required", D{"arg": k}, D{"recovery": "revise_request"})
 		}
 	}
 	if end := str(note["resolved_at"]); end != "" && end < str(note["started_at"]) {

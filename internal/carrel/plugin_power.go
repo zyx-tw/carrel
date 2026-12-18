@@ -14,7 +14,6 @@ package carrel
 // second read would say "stopped" and the guest would never come back.
 
 import (
-	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -40,7 +39,7 @@ func (e *Execution) preparePluginStop(op PluginOperation, m D) {
 		return
 	}
 	if state := str(m["state"]); contains(stopBlocked, state) || m["resize_from"] != nil {
-		fail("conflict", fmt.Sprintf("The machine is %s; run this once that has finished", fallback(m, "state", "resizing")), D{"recovery": "resolve_prerequisite"})
+		failSaying("conflict", "", "The machine is {state}; run this once that has finished", D{"state": fallback(m, "state", "resizing")}, D{"recovery": "resolve_prerequisite"})
 	}
 	status := obj(e.Call(D{"op": "status", "machine": m}))
 	state := powerState(status)
@@ -51,7 +50,7 @@ func (e *Execution) preparePluginStop(op PluginOperation, m D) {
 		fail("conflict", "Resume or shut down the machine first: a paused guest cannot be stopped without losing its memory", D{"recovery": "resolve_prerequisite"})
 	}
 	if state != "running" && state != "stopped" {
-		fail("conflict", "The machine's power state is "+state, D{"recovery": "retry_infrastructure"})
+		failSaying("conflict", "", "The machine's power state is {state}", D{"state": state}, D{"recovery": "retry_infrastructure"})
 	}
 	pw := D{"running": state == "running", "boot_id": e.S.guestReport(m["vmid"]).BootID}
 	if state == "stopped" && boolean(plug["power_owed"]) {
@@ -96,7 +95,7 @@ func (e *Execution) checkBeforeStop(target string) {
 		}
 		if err == nil {
 			if r := obj(v); !boolean(r["done"]) {
-				fail("plugin_failed", fmt.Sprintf("Plugin %s did not answer a dry run at once", name), D{"recovery": "retry_infrastructure"})
+				failSaying("plugin_failed", "", "Plugin {plugin} did not answer a dry run at once", D{"plugin": name}, D{"recovery": "retry_infrastructure"})
 			} else if r["state"] != "succeeded" {
 				pluginFailure(name, r)
 			}
@@ -104,7 +103,7 @@ func (e *Execution) checkBeforeStop(target string) {
 		}
 		pluginRefusal(err, name, node)
 		if time.Since(started) > pluginPatience {
-			fail("backend_unavailable", fmt.Sprintf("Plugin %s on node %s did not answer", name, node), D{"recovery": "retry_infrastructure"})
+			failSaying("backend_unavailable", "", "Plugin {plugin} on node {node} did not answer", D{"plugin": name, "node": node}, D{"recovery": "retry_infrastructure"})
 		}
 		if !sleep(e.Ctx, pluginPoll) {
 			panic(e.Ctx.Err())

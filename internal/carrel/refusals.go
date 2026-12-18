@@ -16,9 +16,25 @@ func failSaying(code, field, say string, params D, details ...D) {
 		out["field"] = field
 	}
 	if len(params) > 0 {
-		out["template"], out["params"] = say, params
+		out["template"], out["params"] = say, saidParts(params)
 	}
 	fail(code, str(out["message"]), append(details, out)...)
+}
+
+// saidParts are params as the message says them, for the console to fill
+// the template with: a string, a bool or a number as it is, anything else
+// (a duration, an address) as its text, never as its JSON.
+func saidParts(params D) D {
+	out := D{}
+	for k, v := range params {
+		switch v.(type) {
+		case nil, string, bool, int, int64, float64:
+			out[k] = v
+		default:
+			out[k] = fmt.Sprint(v)
+		}
+	}
+	return out
 }
 
 var templatePart = regexp.MustCompile(`\{(\w+)\}`)

@@ -357,7 +357,7 @@ func (p *Platform) pendingEnv(app D) D {
 func (p *Platform) AgentEnvKey(ctx context.Context, token string, body D) D {
 	app := p.agentApp(token)
 	if integer(body["kem"]) != int(envSetKEM.ID()) {
-		fail("invalid", fmt.Sprintf("The key must be for HPKE KEM %#04x", envSetKEM.ID()))
+		failSaying("invalid", "", "The key must be for HPKE KEM {kem}", D{"kem": fmt.Sprintf("%#04x", envSetKEM.ID())})
 	}
 	public := str(body["public"])
 	raw, err := base64.StdEncoding.DecodeString(public)

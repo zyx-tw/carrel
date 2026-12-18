@@ -289,7 +289,7 @@ func (e *Execution) WaitReady(original D, previousBoot string) {
 			panic(problem)
 		}
 		if m["state"] == "needs_owner_fix" {
-			fail("guest_not_ready", str(m["reason"]), D{"machine": m["name"], "initialization_status": init, "application_status": app, "checks": orEmpty(r.Checks), "failed_step": optional(r.FailedStep)})
+			fail("guest_not_ready", "Guest initialization or an application check failed", D{"machine": m["name"], "initialization_status": init, "application_status": app, "checks": orEmpty(r.Checks), "failed_step": optional(r.FailedStep)})
 		}
 		if m["state"] == "ready" {
 			return
@@ -371,9 +371,9 @@ func (e *Execution) waitServicePort(original D) {
 		case <-timer.C:
 		}
 	}
-	reason := fmt.Sprintf("Port %d did not answer; check the machine configuration on the console", servicePortsOf(original)[0])
-	settle("needs_owner_fix", reason)
-	fail("guest_not_ready", reason, D{"machine": original["name"]})
+	port := D{"port": servicePortsOf(original)[0]}
+	settle("needs_owner_fix", fill("Port {port} did not answer; check the machine configuration on the console", port))
+	failSaying("guest_not_ready", "", "Port {port} did not answer; check the machine configuration on the console", port, D{"machine": original["name"]})
 }
 
 // probeServicePort connects to the first declared port of a machine
