@@ -625,6 +625,8 @@ only when all of these hold:
 The grant ends like an admin's: on `until` the previous limit comes back. An admin's
 `quota_update` on the dimension ends such a grant at once (its request reads `superseded`) and
 nothing is restored later; an admin's own grant with an end date still refuses `quota_update`.
+An admin's `request_approve` of another quota request on the dimension ends it the same way; the
+new grant counts from the limit before the automatic one, and with `until` restores that limit.
 
 ### 5.3 Requests
 
@@ -640,8 +642,9 @@ section 6.12).
    why an admin decides and, where the member can change that, how. A dry run answers
    `approval: automatic` or the same `review`.
 3. Admins are notified by email of what waits for them.
-4. An admin approves or rejects with a tool call. The result appears in the member's next tool
-   response and in `request_list`.
+4. An admin approves or rejects with a tool call; a rejection may carry a reason for the member
+   (`rejection_reason`). The result appears in the member's next tool response and in
+   `request_list`.
 5. A request with `until` becomes a temporary grant and restores its previous limit on that date.
    Existing machines keep running. `over_limit` reports excess; growth in that dimension is blocked,
    while cleanup/reduction remains available. Stopping a tenant requires explicit admin suspension.

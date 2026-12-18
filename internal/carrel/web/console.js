@@ -83,7 +83,7 @@ const groups = [
       head: [action("ssh_key_create", "Add a key")],
       actions: [action("ssh_key_delete", "Remove")] },
     { path: "/r/requests", title: "Requests", list: action("request_list"), arg: "request_id", field: "id",
-      row: (r) => [[capital(r.kind), r.name || r.public_port].filter(Boolean).join(": "), r.reason, r.status],
+      row: (r) => [[capital(r.kind), r.name || r.public_port].filter(Boolean).join(": "), r.rejection_reason || r.reason, r.status],
       head: [action("quota_request", "Request more quota"), action("site_request", "Request a site"), action("site_pair", "Pair your own site"), action("site_pair_cancel", "Cancel the pairing")],
       actions: [] },
     { path: "/r/webhooks", title: "Webhooks", list: action("webhook_list"), arg: "webhook", field: "id",
@@ -126,7 +126,7 @@ const adminGroups = [
     { path: "/admin", title: "Overview" },
     { path: "/admin/requests", title: "Requests", list: action("request_list"), args: { all: true, detail: "full" }, arg: "request_id", field: "id",
       row: (r) => [`${r.tenant_slug || t("Someone")}: ${asked(r)}`, [r.node && t("node {name}", { name: r.node }), r.key_sha256 && t("key {sha}", { sha: r.key_sha256 }), r.reason].filter(Boolean).join(", "), r.status],
-      actions: [action("request_approve", "Approve", { ...waiting, show: ["adopt"], quiet: true }), action("request_reject", "Reject", { ...waiting, quiet: true })] },
+      actions: [action("request_approve", "Approve", { ...waiting, show: ["adopt"], quiet: true }), action("request_reject", "Reject", { ...waiting, show: ["reason"], quiet: true })] },
   ] },
   { title: "People", pages: [
     { path: "/admin/tenants", title: "Tenants", list: action("tenant_list"), arg: "tenant", field: "slug", issuer: true,
