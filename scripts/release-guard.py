@@ -33,7 +33,7 @@ PENDING = "autorelease: pending"
 SUMMARY = re.compile(r"<summary>(?:([\w.-]+): )?(\d+\.\d+\.\d+[\w.+-]*)</summary>")
 # A body too large to preview points at a file on a branch instead.
 NOTES_LINK = re.compile(r"View the full release notes here: https://github\.com/[^/]+/[^/]+/blob/([^/\s]+)/(\S+)")
-HEADING = re.compile(r"^## \[(\d+\.\d+\.\d+[\w.+-]*)\]", re.M)
+HEADING = re.compile(r"^## \[(\d+\.\d+\.\d+[\w.+-]*)\]", re.MULTILINE)
 VERSION_GO = re.compile(r'const Version = "([^"]+)"')
 
 
