@@ -316,7 +316,7 @@ async function overview() {
       })))
     : firstSteps());
   side.replaceChildren(quota(own));
-  call("plugin_object_list", { tenant: own?.slug }).then((r) => objects.replaceChildren(pluginObjects(r.objects || [], own)), () => {});
+  call("plugin_object_list", own?.slug ? { tenant: own.slug } : {}).then((r) => objects.replaceChildren(pluginObjects(r.objects || [], own)), () => {});
 }
 
 // firstSteps is the Machines page with no machine: the next step instead of
@@ -383,7 +383,7 @@ function quota(tenant) {
   const box = h("div", dimensions.map(([k, label, div]) => meter(label, (q.used?.[k] || 0) / div, (q.limit?.[k] || 0) / div, div > 1 ? " GiB" : k === "disk_gb" ? " GiB" : "")));
   // Plugins declare dimensions of their own: quota_get names them, with the
   // day a monthly one starts again from zero.
-  call("quota_get", { tenant: tenant?.slug, detail: "full" }).then((r) => {
+  call("quota_get", { ...(tenant?.slug ? { tenant: tenant.slug } : {}), detail: "full" }).then((r) => {
     const units = r.quota?.units || {};
     box.append(...(r.plugin_dimensions || []).map((d) => {
       const period = r.periods?.[d];
@@ -404,6 +404,9 @@ const quotaNames = { vcpu: "vCPU", memory_mb: "Memory", disk_gb: "Disk", machine
   networks: "Networks", snapshots: "Snapshots", snapshot_gb: "Snapshot storage", backups_gb: "Backup storage", frozen_gb: "Frozen storage", images_gb: "Image storage",
   services: "Services", service_gb: "Service storage" };
 function requestForm(slot, tenant, after, close) {
+  // No tenant named: call() adds the project of the address, which a
+  // tenant key of undefined would stop.
+  const scope = tenant?.slug ? { tenant: tenant.slug } : {};
   let schema = {};
   const choose = h("select", { name: "dimension", required: true });
   const now = h("span.sub");
@@ -412,6 +415,8 @@ function requestForm(slot, tenant, after, close) {
   const total = h("span.sub.num", { "aria-live": "polite" });
   const reason = h("textarea", { name: "reason", rows: 2, required: true, placeholder: "What you will run with it" });
   const hint = h("span.sub");
+  const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const until = h("input", { name: "until", type: "date", min: day(1), max: day(365) });
   const status = h("span.sub.status.error", { role: "status" });
   const submit = h("button.btn.default", { type: "submit", disabled: true }, "Send");
   let q = { limit: {}, used: {} };
@@ -424,13 +429,15 @@ function requestForm(slot, tenant, after, close) {
     unit.textContent = u.trim();
     total.textContent = more.value && Number(more.value) > 0 ? t("New limit: {from} → {to}{unit}", { from: num(limit), to: num(limit + Number(more.value)), unit: u }) : "";
   };
-  Promise.all([call("quota_get", { tenant: tenant?.slug, detail: "full" }), tools.ready]).then(([r]) => {
+  Promise.all([call("quota_get", { ...scope, detail: "full" }), tools.ready]).then(([r]) => {
     // The limits of the reason are the tool's own, so the form and the site agree.
     schema = tools.all.get("quota_request")?.inputSchema?.properties || {};
     if (schema.reason?.minLength) reason.minLength = schema.reason.minLength;
     if (schema.reason?.maxLength) reason.maxLength = schema.reason.maxLength;
     hint.textContent = t("At least {n} characters.", { n: schema.reason?.minLength || 1 });
-    q = { limit: r.quota?.limit || {}, used: r.quota?.used || {} };
+    q = { limit: { ...r.quota?.limit }, used: { ...r.quota?.used } };
+    // Image storage is counted apart from the quota (images_gb).
+    if (r.images_gb?.limit_gib !== undefined) Object.assign(q.limit, { images_gb: r.images_gb.limit_gib }), Object.assign(q.used, { images_gb: r.images_gb.used_gib || 0 });
     const order = [...Object.keys(quotaNames), ...(schema.dimension?.enum || [])];
     const dims = [...new Set(order)].filter((d) => (schema.dimension?.enum || []).includes(d) && q.limit[d] !== undefined);
     choose.replaceChildren(...dims.map((d) => h("option", { value: d }, quotaNames[d] || capital(d).replace(/ (gb|mb)$/, ""))));
@@ -446,7 +453,7 @@ function requestForm(slot, tenant, after, close) {
       submit.disabled = true;
       status.replaceChildren();
       try {
-        const r = await call("quota_request", { tenant: tenant?.slug, dimension: d, amount: (q.limit[d] || 0) + Number(more.value) * unitOf(d)[0], reason: reason.value.trim() });
+        const r = await call("quota_request", { ...scope, dimension: d, amount: (q.limit[d] || 0) + Number(more.value) * unitOf(d)[0], reason: reason.value.trim(), ...(until.value ? { until: until.value } : {}) });
         const approved = r.request?.status === "approved";
         if (close) return close();
         slot.replaceChildren(h("div.rows", h("div.row", h("div.grow.muted", approved ? "Approved. The new limit holds now." : "Sent. An admin decides; the Requests page shows the answer."))));
@@ -461,6 +468,7 @@ function requestForm(slot, tenant, after, close) {
   h("label.named", h("span", "Resource"), h("span.field", choose), now),
   h("label.named", h("span", "How much more"), h("span.field.narrow", more), unit, total),
   h("label.named", h("span", "Reason"), h("span.field", reason), hint),
+  h("label.named", h("span", "Until (optional)"), h("span.field.narrow", until), h("span.sub", "A small increase until a date at most 30 days ahead is approved at once; without a date an admin decides.")),
   status, submit, h("button.btn.ghost", { type: "button", onclick: () => slot.replaceChildren() }, "Cancel"));
   return form;
 }

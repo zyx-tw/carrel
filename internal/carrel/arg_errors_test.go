@@ -118,3 +118,21 @@ func TestNoPageGluesTheErrorIDToTheMessage(t *testing.T) {
 		}
 	}
 }
+
+// A call that names tenant: undefined keeps call() from adding the project of
+// the address, and works on the person's own tenant instead (#1923: the quota
+// dialog on /r/requests?tenant=<project>). Name a tenant only when there is one.
+func TestNoPageNamesAnUndefinedTenant(t *testing.T) {
+	loose := regexp.MustCompile(`tenant: [A-Za-z_.]*\?\.slug`)
+	for _, name := range []string{"web/app.js", "web/console.js"} {
+		src, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(string(src), "\n") {
+			if loose.MatchString(line) {
+				t.Errorf("%s:%d: %s", name, i+1, strings.TrimSpace(line))
+			}
+		}
+	}
+}

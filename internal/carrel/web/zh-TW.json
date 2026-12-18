@@ -633,5 +633,7 @@
  "Backup storage": "備份空間",
  "Image storage": "映像檔空間",
  "Service storage": "服務空間",
- "Resources": "資源"
+ "Resources": "資源",
+ "Until (optional)": "到期日(選填)",
+ "A small increase until a date at most 30 days ahead is approved at once; without a date an admin decides.": "小幅增加且到期日在 30 天內，會立刻核准；不填到期日由管理員決定。"
 }
