@@ -74,7 +74,7 @@ func serveWebAsset(w http.ResponseWriter, r *http.Request) {
 func (a *App) webPage(w http.ResponseWriter, r *http.Request, o *OAuth) {
 	if sessionID(r) == "" {
 		if !a.Platform.Config.NoMachines {
-			http.Redirect(w, r, "/signin", http.StatusSeeOther)
+			http.Redirect(w, r, signInFrom(r), http.StatusSeeOther)
 			return
 		}
 		o.home(w, "")
@@ -87,7 +87,13 @@ func (a *App) webPage(w http.ResponseWriter, r *http.Request, o *OAuth) {
 		o.home(w, "The sign-in service is not answering. Try again in a minute.")
 		return
 	case err != nil:
+		// An ended session signs in again as a missing one does, and comes
+		// back to this page (#1934).
 		http.SetCookie(w, &http.Cookie{Name: webCookie, Value: "", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, Path: "/"})
+		if !a.Platform.Config.NoMachines {
+			http.Redirect(w, r, signInFrom(r), http.StatusSeeOther)
+			return
+		}
 		o.home(w, "")
 		return
 	}

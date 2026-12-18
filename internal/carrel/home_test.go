@@ -73,8 +73,8 @@ func TestSignInOnTheHomePage(t *testing.T) {
 	srv.Start()
 	defer srv.Close()
 	client := &http.Client{Jar: newJar(), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	signIn := func() (int, string) {
-		r, err := client.Get(origin + "/signin")
+	signInFrom := func(start string) (int, string) {
+		r, err := client.Get(origin + start)
 		must(err)
 		to, _ := url.Parse(r.Header.Get("Location"))
 		r, err = client.Get(origin + "/oauth/callback?" + url.Values{"state": {to.Query().Get("state")}, "code": {"c"}, "iss": {keycloak.URL}}.Encode())
@@ -91,9 +91,20 @@ func TestSignInOnTheHomePage(t *testing.T) {
 		}
 		return r.StatusCode, readAll(r)
 	}
+	signIn := func() (int, string) { return signInFrom("/signin") }
 	// A member gets a session and the site's pages; the token stays on the server.
 	if code, body := signIn(); code != 303 || body != "/" || strings.Contains(body, "token-alice") {
 		t.Fatalf("member: %d %s", code, body)
+	}
+	// A sign-in started from a page comes back to it (#1934); a next that
+	// a browser would read as another site comes back home.
+	if code, to := signInFrom("/signin?next=" + url.QueryEscape("/m/web-1?tenant=lab")); code != 303 || to != "/m/web-1?tenant=lab" {
+		t.Fatalf("back to the page: %d %s", code, to)
+	}
+	for _, next := range []string{"//evil.test/x", "/\\evil.test", "https://evil.test/", "evil", "/x\r\nSet-Cookie:a=b"} {
+		if code, to := signInFrom("/signin?next=" + url.QueryEscape(next)); code != 303 || to != "/" {
+			t.Fatalf("next %q: %d %s", next, code, to)
+		}
 	}
 	login = "bob"
 	if code, body := signIn(); code != 200 || !strings.Contains(body, "An admin has to approve your account") {

@@ -15,7 +15,7 @@ import (
 // own pages: another origin cannot use it to change anything.
 func TestASessionCallsToolsFromTheSitesOwnPages(t *testing.T) {
 	app, _ := noMachinesApp(t)
-	app.Platform.Store.OAuthPut("web", digest("sid"), D{"access": "token", "expires": time.Now().Unix() + 300, "created": time.Now().Unix()}, webSessionTTL)
+	app.Platform.Store.OAuthPut("web", digest("sid"), D{"access": "token", "expires": time.Now().Unix() + 300, "created": time.Now().Unix()}, webSessionIdle)
 	cookie := webCookie + "=sid"
 	w := requestApp(app, "POST", "/v1/tools/whoami", "{}", map[string]string{"Cookie": cookie, "Origin": "https://carrel.test", "Host": "carrel.test"})
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"username":"carol"`) {
@@ -56,7 +56,7 @@ func TestASessionCallsToolsFromTheSitesOwnPages(t *testing.T) {
 	// which loads only its own script.
 	p, _ := fixture(t)
 	site := NewApp(p, testVerifier{who: person("carol", true)})
-	p.Store.OAuthPut("web", digest("sid"), D{"access": "token", "expires": time.Now().Unix() + 300, "created": time.Now().Unix()}, webSessionTTL)
+	p.Store.OAuthPut("web", digest("sid"), D{"access": "token", "expires": time.Now().Unix() + 300, "created": time.Now().Unix()}, webSessionIdle)
 	for _, path := range []string{"/", "/m/web-1"} {
 		w := requestApp(site, "GET", path, "", map[string]string{"Cookie": cookie})
 		if w.Code != 200 || !strings.Contains(w.Body.String(), `src="/web/app.js`) || !strings.Contains(w.Header().Get("Content-Security-Policy"), "script-src 'self'") ||
@@ -95,7 +95,7 @@ func TestASessionRefreshesItsToken(t *testing.T) {
 	}))
 	defer issuer.Close()
 	o := &OAuth{Store: p.Store, Origin: "https://carrel.test", Issuer: issuer.URL, ClientID: "carrel-mcp", HTTP: issuer.Client()}
-	p.Store.OAuthPut("web", "s", D{"access": "a1", "refresh": "r1", "expires": time.Now().Unix() + 5, "created": time.Now().Unix()}, webSessionTTL)
+	p.Store.OAuthPut("web", "s", D{"access": "a1", "refresh": "r1", "expires": time.Now().Unix() + 5, "created": time.Now().Unix()}, webSessionIdle)
 	for range 2 {
 		if got, err := o.sessionAccess(t.Context(), "s"); err != nil || got != "a2" {
 			t.Fatalf("refresh: %q %v", got, err)
@@ -105,9 +105,62 @@ func TestASessionRefreshesItsToken(t *testing.T) {
 		t.Fatalf("refreshed %d times", refreshes)
 	}
 	refuse = true
-	p.Store.OAuthPut("web", "s", D{"access": "a1", "refresh": "r1", "expires": time.Now().Unix(), "created": time.Now().Unix()}, webSessionTTL)
+	p.Store.OAuthPut("web", "s", D{"access": "a1", "refresh": "r1", "expires": time.Now().Unix(), "created": time.Now().Unix()}, webSessionIdle)
 	if _, err := o.sessionAccess(t.Context(), "s"); err != errNoSession || p.Store.OAuthGet("web", "s") != nil {
 		t.Fatalf("refused refresh: %v", err)
+	}
+}
+
+// A session lasts as long as it is used, up to webSessionMax: one signed
+// in more than 12 hours ago still refreshes, and each refresh keeps it for
+// another webSessionIdle (#1934). One past webSessionMax is over.
+func TestASessionLastsWhileItIsUsed(t *testing.T) {
+	p, _ := fixture(t)
+	issuer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		jsonResponse(w, 200, D{"access_token": "a2", "refresh_token": "r2", "expires_in": 1800, "refresh_expires_in": 0})
+	}))
+	defer issuer.Close()
+	o := &OAuth{Store: p.Store, Origin: "https://carrel.test", Issuer: issuer.URL, ClientID: "carrel-mcp", HTTP: issuer.Client()}
+	day := int64(24 * 3600)
+	p.Store.OAuthPut("web", "s", D{"access": "a1", "refresh": "r1", "expires": time.Now().Unix(), "created": time.Now().Unix() - 20*day}, 60)
+	if got, err := o.sessionAccess(t.Context(), "s"); err != nil || got != "a2" {
+		t.Fatalf("a 20-day-old session: %q %v", got, err)
+	}
+	rows := p.Store.Rows("SELECT expires FROM oauth WHERE kind='web' AND id='s'")
+	if left := int64(num(rows[0]["expires"])) - time.Now().Unix(); left < int64(webSessionIdle)-60 {
+		t.Fatalf("the refresh kept the session for %d s", left)
+	}
+	// Near webSessionMax the row ends with it, not webSessionIdle later.
+	p.Store.OAuthPut("web", "s", D{"access": "a1", "refresh": "r1", "expires": time.Now().Unix(), "created": time.Now().Unix() - int64(webSessionMax) + day}, 60)
+	if _, err := o.sessionAccess(t.Context(), "s"); err != nil {
+		t.Fatal(err)
+	}
+	rows = p.Store.Rows("SELECT expires FROM oauth WHERE kind='web' AND id='s'")
+	if left := int64(num(rows[0]["expires"])) - time.Now().Unix(); left > day+60 {
+		t.Fatalf("a session past its maximum is kept %d s", left)
+	}
+	p.Store.OAuthPut("web", "s", D{"access": "a1", "refresh": "r1", "expires": time.Now().Unix() + 300, "created": time.Now().Unix() - int64(webSessionMax) - 1}, 60)
+	if _, err := o.sessionAccess(t.Context(), "s"); err != errNoSession {
+		t.Fatalf("a session past its maximum: %v", err)
+	}
+}
+
+// An organization's page without a session, or with one that ended, signs
+// in and comes back to it (#1934).
+func TestAnEndedSessionSignsInAndComesBack(t *testing.T) {
+	p, _ := fixture(t)
+	site := NewApp(p, testVerifier{who: person("carol", true)})
+	for name, headers := range map[string]map[string]string{
+		"no cookie":     nil,
+		"ended session": {"Cookie": webCookie + "=gone"},
+	} {
+		w := requestApp(site, "GET", "/m/web-1?tenant=lab", "", headers)
+		if w.Code != 303 || w.Header().Get("Location") != "/signin?next=%2Fm%2Fweb-1%3Ftenant%3Dlab" {
+			t.Fatalf("%s: %d %q", name, w.Code, w.Header().Get("Location"))
+		}
+	}
+	if w := requestApp(site, "GET", "/", "", nil); w.Code != 303 || w.Header().Get("Location") != "/signin" {
+		t.Fatalf("home: %d %q", w.Code, w.Header().Get("Location"))
 	}
 }
 
@@ -133,8 +186,8 @@ func TestAdminsReadTheWholeAudit(t *testing.T) {
 func TestASignInReplacesTheBrowsersOldSession(t *testing.T) {
 	app, _ := noMachinesApp(t)
 	store := app.Platform.Store
-	store.OAuthPut("web", digest("old"), D{"access": "token", "expires": time.Now().Unix() + 300, "created": time.Now().Unix()}, webSessionTTL)
-	store.OAuthPut("web", digest("other"), D{"access": "token", "expires": time.Now().Unix() + 300, "created": time.Now().Unix()}, webSessionTTL)
+	store.OAuthPut("web", digest("old"), D{"access": "token", "expires": time.Now().Unix() + 300, "created": time.Now().Unix()}, webSessionIdle)
+	store.OAuthPut("web", digest("other"), D{"access": "token", "expires": time.Now().Unix() + 300, "created": time.Now().Unix()}, webSessionIdle)
 	o := &OAuth{Store: store}
 	r := httptest.NewRequest("GET", "/oauth/callback", nil)
 	r.Header.Set("Cookie", webCookie+"=old")
@@ -157,7 +210,7 @@ func TestSignOutEndsTheIssuersSession(t *testing.T) {
 	p, _ := fixture(t)
 	o := &OAuth{Store: p.Store, Origin: "https://carrel.test", Issuer: "https://auth.test/realms/lab", ClientID: "carrel-mcp"}
 	signOut := func(session D) *httptest.ResponseRecorder {
-		p.Store.OAuthPut("web", digest("sid"), session, webSessionTTL)
+		p.Store.OAuthPut("web", digest("sid"), session, webSessionIdle)
 		r := httptest.NewRequest("POST", "/signout", nil)
 		r.Header.Set("Cookie", webCookie+"=sid")
 		r.Header.Set("Origin", "https://carrel.test")

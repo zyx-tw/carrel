@@ -53,7 +53,7 @@ func (o *OAuth) statusSite(w http.ResponseWriter, r *http.Request, p *Platform) 
 		return
 	}
 	if err != nil {
-		http.Redirect(w, r, "/signin", http.StatusSeeOther)
+		http.Redirect(w, r, signInFrom(r), http.StatusSeeOther)
 		return
 	}
 	admin := boolean(who["admin"])

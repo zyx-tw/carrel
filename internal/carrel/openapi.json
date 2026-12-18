@@ -641,6 +641,17 @@
       "get": {
         "x-carrel-audience": "public",
         "summary": "Sign in from the home page: redirects to the issuer. The callback gives a member a session cookie and the site's own pages, and tells anyone else why not",
+        "parameters": [
+          {
+            "name": "next",
+            "in": "query",
+            "required": false,
+            "description": "A page of this site to return to after sign-in, such as /m/box. Anything else returns to /",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "302": {
             "description": "To the issuer's authorize endpoint"

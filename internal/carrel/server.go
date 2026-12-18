@@ -128,31 +128,26 @@ func (a *App) oauthRoutes(mux *http.ServeMux, origin, issuer string, ep *endpoin
 		docsPages{look: look, nav: func(r *http.Request) string { return productNav(oauth.visitor(r), "/docs") }}.routes(mux)
 		mux.HandleFunc("GET /self-host", oauth.selfHost)
 	}
-	admin := func(w http.ResponseWriter, r *http.Request) {
+	// signedInPage is a page only a session sees. Without one an
+	// organization's site signs in and comes back (#1934); the main site
+	// goes to its home, the product page.
+	signedInPage := func(w http.ResponseWriter, r *http.Request) {
 		if sessionID(r) == "" {
-			http.Redirect(w, r, "/", 303)
+			to := signInFrom(r)
+			if p.Config.NoMachines {
+				to = "/"
+			}
+			http.Redirect(w, r, to, 303)
 			return
 		}
 		a.webPage(w, r, oauth)
 	}
-	mux.HandleFunc("GET /admin", admin)
+	mux.HandleFunc("GET /admin", signedInPage)
 	// One kind of the site's own things, such as /admin/nodes.
-	mux.HandleFunc("GET /admin/{kind}", admin)
+	mux.HandleFunc("GET /admin/{kind}", signedInPage)
 	// The console's page of one kind of resource, such as /r/ports.
-	mux.HandleFunc("GET /r/{kind}", func(w http.ResponseWriter, r *http.Request) {
-		if sessionID(r) == "" {
-			http.Redirect(w, r, "/", 303)
-			return
-		}
-		a.webPage(w, r, oauth)
-	})
-	mux.HandleFunc("GET /m/{name}", func(w http.ResponseWriter, r *http.Request) {
-		if sessionID(r) == "" {
-			http.Redirect(w, r, "/", 303)
-			return
-		}
-		a.webPage(w, r, oauth)
-	})
+	mux.HandleFunc("GET /r/{kind}", signedInPage)
+	mux.HandleFunc("GET /m/{name}", signedInPage)
 	a.web = oauth
 	// Pages are for GET. Another method lands here also on a path that has
 	// only a GET route (/status), so it gets a 405, as it did before.
