@@ -38,6 +38,18 @@ jobs:
       hpc_tag: ${{ steps.release.outputs['plugins/hpc--tag_name'] }}
       hpc_version: ${{ steps.release.outputs['plugins/hpc--version'] }}
     steps:
+      # Release Please tags a merged release pull request from its body, not
+      # from the code it merged. A body rewritten after the merge once tagged
+      # v0.79.0 on code that said 0.78.1 (#1950), so no tag is made until they
+      # agree.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check merged release pull requests against their code
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 scripts/release-guard.py pending
       - uses: googleapis/release-please-action@v4
         id: release
         with:
@@ -55,7 +67,7 @@ jobs:
         if: steps.release.outputs.pr != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          # The job has no checkout, so gh cannot read the repo from git.
+          # The checkout holds no credentials, so gh takes the repository from here.
           GH_REPO: ${{ github.repository }}
           BRANCH: ${{ fromJSON(steps.release.outputs.pr || '{}').headBranchName }}
         run: gh workflow run check.yml --ref "$BRANCH"
@@ -93,6 +105,7 @@ jobs:
               -ldflags "-X github.com/zyx-tw/carrel/internal/carrel.Release=true" \
               -o "$name/dist/$cmd" "./cmd/$cmd"
           done
+          python3 scripts/release-guard.py tag "$TAG" "$name/dist/carrel"
           cp -r scripts "$name/scripts"
           rm -rf "$name/scripts/__pycache__"
           git rev-parse HEAD > "$name/REVISION"
@@ -142,6 +155,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$(git rev-parse "$TAG^{commit}")"
+          python3 scripts/release-guard.py tag "$TAG"
           vendor="$RUNNER_TEMP/$(basename "$VENDOR")"
           curl -fsSLo "$vendor" "$VENDOR"
           echo "$VENDOR_SHA512  $vendor" | sha512sum -c
