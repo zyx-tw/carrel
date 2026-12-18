@@ -1506,5 +1506,14 @@
  "A machine on a private site takes a lab port only after an admin approves it: file port_request with machine, port and proto for public port {port}": "私人站點上的機器要管理員核准後才能用實驗室連接埠：請用 port_request 帶 machine、port 與 proto 為公開連接埠 {port} 申請。",
  "Guest initialization or an application check failed": "客體初始化或應用程式檢查失敗。",
  "Port {port} did not answer; check the machine configuration on the console": "連接埠 {port} 沒有回應，請在主控台檢查機器設定。",
- "Plugin object {object} belongs to site {site}, but the operation ran on node {node} of site {here}": "外掛物件 {object} 屬於站點 {site}，但這個操作在站點 {here} 的節點 {node} 上執行。"
+ "Plugin object {object} belongs to site {site}, but the operation ran on node {node} of site {here}": "外掛物件 {object} 屬於站點 {site}，但這個操作在站點 {here} 的節點 {node} 上執行。",
+ "Name the guest's place with source (another Proxmox host) or site (a private site of the tenant), not both": "用 source(另一台 Proxmox 主機)或 site(租戶的私人站點)其中一個說明客體在哪裡，不能兩個都給",
+ "The tenant has no active private site of this name; adoption takes guests of the tenant's own private site only": "租戶沒有這個名稱的啟用中私人站點；接管只收租戶自己私人站點上的客體",
+ "The guest is a container; adoption takes virtual machines only": "這個客體是容器；接管只收虛擬機",
+ "The node refuses to adopt this guest: {reason}": "節點拒絕接管這個客體：{reason}",
+ "The node does not report its guest storage": "節點沒有回報它的客體儲存",
+ "No node of the private site has a virtual machine of this number": "私人站點的節點都沒有這個編號的虛擬機",
+ "The node of this guest is drained": "這個客體所在的節點已清空",
+ "The node of this guest has no room for it": "這個客體所在的節點沒有空間放它",
+ "The private site of this adoption is no longer active": "這次接管的私人站點已經不是啟用中"
 }
