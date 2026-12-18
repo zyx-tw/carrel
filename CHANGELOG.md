@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.80.0](https://github.com/zyx-tw/carrel/compare/v0.79.1...v0.80.0) (2026-12-18)
+
+
+### Features
+
+* **images:** give a lab zone its own image fetcher ([#1954](https://github.com/zyx-tw/carrel/issues/1954)) ([2b72a75](https://github.com/zyx-tw/carrel/commit/2b72a75910f11dbe746cb8a0d55f84d1bdc70b01))
+* **install:** install the site file's plugins on a lab zone node ([#1947](https://github.com/zyx-tw/carrel/issues/1947)) ([377fe9b](https://github.com/zyx-tw/carrel/commit/377fe9bf6936a8f864d33595e2261fcfca99e0a6))
+* **test-site:** helper machine and public test sites inside winfra ([#1952](https://github.com/zyx-tw/carrel/issues/1952)) ([7b7cc35](https://github.com/zyx-tw/carrel/commit/7b7cc358f0b6258869fda8e350368c766fa8fd0b))
+
 ## [0.79.1](https://github.com/zyx-tw/carrel/compare/v0.78.1...v0.79.1) (2026-12-18)
 
 
