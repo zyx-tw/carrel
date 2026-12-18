@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.77.0](https://github.com/zyx-tw/carrel/compare/v0.76.3...v0.77.0) (2026-12-18)
+
+
+### Features
+
+* show each site's capacity and refuse plugin tools a lab zone cannot run ([#1928](https://github.com/zyx-tw/carrel/issues/1928)) ([3b6240a](https://github.com/zyx-tw/carrel/commit/3b6240a81d764bba7eb54a5480f1df97f3e77ab6)), closes [#1924](https://github.com/zyx-tw/carrel/issues/1924)
+* **status:** show the site's resources on the status page ([#1927](https://github.com/zyx-tw/carrel/issues/1927)) ([bca978b](https://github.com/zyx-tw/carrel/commit/bca978bd83f98bec96925091891bf80e28ae32ff))
+
+
+### Bug fixes
+
+* **console:** say which field is wrong and why, and ask for quota as how much more ([#1925](https://github.com/zyx-tw/carrel/issues/1925)) ([cf8852c](https://github.com/zyx-tw/carrel/commit/cf8852cd24819376ffe2a1cbbec130750b192235))
+
 ## [0.76.3](https://github.com/zyx-tw/carrel/compare/v0.76.2...v0.76.3) (2026-12-18)
 
 
