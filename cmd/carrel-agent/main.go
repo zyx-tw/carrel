@@ -118,6 +118,9 @@ type agent struct {
 	// plugins is the latest plugin report, made at pluginsAt.
 	plugins   []carrel.PluginInfo
 	pluginsAt time.Time
+	// siteFile and fetchConf are where fetchReady looks; empty is the
+	// default, set only by tests.
+	siteFile, fetchConf string
 }
 
 func load(path string) (*agent, error) {
@@ -312,7 +315,7 @@ func (a *agent) claim(ctx context.Context, drain bool) ([]job, error) {
 		held = append(held, id)
 	}
 	a.mu.Unlock()
-	claim := map[string]any{"protocol": protocol, "release": a.release, "session": a.session, "seq": seq, "held": held, "drain": drain, "capabilities": []string{"stream"}, "plugins": plugins}
+	claim := map[string]any{"protocol": protocol, "release": a.release, "session": a.session, "seq": seq, "held": held, "drain": drain, "capabilities": a.capabilities(), "plugins": plugins}
 	if key := a.siteKey(); key != "" {
 		claim["site_key"] = key
 	}

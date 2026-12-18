@@ -2726,12 +2726,13 @@ def reconcile(state, first=True, revision=None):
             if ":" in cidr and not current and any(ipaddress.IPv6Network(cidr).subnet_of(p) for p in stale):
                 api("delete", f"/cluster/sdn/vnets/{vnet}/subnets/{x['subnet']}")
                 changed.append(f"removed-{x['subnet']}")
-    if state.get("fetch"):
+    if fetch_on(state):
         # The fetch network (PLAN 6.1, N = 255): only the fetch container.
         if ensure("/cluster/sdn/vnets", "vnet", "t255", existing=vnets, zone="tenants", tag=100255, alias="carrel-fetch"):
             changed.append("t255")
         if not subnets_by_vnet.get("t255"):
-            api("create", "/cluster/sdn/vnets/t255/subnets", subnet="10.200.255.0/24", type="subnet", gateway="10.200.255.1", snat=1)
+            net = fetch_net()
+            api("create", "/cluster/sdn/vnets/t255/subnets", subnet=net["subnet"], type="subnet", gateway=net["gateway"], snat=1)
             changed.append("subnet-255")
     for net in state["networks"]:
         n = integer(net["tenant_n"], 1, 254)
@@ -2808,7 +2809,7 @@ def reconcile(state, first=True, revision=None):
     # it must share the guests' zone, or the reply of a cross-node connection
     # finds no entry and is dropped as invalid.
     interfaces += [f"vxlan_{tenant_config(t)[1]}" for t in state["tenants"]]
-    if state.get("fetch"):
+    if fetch_on(state):
         # The fetch container and its network cross the VRF like a tenant's.
         interfaces += [f"veth{FETCH_CT}i0", "vxlan_t255"]
     # Routed tenant traffic between nodes (egress to the exit node, replies of
@@ -2872,7 +2873,7 @@ table inet carrel_conntrack {{
     if first_exit_node():
         for m in state["machines"]:
             write(f"/etc/pve/firewall/{m['vmid']}.fw", guest_firewall(m, state, config))
-        if state.get("fetch"):
+        if fetch_on(state):
             write(f"/etc/pve/firewall/{FETCH_CT}.fw", fetch_firewall(config))
     private_dhcp(state, serve=first_exit_node())
     address = public_ingress()
@@ -3896,18 +3897,40 @@ def in_fetch(job, name, limit):
             f'test -f "{path}" && test ! -L "{path}" && exec head -c {limit + 1} "{path}"']
 
 
+def fetch_on(state):
+    """Whether this site runs the fetch network and container (PLAN 7.8): a
+    lab site when the control plane says so, a lab zone when its own site
+    file sets fetch (#1941). The control plane never sends a star site the
+    fetch key, and it uses a zone's fetcher only once the zone's agent
+    reports it ready and the zone is trusted."""
+    if private_site():
+        return site().get("fetch") is True
+    return bool(state.get("fetch"))
+
+
+def fetch_net():
+    """The fetch network's addresses: N = 255 in this site's tenant range, so
+    10.200.255.0/24 in the lab and 10.O.255.0/24 on a lab zone, with the
+    site's resolver for N."""
+    base = tenant_base()
+    return {"subnet": f"{base}.255.0/24", "gateway": f"{base}.255.1", "address": f"{base}.255.10",
+            "nameserver": nameserver(255)}
+
+
 def fetch_firewall(config):
+    net = fetch_net()
     rules = [
         "[OPTIONS]", "enable: 1", "ipfilter: 1", "macfilter: 1", "dhcp: 0", "ndp: 0", "radv: 0",
         "policy_in: DROP", "policy_out: DROP", "",
-        "[IPSET ipfilter-net0]", "10.200.255.10", "",
+        "[IPSET ipfilter-net0]", net["address"], "",
         "[RULES]",
         "IN ACCEPT -p icmp -icmp-type fragmentation-needed",
-        "OUT ACCEPT -dest 10.200.0.2 -p udp -dport 53",
-        "OUT ACCEPT -dest 10.200.0.2 -p tcp -dport 53",
+        f"OUT ACCEPT -dest {net['nameserver']} -p udp -dport 53",
+        f"OUT ACCEPT -dest {net['nameserver']} -p tcp -dport 53",
     ]
+    # 198.18.0.0/15 too: test sites use it as their public range.
     for block in ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "169.254.0.0/16",
-                  "127.0.0.0/8", "224.0.0.0/4", *config["protected_addresses"]]:
+                  "127.0.0.0/8", "224.0.0.0/4", "198.18.0.0/15", *config["protected_addresses"]]:
         rules.append(f"OUT DROP -dest {ipaddress.ip_network(block, strict=False)}")
     rules += ["OUT ACCEPT -p tcp -dport 80", "OUT ACCEPT -p tcp -dport 443"]
     return "\n".join(rules) + "\n"

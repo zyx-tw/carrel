@@ -41,7 +41,10 @@ var features = []feature{
 		return ""
 	}, true, ""},
 	{"image_import", []string{"image_import", "iso_import"}, func(p *Platform, s site) string {
-		if !s.Fetch {
+		if !p.fetches(s) {
+			if s.onStar() {
+				return "The zone has no image fetcher: set fetch in its site file and run install.sh on its node"
+			}
 			return "The site has no image fetcher (fetch)"
 		}
 		return ""

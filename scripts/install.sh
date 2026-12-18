@@ -35,7 +35,7 @@ set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 site="" admin_key="" join="" storage="" prepared="" vmid_base="" images=() agent_archive="" agent_sha256="" release="" config=""
-release_archive="" release_sha256="" image_sums_sha256="" plugins_failed=""
+release_archive="" release_sha256="" image_sums_sha256="" plugins_failed="" fetch_failed=""
 # CARREL_DRY_RUN=1 prints each change instead of making it; checks still run.
 run() {
 	if [[ ${CARREL_DRY_RUN:-} == 1 ]]; then
@@ -308,6 +308,22 @@ UNIT
 	if ! run python3 "$unpacked/scripts/configure-nodes.py" --plugins-here; then
 		plugins_failed=1
 	fi
+	# A lab zone's image fetcher (#1941), when the site file sets fetch: CT
+	# 103 on the first node, in the fetch network the node makes on its
+	# reconcile, with the release's carrel-fetch. Like a plugin, a fetcher
+	# that is not ready yet fails the install at its end.
+	if python3 -c 'import json, sys; sys.exit(0 if json.load(open(sys.argv[1])).get("fetch") is True else 1)' "$site"; then
+		if run python3 "$unpacked/scripts/bootstrap-platform.py" --zone-fetch; then
+			if [[ ${CARREL_DRY_RUN:-} == 1 ]] || pct status 103 >/dev/null 2>&1; then
+				if ! { run pct push 103 "$unpacked/dist/carrel-fetch" /usr/local/bin/carrel-fetch.next --perms 755 &&
+					run pct exec 103 -- mv /usr/local/bin/carrel-fetch.next /usr/local/bin/carrel-fetch; }; then
+					fetch_failed=1
+				fi
+			fi
+		else
+			fetch_failed=1
+		fi
+	fi
 fi
 if [[ -n $private ]]; then
 	# The site's own WireGuard key, made once: the agent reports site.pub for
@@ -408,4 +424,5 @@ elif [[ -n $private ]]; then
 	echo "  $lib/carrel-agent -pair <pairing_url> -ca-sha256 <ca_sha256> -node $node < token-file"
 	echo "then: systemctl start carrel-agent"
 fi
+[[ -z $fetch_failed ]] || die "the image fetcher is not ready (see above); everything else is installed: run install.sh again"
 [[ -z $plugins_failed ]] || die "a plugin did not install (see above); everything else is installed: fix it and run install.sh again"

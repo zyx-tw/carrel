@@ -914,6 +914,40 @@ def test_the_fetch_container_reaches_only_public_web_and_the_resolver():
     assert [r for r in rules if "IN ACCEPT" in r] == ["IN ACCEPT -p icmp -icmp-type fragmentation-needed"]
 
 
+def test_a_lab_zone_runs_its_fetcher_in_its_own_range(monkeypatch, tmp_path):
+    # #1941: the zone's own site file turns its fetcher on; the container is
+    # 10.O.255.10, resolved by the zone's resolver, and reaches no private,
+    # lab or test-site address.
+    module = load("node-agent.py")
+    site, prefix = tmp_path / "site.json", tmp_path / "site-prefix"
+    monkeypatch.setattr(module, "SITE", site)
+    monkeypatch.setattr(module, "SITE_PREFIX", prefix)
+    prefix.write_text("10.1.0.0/16")
+    site.write_text(json.dumps({"private": True, "nodes": [{"name": "n1"}]}))
+    # A star site never takes the switch from the control plane.
+    assert not module.fetch_on({"fetch": True})
+    site.write_text(json.dumps({"private": True, "fetch": True, "nodes": [{"name": "n1"}]}))
+    assert module.fetch_on({})
+    assert module.fetch_net() == {
+        "subnet": "10.1.255.0/24",
+        "gateway": "10.1.255.1",
+        "address": "10.1.255.10",
+        "nameserver": "10.1.255.1",
+    }
+    rules = module.fetch_firewall({"protected_addresses": ["192.168.13.159/32"]}).splitlines()
+    assert rules[rules.index("[IPSET ipfilter-net0]") + 1] == "10.1.255.10"
+    assert "OUT ACCEPT -dest 10.1.255.1 -p udp -dport 53" in rules
+    assert not [r for r in rules if "10.200.0.2" in r]
+    for block in ("10.0.0.0/8", "192.168.0.0/16", "198.18.0.0/15", "192.168.13.159/32"):
+        assert rules.index(f"OUT DROP -dest {block}") < rules.index("OUT ACCEPT -p tcp -dport 443")
+    # The lab keeps its own: the control plane's word, 10.200.255.0/24.
+    site.write_text(json.dumps({"exit_nodes": ["n1"], "fetch": True}))
+    assert not module.fetch_on({}) and module.fetch_on({"fetch": True})
+    assert (
+        module.fetch_net()["subnet"] == "10.200.255.0/24" and module.fetch_net()["nameserver"] == "10.200.0.2"
+    )
+
+
 def test_tenant_hosts_clamp_forwarded_tcp_to_the_tenant_mtu():
     module = load("install-network.py")
     rules = module.tenant_host_nft([])

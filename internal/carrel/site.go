@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 )
 
 // unnamedSite names a site whose config has no site key: the name every
@@ -64,6 +65,20 @@ func (p *Platform) configSites() []site {
 			siteAttributes: configSiteAttributes(len(out) == 0)})
 	}
 	return out
+}
+
+// fetches is whether site s has an image fetcher (PLAN 7.8): a config
+// site's fetch key, or a lab zone whose first node's agent reports its own
+// fetch container ready (#1941). A private site never has one: its host is
+// its owner's, so its agent's word is not taken.
+func (p *Platform) fetches(s site) bool {
+	if s.untrusted() {
+		return false
+	}
+	if !s.onStar() {
+		return s.Fetch
+	}
+	return p.Hub != nil && len(s.Nodes) > 0 && p.Hub.Capable(s.first().Name, "fetch", time.Now())
 }
 
 // home is the first site: what serves a request that does not name a site
@@ -377,15 +392,22 @@ func (p *Platform) savedSite(name string) site {
 	return site{}
 }
 
-// namedSite is the site of the node node_drain acts on; none for any other
-// tool, whose handler checks the site it acts on (a migrate's node is its
-// target, not where the machine is).
+// namedSite is the site of the node node_drain acts on, or the site an
+// import names, which fetches there (#1941); none for any other tool, whose
+// handler checks the site it acts on (a migrate's node is its target, not
+// where the machine is). A name no site has is left to the handler, which
+// says which sites the tenant can use.
 func (e *Execution) namedSite(tool string, a D) []site {
 	if name := str(a["node"]); name != "" && tool == "node_drain" {
 		for _, s := range e.P.Sites() {
 			if s.has(name) {
 				return []site{s}
 			}
+		}
+	}
+	if name := str(a["site"]); name != "" && (tool == "iso_import" || tool == "image_import") {
+		if s, ok := e.P.siteNamed(name); ok {
+			return []site{s}
 		}
 	}
 	return nil

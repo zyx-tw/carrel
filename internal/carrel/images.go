@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -206,7 +207,7 @@ func (e *Execution) PlanImport(tool string, a, t D) D {
 		}
 	}
 	at := e.siteFor(t, a)
-	if !at.Fetch || at.untrusted() {
+	if !e.P.fetches(at) {
 		fail("invalid", "This site has no image fetcher", D{"site": at.Name, "recovery": "revise_request"})
 	}
 	kind := "iso"
@@ -257,8 +258,12 @@ func (e *Execution) PlanImport(tool string, a, t D) D {
 		return D{"image": merge(r.public(), D{"state": "planned"}), "dry_run": true, "images_gb": e.imageUsage(t)}
 	}
 	refused := []any{}
-	if ip, err := netip.ParseAddr(at.PublicAddress); err == nil {
-		refused = append(refused, ip.String()+"/32")
+	// A lab zone's fetcher is refused the home site's address as well: the
+	// lab's own entry is no image source (#1941).
+	for _, address := range []string{at.PublicAddress, e.P.home().PublicAddress} {
+		if ip, err := netip.ParseAddr(address); err == nil && !slices.Contains(refused, any(ip.String()+"/32")) {
+			refused = append(refused, ip.String()+"/32")
+		}
 	}
 	e.Put("images", r.ID, n, r)
 	if f := attempt(func() {
@@ -455,7 +460,13 @@ func (e *Execution) Media(tool string, m, a, t D) D {
 func installInfo(m D) D {
 	ip := str(m["ip"])
 	gateway := ip[:len(ip)-len(ip[lastDot(ip):])] + ".1"
-	return D{"iso": m["iso"], "media": map[bool]string{true: "inserted", false: "ejected"}[m["iso_volume"] != nil], "address": ip + "/24", "gateway": gateway, "dns": "10.200.0.2", "mtu": 1450, "firmware": m["firmware"]}
+	// The lab's resolver is CT 101; a star site's is its gateway, as
+	// node-agent's nameserver() gives its guests (#1941).
+	dns := gatewayAddress
+	if !strings.HasPrefix(ip, "10.200.") {
+		dns = gateway
+	}
+	return D{"iso": m["iso"], "media": map[bool]string{true: "inserted", false: "ejected"}[m["iso_volume"] != nil], "address": ip + "/24", "gateway": gateway, "dns": dns, "mtu": 1450, "firmware": m["firmware"]}
 }
 
 func lastDot(s string) int {

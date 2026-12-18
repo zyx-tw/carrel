@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -616,5 +617,38 @@ func TestAUsageCallKeepsOnlyWhatWasAsked(t *testing.T) {
 	b := &agent{cfg: config{PluginDir: dir1}}
 	if r := call(t, b, job); r["ok"] != false || r["error_code"] != "unsupported" {
 		t.Fatalf("contract 1: %v", r)
+	}
+}
+
+// #1941: the claim says fetch only when the site file sets it and CT 103 is
+// carrel's fetch container.
+func TestTheAgentReportsAZoneFetcherOnlyWhenItIsThere(t *testing.T) {
+	dir := t.TempDir()
+	site, conf := dir+"/site.json", dir+"/103.conf"
+	a := &agent{siteFile: site, fetchConf: conf}
+	has := func() bool { return slices.Contains(a.capabilities(), "fetch") }
+	write := func(path, text string) {
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if has() || !slices.Contains(a.capabilities(), "stream") {
+		t.Fatal("no site file", a.capabilities())
+	}
+	write(site, `{"private": true, "fetch": true}`)
+	if has() {
+		t.Fatal("fetch with no container")
+	}
+	write(conf, "arch: amd64\nhostname: someone-else\ntags: carrel-infra\n")
+	if has() {
+		t.Fatal("another container counted")
+	}
+	write(conf, "arch: amd64\nhostname: carrel-fetch\ntags: carrel-infra\n")
+	if !has() {
+		t.Fatal("the fetch container is there")
+	}
+	write(site, `{"private": true}`)
+	if has() {
+		t.Fatal("fetch off in the site file")
 	}
 }
