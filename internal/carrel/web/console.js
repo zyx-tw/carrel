@@ -23,7 +23,7 @@ const ended = (o) => ["succeeded", "failed", "cancelled"].includes(o.state);
 const groups = [
   { title: "Machines", pages: [
     { path: "/", title: "Machines",
-      head: [action("machine_create", "New machine", { show: ["image", "size"], keys: true, go: (args, r) => `/m/${encodeURIComponent((r.operation || r.operations?.[0])?.target || args.name)}` }), action("deployment_plan", "Preview a deployment"), action("deployment_apply", "Deploy a group"), action("catalog_get", "What this site offers")] },
+      head: [action("machine_create", "New machine", { show: ["image", "size", "site"], keys: true, go: (args, r) => `/m/${encodeURIComponent((r.operation || r.operations?.[0])?.target || args.name)}` }), action("deployment_plan", "Preview a deployment"), action("deployment_apply", "Deploy a group"), action("catalog_get", "What this site offers")] },
     { path: "/r/images", title: "Images", list: action("image_list"), arg: "image", field: "name",
       row: (i) => [i.name, [upper(i.kind), i.size_bytes && `${(i.size_bytes / 2 ** 30).toFixed(1)} GiB`].filter(Boolean).join(", "), i.state],
       head: [action("image_import", "Import an image"), action("iso_import", "Import an ISO")],
@@ -204,7 +204,8 @@ const sources = {
 for (const p of pages) if (p.arg && !p.arg.endsWith("_id")) sources[p.arg] ||= [p.list.tool, (r, list) => (p.rows ? p.rows(r) : r[list] || []).map((x) => x[p.field])];
 // An argument of the same name that means another thing in one tool.
 const own = {
-  machine_create: { image: ["catalog_get", each("images")] },
+  // A new machine goes to a site the tenant may use; catalog_get lists the closed ones too.
+  machine_create: { image: ["catalog_get", each("images")], site: ["catalog_get", (r) => (r.sites || []).filter((s) => s.access?.usable !== false).map((s) => s.name)] },
   service_deploy: { service: null, image: null }, env_upload: { env: null }, site_request: { site: null },
   account_create: { username: null }, account_import: { group: ["group_list", (r) => (r.groups || []).filter((g) => !g.builtin).map((g) => g.name)] }, group_create: { group: null }, site_revoke: { site: null }, machine_migrate: { from: sources.node },
 };
@@ -391,6 +392,9 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
         if (list.length) choices = [...new Map(list.map((x) => (Array.isArray(x) ? x : [x, x])))];
       }
     }
+    // A choice with one answer is no choice: a field shown up front that its
+    // default already answers is left out, such as the site of a lab with one.
+    if (shown && !required && source && choices && choices.length < 2) return null;
     const number = types.includes("integer") || types.includes("number");
     let control;
     if (choices) {

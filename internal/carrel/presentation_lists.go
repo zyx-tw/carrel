@@ -275,6 +275,14 @@ func capacitySummary(c D) D {
 	if boolean(policy["storage_admission_blocked"]) {
 		r["storage_admission_blocked"] = true
 	}
+	// Each site the tenant may use, in the same short form (#1924).
+	if sites := dicts(c["sites"]); len(sites) > 0 {
+		each := []D{}
+		for _, s := range sites {
+			each = append(each, merge(D{"site": s["site"]}, capacitySummary(s)))
+		}
+		r["sites"] = each
+	}
 	return r
 }
 

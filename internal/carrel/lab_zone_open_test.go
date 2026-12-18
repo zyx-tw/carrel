@@ -1,0 +1,85 @@
+package carrel
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+)
+
+// #1924: a tenant that may use a lab zone sees each site's capacity, the
+// home first; one that may not sees the home alone, as before.
+func TestAnOpenLabZoneShowsItsOwnCapacity(t *testing.T) {
+	p, b, zone, _, _ := labZoneFixture(t, siteActive)
+	// The fake answers every node with one inventory: without its name,
+	// each node takes it as its own.
+	b.call = func(r D, target string) (any, error) {
+		if r["op"] == "inventory" {
+			b.mu.Lock()
+			defer b.mu.Unlock()
+			inv := clone(b.inventory)
+			delete(inv, "node")
+			return inv, nil
+		}
+		return D{"status": "running"}, nil
+	}
+	ctx, bob := context.Background(), person("bob", false)
+	app := NewApp(p, nil)
+	sites := func() []string {
+		out := app.Call(ctx, "capacity_get", D{}, bob)
+		if failure(out)["code"] != nil {
+			t.Fatal(string(encoded(out)))
+		}
+		names := []string{}
+		for _, s := range dicts(obj(out["capacity"])["sites"]) {
+			names = append(names, str(s["site"]))
+		}
+		return names
+	}
+	if got := sites(); len(got) != 0 {
+		t.Fatal("a closed zone is listed", got)
+	}
+	p.Store.SitePut(siteAccessKind, zone.Name, D{"mode": siteOpen})
+	if got := sites(); strings.Join(got, ",") != p.home().Name+","+zone.Name {
+		t.Fatal("each site", got)
+	}
+}
+
+// #1924: a lab zone whose node runs no snapshot plugin offers no snapshots:
+// the catalog says so, and snapshot_create is refused at once rather than
+// waiting for a plugin that never comes.
+func TestALabZoneWithoutTheSnapshotPluginHasNoSnapshots(t *testing.T) {
+	p, b, zone, _, _ := labZoneFixture(t, siteActive)
+	withSnapshotPlugin(t, p, b, nil)
+	ctx, alice := context.Background(), person("alice", false)
+	app := NewApp(p, nil)
+	feature := func(name string) D {
+		for _, st := range p.sites() {
+			if st["name"] == name {
+				return obj(obj(st["features"])["snapshot"])
+			}
+		}
+		t.Fatal("not in the catalog", name)
+		return nil
+	}
+	// Until the zone's agent reports, nothing is known and nothing closes.
+	if feature(zone.Name)["available"] != true {
+		t.Fatal("closed before the zone reported", feature(zone.Name))
+	}
+	node := pairedNodeName(zone.ID, "pve1")
+	p.Hub.Hello(node, "s", AgentProtocol, "test", nil)
+	p.Hub.Heartbeat(node, "s", uint64(time.Now().UnixNano()), nil)
+	if f := feature(zone.Name); f["available"] != false || !strings.Contains(str(f["reason"]), "snapshot plugin") {
+		t.Fatal("the zone's snapshots", f)
+	}
+	if feature(p.home().Name)["available"] != true {
+		t.Fatal("the home lost its snapshots", feature(p.home().Name))
+	}
+	out := app.Call(ctx, "snapshot_create", D{"machine": "za", "name": "s1"}, alice)
+	if f := failure(out); f["code"] != "unsupported" || !strings.Contains(str(f["message"]), zone.Name) {
+		t.Fatal("snapshot_create on the zone", string(encoded(out)))
+	}
+	if ops := dicts(app.Call(ctx, "operation_list", D{}, alice)["operations"]); len(ops) != 0 {
+		t.Fatal("a refused snapshot was queued", string(encoded(ops)))
+	}
+}

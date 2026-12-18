@@ -118,7 +118,7 @@
           "site": {
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
-            "description": "Report one site's capacity, from catalog_get sites[].name. Omit for every site together."
+            "description": "Report one site's capacity, from catalog_get sites[].name. Omit for the home site; a tenant that may use more than one site also gets sites, one entry per site."
           },
           "detail": {
             "type": "string",

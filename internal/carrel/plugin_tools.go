@@ -344,7 +344,13 @@ func (e *Execution) submitPlugin(pt *pluginTool, a, w D) D {
 	}
 	// Refused here, a call on another tenant's machine queues nothing.
 	if a["machine"] != nil {
-		e.Machine(t, a["machine"])
+		m := e.Machine(t, a["machine"])
+		// A machine on a site whose nodes run no such plugin would wait
+		// for one, then fail (#1924): say so at once.
+		at := p.siteOfNode(p.nodeOf(m).Name)
+		if why := p.pluginProblem(at, pt.Plugin); why != "" {
+			fail("unsupported", fmt.Sprintf("%s is not offered on site %s: %s", pt.Name, at.Name, why), D{"site": at.Name, "recovery": "revise_request"})
+		}
 	}
 	if pt.ReadOnly || boolean(a["dry_run"]) {
 		return e.pluginInline(pt, a, w, t)
