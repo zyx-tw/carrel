@@ -432,7 +432,7 @@ func (e *Execution) planPluginObject(pl PluginInfo, op PluginOperation, a, t, m 
 		for _, d := range slices.Sorted(maps.Keys(charge)) {
 			if used, limit := obj(q["used"])[d], obj(q["limit"])[d]; measured[d] && num(used) > num(limit) {
 				over := D{"dimension": d, "used": used, "limit": limit}
-				fail("quota_exceeded", "Tenant quota would be exceeded", merge(over, D{"violations": []D{over}, "quota_after": q}))
+				refuseQuota(over, D{"violations": []D{over}, "quota_after": q})
 			}
 		}
 		if k.Disk {
@@ -441,11 +441,11 @@ func (e *Execution) planPluginObject(pl PluginInfo, op PluginOperation, a, t, m 
 		return id, nil, charge
 	case "delete":
 		if !found {
-			fail("not_found", titled(op.ObjectKind)+" not found")
+			failSaying("not_found", "", "{kind} not found", D{"kind": titled(op.ObjectKind)})
 		}
 	default:
 		if !found {
-			fail("not_found", titled(op.ObjectKind)+" not found")
+			failSaying("not_found", "", "{kind} not found", D{"kind": titled(op.ObjectKind)})
 		}
 		if row.State != "ready" {
 			fail("conflict", fmt.Sprintf("The %s %s is %s", op.ObjectKind, name, row.State), D{"recovery": "resolve_prerequisite"})

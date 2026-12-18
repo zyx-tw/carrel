@@ -124,7 +124,7 @@ func (e *Execution) EnvTool(tool string, a, w, t D) D {
 		s := e.S.Get("env_sets", envSetID(n, name))
 		if s == nil {
 			if len(e.S.Objects("env_sets", n)) >= maxEnvSets {
-				fail("quota_exceeded", fmt.Sprintf("A tenant has at most %d environment sets", maxEnvSets))
+				failSaying("quota_exceeded", "", "A tenant has at most {max} environment sets", D{"max": maxEnvSets})
 			}
 			s = D{"id": envSetID(n, name), "name": name, "tenant_n": n, "version": 0, "keys": []string{}, "recipients": D{}, "created_at": now()}
 		}
@@ -158,7 +158,7 @@ func (e *Execution) EnvTool(tool string, a, w, t D) D {
 		for _, name := range arr(a["revoke"]) {
 			id := appID(n, str(name))
 			if recipients[id] == nil {
-				fail("not_found", "The app "+str(name)+" is not granted this set")
+				failSaying("not_found", "", "The app {app} is not granted this set", D{"app": str(name)})
 			}
 			delete(recipients, id)
 			delete(sealed, id)
@@ -172,7 +172,7 @@ func (e *Execution) EnvTool(tool string, a, w, t D) D {
 			}
 		}
 		if len(recipients) > maxEnvRecipients {
-			fail("quota_exceeded", fmt.Sprintf("A set is granted to at most %d apps", maxEnvRecipients))
+			failSaying("quota_exceeded", "", "A set is granted to at most {max} apps", D{"max": maxEnvRecipients})
 		}
 		s["recipients"], s["sealed"] = recipients, sealed
 		if !dry {

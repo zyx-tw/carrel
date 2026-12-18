@@ -84,7 +84,7 @@ func (e *Execution) accountImport(a, w D) D {
 			refuseImport(again)
 		}
 		if left := tenantsLeft(tx); left < newTenants(plan) {
-			fail("quota_exceeded", fmt.Sprintf("The site has room for %d more tenants", left), D{"tenants_left": left, "recovery": "revise_request"})
+			failSaying("quota_exceeded", "", "The site has room for {left} more tenants", D{"left": left}, D{"tenants_left": left, "recovery": "revise_request"})
 		}
 		for i := range plan {
 			r := &plan[i]
@@ -105,7 +105,7 @@ func (e *Execution) checkImportOptions(group string, quota D) {
 			fail("invalid", "A batch does not join admins; make an admin with group_update", D{"recovery": "revise_request"})
 		}
 		if e.S.SiteGet(groupKind, group) == nil {
-			fail("not_found", "No group has the name "+group, D{"recovery": "use_group_list"})
+			failSaying("not_found", "", "No group has the name {group}", D{"group": group}, D{"recovery": "use_group_list"})
 		}
 	}
 	hard := D{"public_ports": 10, "networks": 99, "machines": 100, "ips": 100}

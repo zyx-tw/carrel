@@ -22,15 +22,15 @@ func (e *Execution) quotaSite(t D, dim string, a D) string {
 		for _, s := range e.P.Sites() {
 			names = append(names, s.Name)
 		}
-		fail("invalid", "Unknown site "+name+"; the sites are "+strings.Join(names, ", "), D{"sites": names, "recovery": "revise_request"})
+		failSaying("invalid", "site", "Unknown site {site}; the sites are {sites}", D{"site": name, "sites": strings.Join(names, ", ")}, D{"sites": names, "recovery": "revise_request"})
 	}
 	// The lab sites share one quota per tenant; only a private site holds
 	// its own (#1406). With one lab site the name is accepted as before.
 	if !private && len(e.P.Sites()) > 1 {
-		fail("invalid", "The lab sites share one quota per tenant; omit site", D{"site": name, "recovery": "revise_request"})
+		fail("invalid", "The lab sites share one quota per tenant; omit site", D{"site": name, "recovery": "revise_request", "field": "site"})
 	}
 	if !SiteQuotaDimensions[dim] {
-		fail("invalid", "Quota dimension "+dim+" counts once per tenant, over all sites; omit site", D{"dimension": dim, "recovery": "revise_request"})
+		failSaying("invalid", "site", "Quota dimension {dimension} counts once per tenant, over all sites; omit site", D{"dimension": dim}, D{"dimension": dim, "recovery": "revise_request"})
 	}
 	return name
 }
@@ -74,7 +74,7 @@ func (e *Execution) validateQuotaLimit(t D, dim string, amount any, increase boo
 
 func validateGrantExpiry(value any) {
 	if str(value) != "" && !parseExpiry(str(value)).After(time.Now()) {
-		fail("invalid", "Expiry must be in the future")
+		fail("invalid", "Expiry must be in the future", D{"field": "until"})
 	}
 }
 

@@ -500,7 +500,7 @@ func (e *Execution) Quota(t D, site string, delta ...D) D {
 	}
 	result := D{"used": used, "limit": limit, "remaining": remaining, "units": units, "over_limit": over}
 	if len(violations) > 0 {
-		fail("quota_exceeded", "Tenant quota would be exceeded", merge(violations[0], D{"violations": violations, "quota_after": result}))
+		refuseQuota(violations[0], D{"violations": violations, "quota_after": result})
 	}
 	return result
 }
@@ -574,7 +574,7 @@ func (e *Execution) MachineSpec(t, a D, dry bool) D {
 
 func (e *Execution) machineSpec(t, a D, dry bool) D {
 	if find(e.S.Objects("machines", integer(t["n"])), func(m D) bool { return m["name"] == a["name"] }) != nil || e.frozenMachine(t, a["name"]) != nil || e.goneMachine(t, a["name"]) != nil {
-		fail("conflict", "Machine name is already allocated", D{"recovery": "revise_request", "machine": a["name"]})
+		fail("conflict", "Machine name is already allocated", D{"recovery": "revise_request", "machine": a["name"], "field": "name"})
 	}
 	if a["iso"] != nil {
 		if a["database"] != nil {

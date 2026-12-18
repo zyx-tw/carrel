@@ -60,7 +60,7 @@ func (e *Execution) skillGet(name string) D {
 		names = append(names, s.Name)
 	}
 	sort.Strings(names)
-	fail("not_found", "Unknown skill "+name+". Valid names: "+strings.Join(names, ", "))
+	failSaying("not_found", "skill", "Unknown skill {skill}. Valid names: {names}", D{"skill": name, "names": strings.Join(names, ", ")})
 	return nil
 }
 

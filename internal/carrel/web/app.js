@@ -2,7 +2,7 @@
 // the same tools a member's agent calls on /mcp. Nothing here talks to any
 // other API. Text from the server is always set as text, never as HTML.
 
-const { t, lang, locale, siteText } = await import(`/web/i18n.js${new URL(import.meta.url).search}`);
+const { t, lang, locale, siteText, label } = await import(`/web/i18n.js${new URL(import.meta.url).search}`);
 
 // The console's pages have a sidebar beside the page itself.
 const app = document.querySelector("main > .page") || document.getElementById("app");
@@ -55,19 +55,21 @@ async function call(name, args = {}) {
 // Problem is a failure a page shows: why, in the page's language, and apart
 // from it the id a person quotes to an admin (#1923).
 class Problem extends Error {
-  constructor(message, id, field) {
+  constructor(message, id, field, error) {
     super(message);
     this.id = id;
     this.field = field;
+    this.error = error;
   }
 }
 function problem(e = {}, id) {
-  return new Problem(why(e), e.error_id || id, e.field);
+  return new Problem(why(e), e.error_id || id, e.field, e);
 }
 
 // why says what was wrong with an argument and what is allowed, from the
-// field, rule and limits the site names (arg_errors.go); any other failure is
-// its message.
+// field, rule and limits the site names (arg_errors.go). A refusal with a
+// template says it with its params (refusals.go, #1946); any other failure
+// is its message.
 const rules = {
   min_length: "{field} needs at least {min} characters; it has {got}.",
   max_length: "{field} takes at most {max} characters; it has {got}.",
@@ -84,27 +86,48 @@ const rules = {
   format: "{field} is not valid.",
 };
 const listed = (words) => words.map((w) => t(w)).join(lang === "zh-TW" ? "、" : ", ");
+const ended = (s) => (/[.。!?！？]$/.test(s) ? s : `${s}.`);
 function why(e) {
   const message = e.message || t("The request failed");
+  if (e.template) return ended(t(e.template, parts(e)));
   if (!e.field || !rules[e.rule]) return t(message) !== message ? t(message) : t(message.replace(/\.?$/, "."));
   const field = fieldName(e.field);
   if (e.rule === "pattern" && e.chars) {
+    if (!e.first) return t(e.max ? "{field} takes only {chars}, at most {max} characters." : "{field} takes only {chars}.", { field, chars: listed(e.chars), max: e.max });
     return t("{field} takes only {chars}, starting with {first}, at most {max} characters.", { field, chars: listed(e.chars), first: listed(e.first), max: e.max });
   }
   return t(rules[e.rule], { field, min: e.min, max: e.max, got: e.got, allowed: (e.allowed || []).join(", ") });
 }
 
-// fieldName is how a form calls an argument: connections.0.port is Port.
+// parts are a template's params as a page says them: the field by its label,
+// a quota by its name and unit, a state or a kind in the page's language.
+function parts(e) {
+  const p = { ...e.params };
+  if (e.field || p.field) p.field = fieldName(e.field || p.field);
+  if (p.dimension) {
+    const [div, unit] = unitOf(p.dimension);
+    for (const k of ["used", "limit"]) if (typeof p[k] === "number") p[k] = `${num(p[k] / div)}${unit}`;
+    p.dimension = t(quotaNames[p.dimension] || label(p.dimension).replace(/ \([GM]iB\)$/, ""));
+  }
+  for (const k of ["state", "kind"]) if (p[k] && lang === "zh-TW") p[k] = t(capital(p[k]));
+  return p;
+}
+
+// fieldName is how a form calls an argument, the label of its field:
+// connections.0.port is Port.
 function fieldName(path) {
   const name = String(path).split(".").filter((p) => !/^\d+$/.test(p)).pop() || path;
-  return t(capital(name).replace(/ gb$/, " (GiB)").replace(/ mb$/, " (MiB)"));
+  return t(label(name));
 }
 
 // tell shows a failure in a form: why next to the field at fault, when the
 // form has it, otherwise in status; the error id is a small line under it.
 function tell(status, err, form = status.closest("form")) {
   for (const old of form?.querySelectorAll(".why") || []) old.remove();
-  const input = err.field && form?.querySelector(`[name="${CSS.escape(err.field)}"]`);
+  // data_disks.0.size_gb is in the field data_disks when the form has no
+  // field of its own for it.
+  const paths = String(err.field || "").split(".").map((_, i, all) => all.slice(0, all.length - i).join("."));
+  const input = err.field && form && paths.map((p) => form.querySelector(`[name="${CSS.escape(p)}"]`)).find(Boolean);
   const note = h("span.sub.why.error", { role: "alert" }, err.message);
   if (input) {
     input.setAttribute("aria-invalid", "true");
@@ -463,6 +486,13 @@ function requestForm(slot, tenant, after, close) {
         if (approved) setTimeout(() => after?.(), 1500);
         return;
       } catch (err) {
+        // The site checks the new total; the form asks how much more.
+        const e = err.error || {};
+        if (e.field === "amount" && (e.rule === "minimum" || e.rule === "maximum")) {
+          const [div, u] = unitOf(d);
+          const more = (v) => `${num((v - (q.limit[d] || 0)) / div)}${u}`;
+          err.message = t(rules[e.rule], { field: t("How much more"), min: more(e.min), max: more(e.max) });
+        }
         tell(status, err, form);
       }
       submit.disabled = false;
