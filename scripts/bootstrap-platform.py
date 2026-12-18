@@ -627,7 +627,7 @@ def zone_fetch(config):
     base = ".".join(str(b) for b in net.network_address.packed[:2])
     if not FETCH_LINK.exists():
         raise SystemExit("the fetch network t255 is not there yet: it comes with the next reconcile "
-                         "after fetch is set in the site file; run install.sh again in a minute")
+                         "after fetch is set in the site file; run reconcile_run on the lab, then install.sh again")
     template = ct_template_file(*DEBIAN_CT, config)
     fetch_container(config["storage"], template, f"{base}.255.10", f"{base}.255.1", f"{base}.255.1")
     return {"fetch": "ready"}

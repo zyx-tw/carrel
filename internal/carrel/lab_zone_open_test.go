@@ -3,6 +3,7 @@ package carrel
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -156,5 +157,49 @@ func TestALabZoneImportsImagesOnceItsFetcherIsReady(t *testing.T) {
 	private.siteAttributes = siteAttributesOf(siteKindPrivate)
 	if p.fetches(private) {
 		t.Fatal("a private site's agent opened image import")
+	}
+}
+
+// #1941: an ISO imported to a lab zone is fetched and stored by the zone's
+// own first node, and recorded on the zone.
+func TestAnISOImportedToALabZoneGoesToTheZonesNode(t *testing.T) {
+	p, b, zone, _, _ := labZoneFixture(t, siteActive)
+	p.Store.SitePut(siteAccessKind, zone.Name, D{"mode": siteOpen})
+	node := pairedNodeName(zone.ID, "pve1")
+	p.Hub.Hello(node, "s", AgentProtocol, "test", nil, "stream", "fetch")
+	p.Hub.Heartbeat(node, "s", uint64(time.Now().UnixNano()), nil)
+	var mu sync.Mutex
+	targets := map[string]string{}
+	b.call = func(r D, target string) (any, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch op := str(r["op"]); op {
+		case "fetch_start", "fetch_status", "fetch_store":
+			targets[op] = target
+			if op == "fetch_store" {
+				return D{"state": "stored", "volume": "local:iso/" + str(r["volume"]), "size": 3000}, nil
+			}
+			return D{"state": "done", "received": 3000}, nil
+		}
+		return D{}, nil
+	}
+	runQueue(p)
+	ctx, alice := context.Background(), person("alice", false)
+	sum := strings.Repeat("ab", 32)
+	r := p.Execute(ctx, "iso_import", D{"name": "netinst", "site": zone.Name, "url": "https://example.com/netinst.iso", "sha256": sum}, alice)
+	op := awaitStateWithinMs(t, p, str(obj(r["operation"])["id"]), "succeeded")
+	if image := obj(obj(op["result"])["image"]); image["state"] != "ready" {
+		t.Fatal(op)
+	}
+	want := zone.first().Target
+	mu.Lock()
+	defer mu.Unlock()
+	for _, step := range []string{"fetch_start", "fetch_status", "fetch_store"} {
+		if targets[step] != want {
+			t.Fatal(step, "went to", targets[step], "not the zone's node", want)
+		}
+	}
+	if rec, ok := e2image(p, "netinst"); !ok || rec.Site != zone.Name {
+		t.Fatal("the image's site", rec)
 	}
 }

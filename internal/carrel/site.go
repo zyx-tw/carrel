@@ -392,15 +392,22 @@ func (p *Platform) savedSite(name string) site {
 	return site{}
 }
 
-// namedSite is the site of the node node_drain acts on; none for any other
-// tool, whose handler checks the site it acts on (a migrate's node is its
-// target, not where the machine is).
+// namedSite is the site of the node node_drain acts on, or the site an
+// import names, which fetches there (#1941); none for any other tool, whose
+// handler checks the site it acts on (a migrate's node is its target, not
+// where the machine is). A name no site has is left to the handler, which
+// says which sites the tenant can use.
 func (e *Execution) namedSite(tool string, a D) []site {
 	if name := str(a["node"]); name != "" && tool == "node_drain" {
 		for _, s := range e.P.Sites() {
 			if s.has(name) {
 				return []site{s}
 			}
+		}
+	}
+	if name := str(a["site"]); name != "" && (tool == "iso_import" || tool == "image_import") {
+		if s, ok := e.P.siteNamed(name); ok {
+			return []site{s}
 		}
 	}
 	return nil

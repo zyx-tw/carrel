@@ -315,8 +315,10 @@ UNIT
 	if python3 -c 'import json, sys; sys.exit(0 if json.load(open(sys.argv[1])).get("fetch") is True else 1)' "$site"; then
 		if run python3 "$unpacked/scripts/bootstrap-platform.py" --zone-fetch; then
 			if [[ ${CARREL_DRY_RUN:-} == 1 ]] || pct status 103 >/dev/null 2>&1; then
-				run pct push 103 "$unpacked/dist/carrel-fetch" /usr/local/bin/carrel-fetch.next --perms 755
-				run pct exec 103 -- mv /usr/local/bin/carrel-fetch.next /usr/local/bin/carrel-fetch
+				if ! { run pct push 103 "$unpacked/dist/carrel-fetch" /usr/local/bin/carrel-fetch.next --perms 755 &&
+					run pct exec 103 -- mv /usr/local/bin/carrel-fetch.next /usr/local/bin/carrel-fetch; }; then
+					fetch_failed=1
+				fi
 			fi
 		else
 			fetch_failed=1
