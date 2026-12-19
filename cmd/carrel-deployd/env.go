@@ -348,3 +348,23 @@ func (a *agent) databaseArrived(ctx context.Context) {
 	}
 	slog.Info("database_arrived")
 }
+
+// databaseFromDropIn finds, on start, a bound database file the unit names
+// that is not there yet, so a restart of the agent still restarts the app
+// when it arrives.
+func (a *agent) databaseFromDropIn() {
+	drop, err := os.ReadFile(a.dropIn())
+	if err != nil {
+		return
+	}
+	prefix := "EnvironmentFile=-" + a.databaseHome + "/"
+	for _, line := range strings.Split(string(drop), "\n") {
+		name, ok := strings.CutPrefix(line, prefix)
+		if !ok || !databaseFileRE.MatchString(name) {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(a.databaseHome, name)); errors.Is(err, fs.ErrNotExist) {
+			a.databaseMissing = name
+		}
+	}
+}

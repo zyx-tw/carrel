@@ -141,6 +141,7 @@ func (a *agent) loop(ctx context.Context) {
 	built := make(chan struct{})
 	go func() { a.builder(ctx); close(built) }()
 	defer func() { <-built }()
+	a.databaseFromDropIn()
 	for ctx.Err() == nil {
 		a.registerEnvKey(ctx)
 		a.databaseArrived(ctx)

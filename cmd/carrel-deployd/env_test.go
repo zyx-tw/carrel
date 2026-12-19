@@ -249,6 +249,12 @@ func TestABoundDatabaseJoinsTheUnit(t *testing.T) {
 	if restarts != 1 {
 		t.Fatal("restarted before the file arrived")
 	}
+	// An agent that starts again before the file arrives still waits for it.
+	a.databaseMissing = ""
+	a.databaseFromDropIn()
+	if a.databaseMissing != u.Database {
+		t.Fatalf("after a restart: missing %q", a.databaseMissing)
+	}
 	if err := os.WriteFile(filepath.Join(a.databaseHome, u.Database), []byte("DATABASE_URL='postgresql://shop@db/shop'\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

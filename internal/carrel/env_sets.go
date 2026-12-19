@@ -435,7 +435,7 @@ func (p *Platform) AgentEnvReport(ctx context.Context, token string, body D) D {
 		// An agent from before #1999 applies the sets and drops the
 		// database it does not know: it must not count as applied.
 		app["env_old_agent"] = true
-		app["env_failed"], app["env_error"] = revision, "carrel-deployd on the machine predates database binding; update it there: curl -fsSLo /tmp/carrel-deployd "+p.appOrigin()+"/apps/v1/carrel-deployd && sudo install /tmp/carrel-deployd /usr/local/bin/ && sudo systemctl restart carrel-deployd@"+str(app["name"])
+		app["env_failed"], app["env_error"] = revision, "carrel-deployd on the machine predates database binding; update it there: f=$(mktemp) && curl -fsSLo \"$f\" "+p.appOrigin()+"/apps/v1/carrel-deployd && sudo install -m 0755 \"$f\" /usr/local/bin/carrel-deployd && rm -f \"$f\" && sudo systemctl restart carrel-deployd@"+str(app["name"])
 		p.Store.Put("apps", app["id"], n, app)
 		return D{}
 	}
