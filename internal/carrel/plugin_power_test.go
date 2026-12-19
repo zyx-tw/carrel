@@ -365,3 +365,24 @@ func TestARefusedOperationDoesNotStopTheGuest(t *testing.T) {
 		t.Fatalf("calls %v, want the last to be %v", calls, want)
 	}
 }
+
+// A plugin operation that leaves the guest running does not wait for the
+// guest first: a machine that never reports, such as one whose OS was
+// replaced, still gets its snapshot (#2036).
+func TestAPluginRunDoesNotWaitForAGuestThatNeverReports(t *testing.T) {
+	p, f, g := withRewindPlugin(t, "running")
+	reportPlugins(p, append(rewindPlugin(), PluginInfo{Name: "disks2", Version: "1.0.0", Contract: 1, Supported: true, Operations: []PluginOperation{
+		{Name: "copy", Member: true, Params: json.RawMessage(`{"type":"object","properties":{"machine":{"type":"string"}},"required":["machine"]}`)},
+	}}))
+	m := p.Store.Get("machines", "10100")
+	m["state"], m["reason"] = "needs_owner_fix", "Timed out waiting for guest initialization and health checks"
+	p.Store.Put("machines", 10100, 1, m)
+	p.Store.Put("guest_reports", 10100, 1, D{"vmid": 10100, "boot_id": "old", "reported_at": now() - 86400})
+	r := member(p, "disks2_copy", D{"machine": "web", "wait_seconds": 10})
+	if op := obj(r["operation"]); op["state"] != "succeeded" || len(f.starts) != 1 {
+		t.Fatalf("copy: %s, calls %v", encoded(r), g.seen())
+	}
+	if p.Store.Get("machines", "10100")["state"] != "needs_owner_fix" {
+		t.Fatal("the machine's state changed")
+	}
+}

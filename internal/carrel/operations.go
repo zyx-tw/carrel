@@ -457,6 +457,12 @@ func (o *Operations) apply(id string) {
 				machines = filter(machines, func(v D) bool { return integer(v["vmid"]) != integer(m["vmid"]) })
 				machines = append(machines, m)
 			}
+			// A plugin operation waits for the guest only after it started
+			// the guest again (restorePluginPower): waiting before the run
+			// would hold a snapshot of a guest that never reports (#2036).
+			if op["plugin"] != nil {
+				machines = nil
+			}
 			for _, m := range machines {
 				// A reset that did not start the VM has nothing to wait for:
 				// a stopped VM cannot report (issue #832).
