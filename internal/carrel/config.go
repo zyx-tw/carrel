@@ -67,7 +67,9 @@ type Config struct {
 	// target (its secret is the file _target.secret in SourceDir), the
 	// node's certificate fingerprint and the directory storage offline
 	// volumes land on before they move to the guest storage. The guest
-	// joins its tenant's bridge.
+	// joins its tenant's bridge. Legacy migration: these keys and source_dir
+	// go away with machine_import's source path once the last planned move
+	// is done (#2009).
 	ImportTargetEndpoint    string `json:"import_target_endpoint,omitempty"`
 	ImportTargetNode        string `json:"import_target_node,omitempty"`
 	ImportTargetTokenID     string `json:"import_target_token_id,omitempty"`

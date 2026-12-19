@@ -9,6 +9,11 @@ verified: v0.73.0, 2026-12-16
 Carrel can take over a guest of another Proxmox VE host. It shuts the guest down, copies its disks, and starts it as a
 machine of the tenant you choose. The old guest stays on the old host, stopped and locked, until you delete it.
 
+> [!NOTE]
+> This is the legacy migration path. It stays until the last planned move from an older host is done. Then
+> importing from a source (`source_create`, `source_dir`, the `import_*` keys) goes away. Adopting a guest of a
+> private site stays.
+
 ## Before you begin
 
 - The other host runs Proxmox VE, and the control plane can reach its port 8006.
