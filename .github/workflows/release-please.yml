@@ -205,6 +205,15 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$(git rev-parse "$TAG^{commit}")"
+          # The image pins and checks the archive in zyx-tw/carrel-dist, which
+          # copies this release within 15 minutes (#1996). Wait for that copy.
+          base="https://github.com/zyx-tw/carrel-dist/releases/download/$TAG"
+          for i in $(seq 1 60); do
+            curl -fsIL -o /dev/null "$base/carrel-$TAG-linux-amd64.tar.gz" &&
+              curl -fsIL -o /dev/null "$base/debian-13-minimal.SHA256SUMS" && break
+            [ "$i" -lt 60 ] || { echo "zyx-tw/carrel-dist has no copy of $TAG after 30 minutes" >&2; exit 1; }
+            sleep 30
+          done
           docker run --rm -v "$PWD/scripts:/w/scripts:ro" -v "$RUNNER_TEMP/iso:/out" -w /w "$IMAGE" \
             bash scripts/release-install-image.sh "$TAG" /out
           gh release upload "$TAG" "$RUNNER_TEMP/iso/carrel-installer-amd64.iso" \
