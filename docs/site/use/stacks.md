@@ -3,7 +3,7 @@ title: Install a stack
 description: Ask for a whole set of services in one sentence, such as a website with its database and its address, and remove it the same way.
 type: task
 audience: members
-verified: v0.81.1, 2026-12-19
+verified: v0.82.0, 2026-12-19
 ---
 
 A stack is a set of machines, a database, an app and an address that work together. Your agent installs
