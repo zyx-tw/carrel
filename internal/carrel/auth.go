@@ -238,10 +238,6 @@ func (o *OAuth) registrable(s string) bool {
 	return o.allowedRedirect(s) || len(s) <= 512 && geminiRelay.MatchString(s)
 }
 
-// knownRedirect is a destination the operator set up or this machine's
-// loopback: the consent page warns about every other one.
-func (o *OAuth) knownRedirect(s string) bool { return o.allowedRedirect(s) }
-
 func (o *OAuth) allowedRedirect(s string) bool {
 	u, err := url.Parse(s)
 	if err != nil || u.User != nil || u.Fragment != "" {
@@ -530,7 +526,7 @@ func (o *OAuth) callback(w http.ResponseWriter, r *http.Request) {
 	consent := random(32)
 	txn["code"] = q.Get("code")
 	o.Store.OAuthPut("consent", consent, txn, 300)
-	consentPage(w, o.Theme, o.Organization, str(txn["name"]), str(txn["redirect"]), consent, o.knownRedirect(str(txn["redirect"])))
+	consentPage(w, o.Theme, o.Organization, str(txn["name"]), str(txn["redirect"]), consent, o.allowedRedirect(str(txn["redirect"])))
 }
 func (o *OAuth) consent(w http.ResponseWriter, r *http.Request) {
 	if r.ParseForm() != nil {

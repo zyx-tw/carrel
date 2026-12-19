@@ -332,12 +332,12 @@ func TestChallengeWaitsUntilTheResolverServesIt(t *testing.T) {
 		return a, nil
 	}
 	e := p.execution(context.Background())
-	if err := e.waitTXT(context.Background(), "_acme-challenge.carrel.winlab.tw", "value"); err != nil || len(answers) != 1 {
+	if err := e.issuer().WaitTXT(context.Background(), "_acme-challenge.carrel.winlab.tw", "value"); err != nil || len(answers) != 1 {
 		t.Fatal("did not wait for the value", err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	if err := e.waitTXT(ctx, "_acme-challenge.carrel.winlab.tw", "missing"); err == nil {
+	if err := e.issuer().WaitTXT(ctx, "_acme-challenge.carrel.winlab.tw", "missing"); err == nil {
 		t.Fatal("accepted a record the resolver never served")
 	}
 }

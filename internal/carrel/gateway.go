@@ -223,9 +223,3 @@ func (e *Execution) sendGatewaySync(g gatewaySync) map[string]any {
 	e.Call(D{"op": "sync", "hosts": g.hosts, "caddy": g.caddy, "certificates": g.pairs}, "carrel-gateway")
 	return g.held
 }
-
-// SyncGateway sends the gateway its configuration and returns the
-// fingerprints of the pairs it now holds.
-func (e *Execution) SyncGateway(state D) map[string]any {
-	return e.sendGatewaySync(e.BuildGatewaySync(state))
-}

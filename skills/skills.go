@@ -129,17 +129,3 @@ func load(fsys fs.FS) ([]Skill, error) {
 // List returns every embedded skill sorted by name. It fails on the first
 // invalid skill.
 func List() ([]Skill, error) { return load(source) }
-
-// Get returns the skill with the given name.
-func Get(name string) (Skill, bool, error) {
-	all, err := List()
-	if err != nil {
-		return Skill{}, false, err
-	}
-	for _, s := range all {
-		if s.Name == name {
-			return s, true, nil
-		}
-	}
-	return Skill{}, false, nil
-}

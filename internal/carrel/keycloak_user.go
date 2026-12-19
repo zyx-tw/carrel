@@ -14,84 +14,10 @@ import (
 	"time"
 )
 
-// keycloakSub resolves a portal username to the Keycloak subject (the user's
-// id). It fails closed: not configured, any HTTP failure, no user and several
-// users are all errors, and it never guesses a sub. The secret is read per
-// call and never logged or put in an error.
-
 const (
 	keycloakTimeout = 5 * time.Second
 	keycloakMaxBody = 1 << 20
 )
-
-func (e *Execution) keycloakSub(username string) (string, error) {
-	c := e.P.Config
-	if c.KeycloakURL == "" || c.KeycloakRealm == "" || c.KeycloakClientID == "" || c.KeycloakClientSecretFile == "" {
-		return "", errors.New("keycloak lookup is not configured")
-	}
-	username = strings.ToLower(strings.TrimSpace(username))
-	if username == "" {
-		return "", errors.New("keycloak lookup needs a username")
-	}
-	secret, err := os.ReadFile(c.KeycloakClientSecretFile)
-	if err != nil || strings.TrimSpace(string(secret)) == "" {
-		return "", errors.New("keycloak client secret is unreadable")
-	}
-	ctx, cancel := context.WithTimeout(e.Ctx, keycloakTimeout)
-	defer cancel()
-	// A redirect is never followed: it would carry the credential elsewhere.
-	client := &http.Client{Timeout: keycloakTimeout, Transport: e.P.HTTP.Transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	base := strings.TrimRight(c.KeycloakURL, "/") + "/realms/" + url.PathEscape(c.KeycloakRealm)
-
-	form := url.Values{"grant_type": {"client_credentials"}, "client_id": {c.KeycloakClientID}, "client_secret": {strings.TrimSpace(string(secret))}}
-	req, err := http.NewRequestWithContext(ctx, "POST", base+"/protocol/openid-connect/token", strings.NewReader(form.Encode()))
-	if err != nil {
-		return "", errors.New("keycloak token request failed")
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	var token struct {
-		AccessToken string `json:"access_token"`
-	}
-	if err := keycloakJSON(client, req, &token); err != nil {
-		return "", fmt.Errorf("keycloak token: %w", err)
-	}
-	if token.AccessToken == "" {
-		return "", errors.New("keycloak token: empty access token")
-	}
-
-	adminURL := strings.TrimRight(c.KeycloakURL, "/") + "/admin/realms/" + url.PathEscape(c.KeycloakRealm) + "/users?exact=true&username=" + url.QueryEscape(username)
-	req, err = http.NewRequestWithContext(ctx, "GET", adminURL, nil)
-	if err != nil {
-		return "", errors.New("keycloak user request failed")
-	}
-	req.Header.Set("Authorization", "Bearer "+token.AccessToken)
-	var users []struct {
-		ID       string `json:"id"`
-		Username string `json:"username"`
-	}
-	if err := keycloakJSON(client, req, &users); err != nil {
-		return "", fmt.Errorf("keycloak users: %w", err)
-	}
-	// Keycloak stores usernames in lower case and honours exact=true. Any
-	// other shape is refused: every row for the name counts, and the one id
-	// must be set.
-	var hits []string
-	for _, u := range users {
-		if u.Username == username {
-			hits = append(hits, u.ID)
-		}
-	}
-	switch len(hits) {
-	case 1:
-		if hits[0] == "" {
-			return "", fmt.Errorf("keycloak user %q has no id", username)
-		}
-		return hits[0], nil
-	case 0:
-		return "", fmt.Errorf("keycloak has no user %q", username)
-	}
-	return "", fmt.Errorf("keycloak has %d users named %q", len(hits), username)
-}
 
 func keycloakJSON(client *http.Client, req *http.Request, out any) error {
 	resp, err := client.Do(req)
@@ -146,7 +72,7 @@ const (
 	MemberDisabled
 )
 
-// KeycloakMember is the result of keycloakMember. Groups are group paths and
+// KeycloakMember is the result of keycloakAdmin.member. Groups are group paths and
 // are set only when State is MemberEnabled or MemberDisabled for a found user.
 type KeycloakMember struct {
 	State  MemberState
@@ -250,21 +176,11 @@ func (k keycloakAdmin) confirmAdminRoute() error {
 	return nil
 }
 
-// keycloakMember looks up the enabled flag and group paths of the user with
+// member looks up the enabled flag and group paths of the user with
 // the given Keycloak subject. A 404 for the user means it is gone and counts
 // as disabled. Any other failure, an answer without the enabled flag, or a
 // 404 for the groups of a user just found is MemberUnknown with an error, so
 // a caller never treats an outage as a disabled account (#1227).
-func (e *Execution) keycloakMember(sub string) (KeycloakMember, error) {
-	ctx, cancel := context.WithTimeout(e.Ctx, keycloakTimeout)
-	defer cancel()
-	admin, err := e.keycloakAdminClient(ctx)
-	if err != nil {
-		return KeycloakMember{State: MemberUnknown}, err
-	}
-	return admin.member(sub)
-}
-
 func (k keycloakAdmin) member(sub string) (KeycloakMember, error) {
 	unknown := func(err error) (KeycloakMember, error) { return KeycloakMember{State: MemberUnknown}, err }
 	sub = strings.TrimSpace(sub)
@@ -320,20 +236,10 @@ func (k keycloakAdmin) member(sub string) (KeycloakMember, error) {
 // keycloakProjectMax bounds the members read for one project group.
 const keycloakProjectMax = 100
 
-// keycloakProject looks up a project group by its path and returns each
-// member's account, as keycloakMember would. found is false when the group
+// project looks up a project group by its path and returns each
+// member's account, as member would. found is false when the group
 // is gone (404). A group of more than keycloakProjectMax members is an
 // error, so a truncated list never ends a project.
-func (e *Execution) keycloakProject(path string) (found bool, members []KeycloakMember, err error) {
-	ctx, cancel := context.WithTimeout(e.Ctx, 4*keycloakTimeout)
-	defer cancel()
-	admin, err := e.keycloakAdminClient(ctx)
-	if err != nil {
-		return false, nil, err
-	}
-	return admin.project(path)
-}
-
 func (admin keycloakAdmin) project(path string) (found bool, members []KeycloakMember, err error) {
 	var group struct {
 		ID   string `json:"id"`

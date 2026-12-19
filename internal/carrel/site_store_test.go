@@ -2,6 +2,7 @@ package carrel
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -412,4 +413,46 @@ func TestStoredAgentConsoles(t *testing.T) {
 	if _, err := routed.Stream(context.Background(), D{}, "gpu-pve1"); err == errSiteNotActive {
 		t.Fatal("a lab node lost its SSH console fallback")
 	}
+}
+
+// PairedSiteAdd stores a new pending site and returns its serial id. The
+// nodes are stored by their own names; pairedNodeName namespaces them.
+func (s *Store) PairedSiteAdd(kind string, tenant int, name, prefix string, nodes []NodeConfig) (int, error) {
+	if err := s.outsideTransaction(); err != nil {
+		return 0, err
+	}
+	if kind != siteKindLab && kind != siteKindPrivate {
+		return 0, fmt.Errorf("site kind %q is neither lab nor private", kind)
+	}
+	if !sitePattern.MatchString(name) {
+		return 0, fmt.Errorf("site name %q is not a site name", name)
+	}
+	stored, err := pairedNodes(kind, name, nodes)
+	if err != nil {
+		return 0, err
+	}
+	id, err := s.insertPairedSite(kind, tenant, sitePending, name, prefix, stored)
+	s.reloadPairedSites()
+	return id, err
+}
+
+// insertPairedSite writes a row and returns its id. It runs inside a
+// transaction too; the caller reloads the cache once the row is committed.
+func (s *Store) insertPairedSite(kind string, tenant int, state, name, prefix string, nodes []NodeConfig) (int, error) {
+	res, err := s.q.ExecContext(context.Background(), `INSERT INTO paired_sites(kind,tenant,state,name,prefix,nodes) VALUES(?,?,?,?,?,?)`,
+		kind, tenant, state, name, prefix, string(encoded(nodes)))
+	if err != nil {
+		return 0, err
+	}
+	id, err := res.LastInsertId()
+	return int(id), err
+}
+
+// agent is the node that serves target through the hub, if any.
+func (b *RoutedBackend) agent(target string) (string, bool) {
+	n, ok := b.route(target)
+	if !ok || n.Transport != "agent" {
+		return "", false
+	}
+	return n.Name, true
 }

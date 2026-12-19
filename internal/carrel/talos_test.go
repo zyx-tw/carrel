@@ -60,7 +60,7 @@ func TestAVMFromAnImageWithPortsHasNoSSH(t *testing.T) {
 	// A later answer, seen by machine_get, makes it ready.
 	pub := e.PublicMachine(p.Store.Get("machines", "10101"), nil)
 	p.serviceProbe = func(_ context.Context, m D) bool { return true }
-	e.ObserveSSH(pub)
+	e.observeSSH(pub, pub)
 	if pub["state"] != "ready" || pub["reason"] != nil {
 		t.Fatal(pub)
 	}
@@ -81,13 +81,13 @@ func TestAVMFromAnImageWithPortsHasNoSSH(t *testing.T) {
 	// Ready only while the first port answers.
 	up := false
 	p.serviceProbe = func(_ context.Context, m D) bool { return up }
-	e.ObserveSSH(pub)
+	e.observeSSH(pub, pub)
 	if pub["state"] != "initializing" || obj(pub["readiness"])["service_status"] != "unavailable" {
 		t.Fatal(pub)
 	}
 	up = true
 	pub = e.PublicMachine(m, nil)
-	e.ObserveSSH(pub)
+	e.observeSSH(pub, pub)
 	if pub["state"] != "ready" || obj(pub["readiness"])["service_status"] != "verified" || obj(pub["readiness"])["service_port"] != 50000 {
 		t.Fatal(pub)
 	}

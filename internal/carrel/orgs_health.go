@@ -37,15 +37,9 @@ func orgHealthClient() *http.Client {
 	return &http.Client{Timeout: orgHealthTimeout, CheckRedirect: noRedirect}
 }
 
-// askOrg reads one box's /healthz. It keeps only whether the box answers as
-// carrel and a version that looks like one; nothing else of the reply.
-func askOrg(ctx context.Context, client *http.Client, origin string) (version, problem string) {
-	version, problem, _ = askOrgTimed(ctx, client, origin)
-	return version, problem
-}
-
-// askOrgTimed is askOrg and how long the box took to answer, in
-// milliseconds: the main site's view of the box's network.
+// askOrgTimed reads one box's /healthz. It keeps only whether the box
+// answers as carrel and a version that looks like one, and how long the box
+// took to answer, in milliseconds: the main site's view of the box's network.
 func askOrgTimed(ctx context.Context, client *http.Client, origin string) (version, problem string, ms float64) {
 	start := time.Now()
 	defer func() {

@@ -80,11 +80,6 @@ func (e *Execution) removeChallenges(zone zoneAccess, record string) {
 	}
 }
 
-// waitTXT polls the resolver until it serves the challenge value.
-func (e *Execution) waitTXT(ctx context.Context, record, value string) error {
-	return e.issuer().WaitTXT(ctx, record, value)
-}
-
 // storeCertificate writes a new generation of name and points live/<name> at
 // it (acme.Store).
 func (e *Execution) storeCertificate(name string, fullchain, key []byte) {
