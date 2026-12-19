@@ -1,14 +1,13 @@
 package carrel
 
-// service_update changes a service's settings in one call: its environment
-// (env), its registry credentials (registry) and its GitHub link (link), each
-// given to set it or named in clear to remove it. A part runs the way its
-// own tool did before the three were one, and the parts of one call are
-// written in one transaction: all of them, or none (#1498).
+// app_update changes the settings of an app that sleeps when idle in one
+// call: its registry credentials (registry) and its GitHub link (link), each
+// given to set it or named in clear to remove it. The parts of one call are
+// written in one transaction: all of them, or none (#1498). Its variables
+// come from an environment set (#2009): env_sets.go.
 
-// serviceUpdateParts is the order the parts are applied in. env is last: it
-// is the one that starts a build.
-var serviceUpdateParts = []string{"link", "registry", "env"}
+// serviceUpdateParts is the order the parts are applied in.
+var serviceUpdateParts = []string{"link", "registry"}
 
 func (e *Execution) serviceUpdate(a, w, t D) D {
 	dry := boolean(a["dry_run"])
@@ -30,7 +29,7 @@ func (e *Execution) serviceUpdate(a, w, t D) D {
 		calls[part] = merge(obj(a[part]), D{"service": f["name"], "clear": cleared[part]})
 	}
 	if len(calls) == 0 {
-		fail("invalid", "Give env, registry or link, or name one of them in clear", D{"recovery": "revise_request"})
+		fail("invalid", "Give registry or link, or name one of them in clear", D{"recovery": "revise_request"})
 	}
 	// Previews a link change removed: the gateway still routes to them.
 	removed := false
@@ -50,10 +49,8 @@ func (e *Execution) serviceUpdate(a, w, t D) D {
 				var gone bool
 				r, gone = on.serviceLink(args, t)
 				removed = removed || gone
-			case "registry":
-				r = on.serviceRegistry(args, w, t)
 			default:
-				r = on.serviceEnv(args, w, t)
+				r = on.serviceRegistry(args, w, t)
 			}
 			// The accounting of the part that builds is the call's.
 			if q := r["quota_after"]; q != nil {

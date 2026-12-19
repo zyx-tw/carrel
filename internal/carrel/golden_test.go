@@ -689,29 +689,29 @@ func goldenScenario(g *goldenRun) {
 	call("runners", "runner_list", D{}, alice)
 	call("runners", "runner_delete", D{"runner": "web", "confirm": "web"}, alice)
 
-	call("services", "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1", "dry_run": true}, alice)
-	call("services", "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1", "instance": "fresh"}, alice)
-	call("services", "service_list", D{}, alice)
-	call("services", "service_get", D{"service": "hook"}, alice)
+	call("services", "app_create", D{"name": "hook", "image": "ghcr.io/alice/hook:1", "dry_run": true}, alice)
+	call("services", "app_create", D{"name": "hook", "image": "ghcr.io/alice/hook:1", "instance": "fresh"}, alice)
+	call("services", "app_list", D{}, alice)
+	call("services", "app_get", D{"app": "hook"}, alice)
 	// No host agent runs here: the request times out at once.
 	wait := serviceLogWait
 	serviceLogWait = time.Millisecond
-	call("services", "service_logs_get", D{"service": "hook", "build": true}, alice)
+	call("services", "app_logs_get", D{"app": "hook", "build": true}, alice)
 	serviceLogWait = wait
 	// No service_env_key here: environments are unavailable.
-	call("services", "service_update", D{"service": "hook", "env": D{}}, alice)
-	call("services", "service_update", D{"service": "hook", "registry": D{}}, alice)
-	call("services", "service_update", D{"service": "hook", "link": D{"repo": "alice/hook"}}, alice)
-	call("services", "service_rollback", D{"service": "hook"}, alice)
-	call("services", "service_schedule_create", D{"service": "hook", "name": "nightly", "cron": "0 3 * * *", "time_zone": "Asia/Taipei"}, alice)
-	call("services", "service_schedule_delete", D{"service": "hook", "schedule": "nightly", "dry_run": true}, alice)
+	call("services", "app_update", D{"app": "hook", "env": D{}}, alice)
+	call("services", "app_update", D{"app": "hook", "registry": D{}}, alice)
+	call("services", "app_update", D{"app": "hook", "link": D{"repo": "alice/hook"}}, alice)
+	call("services", "app_rollback", D{"app": "hook"}, alice)
+	call("services", "app_schedule_create", D{"app": "hook", "name": "nightly", "cron": "0 3 * * *", "time_zone": "Asia/Taipei"}, alice)
+	call("services", "app_schedule_delete", D{"app": "hook", "schedule": "nightly", "dry_run": true}, alice)
 	call("services", "domain_create", D{"service": "hook", "sub": "hook", "dry_run": true}, alice)
 	call("services", "domain_create", D{"service": "hook", "sub": "hook"}, alice)
 	call("services", "domain_create", D{"service": "hook", "sub": "hook2", "target_port": 80}, alice)
-	call("services", "service_get", D{"service": "hook"}, alice)
-	call("services", "service_delete", D{"service": "hook", "confirm": "hook"}, alice)
+	call("services", "app_get", D{"app": "hook"}, alice)
+	call("services", "app_delete", D{"app": "hook", "confirm": "hook"}, alice)
 	call("services", "domain_delete", D{"domain": "hook.alice.winlab.tw"}, alice)
-	call("services", "service_delete", D{"service": "hook", "confirm": "hook"}, alice)
+	call("services", "app_delete", D{"app": "hook", "confirm": "hook"}, alice)
 
 	spec := D{
 		"machines":    []any{D{"name": "api"}, D{"name": "db", "network_access": "restricted"}},

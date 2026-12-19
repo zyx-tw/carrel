@@ -1,13 +1,14 @@
 ---
-title: Services that sleep
-description: Run a container image that takes memory only while it has requests, with a schedule if you want one.
+title: Apps that sleep when idle
+description: Run a container image as an app that takes memory only while it has requests, with a schedule if you want one.
 type: task
 audience: members
 verified: v0.73.0, 2026-12-16
 ---
 
-A service is a container image that answers HTTP. It sleeps when nobody calls it, and wakes in less than
-a second on the next request. You have no machine to look after.
+An app made from a container image sleeps when nobody calls it, and wakes in less than a second on the
+next request. It runs on the site's service host, so you have no machine to look after. The same app tools
+reach it and [an app on a machine](deploy-an-app.md).
 
 ## Before you begin
 
@@ -15,29 +16,30 @@ a second on the next request. You have no machine to look after.
 - A site with services. `catalog_get` lists `services` under `available`.
 
 > [!IMPORTANT]
-> A service forgets its files when it wakes. Keep data in a database or on another machine.
+> An app that sleeps forgets its files when it wakes. Keep data in a database or on another machine.
 
 ## Steps
 
 1. Ask your agent:
 
-   > Deploy docker.io/traefik/whoami:latest as a service called hello on Carrel. It listens on port 80.
+   > Run docker.io/traefik/whoami:latest as an app called hello on Carrel. It listens on port 80.
 
-   It calls `service_deploy`:
+   It calls `app_create` with an image:
 
    ```json
-   { "service": "hello", "image": "docker.io/traefik/whoami:latest", "port": 80 }
+   { "name": "hello", "image": "docker.io/traefik/whoami:latest", "port": 80 }
    ```
 
-   Then it waits with `service_get` until `state` is `deployed`.
+   Then it waits with `app_get` until `state` is `deployed`.
 
 2. Give it an address:
 
-   > Publish the service hello as hello on Carrel.
+   > Publish the app hello as hello on Carrel.
 
    `domain_create` takes `"service": "hello"` in place of a machine and a port.
 
-To deploy a new version, ask again with the new image. The old one answers until the new one does.
+To deploy a new version, ask again with the new image. `app_deploy` takes it. The old version answers
+until the new one does.
 
 ## Verify
 
@@ -47,37 +49,38 @@ curl -s https://hello.alice.example.org
 
 ## Set variables
 
-> Give me the upload line for the environment of the service hello.
+> Make an environment set for the app hello and give me its upload line.
 
-`service_update` with `"env": {}` answers with a line. Run it in the directory of your `.env` file. A new
-version starts with the values.
+The variables come from an [environment set](environment-sets.md). `access_update` with `env` grants the
+set to `hello`, then `env_upload` answers with a line. Run it in the directory of your `.env` file. A new
+version starts with the values. An app that sleeps reads one set.
 
 ## Call it on a schedule
 
-> Call /tick of the service hello every 5 minutes on Carrel.
+> Call /tick of the app hello every 5 minutes on Carrel.
 
 ```json
-{ "service": "hello", "name": "tick", "cron": "*/5 * * * *", "path": "/tick" }
+{ "app": "hello", "name": "tick", "cron": "*/5 * * * *", "path": "/tick" }
 ```
 
-That is `service_schedule_create`. `service_logs_get` shows the result of each call. The time is UTC
-unless you give a `time_zone`, such as `Asia/Taipei`.
+That is `app_schedule_create`. `app_logs_get` shows the result of each call. The time is UTC unless you
+give a `time_zone`, such as `Asia/Taipei`.
 
 ## Roll back
 
-> Roll the service hello back.
+> Roll the app hello back.
 
-`service_rollback` puts the version before live again, with the variables it had.
+`app_rollback` puts the version before live again, with the variables it had.
 
-To delete a service, first delete its names with `domain_delete`. Then `service_delete` takes the name
-again in `confirm`.
+To delete the app, first delete its names with `domain_delete`. Then `app_delete` takes the name again in
+`confirm`.
 
 ## If it fails
 
 | What you see | Do this |
 | --- | --- |
-| `UNAUTHORIZED: authentication required` | The image does not exist, or it is private. `service_update` with `registry` gives Carrel a sign-in for it |
-| `service was not ready` | The program does not answer on `port`, or it stopped. `service_logs_get` with `"build": true` shows what it printed |
+| `UNAUTHORIZED: authentication required` | The image does not exist, or it is private. `app_update` with `registry` gives Carrel a sign-in for it |
+| `service was not ready` | The program does not answer on `port`, or it stopped. `app_logs_get` with `"build": true` shows what it printed |
 | `Domains still point at this service` | Delete its names first |
 | `No service host is configured` | The site has no services. Use [a machine](create-a-machine.md), or ask an admin to [install a service host](../operate/install-a-service-host.md) |
 
@@ -85,6 +88,6 @@ A version that fails never goes live.
 
 ## Related
 
-- [`service_deploy`](../reference/tools-services.md#service-deploy)
-- [`service_update`](../reference/tools-services.md#service-update), also to deploy on every push to GitHub
+- [`app_create`](../reference/tools-apps.md#app-create)
+- [`app_update`](../reference/tools-apps.md#app-update), also to deploy on every push to GitHub
 - [Publish a web service](publish-a-web-service.md), for a program on a machine

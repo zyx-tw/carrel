@@ -63,9 +63,12 @@ func memberResponse(tool string, args, result D) D {
 	case "machine_list":
 		r["machines"] = each(r["machines"], machineListRow)
 	case "app_list":
-		r["apps"] = each(r["apps"], appListRow)
-	case "service_list":
-		r["services"] = each(r["services"], serviceListRow)
+		r["apps"] = each(r["apps"], func(a D) D {
+			if a["runs_on"] == "service_host" {
+				return merge(serviceListRow(a), D{"runs_on": "service_host"})
+			}
+			return appListRow(a)
+		})
 	}
 	if ops, ok := r["operations"]; ok {
 		r["operations"] = each(ops, operationSummary)
@@ -80,13 +83,17 @@ func memberResponse(tool string, args, result D) D {
 		r["machine"] = changedMachine(tool, m)
 	}
 	if a, ok := r["app"].(D); ok {
-		r["app"] = appSummary(a)
+		if a["runs_on"] == "service_host" {
+			r["app"] = merge(serviceSummary(a), D{"runs_on": "service_host"})
+		} else {
+			r["app"] = appSummary(a)
+		}
 	}
 	if s, ok := r["service"].(D); ok {
 		r["service"] = serviceSummary(s)
 	}
 	if part, ok := r["env"].(D); ok && part["service"] != nil {
-		// service_update answers with the version each part built.
+		// app_update answers with the version each part built.
 		r["env"] = merge(part, D{"service": serviceSummary(obj(part["service"]))})
 	}
 	for _, kind := range []string{"ports", "domains", "peers", "networks", "vips"} {

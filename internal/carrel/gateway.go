@@ -24,7 +24,7 @@ import (
 // (/services/v1/agent/*) stay on the infra network, and so do the guests'
 // /internal/* paths, which they call on 10.200.0.3:8080 directly (#262).
 var controlPaths = []string{"/mcp", "/mcp/*", "/oauth/*", "/.well-known/*", "/healthz", "/status", "/openapi.json", "/v1/*", "/apps/*", "/console/*",
-	"/services/v1/env/*", "/services/v1/registry/*", "/services/v1/deploy/*"}
+	"/services/v1/registry/*", "/services/v1/deploy/*"}
 
 // pagePaths are the site's own web pages: the home page, the sign-in and the
 // fonts the pages load. Every other path on the origin is rewritten to

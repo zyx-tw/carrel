@@ -275,13 +275,13 @@ func (e *Execution) nextServiceVersion() int {
 func (e *Execution) ServiceTool(tool string, a, t D) D {
 	dry, n := boolean(a["dry_run"]), integer(t["n"])
 	switch tool {
-	case "service_list":
+	case "app_list":
 		out := []D{}
 		for _, f := range e.S.Objects("services", n) {
 			out = append(out, e.PublicService(f))
 		}
 		return D{"services": out}
-	case "service_get":
+	case "app_get":
 		f := e.Service(t, a["service"])
 		// Waiting for a build reads without the writer lock: a deploy returns
 		// at once, and this is how an agent follows it.
@@ -292,9 +292,9 @@ func (e *Execution) ServiceTool(tool string, a, t D) D {
 			}
 		}
 		return D{"service": e.PublicService(f)}
-	case "service_logs_get":
+	case "app_logs_get":
 		return e.serviceLogs(e.Service(t, a["service"]), a)
-	case "service_deploy":
+	case "app_deploy":
 		name := str(a["service"])
 		spec := serviceSpec(a)
 		f := e.S.Get("services", serviceID(n, name))
@@ -303,7 +303,7 @@ func (e *Execution) ServiceTool(tool string, a, t D) D {
 			delta["services"] = 1
 			f = D{"id": serviceID(n, name), "name": name, "tenant_n": n, "host": e.P.serviceHost().Name, "seq": 0, "created_at": now()}
 		} else if str(f["pending"]) != "" {
-			fail("conflict", "A build of this service is in progress; follow it with service_get and wait_seconds", D{"pending": f["pending"]})
+			fail("conflict", "A build of this service is in progress; follow it with app_get and wait_seconds", D{"pending": f["pending"]})
 		}
 		// A deploy keeps the environment of the live version.
 		env := D{}
@@ -311,7 +311,7 @@ func (e *Execution) ServiceTool(tool string, a, t D) D {
 			env = D{"env": str(cur["env"]), "env_keys": cur["env_keys"]}
 		}
 		return e.startServiceVersion(t, f, spec, delta, env, dry)
-	case "service_rollback":
+	case "app_rollback":
 		f := e.Service(t, a["service"])
 		target := str(f["previous"])
 		if target == "" {
@@ -332,9 +332,9 @@ func (e *Execution) ServiceTool(tool string, a, t D) D {
 			})
 		}
 		return D{"dry_run": dry, "service": e.PublicService(f)}
-	case "service_schedule_create", "service_schedule_delete":
+	case "app_schedule_create", "app_schedule_delete":
 		return e.serviceSchedule(tool, e.Service(t, a["service"]), a, dry)
-	case "service_delete":
+	case "app_delete":
 		f := e.Service(t, a["service"])
 		if a["confirm"] != f["name"] {
 			fail("invalid", "confirm must equal the service name")
@@ -417,7 +417,7 @@ func (e *Execution) startServiceVersion(t, f, spec, delta, env D, dry bool, also
 	})
 	r["service"] = e.PublicService(f)
 	r["state"] = "building"
-	r["next_action"] = "Call service_get with wait_seconds=55 until state is no longer building. A build takes about 10 seconds for a 100 MB image and up to a few minutes for a large one."
+	r["next_action"] = "Call app_get with wait_seconds=55 until state is no longer building. A build takes about 10 seconds for a 100 MB image and up to a few minutes for a large one."
 	return r
 }
 

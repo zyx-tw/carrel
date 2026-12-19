@@ -604,7 +604,7 @@ func TestReadOnlyInstructionsAndNoOnboarding(t *testing.T) {
 func TestContractAnnotations(t *testing.T) {
 	destructive := map[string]bool{
 		"machine_delete": true, "image_delete": true,
-		"public_ip_delete": true, "vip_delete": true, "service_delete": true, "app_delete": true,
+		"public_ip_delete": true, "vip_delete": true, "app_delete": true,
 		"app_webhook_rotate": true, "webhook_rotate": true, "env_delete": true,
 		"plugin_record_delete": true, "client_delete": true, "group_delete": true, "incident_delete": true,
 		"group_machines_delete": true, "database_delete": true, "database_rollback": true,

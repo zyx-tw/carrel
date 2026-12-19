@@ -7,7 +7,7 @@ import (
 )
 
 // app_logs_get asks an app's agent (carrel-deployd) for the end of its unit's
-// journal, the way service_logs_get asks a service host (#640). The agent
+// journal, the way app_logs_get asks a service host (#640). The agent
 // collects the request with its next long poll (AgentNext) and posts the
 // answer to /apps/v1/agent/logs. Nothing is stored here.
 

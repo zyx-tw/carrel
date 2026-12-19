@@ -25,11 +25,11 @@ func TestServiceLinkDeploysFromGitHub(t *testing.T) {
 	}
 
 	// Not linked yet: the same answer as an unknown service.
-	assertOK(t, call("service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1", "port": 9000, "memory_mb": 256}))
+	assertOK(t, call("app_create", D{"name": "hook", "image": "ghcr.io/alice/hook:1", "port": 9000, "memory_mb": 256}))
 	if code, _ := deploy("good", digestA); code != 404 {
 		t.Fatalf("unlinked: %d", code)
 	}
-	r := call("service_update", D{"service": "hook", "link": D{"repo": "Alice/Hook"}})
+	r := call("app_update", D{"app": "hook", "link": D{"repo": "Alice/Hook"}})
 	assertOK(t, r)
 	wf := str(obj(r["link"])["workflow"])
 	for _, want := range []string{"branches: [main]", "id-token: write", "tenant: alice", "service: hook", "ghcr.io/alice/hook@${{ steps.image.outputs.digest }}", "concurrency: carrel-hook", "docker/setup-buildx-action@v3"} {
@@ -93,20 +93,20 @@ func TestServiceLinkDeploysFromGitHub(t *testing.T) {
 	if code, _ := deploy("reborn", digestA); code != 403 {
 		t.Fatalf("recreated repository: %d", code)
 	}
-	if fn := obj(call("service_get", D{"service": "hook"})["service"]); fn["repo"] != "alice/hook" || fn["branch"] != "main" {
-		t.Fatalf("service_get %v", fn)
+	if fn := obj(call("app_get", D{"app": "hook"})["app"]); fn["repo"] != "alice/hook" || fn["branch"] != "main" {
+		t.Fatalf("app_get %v", fn)
 	}
 	// Unlinking stops deploys; linking again starts unpinned.
-	assertOK(t, call("service_update", D{"service": "hook", "clear": []any{"link"}}))
+	assertOK(t, call("app_update", D{"app": "hook", "clear": []any{"link"}}))
 	if code, _ := deploy("good", digestA); code != 404 {
 		t.Fatalf("after unlink: %d", code)
 	}
-	assertOK(t, call("service_update", D{"service": "hook", "link": D{"repo": "alice/hook"}}))
+	assertOK(t, call("app_update", D{"app": "hook", "link": D{"repo": "alice/hook"}}))
 	if code, _ := deploy("reborn", digestA); code != 200 {
 		t.Fatalf("relinked: %d", code)
 	}
 	// Another tenant's member cannot link it.
-	if r := a.Call(context.Background(), "service_update", D{"service": "hook", "link": D{"repo": "bob/x"}}, person("bob", false)); r["ok"] == true {
+	if r := a.Call(context.Background(), "app_update", D{"app": "hook", "link": D{"repo": "bob/x"}}, person("bob", false)); r["ok"] == true {
 		t.Fatalf("bob linked alice's service: %v", r)
 	}
 }
@@ -122,7 +122,7 @@ func TestServicePublicPathsGoThroughTheGateway(t *testing.T) {
 		}
 		return false
 	}
-	for _, path := range []string{"/services/v1/env/cfe_x", "/services/v1/registry/cfr_x", "/services/v1/deploy/alice/hook", "/services/v1/deploy/alice/hook/v2"} {
+	for _, path := range []string{"/services/v1/registry/cfr_x", "/services/v1/deploy/alice/hook", "/services/v1/deploy/alice/hook/v2"} {
 		if !routed(path) {
 			t.Errorf("%s is not routed to carrel", path)
 		}

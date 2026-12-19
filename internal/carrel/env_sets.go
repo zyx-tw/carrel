@@ -91,6 +91,14 @@ func (e *Execution) publicEnvSet(s D) D {
 		state := "current"
 		app := e.S.Get("apps", id)
 		held := obj(sealed[id])
+		if f := e.S.Get("services", id); app == nil && f != nil {
+			// An app that sleeps when idle holds its copy in a version.
+			if integer(held["version"]) != integer(s["version"]) {
+				state = "waiting_for_upload"
+			}
+			readers = append(readers, D{"app": r["app"], "state": state, "granted_at": r["granted_at"], "runs_on": "service_host"})
+			continue
+		}
 		switch {
 		case app == nil:
 			state = "app_unlinked"
@@ -155,16 +163,39 @@ func (e *Execution) EnvTool(tool string, a, w, t D) D {
 		recipients := envRecipients(s)
 		sealed := envSealed(s)
 		granted, revoked := []any{}, []any{}
+		cleared := []D{}
 		for _, name := range arr(a["revoke"]) {
 			id := appID(n, str(name))
 			if recipients[id] == nil {
 				failSaying("not_found", "", "The app {app} is not granted this set", D{"app": str(name)})
+			}
+			if f := e.S.Get("services", id); f != nil && len(obj(sealed[id])) > 0 {
+				cleared = append(cleared, f)
 			}
 			delete(recipients, id)
 			delete(sealed, id)
 			revoked = append(revoked, name)
 		}
 		for _, name := range arr(a["grant"]) {
+			if e.sleeping(t, name) {
+				// An app that sleeps when idle reads one set: its
+				// version holds one sealed environment (#2009).
+				f := e.Service(t, name)
+				if e.P.hostEnvKey(e.S, str(f["host"])) == "" {
+					// Before its host has a key, carrel seals with its own.
+					e.P.serviceEnvAEAD()
+				}
+				for _, other := range e.S.Objects("env_sets", n) {
+					if other["id"] != s["id"] && envRecipients(other)[str(f["id"])] != nil {
+						failSaying("conflict", "grant", "{app} sleeps when idle and reads one set, {set}: revoke that one first", D{"app": str(f["name"]), "set": str(other["name"])}, D{"recovery": "resolve_prerequisite"})
+					}
+				}
+				if recipients[str(f["id"])] == nil {
+					recipients[str(f["id"])] = D{"app": f["name"], "granted_at": now()}
+					granted = append(granted, f["name"])
+				}
+				continue
+			}
 			app := e.App(t, name)
 			if recipients[str(app["id"])] == nil {
 				recipients[str(app["id"])] = D{"app": app["name"], "granted_at": now()}
@@ -175,7 +206,9 @@ func (e *Execution) EnvTool(tool string, a, w, t D) D {
 			failSaying("quota_exceeded", "", "A set is granted to at most {max} apps", D{"max": maxEnvRecipients})
 		}
 		s["recipients"], s["sealed"] = recipients, sealed
+		e.idleBuilds(cleared)
 		if !dry {
+			e.clearSleeping(t, cleared)
 			e.S.Put("env_sets", s["id"], n, s)
 		}
 		out := D{"dry_run": dry, "set": e.publicEnvSet(s), "granted": granted, "revoked": revoked}
@@ -215,7 +248,10 @@ func (e *Execution) EnvTool(tool string, a, w, t D) D {
 		if str(a["confirm"]) != str(s["name"]) {
 			fail("invalid", "confirm must repeat the set name")
 		}
+		cleared := e.builtBySet(s)
+		e.idleBuilds(cleared)
 		if !dry {
+			e.clearSleeping(t, cleared)
 			e.Transaction(func(tx *Execution) {
 				for _, l := range tx.S.Objects("env_set_links", n) {
 					if l["set"] == s["id"] {
@@ -229,6 +265,37 @@ func (e *Execution) EnvTool(tool string, a, w, t D) D {
 	}
 	fail("invalid", "Unknown tool")
 	return nil
+}
+
+// builtBySet lists the apps that sleep when idle whose current variables
+// came from set s. An app granted the set but never sent its values keeps
+// the variables it had, such as ones uploaded before sets reached it.
+func (e *Execution) builtBySet(s D) []D {
+	out := []D{}
+	for id := range envRecipients(s) {
+		if f := e.S.Get("services", id); f != nil && len(obj(envSealed(s)[id])) > 0 {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// idleBuilds refuses when an app that sleeps when idle is building: its
+// variables change only through a new version, and one builds at a time.
+// Checked before any write, so a refused call changes nothing.
+func (e *Execution) idleBuilds(fs []D) {
+	for _, f := range fs {
+		if str(f["pending"]) != "" {
+			failSaying("conflict", "", "A build of {app} is in progress; wait for it with app_get and wait_seconds, then call again", D{"app": str(f["name"])}, D{"recovery": "retry_later"})
+		}
+	}
+}
+
+// clearSleeping builds a version without variables for each app.
+func (e *Execution) clearSleeping(t D, fs []D) {
+	for _, f := range fs {
+		e.newServiceVersion(t, f, []string{}, "", false)
+	}
 }
 
 // dropEnvRecipients removes apps from every set they were granted, so a
@@ -294,7 +361,34 @@ func (p *Platform) ReceiveEnvSet(ctx context.Context, token string, body io.Read
 	version := integer(s["version"]) + 1
 	sealed := D{}
 	to, waiting := []string{}, []string{}
+	t := e.S.TenantN(n)
+	idle := []D{}
+	for id := range envRecipients(s) {
+		if f := e.S.Get("services", id); f != nil {
+			idle = append(idle, f)
+		}
+	}
+	// A build in progress, or a value carrel cannot seal, refuses the whole
+	// upload before anything is written, and the link stays.
+	e.idleBuilds(idle)
+	boxes := map[string]string{}
+	for _, f := range idle {
+		if p.hostEnvKey(e.S, str(f["host"])) == "" {
+			// Before its host has a key, carrel seals with its own.
+			p.serviceEnvAEAD()
+		}
+		boxes[str(f["id"])] = p.sealServiceEnvFor(e.S, f, pairs)
+	}
 	for id, r := range envRecipients(s) {
+		if f := e.S.Get("services", id); f != nil {
+			// An app that sleeps when idle gets a new version with the
+			// values sealed to its service host, as an environment
+			// upload did before #2009.
+			e.newServiceVersion(t, f, envKeys(pairs), boxes[id], false)
+			sealed[id] = D{"version": version}
+			to = append(to, str(f["name"]))
+			continue
+		}
 		app := e.S.Get("apps", id)
 		if app == nil || str(app["env_key"]) == "" {
 			waiting = append(waiting, str(obj(r)["app"]))

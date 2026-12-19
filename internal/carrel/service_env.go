@@ -3,7 +3,6 @@ package carrel
 import (
 	"bufio"
 	"bytes"
-	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -19,10 +18,11 @@ import (
 	"unicode/utf8"
 )
 
-// A service's environment (PLAN 7.11) never travels in tool arguments:
-// service_update with env gives a single-use link, the member's agent pipes an
-// environment file to it, and the values are kept encrypted with
-// service_env_key. Each upload makes a new version from the current one,
+// A service's environment (PLAN 7.11) never travels in tool arguments: it
+// comes from an environment set (env_upload gives a single-use link, the
+// member's agent pipes an environment file to it), and the values are kept
+// sealed to the service host's key, or with service_env_key before the host
+// has one. Each upload makes a new version from the current one,
 // because the values are part of its snapshot. A version keeps the
 // environment it was built with, so a rollback brings back its values too.
 // The host gets the values in its desired state and writes them into the
@@ -180,41 +180,11 @@ func (p *Platform) openServiceEnv(fid, sealed string) []string {
 	return pairs
 }
 
-// serviceEnv runs the env part of service_update: a link to upload a new environment, or
-// clear, which builds a version without one.
-func (e *Execution) serviceEnv(a, w, t D) D {
-	n, dry := integer(t["n"]), boolean(a["dry_run"])
-	f := e.Service(t, a["service"])
-	if e.P.hostEnvKey(e.S, str(f["host"])) == "" {
-		e.P.serviceEnvAEAD()
-	}
-	if boolean(a["clear"]) {
-		return e.newServiceVersion(t, f, nil, "", dry)
-	}
-	if dry {
-		return D{"dry_run": true, "service": f["name"]}
-	}
-	for _, l := range e.S.Objects("service_env_links", n) {
-		if num(l["expires"]) < now() {
-			e.S.Remove("service_env_links", l["id"])
-		}
-	}
-	token := "cfe_" + random(32)
-	expires := now() + serviceEnvLinkTTL
-	e.S.Put("service_env_links", digest(token), n, D{"id": digest(token), "tenant_n": n, "service": f["id"], "sub": w["sub"], "expires": expires})
-	url := strings.TrimRight(e.P.Config.Origin, "/") + "/services/v1/env/" + token
-	return D{
-		"service": f["name"], "url": url, "expires_at": expires, "single_use": true,
-		"upload":      "curl --fail-with-body -X PUT --data-binary @.env " + url,
-		"next_action": "Run the upload line in the directory of the environment file. Its values replace the service's whole environment and a new version builds; follow it with service_get and wait_seconds. Never paste the values into a tool argument.",
-	}
-}
-
 // newServiceVersion builds a version from the service's current spec
 // with a new environment: env is the sealed environment, keys its names.
 func (e *Execution) newServiceVersion(t, f D, keys []string, env string, dry bool, also ...func(*Execution)) D {
 	if str(f["pending"]) != "" {
-		fail("conflict", "A build of this service is in progress; follow it with service_get and wait_seconds", D{"pending": f["pending"]})
+		fail("conflict", "A build of this service is in progress; follow it with app_get and wait_seconds", D{"pending": f["pending"]})
 	}
 	var base D
 	for _, v := range e.ServiceVersions(f) {
@@ -230,44 +200,6 @@ func (e *Execution) newServiceVersion(t, f D, keys []string, env string, dry boo
 		keys = []string{}
 	}
 	return e.startServiceVersion(t, f, spec, D{}, D{"env": env, "env_keys": keys}, dry, also...)
-}
-
-// ReceiveServiceEnv takes an upload to an env link of service_update.
-func (p *Platform) ReceiveServiceEnv(ctx context.Context, token string, body io.Reader) D {
-	if !strings.HasPrefix(token, "cfe_") {
-		fail("not_found", "Unknown or used link")
-	}
-	content, err := io.ReadAll(io.LimitReader(body, maxServiceEnv+1))
-	if err != nil {
-		fail("invalid", "Upload did not complete")
-	}
-	// Parse first: a file with a mistake leaves the link usable.
-	pairs := parseServiceEnv(content)
-	e := p.execution(ctx)
-	p.writer.Lock()
-	defer p.writer.Unlock()
-	link := e.S.Get("service_env_links", digest(token))
-	if link == nil || link["purpose"] != nil || num(link["expires"]) < now() {
-		fail("not_found", "Unknown, used or expired link; ask service_update with env for a new one")
-	}
-	n := integer(link["tenant_n"])
-	t := e.S.TenantN(n)
-	if t == nil || t["status"] != "active" {
-		fail("forbidden", "Tenant is suspended")
-	}
-	f := e.S.Get("services", str(link["service"]))
-	if f == nil {
-		e.S.Remove("service_env_links", link["id"])
-		fail("not_found", "The service was removed")
-	}
-	sealed := p.sealServiceEnvFor(e.S, f, pairs)
-	// The link goes in the same transaction as the version: no crash
-	// between them leaves a used link that still works.
-	r := e.newServiceVersion(t, f, envKeys(pairs), sealed, false, func(tx *Execution) {
-		tx.S.Remove("service_env_links", link["id"])
-	})
-	p.Store.Log(str(link["sub"]), n, "service_env_upload", D{"service": f["name"], "keys": envKeys(pairs)}, "ok")
-	return merge(r, D{"keys": envKeys(pairs)})
 }
 
 // ServiceEnvFor gives a host the values of one version it builds. Only the
