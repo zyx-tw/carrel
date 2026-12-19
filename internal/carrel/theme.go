@@ -471,5 +471,5 @@ func (t *theme) footer() string {
 	if owner == "" {
 		owner = t.Name
 	}
-	return fmt.Sprintf(`<div class="edge bottom" aria-hidden="true"></div><footer><div class="corner bl"><a class="cornerlink" href="https://github.com/zyx-tw/carrel/releases/tag/v%[1]s" title="Release notes">v%[1]s</a></div><div class="corner br"><span class="cornerlink" title="%[2]s">© %[3]d</span></div></footer>`, Version, html.EscapeString(owner), time.Now().Year())
+	return fmt.Sprintf(`<div class="edge bottom" aria-hidden="true"></div><footer><div class="corner bl"><a class="cornerlink" href="https://github.com/zyx-tw/carrel-dist/releases/tag/v%[1]s" title="Release notes">v%[1]s</a></div><div class="corner br"><span class="cornerlink" title="%[2]s">© %[3]d</span></div></footer>`, Version, html.EscapeString(owner), time.Now().Year())
 }

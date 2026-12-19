@@ -146,7 +146,7 @@ CF
   $T bash -s "$tag" <<'IN'
 set -euo pipefail
 tag=$1; cd /root/site
-base=https://github.com/zyx-tw/carrel/releases/download/$tag
+base=https://github.com/zyx-tw/carrel-dist/releases/download/$tag
 [[ -f carrel-$tag-linux-amd64.tar.gz ]] || curl -fsSLO $base/carrel-$tag-linux-amd64.tar.gz
 curl -fsSLO $base/SHA256SUMS
 sha256sum -c --ignore-missing SHA256SUMS

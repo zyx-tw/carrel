@@ -14,14 +14,14 @@ so a new tool on the site is a new command at once.
 
 - An account on a site, and the site's address.
 - Linux or macOS. On Windows, download `carrelctl-windows-amd64.exe` from the
-  [releases](https://github.com/zyx-tw/carrel/releases) and skip step 1.
+  [releases](https://github.com/zyx-tw/carrel-dist/releases) and skip step 1.
 
 ## Steps
 
 1. Install it in `~/.local/bin`:
 
    ```sh
-   curl -fsSL https://raw.githubusercontent.com/zyx-tw/carrel/main/scripts/install-cli.sh | sh
+   curl -fsSL https://github.com/zyx-tw/carrel-dist/releases/download/{{version}}/install-cli.sh | sh
    ```
 
 2. Sign in. Your browser opens the site's sign-in page:

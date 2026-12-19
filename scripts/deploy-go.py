@@ -28,7 +28,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = "zyx-tw/carrel"
+# Release files come from the public copy zyx-tw/carrel-dist, not the source repository (#1996).
+REPO = "zyx-tw/carrel-dist"
 BINARIES = ("carrel", "carrel-deployd", "carrel-fetch")
 # Shipped since the agent (PLAN 8.6); an older release has none.
 OPTIONAL = ("carrel-agent",)
