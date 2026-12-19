@@ -6,10 +6,9 @@
 
 <p><strong>描述你需要的机器与连接，拿回 SSH 指令与服务网址。</strong></p>
 
-[![CI](https://img.shields.io/github/actions/workflow/status/zyx-tw/carrel/check.yml?branch=main&style=flat-square&label=CI)](https://github.com/zyx-tw/carrel/actions)
-[![Release](https://img.shields.io/github/v/release/zyx-tw/carrel?style=flat-square&sort=semver)](https://github.com/zyx-tw/carrel/releases)
+[![Release](https://img.shields.io/github/v/release/zyx-tw/carrel-dist?style=flat-square&sort=semver)](https://github.com/zyx-tw/carrel-dist/releases)
 [![MCP](https://img.shields.io/badge/MCP-server-000000?style=flat-square)](https://modelcontextprotocol.io)
-[![License](https://img.shields.io/github/license/zyx-tw/carrel?style=flat-square)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
 [English](README.md) | [繁體中文](README.zh-TW.md) | **简体中文**
 

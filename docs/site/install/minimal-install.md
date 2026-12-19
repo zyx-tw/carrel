@@ -18,7 +18,7 @@ To install on a blank machine with no shell, use a
 - Guest storage on it: a ZFS pool or an LVM thin pool. The Proxmox VE installer makes one called
   `local-lvm`. `pvesm status` lists yours, with the type `zfspool` or `lvmthin`.
 - A public IPv4 address for the host, with its gateway and its VLAN. Without one, see
-  [No public address](../../../sites/example/README.md#no-public-address).
+  [No public address](../reference/site-file.md#no-public-address).
 - A DNS name for the site, such as `carrel.example.org`, in a zone you control.
 - A certificate for that name, or a Cloudflare API token that edits the zone.
 - Your SSH public key in a file called `admin.pub`.

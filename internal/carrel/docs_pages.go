@@ -19,7 +19,8 @@ import (
 // (docs_site.go); raw HTML in it is not rendered.
 
 // repoFiles is where a link to a file of the repository that is not a page
-// goes.
+// would go. The repository is private, so TestDocs fails on such a link: move
+// what readers need into a page instead (#2046).
 const repoFiles = "https://github.com/zyx-tw/carrel/blob/main/"
 
 // installImage is this release's install image, in the public copy of the

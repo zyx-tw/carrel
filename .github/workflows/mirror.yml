@@ -1,0 +1,35 @@
+name: mirror
+
+# Copies releases to zyx-tw/carrel-dist, where sites download them. Each
+# release copies itself in release-please.yml; run this by hand to repair a
+# copy, or to copy every release at once (#2046).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "One release to copy, such as v0.84.0; empty copies every release"
+        required: false
+
+concurrency:
+  group: mirror
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: zyx-tw/carrel-dist
+          persist-credentials: false
+      - name: Copy releases
+        env:
+          # Only contents and actions on zyx-tw/carrel-dist.
+          GH_TOKEN: ${{ secrets.CARREL_DIST_TOKEN }}
+          SOURCE_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: python3 -I scripts/mirror.py --dist zyx-tw/carrel-dist ${TAG:+--tag "$TAG"}

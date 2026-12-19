@@ -66,61 +66,9 @@ submit is refused while another live job of theirs has that name.
 A member whose account is not plain (lower case letters, digits and `-`) gets a short hash of it after
 the scratch bucket's name and the `GITHUB_TOKEN_` suffix (`TokenKey`).
 
-## Settings
+## Settings and admin notes
 
-The plugin reads `/etc/carrel/plugins/hpc.env` (site file entry with `network: true` and
-`env_file: true`; root's, mode 0600).
-
-| Variable | Meaning |
-|---|---|
-| `HPC_ADDR`, `HPC_USER`, `HPC_PASSWORD` | The login node (`host:22`) and the cluster account |
-| `HPC_HOST_KEY` | The login node's key, as one `authorized_keys` line |
-| `HPC_JUMP` | `user@host:port` of a jump host, when the cluster does not allow this node's address |
-| `HPC_JUMP_KEY` | The jump host's private key, base64 |
-| `HPC_JUMP_HOST_KEY` | The jump host's key, as one `authorized_keys` line |
-| `HPC_QUEUES` | `type:partition:max_minutes:max_gpus[:gres[:cpus_per_gpu:mem_gb_per_gpu]]`, comma separated, in order of preference |
-| `HPC_STATUS_URL` | The cluster's status service, read with curl from the login node (`GET /queue`, `/nodes`): NYCU's is `http://10.141.255.254:8050`. Without it `hpc_cluster` shows limits only, as Slurm hides other members' jobs |
-| `HPC_CPUS_PER_GPU`, `HPC_MEM_GB_PER_GPU` | What a job asks for per GPU; 8 and 64. Slurm may otherwise ask for the whole node's memory, and a queue limit keeps the job waiting for ever |
-| `HPC_ROOT` | Directory under the account's home the plugin writes in; default `carrel` |
-| `HPC_PRELUDE` | Shell run first; default loads the `slurm` module |
-| `HPC_TIME_ZONE` | IANA zone the month starts in, such as `Asia/Taipei` |
-| `HPC_GPU_HOURS`, `HPC_SCRATCH_GB` | Default limits; 10 and 50 |
-| `AWS_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` | The S3 service of the scratch areas, path-style |
-| `GITHUB_TOKEN_<ACCOUNT>` | A member's GitHub token for private code: the account in upper case with `-` as `_`; an account that is not plain adds `_` and a hash (`TokenKey`) |
-| `HPC_FAKE=1` | A stand-in cluster on the node, for a test site |
-
-The NYCU HPC wants the GPU type named: `HPC_QUEUES=h100:trialq:30:1:gpu,...` makes
-`--gres=gpu:gpu:1`.
-
-### Jump host
-
-The cluster allows a few addresses per account. When the node's address is not one of them, go
-through a host that is. Give the plugin its own key there, limited to the login node's port:
-
-```text
-restrict,port-forwarding,permitopen="140.113.9.253:22" ssh-ed25519 AAAA... carrel-hpc-jump
-```
-
-Make the account's shell `/usr/sbin/nologin`.
-
-## Security
-
-- The S3 key and the GitHub tokens stay in the plugin. The cluster gets file contents over SSH,
-  and the member gets presigned URLs.
-- The script of each call goes on stdin, not the command line, so other users of the login node do
-  not see it in `ps`.
-- On a shared cluster account, every member's job runs as the same user and can read the others'
-  files under `HPC_ROOT`. A member's tools act only on jobs of their own machine.
-
-## Limits
-
-- A job's state lives on the node of its machine, so a machine with a running job cannot freeze or
-  migrate.
-- A member with no carrel machine cannot use it: every operation names a machine.
-- Each node's plugin keeps its own state. A bucket names the area that owns it in `.carrel/owner`,
-  so a member's tools work from any of their machines. A new area takes the bucket over, files and all;
-  the old one stops counting it, and deleting it leaves the files.
-- A private repository needs a token an admin puts in the settings.
+They are on the documentation page [Plugin settings](../../docs/site/operate/plugin-settings.md#hpc-jobs-on-a-gpu-cluster), which site admins read on carrel.zyx.tw/docs.
 
 ## Build
 

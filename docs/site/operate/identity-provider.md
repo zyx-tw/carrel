@@ -33,9 +33,38 @@ instead, and their groups decide who is a member and who is an admin.
    | Audience in the access token | `carrel-mcp` |
    | Claim `groups` in the access token | The person's groups |
 
-   For Keycloak,
-   [`keycloak-client.json`](https://github.com/zyx-tw/carrel/blob/main/sites/example/keycloak-client.json) has all of
-   this. Change its two addresses, then import it.
+   For Keycloak, this client has all of it. Save it as `keycloak-client.json`, change its two
+   addresses, then import it:
+
+   ```json
+   {
+     "clientId": "carrel-mcp",
+     "name": "Carrel MCP",
+     "enabled": true,
+     "publicClient": true,
+     "protocol": "openid-connect",
+     "standardFlowEnabled": true,
+     "directAccessGrantsEnabled": false,
+     "serviceAccountsEnabled": false,
+     "redirectUris": ["https://carrel.example.org/oauth/callback"],
+     "webOrigins": ["https://carrel.example.org"],
+     "attributes": {"pkce.code.challenge.method": "S256"},
+     "protocolMappers": [
+       {
+         "name": "carrel-audience",
+         "protocol": "openid-connect",
+         "protocolMapper": "oidc-audience-mapper",
+         "config": {"included.client.audience": "carrel-mcp", "access.token.claim": "true", "id.token.claim": "false"}
+       },
+       {
+         "name": "carrel-groups",
+         "protocol": "openid-connect",
+         "protocolMapper": "oidc-group-membership-mapper",
+         "config": {"claim.name": "groups", "full.path": "true", "access.token.claim": "true", "id.token.claim": "false", "userinfo.token.claim": "true"}
+       }
+     ]
+   }
+   ```
 
 2. Add the provider to [`config.json`](change-the-configuration.md), check the file and restart Carrel:
 
