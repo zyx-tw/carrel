@@ -1534,5 +1534,10 @@
  "A shared database has one role, its own; leave role out": "共用資料庫只有自己的一個角色，請不要填 role。",
  "A shared database takes at most 20 grants": "每個共用資料庫最多 20 筆授權。",
  "Gb": "容量 (GB)",
- "Dump": "備份"
+ "Dump": "備份",
+ "{used} of {gb} GB": "{used} / {gb} GB",
+ "Databases": "資料庫",
+ "No shared databases yet.": "還沒有共用資料庫。",
+ "New database": "新增資料庫",
+ "Restore a nightly dump": "用每日備份還原"
 }
