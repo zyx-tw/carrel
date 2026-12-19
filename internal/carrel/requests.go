@@ -78,6 +78,7 @@ func (e *Execution) FileRequest(k requestKind, a, w, t D) D {
 				t = e.S.TenantN(n)
 			}
 		}
+		e.tellOperator(r, w)
 	} else {
 		r = without(r, "id", "tenant_n", "actor", "created_at")
 		r["status"] = "planned"
