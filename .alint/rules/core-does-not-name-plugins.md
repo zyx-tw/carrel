@@ -3,7 +3,7 @@ id: core-does-not-name-plugins
 engine: grep
 files: ["internal/**/*.go"]
 exclude: ["**/*_test.go", "internal/carrel/store.go", "internal/carrel/backup_schedule.go", "internal/carrel/freeze.go", "internal/carrel/freeze_records.go"]
-pattern: "(Plugin\\s*[!=]=\\s*\"[a-z]|\"plugin\":\\s*\"[a-z]|plugin(Info|Operation|Problem)\\([^,()]*,\\s*\"[a-z]|\"(snapshots|snapshot_gb|backups_gb)\")"
+pattern: "(Plugin\s*[!=]=\s*"[a-z]|"plugin":\s*"[a-z]|plugin(Info|Operation|Problem)\([^,()]*,\s*"[a-z]|"(snapshots|snapshot_gb|backups_gb)")"
 source: "zyx-tw/carrel#2040 (2026-12-19); store.go and backup_schedule.go leave the exclusions with #2041, freeze.go and freeze_records.go with #2044"
 ---
 
