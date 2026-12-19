@@ -220,7 +220,7 @@ The plugin reads `/etc/carrel/plugins/hpc.env` (site file entry with `network: t
 | `HPC_JUMP_KEY` | The jump host's private key, base64 |
 | `HPC_JUMP_HOST_KEY` | The jump host's key, as one `authorized_keys` line |
 | `HPC_QUEUES` | `type:partition:max_minutes:max_gpus[:gres[:cpus_per_gpu:mem_gb_per_gpu]]`, comma separated, in order of preference |
-| `HPC_STATUS_URL` | The cluster's status service, read with curl from the login node (`GET /queue`, `/nodes`): NYCU's is `http://10.141.255.254:8050`. Without it `hpc_cluster` shows limits only, as Slurm hides other members' jobs |
+| `HPC_STATUS_URL` | The cluster's status service, read with curl from the login node (`GET /queue`, `/nodes`), such as `http://status.example.org:8050`. Without it `hpc_cluster` shows limits only, as Slurm hides other members' jobs |
 | `HPC_CPUS_PER_GPU`, `HPC_MEM_GB_PER_GPU` | What a job asks for per GPU; 8 and 64. Slurm may otherwise ask for the whole node's memory, and a queue limit keeps the job waiting for ever |
 | `HPC_ROOT` | Directory under the account's home the plugin writes in; default `carrel` |
 | `HPC_PRELUDE` | Shell run first; default loads the `slurm` module |
@@ -239,7 +239,7 @@ The cluster allows a few addresses per account. When the node's address is not o
 through a host that is. Give the plugin its own key there, limited to the login node's port:
 
 ```text
-restrict,port-forwarding,permitopen="140.113.9.253:22" ssh-ed25519 AAAA... carrel-hpc-jump
+restrict,port-forwarding,permitopen="login.example.org:22" ssh-ed25519 AAAA... carrel-hpc-jump
 ```
 
 Make the account's shell `/usr/sbin/nologin`.
