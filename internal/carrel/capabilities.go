@@ -157,7 +157,7 @@ const noDNSProvider = "The site has no DNS provider (cloudflare_zone, cloudflare
 // turnOn names the row of the documentation page that switches a feature on, for an
 // operator who reads catalog_get after the minimal install (#1254).
 func turnOn(row string) string {
-	return "https://carrel.zyx.tw/docs/operate/turn-a-feature-on, " + row
+	return mainSiteOrigin + "/docs/operate/turn-a-feature-on, " + row
 }
 
 // sites is what catalog_get shows: each site and, for every feature, whether

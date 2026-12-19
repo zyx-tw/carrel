@@ -23,6 +23,10 @@ type requestKind struct {
 	approve func(e *Execution, a, w, r, t D) D
 }
 
+// maxPendingRequests bounds the requests of one kind a tenant can have
+// waiting.
+const maxPendingRequests = 3
+
 // FileRequest files a request of one kind: it reuses the request of an
 // idempotency key, applies the kind's validation and pending cap, and writes
 // the request unless the call is a dry run.
@@ -52,8 +56,8 @@ func (e *Execution) FileRequest(k requestKind, a, w, t D) D {
 	fields := k.check(e, a, t)
 	if k.noun != "" {
 		pending := filter(e.S.Objects("requests", n), func(r D) bool { return r["kind"] == k.name && r["status"] == "pending" })
-		if len(pending) >= maxPendingDomainRequests {
-			failSaying("quota_exceeded", "", "A tenant has at most {max} pending {kind} requests; wait for a decision", D{"max": maxPendingDomainRequests, "kind": k.noun}, D{"recovery": "revise_request"})
+		if len(pending) >= maxPendingRequests {
+			failSaying("quota_exceeded", "", "A tenant has at most {max} pending {kind} requests; wait for a decision", D{"max": maxPendingRequests, "kind": k.noun}, D{"recovery": "revise_request"})
 		}
 	}
 	r := merge(D{"id": randomID()[:16], "tenant_n": n, "kind": k.name, "status": "pending", "reason": a["reason"], "actor": w["sub"], "created_at": time.Now().Unix()}, fields)
