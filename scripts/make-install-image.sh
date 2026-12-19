@@ -248,16 +248,29 @@ installer image. It is not made, endorsed or supported by Proxmox Server
 Solutions GmbH. Proxmox is a registered trademark of Proxmox Server
 Solutions GmbH.
 
-Proxmox VE is licensed under the GNU Affero General Public License v3.
-The image also contains Debian packages under their own licenses; each
-one is listed in /usr/share/doc/<package>/copyright on the installed
-system.
-
 What Carrel adds: the installer screens, the first-boot setup and carrel
-itself, under the MIT License. Their source, and the script that builds
-this image from the official one, are at
-https://github.com/zyx-tw/carrel (the tag named on the boot screen).
-The official Proxmox VE source is at https://git.proxmox.com.
+itself, under the MIT License. The script that builds this image from the
+official one is in scripts/ of this release's archive,
+carrel-<tag>-linux-amd64.tar.gz, at
+https://github.com/zyx-tw/carrel-dist/releases
+(the tag named on the boot screen).
+
+Carrel changes 2 files of the official image, and both are in this image
+as plain text: the installer's /init in /boot/carrel.cpio (1 added line
+that starts the Carrel screens) and /boot/grub/grub.cfg (the menu entry
+and its initrd line).
+
+Everything else is the official image, unchanged. Proxmox VE is licensed
+under the GNU Affero General Public License v3; its source is at
+https://git.proxmox.com. The image also contains Debian packages under
+their own licenses, among them the GNU GPL and LGPL; each one is listed in
+/usr/share/doc/<package>/copyright on the installed system, and their
+source is at https://sources.debian.org. carrel-installer-amd64.sources.txt
+in the same release names the official image and every package version.
+
+For at least 3 years after this image's release, anyone may ask for the
+complete corresponding source of the GPL, LGPL and AGPL parts of this
+image at mail@zyx.tw.
 EOF
 maps=(-map "$work/grub.cfg" /boot/grub/grub.cfg -map "$work/carrel.cpio" /boot/carrel.cpio -map "$work/NOTICE" /NOTICE)
 [[ -z $agent_config ]] || maps+=(-map "$agent_config" /carrel/agent.json)

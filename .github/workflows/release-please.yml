@@ -223,7 +223,8 @@ jobs:
           docker run --rm -v "$PWD/scripts:/w/scripts:ro" -v "$RUNNER_TEMP/iso:/out" -w /w "$IMAGE" \
             bash scripts/release-install-image.sh "$TAG" /out
           gh release upload "$TAG" "$RUNNER_TEMP/iso/carrel-installer-amd64.iso" \
-            "$RUNNER_TEMP/iso/carrel-installer-amd64.iso.sha256" --clobber
+            "$RUNNER_TEMP/iso/carrel-installer-amd64.iso.sha256" \
+            "$RUNNER_TEMP/iso/carrel-installer-amd64.sources.txt" --clobber
       - name: Copy the image to zyx-tw/carrel-dist
         env:
           GH_TOKEN: ${{ secrets.CARREL_DIST_TOKEN }}

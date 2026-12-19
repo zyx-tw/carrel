@@ -63,7 +63,7 @@ ARCHIVE_URL = "@ARCHIVE_URL@"
 # The last row of every screen: the licence notice approved for the image
 # (NOTICE at the root of the stick says the rest). Split after "product."
 # on a screen narrower than the line.
-NOTICE = "Carrel installer, built on Proxmox VE (AGPLv3). Not an official Proxmox product. Source: github.com/zyx-tw/carrel"
+NOTICE = "Carrel installer, built on Proxmox VE (AGPLv3). Not an official Proxmox product. Source: github.com/zyx-tw/carrel-dist"
 HERE = Path(__file__).resolve().parent
 AGENT = Path("/cdrom/carrel/agent.json")
 LOG = Path("/tmp/carrel-installer.log")
