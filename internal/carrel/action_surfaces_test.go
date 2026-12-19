@@ -46,7 +46,6 @@ func TestThePagesAreReadAsTheyCall(t *testing.T) {
 		"machine_list":   {State: "full"},
 		"tenant_suspend": {State: "full"}, // named in a conditional
 		"node_undrain":   {State: "full"},
-		"account_reject": {State: "full"},
 		"network_create": {State: "full"}, // a form made from its schema
 		"zone_create":    {State: "full"},
 		"machine_power":  {State: "full"}, // every choice is somewhere on the page

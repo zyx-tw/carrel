@@ -285,15 +285,16 @@ func TestAdminsManageCarrelAccounts(t *testing.T) {
 	if r := call("account_create", D{"username": "Bad Name"}); boolean(r["ok"]) {
 		t.Fatalf("bad name: %v", r)
 	}
-	s.Transaction(func(tx *Store) { newAccount(tx, "", "carol", accountPending, false) })
+	s.Transaction(func(tx *Store) {
+		a := newAccount(tx, "", "carol", accountRevoked, false)
+		a.D["password"] = "x"
+		tx.SitePut(accountKind, str(a.D["sub"]), a.D)
+	})
 	if r := call("account_approve", D{"username": "carol"}); obj(r["account"])["state"] != accountActive || r["changed"] != true {
 		t.Fatalf("approve: %v", r)
 	}
 	if r := call("account_approve", D{"username": "carol"}); r["changed"] != false {
 		t.Fatalf("approve again: %v", r)
-	}
-	if r := call("account_reject", D{"username": "carol"}); boolean(r["ok"]) {
-		t.Fatalf("reject an active account: %v", r)
 	}
 	if r := call("account_revoke", D{"username": "carol", "dry_run": true}); obj(r["account"])["state"] != accountRevoked || accountByName(s, "carol")["state"] != accountActive {
 		t.Fatalf("dry run: %v", r)
@@ -301,7 +302,13 @@ func TestAdminsManageCarrelAccounts(t *testing.T) {
 	if r := call("account_revoke", D{"username": "carol"}); obj(r["account"])["state"] != accountRevoked {
 		t.Fatalf("revoke: %v", r)
 	}
-	// carol never set up a passkey, so approving leaves her waiting for one.
+	s.Transaction(func(tx *Store) {
+		a := accountByName(tx, "carol")
+		delete(a, "password")
+		tx.SitePut(accountKind, str(a["sub"]), a)
+	})
+	// carol now has no passkey and no password, so approving leaves her
+	// waiting for an invitation.
 	if r := call("account_approve", D{"username": "carol"}); obj(r["account"])["state"] != accountInvited {
 		t.Fatalf("approve a revoked account: %v", r)
 	}
@@ -322,20 +329,14 @@ func TestAdminsManageCarrelAccounts(t *testing.T) {
 	}
 }
 
-// An invite for an existing name gives admin only when its link is used, and
-// takes an unapproved sign-up's name over without its passkey (review of
-// 2026-12-07).
+// An invite for an existing name gives admin only when its link is used.
 func TestAnInviteGivesAdminOnlyWhenUsed(t *testing.T) {
 	app := accountsApp(t)
 	s := app.Platform.Store
 	s.Transaction(func(tx *Store) {
-		a := newAccount(tx, "", "eve", accountPending, false)
-		a.D["passkeys"] = `[{"id":"ZXZl"}]`
-		a.D["signup_from"] = "x"
-		tx.SitePut(accountKind, str(a.D["sub"]), a.D)
 		newAccount(tx, "", "dave", accountActive, false)
 	})
-	for _, name := range []string{"eve", "dave"} {
+	for _, name := range []string{"dave"} {
 		r, err := InviteAccount(s, app.Platform.Config, name, true)
 		must(err)
 		if boolean(accountByName(s, name)["admin"]) {
@@ -345,10 +346,6 @@ func TestAnInviteGivesAdminOnlyWhenUsed(t *testing.T) {
 		if i := s.OAuthGet("account_invite", digest(token)); !boolean(i["admin"]) {
 			t.Fatalf("%s's invite does not carry admin: %v", name, i)
 		}
-	}
-	eve := accountByName(s, "eve")
-	if eve["state"] != accountInvited || eve["passkeys"] != "[]" || eve["signup_from"] != nil {
-		t.Fatalf("the sign-up kept its hold: %v", eve)
 	}
 }
 

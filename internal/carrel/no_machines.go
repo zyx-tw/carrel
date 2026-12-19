@@ -13,7 +13,7 @@ var siteTools = map[string]bool{
 	"status_get": true, "incident_create": true, "incident_update": true, "incident_delete": true,
 	"install_create": true, "install_get": true, "install_list": true,
 	"org_create": true, "org_list": true, "org_claim_create": true, "org_report_approve": true,
-	"account_list": true, "account_create": true, "account_import": true, "account_approve": true, "account_reject": true, "account_revoke": true,
+	"account_list": true, "account_create": true, "account_import": true, "account_approve": true, "account_revoke": true,
 	"client_list": true, "client_create": true, "client_delete": true,
 	"group_list": true, "group_create": true, "group_update": true, "group_delete": true,
 }
