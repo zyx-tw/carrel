@@ -39,7 +39,7 @@ A read and a dry run have one call only, and must be `done` at once.
 | `dry_run` | The plugin can answer a dry run. Without it, Carrel answers by itself |
 | `destructive`, `idempotent` | Hints for agents |
 | `toolset` | Lists the tool in a group of Carrel's own too, such as `machines` |
-| `stopped` | The machine must be off. Carrel shuts it down first and starts it again after. With `dry_run` too, Carrel sends a dry run before the shutdown, and a refusal leaves the machine running. The plugin must refuse a start that does not say `"power_state": "stopped"`, but accept such a dry run |
+| `stopped` | The machine must be off. Carrel shuts it down first and starts it again after. A guest that was not reporting before the shutdown is not waited for: the result says `"guest_wait": "skipped_not_reporting"`. With `dry_run` too, Carrel sends a dry run before the shutdown, and a refusal leaves the machine running. The plugin must refuse a start that does not say `"power_state": "stopped"`, but accept such a dry run |
 | `rewinds` | The disk may go back to an older state. It needs `stopped` too |
 | `confirm` | The call must repeat the object's name |
 | `output_list`, `output_columns` | Which list in the result is a table, and its columns |

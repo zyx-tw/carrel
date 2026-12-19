@@ -25,6 +25,8 @@ type guest struct {
 	boots                       int
 	// oldAgent: the node agent does not know the firewall action.
 	oldAgent bool
+	// silent: the guest never reports, as one whose OS was replaced.
+	silent bool
 }
 
 func (g *guest) seen() []string {
@@ -78,6 +80,9 @@ func withRewindPlugin(t *testing.T, power string) (*Platform, *fakePlugins, *gue
 				g.power = "running"
 				g.boots++
 				boot := fmt.Sprintf("boot-%d", g.boots)
+				if g.silent {
+					break
+				}
 				go func() {
 					time.Sleep(200 * time.Millisecond)
 					p.Store.Put("guest_reports", 10100, 1, D{"vmid": 10100, "boot_id": boot, "reported_at": now(), "initialization_status": "complete", "application_status": "not_checked"})
@@ -384,5 +389,42 @@ func TestAPluginRunDoesNotWaitForAGuestThatNeverReports(t *testing.T) {
 	}
 	if p.Store.Get("machines", "10100")["state"] != "needs_owner_fix" {
 		t.Fatal("the machine's state changed")
+	}
+}
+
+// A stopping operation on a guest that was not reporting before the stop,
+// such as one whose OS was replaced, starts it again and ends without
+// waiting for a report it will not get (#2050). A guest that was reporting
+// is still waited for.
+func TestAStoppingRunDoesNotWaitForAGuestThatWasNotReporting(t *testing.T) {
+	p, f, g := withRewindPlugin(t, "running")
+	g.silent = true
+	// A wait would outlast the operation's 10 seconds.
+	p.Config.GuestReadyTimeout = 60
+	m := p.Store.Get("machines", "10100")
+	m["state"] = "readiness_unknown"
+	p.Store.Put("machines", 10100, 1, m)
+	p.Store.Put("guest_reports", 10100, 1, D{"vmid": 10100, "boot_id": "old", "reported_at": now() - 86400})
+	r := member(p, "disks_rewind", D{"machine": "web", "wait_seconds": 10})
+	op := obj(r["operation"])
+	result := obj(op["result"])
+	if op["state"] != "succeeded" || result["power_state"] != "running" || result["guest_wait"] != "skipped_not_reporting" || len(f.starts) != 1 {
+		t.Fatalf("rewind: %s", encoded(r))
+	}
+	if want := []string{"status", "shutdown", "plugin:stopped", "firewall", "start"}; !equal(g.seen(), want) {
+		t.Fatalf("calls %v, want %v", g.seen(), want)
+	}
+	if m := p.Store.Get("machines", "10100"); m["state"] != "readiness_unknown" || m["power_state"] != "running" {
+		t.Fatalf("machine %s", encoded(m))
+	}
+
+	// A reporting guest that goes silent after the rollback is still
+	// waited for, and the wait fails.
+	p2, _, g2 := withRewindPlugin(t, "running")
+	g2.silent = true
+	p2.Config.GuestReadyTimeout = 1
+	r = member(p2, "disks_rewind", D{"machine": "web", "wait_seconds": 10})
+	if failure(r)["code"] != "guest_not_ready" {
+		t.Fatalf("reporting guest: %s", encoded(r))
 	}
 }
