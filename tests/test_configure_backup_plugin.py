@@ -340,7 +340,9 @@ def test_a_rerun_drops_the_former_node_role(node, monkeypatch, capsys):
 def test_the_site_file_names_the_storages_once(node, monkeypatch, capsys):
     # #1999: content_storage "backup" and storage stand in for the flags.
     m, _, tmp = node
-    (tmp / "site.json").write_text('{"site": "b09", "storage": "rs822rp1", "content_storage": {"backup": "pbs-qct-7"}}')
+    (tmp / "site.json").write_text(
+        '{"site": "b09", "storage": "rs822rp1", "content_storage": {"backup": "pbs-qct-7"}}'
+    )
     run(m, monkeypatch)
     text = (tmp / "plugins" / "backup.env").read_text()
     assert 'CARREL_BACKUP_STORAGE="pbs-qct-7"' in text and 'CARREL_GUEST_STORAGE="rs822rp1"' in text

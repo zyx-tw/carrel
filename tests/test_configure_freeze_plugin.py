@@ -449,7 +449,9 @@ def test_the_site_file_names_the_storages_once(node, monkeypatch, capsys):
     # #1999: content_storage "frozen" and storage stand in for the flags.
     m, _, tmp = node
     known = sorted(m.pvesh_storages())
-    (tmp / "site.json").write_text(json.dumps({"site": "b09", "storage": known[0], "content_storage": {"frozen": known[-1]}}))
+    (tmp / "site.json").write_text(
+        json.dumps({"site": "b09", "storage": known[0], "content_storage": {"frozen": known[-1]}})
+    )
     run(m, monkeypatch)
     text = m.ENV.read_text()
     assert f'CARREL_BACKUP_STORAGE="{known[-1]}"' in text and f'CARREL_GUEST_STORAGE="{known[0]}"' in text
