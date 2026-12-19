@@ -131,3 +131,23 @@ func TestNoSharedDatabaseHost(t *testing.T) {
 		t.Fatalf("%s", encoded(f))
 	}
 }
+
+// An app bound to a shared database gets its file and shows the database.
+func TestAnAppBindsToASharedDatabase(t *testing.T) {
+	p, _, _ := sharedFixture(t)
+	assertOK(t, member(p, "app_create", D{"machine": "app", "name": "web", "repo": "alice/web", "start": "x", "port": 8000}))
+	assertOK(t, member(p, "database_create", D{"name": "shop"}))
+	assertOK(t, member(p, "database_access_update", D{"database": "shop", "grant": []any{D{"app": "web"}}}))
+	app := p.Store.Get("apps", appID(1, "web"))
+	if f := p.Store.appDatabaseFile(app); f != "database-pg-t1_shop.env" {
+		t.Fatalf("file %q", f)
+	}
+	got := obj(obj(member(p, "app_get", D{"app": "web"})["app"])["database"])
+	if got["database"] != "shop" || got["role"] != "t1_shop" || got["state"] != "bound" {
+		t.Fatalf("app_get: %s", encoded(got))
+	}
+	assertOK(t, member(p, "database_delete", D{"database": "shop", "confirm": "shop"}))
+	if app := p.Store.Get("apps", appID(1, "web")); app["database"] != nil {
+		t.Fatalf("still bound: %s", encoded(app))
+	}
+}

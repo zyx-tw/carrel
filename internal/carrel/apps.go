@@ -95,6 +95,9 @@ func (e *Execution) PublicApp(app D) D {
 		if d := e.S.Get("machines", strconv.Itoa(integer(b["vmid"]))); d != nil && str(d["allocation_id"]) == str(b["allocation_id"]) {
 			v["machine"] = d["name"]
 		}
+		if d := e.S.Get(sharedDatabaseKind, str(b["shared"])); b["shared"] != nil && d != nil {
+			v = D{"database": d["name"], "role": d["role"], "state": "bound"}
+		}
 		if e.S.appDatabaseFile(app) == "" {
 			v["state"] = "not_let_in"
 		}
