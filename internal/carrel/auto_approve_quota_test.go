@@ -18,9 +18,9 @@ func TestAutoApproveQuota(t *testing.T) {
 	app := NewApp(p, nil)
 	days := func(n int) string { return time.Now().AddDate(0, 0, n).UTC().Format(time.RFC3339) }
 	ask := func(who D, args D) D {
-		r := app.Call(ctx, "quota_request", merge(D{"reason": "a course project"}, args), who)
+		r := app.Call(ctx, "request_create", merge(D{"kind": "quota"}, D{"reason": "a course project"}, args), who)
 		if r["ok"] != true {
-			t.Fatalf("quota_request %v: %v", args, r)
+			t.Fatalf("quota request %v: %v", args, r)
 		}
 		return r
 	}
@@ -104,7 +104,7 @@ func TestAutoApproveQuota(t *testing.T) {
 		t.Errorf("quota_update over an admin's grant: %v", r)
 	}
 	// A dry run says what would happen.
-	dry := app.Call(ctx, "quota_request", D{"dimension": "disk_gb", "amount": 250, "until": days(3), "reason": "a course project", "dry_run": true}, bob)
+	dry := app.Call(ctx, "request_create", D{"kind": "quota", "dimension": "disk_gb", "amount": 250, "until": days(3), "reason": "a course project", "dry_run": true}, bob)
 	if dry["approval"] != "automatic" {
 		t.Errorf("dry run: %v", dry)
 	}
@@ -116,9 +116,9 @@ func TestAutoApproveQuotaFullStorage(t *testing.T) {
 	p, b := fixture(t)
 	b.inventory["storage"] = D{"total": 100 * GiB, "used": 75 * GiB}
 	app := NewApp(p, nil)
-	r := app.Call(context.Background(), "quota_request", D{"dimension": "vcpu", "amount": 20, "until": time.Now().AddDate(0, 0, 3).UTC().Format(time.RFC3339), "reason": "a course project"}, person("alice", false))
+	r := app.Call(context.Background(), "request_create", D{"kind": "quota", "dimension": "vcpu", "amount": 20, "until": time.Now().AddDate(0, 0, 3).UTC().Format(time.RFC3339), "reason": "a course project"}, person("alice", false))
 	req := obj(r["request"])
 	if req["status"] != "pending" || !strings.Contains(str(req["review"]), "watermark") {
-		t.Fatalf("quota_request with storage at the warning watermark: %v", r)
+		t.Fatalf("quota request with storage at the warning watermark: %v", r)
 	}
 }

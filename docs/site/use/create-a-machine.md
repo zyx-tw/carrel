@@ -77,7 +77,7 @@ To keep the disks and stop the machine, ask to shut it down instead.
 
 | The answer says | Do this |
 | --- | --- |
-| `Tenant quota would be exceeded` | Pick a smaller size, or delete or freeze a machine you do not need. `quota_request` asks an admin for more |
+| `Tenant quota would be exceeded` | Pick a smaller size, or delete or freeze a machine you do not need. `request_create` with kind `quota` asks an admin for more |
 | `Supply 1 to 20 SSH public keys` | Save a key as in step 1, or pass it in `ssh_keys` |
 | `does not match pattern` for `name` | Use lower-case letters, digits and dashes, and start with a letter |
 | The operation is still running | Ask for `operation_get` with its id. The work goes on without you |

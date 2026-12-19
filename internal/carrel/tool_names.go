@@ -15,7 +15,7 @@ var toolVerbs = []string{
 	// Joining two things that both stay.
 	"attach", "detach",
 	// Asking and deciding.
-	"request", "approve", "reject", "plan", "apply",
+	"approve", "reject", "plan", "apply",
 	// What a thing is told to do.
 	"deploy", "rollback", "retry", "cancel", "run", "test", "rotate", "upload", "trust", "reset",
 	"power", "freeze", "thaw", "migrate", "unfence", "drain", "undrain", "suspend", "resume",
@@ -74,7 +74,12 @@ var renamedTools = map[string]string{
 	"service_link":         "service_update with link",
 	"service_schedule":     "service_schedule_create or service_schedule_delete",
 	// Folded into another tool (#2009).
-	"usage_get": "tenant_list",
+	"usage_get":         "tenant_list",
+	"quota_request":     "request_create with kind quota",
+	"domain_request":    "request_create with kind domain",
+	"port_request":      "request_create with kind port",
+	"public_ip_request": "request_create with kind public_ip",
+	"site_request":      "request_create with kind site",
 }
 
 // unknownTool is the refusal for a name no tool has.

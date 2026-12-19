@@ -1,6 +1,9 @@
 package carrel
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // requestKind is what one kind of member request adds to the shared flow:
 // the fields its idempotency fingerprint hashes (the bytes must not change,
@@ -116,4 +119,60 @@ func (e *Execution) decideRequest(tool string, dry bool, w, r D, grant func(tx *
 			tx.Put("requests", r["id"], integer(r["tenant_n"]), r)
 		})
 	}
+}
+
+// requestKinds are the kinds request_create files (#2009): the kind, the
+// arguments it takes besides kind and reason, the ones it needs, and the
+// site feature it needs ("" for none). One tool for every request, so an
+// agent learns one way to ask an admin.
+var requestKinds = map[string]struct {
+	kind     requestKind
+	args     []string
+	required []string
+	feature  string
+}{
+	"quota":     {quotaRequestKind, []string{"dimension", "amount", "until", "site"}, []string{"dimension", "amount"}, ""},
+	"domain":    {domainRequestKind, []string{"name", "domain_kind", "machine", "target_port"}, []string{"name"}, "domains"},
+	"port":      {portRequestKind, []string{"public_port", "machine", "port", "proto"}, nil, "public_entry"},
+	"public_ip": {publicIPRequestKind, nil, nil, "public_entry"},
+	"site":      {siteRequestFlow, []string{"site"}, []string{"site"}, ""},
+}
+
+// requestEnvelope are the arguments every kind takes.
+var requestEnvelope = []string{"kind", "reason", "tenant", "dry_run", "idempotency_key"}
+
+// requestFeature is the site feature a request_create call needs, or "".
+func requestFeature(a D) string {
+	k := requestKinds[str(a["kind"])]
+	if k.feature == "domains" && str(a["domain_kind"]) == "srv" {
+		return "srv_names"
+	}
+	return k.feature
+}
+
+// createRequest is request_create: it checks the arguments against the kind,
+// as the schema of one tool per kind did, and files the request.
+func (e *Execution) createRequest(a, w, t D) D {
+	name := str(a["kind"])
+	k, ok := requestKinds[name]
+	if !ok {
+		failSaying("invalid", "kind", "Unknown request kind {kind}", D{"kind": name}, D{"recovery": "revise_request"})
+	}
+	for field := range a {
+		if !slices.Contains(requestEnvelope, field) && !slices.Contains(k.args, field) {
+			failSaying("invalid", field, "A {kind} request takes no {field}", D{"kind": name, "field": field}, D{"recovery": "revise_request"})
+		}
+	}
+	for _, field := range k.required {
+		if a[field] == nil {
+			failSaying("invalid", field, "A {kind} request needs {field}", D{"kind": name, "field": field}, D{"recovery": "revise_request"})
+		}
+	}
+	// The kinds read their own arguments: a domain's kind is domain_kind
+	// here, as the stored request names it.
+	args := without(a, "kind", "domain_kind")
+	if a["domain_kind"] != nil {
+		args["kind"] = a["domain_kind"]
+	}
+	return e.FileRequest(k.kind, args, w, t)
 }

@@ -70,20 +70,20 @@ func TestQuotaRequestForASiteIsApprovedAndExpires(t *testing.T) {
 	p, app := siteQuotaTools(t)
 	ctx := context.Background()
 	args := D{"dimension": "vcpu", "amount": 24, "reason": "gpu work", "site": "alice", "idempotency_key": "site-quota-1", "until": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}
-	dry := app.Call(ctx, "quota_request", merge(args, D{"dry_run": true}), person("alice", false))
+	dry := app.Call(ctx, "request_create", merge(D{"kind": "quota"}, args, D{"dry_run": true}), person("alice", false))
 	assertOK(t, dry)
 	if num(dry["current_limit"]) != num(DefaultQuota["vcpu"]) {
 		t.Fatalf("a dry run reports the site limit: %s", encoded(dry))
 	}
-	low := app.Call(ctx, "quota_request", merge(args, D{"amount": 8}), person("alice", false))
+	low := app.Call(ctx, "request_create", merge(D{"kind": "quota"}, args, D{"amount": 8}), person("alice", false))
 	if failure(low)["code"] != "invalid" {
 		t.Fatalf("not above the site limit: %s", encoded(low))
 	}
-	bad := app.Call(ctx, "quota_request", merge(args, D{"dimension": "machines"}), person("alice", false))
+	bad := app.Call(ctx, "request_create", merge(D{"kind": "quota"}, args, D{"dimension": "machines"}), person("alice", false))
 	if failure(bad)["code"] != "invalid" {
 		t.Fatalf("a per-tenant dimension has no site: %s", encoded(bad))
 	}
-	filed := app.Call(ctx, "quota_request", args, person("alice", false))
+	filed := app.Call(ctx, "request_create", merge(D{"kind": "quota"}, args), person("alice", false))
 	assertOK(t, filed)
 	id := str(obj(filed["request"])["id"])
 	if obj(filed["request"])["site"] != "alice" {
@@ -143,7 +143,7 @@ func TestQuotaSiteRefusesAnotherTenantsPrivateSite(t *testing.T) {
 	bobN := integer(find(p.Store.Tenants(), func(t D) bool { return t["slug"] == "bob" })["n"])
 	messages := []string{}
 	for _, site := range []string{"alice", "nowhere"} {
-		r := app.Call(ctx, "quota_request", D{"dimension": "vcpu", "amount": 24, "reason": "probe", "site": site, "dry_run": true}, bob)
+		r := app.Call(ctx, "request_create", D{"kind": "quota", "dimension": "vcpu", "amount": 24, "reason": "probe", "site": site, "dry_run": true}, bob)
 		if failure(r)["code"] != "invalid" {
 			t.Fatalf("bob names %s: %s", site, encoded(r))
 		}

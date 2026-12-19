@@ -447,7 +447,7 @@ func (e *Execution) ownNameArgs(a, t D) (D, string) {
 	}
 	for _, z := range zones {
 		if z != "" && (under(name, z) || under(z, name)) {
-			failSaying("invalid", "", "Names in {zone} go through the lab: use domain_request", D{"zone": z}, D{"recovery": "revise_request"})
+			failSaying("invalid", "", "Names in {zone} go through the lab: use request_create with kind domain", D{"zone": z}, D{"recovery": "revise_request"})
 		}
 	}
 	if e.platformName(name) {

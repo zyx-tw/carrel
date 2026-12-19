@@ -593,10 +593,10 @@ func goldenScenario(g *goldenRun) {
 	call("snapshots", "snapshot_rollback", D{"machine": "web", "name": "s1", "confirm": "s1"}, alice)
 	call("snapshots", "snapshot_delete", D{"machine": "web", "name": "s1"}, alice)
 
-	approved := call("requests", "quota_request", D{"dimension": "vcpu", "amount": 12, "reason": "golden"}, alice)
-	rejected := call("requests", "quota_request", D{"dimension": "disk_gb", "amount": 200, "reason": "golden"}, alice)
-	call("requests", "domain_request", D{"name": "lab.winlab.tw", "reason": "golden special"}, alice)
-	call("requests", "port_request", D{"public_port": 25565, "reason": "golden special"}, alice)
+	approved := call("requests", "request_create", D{"kind": "quota", "dimension": "vcpu", "amount": 12, "reason": "golden"}, alice)
+	rejected := call("requests", "request_create", D{"kind": "quota", "dimension": "disk_gb", "amount": 200, "reason": "golden"}, alice)
+	call("requests", "request_create", D{"kind": "domain", "name": "lab.winlab.tw", "reason": "golden special"}, alice)
+	call("requests", "request_create", D{"kind": "port", "public_port": 25565, "reason": "golden special"}, alice)
 	call("requests", "request_list", D{}, alice)
 	call("admin", "request_list", D{"all": true}, admin)
 	call("admin", "request_approve", D{"request_id": obj(approved["request"])["id"]}, admin)
@@ -781,7 +781,7 @@ func goldenScenario(g *goldenRun) {
 	call("drain", "site_revoke", D{"site": "nobody", "dry_run": true}, admin)
 	call("sites", "site_access_update", D{"site": "nobody", "mode": "request", "dry_run": true}, admin)
 	call("sites", "site_access_update", D{"site": "nobody", "mode": "request"}, alice)
-	call("sites", "site_request", D{"site": "nobody", "reason": "gpu work", "dry_run": true}, alice)
+	call("sites", "request_create", D{"kind": "site", "site": "nobody", "reason": "gpu work", "dry_run": true}, alice)
 	call("drain", "node_drain", D{"node": "carrel01"}, alice)
 
 	call("images", "iso_import", D{"name": "netinst", "url": "https://example.com/x.iso", "sha256": strings.Repeat("a", 64)}, alice)
@@ -806,9 +806,9 @@ func goldenScenario(g *goldenRun) {
 	call("vpn", "vpn_client_delete", D{"vpn_client": "laptop"}, alice)
 
 	// Public addresses (issue #91): the pool comes from NetBox.
-	call("public", "public_ip_request", D{"reason": "no pool yet"}, alice)
+	call("public", "request_create", D{"kind": "public_ip", "reason": "no pool yet"}, alice)
 	g.p.Store.SitePut("public_pool", "netbox", D{"ranges": []any{D{"start": "203.0.113.10/24", "end": "203.0.113.11/24"}}})
-	asked := call("public", "public_ip_request", D{"reason": "a mail server on port 25"}, alice)
+	asked := call("public", "request_create", D{"kind": "public_ip", "reason": "a mail server on port 25"}, alice)
 	call("admin", "request_approve", D{"request_id": obj(asked["request"])["id"]}, admin)
 	call("public", "public_ip_list", D{}, alice)
 	call("public", "public_ip_attach", D{"machine": "web", "ports": []any{"tcp/25", "tcp/25"}}, alice)

@@ -15,7 +15,7 @@ import (
 // limit, and says it in the message.
 func TestATooShortReasonSaysWhichFieldAndWhy(t *testing.T) {
 	p, _ := fixture(t)
-	r := NewApp(p, nil).Call(context.Background(), "quota_request", D{"dimension": "vcpu", "amount": 30, "reason": "我就要"}, person("alice", false))
+	r := NewApp(p, nil).Call(context.Background(), "request_create", D{"kind": "quota", "dimension": "vcpu", "amount": 30, "reason": "我就要"}, person("alice", false))
 	e := obj(r["error"])
 	if e["code"] != "invalid" || e["field"] != "reason" || e["rule"] != "min_length" || num(e["min"]) != 5 || num(e["got"]) != 3 {
 		t.Fatalf("error %v", e)

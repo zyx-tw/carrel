@@ -152,16 +152,16 @@ func TestScopeQuotaRequests(t *testing.T) {
 	p, _ := fixture(t)
 	app, ctx, who := NewApp(p, nil), context.Background(), person("alice", false)
 	args := D{"dimension": "public_ports", "amount": 11, "reason": "Regression", "idempotency_key": "dedup-quota"}
-	assertCode(t, app.Call(ctx, "quota_request", args, who), "invalid")
+	assertCode(t, app.Call(ctx, "request_create", merge(D{"kind": "quota"}, args), who), "invalid")
 	args["dimension"], args["amount"] = "vcpu", 24
-	a := app.Call(ctx, "quota_request", args, who)
-	b := app.Call(ctx, "quota_request", args, who)
+	a := app.Call(ctx, "request_create", merge(D{"kind": "quota"}, args), who)
+	b := app.Call(ctx, "request_create", merge(D{"kind": "quota"}, args), who)
 	assertOK(t, a)
 	assertOK(t, b)
 	if obj(a["request"])["id"] != obj(b["request"])["id"] || len(p.Store.Objects("requests", 1)) != 1 {
 		t.Fatal("duplicate quota request")
 	}
-	assertCode(t, app.Call(ctx, "quota_request", merge(args, D{"amount": 13}), who), "conflict")
+	assertCode(t, app.Call(ctx, "request_create", merge(D{"kind": "quota"}, args, D{"amount": 13}), who), "conflict")
 	if dicts(app.Call(ctx, "request_list", D{}, who)["requests"])[0]["fingerprint"] != nil {
 		t.Fatal("internal request receipt exposed")
 	}

@@ -17,7 +17,7 @@ Addresses are few, so an admin approves each one. A site offers them only when i
 
 | You say to your agent | It calls |
 | --- | --- |
-| Request a public address on Carrel, for a DNS server that must answer on port 53. | `public_ip_request` with a `reason` |
+| Request a public address on Carrel, for a DNS server that must answer on port 53. | `request_create` with kind `public_ip` and a `reason` |
 | Which public addresses do I hold? | `public_ip_list` |
 | Point my public address at demo, ports udp/53 and tcp/53. | `public_ip_attach` |
 | Take my public address off demo, and give it back. | `public_ip_delete` |
@@ -47,5 +47,5 @@ works like an elastic IP:
 
 - [Open a port](open-a-port.md)
 - [Publish a web service](publish-a-web-service.md)
-- [`public_ip_request`](../reference/tools-network.md#public-ip-request)
+- [`request_create`](../reference/tools-network.md#request-create)
 - [`public_ip_attach`](../reference/tools-network.md#public-ip-attach)

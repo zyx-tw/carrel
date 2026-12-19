@@ -22,10 +22,10 @@ and somebody approves it.
 
    > Request video.example.org on Carrel, for the course video site.
 
-   It calls `domain_request`:
+   It calls `request_create` with kind `domain`:
 
    ```json
-   { "name": "video.example.org", "reason": "Course video site for the lab" }
+   { "kind": "domain", "name": "video.example.org", "reason": "Course video site for the lab" }
    ```
 
 2. Read `status` and `review` in the answer:
@@ -72,7 +72,7 @@ without asking. A name nobody publishes for 30 days goes back to the site: `doma
 
 | What you see | Cause | Fix |
 | --- | --- | --- |
-| `No special domain grant of this tenant covers this name; file domain_request first` | Nobody has approved the name yet, or you asked for another one | Wait for the approval, or ask for this name |
+| `No special domain grant of this tenant covers this name; file request_create with kind domain first` | Nobody has approved the name yet, or you asked for another one | Wait for the approval, or ask for this name |
 
 ## Limits
 
@@ -85,5 +85,5 @@ without asking. A name nobody publishes for 30 days goes back to the site: `doma
 ## Related
 
 - [Publish a web service](publish-a-web-service.md)
-- [`domain_request`](../reference/tools-network.md#domain-request)
+- [`request_create`](../reference/tools-network.md#request-create)
 - [`domain_create`](../reference/tools-network.md#domain-create)

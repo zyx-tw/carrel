@@ -86,7 +86,7 @@ same address, and leaves the machine stopped. It needs free quota, as a new mach
 | --- | --- |
 | `Stop the machine before reducing CPU or RAM` | Shut it down, then ask again |
 | `Virtual disks cannot shrink` | Make a new machine with a smaller disk and copy your files |
-| `Tenant quota would be exceeded` | `dimension` names what is short. Free some, or `quota_request` asks an admin for more |
+| `Tenant quota would be exceeded` | `dimension` names what is short. Free some, or `request_create` with kind `quota` asks an admin for more |
 | `Delete the machine's schedules before growing its disk` | Turn its backups off, change the disk, then turn them on again |
 | `Shut the machine down with machine_power before freezing it` | Shut it down, then freeze it |
 | `Delete the machine's disk snapshots first` | Delete them: a freeze does not keep snapshots |

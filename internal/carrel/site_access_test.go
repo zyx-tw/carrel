@@ -158,20 +158,20 @@ func TestSiteRequestApproveAndReject(t *testing.T) {
 	ctx := context.Background()
 	alice := person("alice", false)
 	args := D{"site": "gpu", "reason": "gpu work"}
-	assertCode(t, app.Call(ctx, "site_request", args, alice), "conflict") // open site
+	assertCode(t, app.Call(ctx, "request_create", merge(D{"kind": "site"}, args), alice), "conflict") // open site
 	p.Store.SitePut(siteAccessKind, "gpu", D{"mode": "request"})
 	if got := usable(p, 1); !equal(got, []string{"b09"}) {
 		t.Fatalf("before: %v", got)
 	}
-	assertCode(t, app.Call(ctx, "site_request", merge(args, D{"site": "nope"}), alice), "invalid")
-	assertOK(t, app.Call(ctx, "site_request", merge(args, D{"dry_run": true}), alice))
+	assertCode(t, app.Call(ctx, "request_create", merge(D{"kind": "site"}, args, D{"site": "nope"}), alice), "invalid")
+	assertOK(t, app.Call(ctx, "request_create", merge(D{"kind": "site"}, args, D{"dry_run": true}), alice))
 	if len(p.Store.Objects("requests")) != 0 {
 		t.Fatal("a dry run filed a request")
 	}
-	first := app.Call(ctx, "site_request", args, alice)
+	first := app.Call(ctx, "request_create", merge(D{"kind": "site"}, args), alice)
 	assertOK(t, first)
 	id := str(obj(first["request"])["id"])
-	assertCode(t, app.Call(ctx, "site_request", args, alice), "conflict") // pending already
+	assertCode(t, app.Call(ctx, "request_create", merge(D{"kind": "site"}, args), alice), "conflict") // pending already
 	assertOK(t, app.Call(ctx, "request_approve", D{"request_id": id, "dry_run": true}, person("root", true)))
 	if got := usable(p, 1); !equal(got, []string{"b09"}) {
 		t.Fatalf("a dry run granted: %v", got)
@@ -180,7 +180,7 @@ func TestSiteRequestApproveAndReject(t *testing.T) {
 	if got := usable(p, 1); !equal(got, []string{"b09"}) || p.Store.Get("requests", id)["status"] != "rejected" {
 		t.Fatalf("a rejection granted or did not mark: %v", got)
 	}
-	second := app.Call(ctx, "site_request", args, alice)
+	second := app.Call(ctx, "request_create", merge(D{"kind": "site"}, args), alice)
 	assertOK(t, second)
 	id = str(obj(second["request"])["id"])
 	assertCode(t, app.Call(ctx, "request_approve", D{"request_id": id}, alice), "forbidden")
@@ -191,10 +191,10 @@ func TestSiteRequestApproveAndReject(t *testing.T) {
 	if got := usable(p, 2); len(p.Store.Tenants()) > 1 && !equal(got, []string{"b09"}) {
 		t.Fatalf("another tenant gained the site: %v", got)
 	}
-	assertCode(t, app.Call(ctx, "site_request", args, alice), "conflict") // already usable
+	assertCode(t, app.Call(ctx, "request_create", merge(D{"kind": "site"}, args), alice), "conflict") // already usable
 	// A limited site takes no request.
 	p.Store.SitePut(siteAccessKind, "gpu", D{"mode": "limited"})
-	assertCode(t, app.Call(ctx, "site_request", args, alice), "forbidden")
+	assertCode(t, app.Call(ctx, "request_create", merge(D{"kind": "site"}, args), alice), "forbidden")
 }
 
 func TestCatalogSitesShowAccess(t *testing.T) {
@@ -224,7 +224,7 @@ func TestCatalogSitesShowAccess(t *testing.T) {
 	if a := access(list, "gpu"); a["mode"] != "limited" || a["usable"] != false || a["request_with"] != nil {
 		t.Fatal(a)
 	}
-	if a := access(list, "lab2"); a["mode"] != "request" || a["usable"] != false || a["request_with"] != "site_request" || a["kind"] != "site" {
+	if a := access(list, "lab2"); a["mode"] != "request" || a["usable"] != false || a["request_with"] != "request_create" || a["kind"] != "site" {
 		t.Fatal(a)
 	}
 	if s := string(encoded(list)); strings.Contains(s, "secret-") {

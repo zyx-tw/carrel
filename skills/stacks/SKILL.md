@@ -32,7 +32,7 @@ A declaration is JSON with 4 keys. Take it from the end of this skill, or from t
 3. Preview the `deployment_apply` call with `deployment_plan`. Leave out of the preview the `access`
    and `connections` entries that name a machine an earlier call makes: it does not exist yet. Tell
    the member, in a few lines, the machines, the URL and `quota_after.remaining`. When it fails with `quota_exceeded`,
-   say which dimension and offer `quota_request` or a smaller `size`; do not make anything.
+   say which dimension and offer `request_create` with kind `quota` or a smaller `size`; do not make anything.
 4. A request to install is the authorization: make the calls in order. Wait for each operation to
    succeed before the next (`operation_get` while it says `running`).
 5. `app_create` returns an `install` line and an `agent_token`. Run the line on the app's machine over

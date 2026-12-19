@@ -165,8 +165,8 @@ func TestRequestListAllIsForAdmins(t *testing.T) {
 	a := NewApp(p, nil)
 	ctx := context.Background()
 	alice, bob, root := person("alice", false), person("bob", false), person("root", true)
-	assertOK(t, a.Call(ctx, "quota_request", D{"dimension": "vcpu", "amount": 20, "reason": "more builds"}, alice))
-	assertOK(t, a.Call(ctx, "quota_request", D{"dimension": "vcpu", "amount": 24, "reason": "a cluster"}, bob))
+	assertOK(t, a.Call(ctx, "request_create", D{"kind": "quota", "dimension": "vcpu", "amount": 20, "reason": "more builds"}, alice))
+	assertOK(t, a.Call(ctx, "request_create", D{"kind": "quota", "dimension": "vcpu", "amount": 24, "reason": "a cluster"}, bob))
 	count := func(r D) int {
 		t.Helper()
 		assertOK(t, r)

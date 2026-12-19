@@ -109,6 +109,10 @@ func (e *Execution) Dispatch(tool string, a, w D) (D, any) {
 	e.awaitFreezePlugin(tool)
 	if srvCall(tool, a) {
 		e.P.requireNamed("srv_names")
+	} else if tool == "request_create" {
+		if f := requestFeature(a); f != "" {
+			e.P.requireNamed(f)
+		}
 	} else if !named("admin_tools", tool) {
 		e.P.requireFeature(tool, e.namedSite(tool, a)...)
 	}
@@ -447,16 +451,8 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 		return e.ImageAction(tool, a, t)
 	case "request_list":
 		return D{"requests": publicRequests(e.S.Objects("requests", n))}
-	case "quota_request":
-		return e.FileRequest(quotaRequestKind, a, w, t)
-	case "domain_request":
-		return e.FileRequest(domainRequestKind, a, w, t)
-	case "port_request":
-		return e.FileRequest(portRequestKind, a, w, t)
-	case "site_request":
-		return e.FileRequest(siteRequestFlow, a, w, t)
-	case "public_ip_request":
-		return e.FileRequest(publicIPRequestKind, a, w, t)
+	case "request_create":
+		return e.createRequest(a, w, t)
 	case "public_ip_list", "public_ip_attach", "public_ip_delete":
 		return e.PublicIPAction(tool, a, t)
 	case "app_create", "app_list", "app_get", "app_logs_get", "app_deploy", "app_rollback", "app_delete", "app_webhook_rotate":
