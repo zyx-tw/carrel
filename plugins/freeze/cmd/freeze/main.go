@@ -8,7 +8,7 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/zyx-tw/carrel/internal/pluginpb"
+	"github.com/zyx-tw/carrel-plugins/sdk/serve"
 	"github.com/zyx-tw/carrel/plugins/freeze"
 )
 
@@ -21,7 +21,7 @@ func main() {
 	if version != "" {
 		freeze.Version = version
 	}
-	l, err := pluginpb.Listen("freeze", *socket)
+	l, err := serve.Listener("freeze", *socket)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -30,7 +30,7 @@ func main() {
 	if problem := freeze.Problem(s); problem != "" {
 		slog.Warn("freeze_plugin_unsupported", "reason", problem)
 	}
-	if err := pluginpb.Serve(l, s); err != nil {
+	if err := serve.Serve(l, s); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

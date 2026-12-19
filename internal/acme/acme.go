@@ -30,7 +30,7 @@ import (
 
 	xacme "golang.org/x/crypto/acme"
 
-	"github.com/zyx-tw/carrel/internal/durable"
+	"github.com/zyx-tw/carrel-plugins/sdk/durable"
 )
 
 // DNS writes a challenge TXT record. Present removes any record a failed run

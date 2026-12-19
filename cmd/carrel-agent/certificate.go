@@ -28,7 +28,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zyx-tw/carrel/internal/durable"
+	"github.com/zyx-tw/carrel-plugins/sdk/durable"
 )
 
 // renewCheck is how often the agent looks at its certificate. It renews once

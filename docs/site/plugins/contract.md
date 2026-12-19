@@ -5,7 +5,7 @@ type: reference
 audience: site admins
 ---
 
-The contract is [`plugin.proto`](https://github.com/zyx-tw/carrel/blob/main/proto/plugin/v1/plugin.proto), revision 2.
+The contract is [`plugin.proto`](https://github.com/zyx-tw/carrel-plugins/blob/main/spec/v1/plugin.proto), revision 2.
 An agent accepts the current revision and the one before it. [Write a plugin](write-a-plugin.md) has the steps.
 
 ## The calls

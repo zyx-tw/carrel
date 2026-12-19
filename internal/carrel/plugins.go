@@ -14,7 +14,7 @@ import (
 )
 
 // Plugins (#564): services on unix sockets on each node, speaking the
-// contract in proto/plugin/v1. carrel-agent describes and probes them and
+// protocol in github.com/zyx-tw/carrel-plugins/spec/v1. carrel-agent describes and probes them and
 // reports them in every claim; the control plane keeps the latest report
 // per node and relays operations to them as jobs with op "plugin" (#660).
 

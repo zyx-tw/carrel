@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zyx-tw/carrel/internal/durable"
+	"github.com/zyx-tw/carrel-plugins/sdk/durable"
 )
 
 // An admin approves a private site request filed by a redeem (#1093): the

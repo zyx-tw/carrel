@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zyx-tw/carrel/internal/durable"
+	"github.com/zyx-tw/carrel-plugins/sdk/durable"
 )
 
 // Reports from inside a private network (#1609). A box behind a firewall

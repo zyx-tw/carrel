@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zyx-tw/carrel/internal/durable"
+	"github.com/zyx-tw/carrel-plugins/sdk/durable"
 )
 
 // Sources (PLAN 10.6): Proxmox hosts outside carrel that machine_import can

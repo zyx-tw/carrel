@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zyx-tw/carrel/internal/durable"
+	"github.com/zyx-tw/carrel-plugins/sdk/durable"
 )
 
 // Zones (PLAN 6.10): the DNS zones special domains can live in. The site's

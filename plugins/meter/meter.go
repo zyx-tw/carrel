@@ -19,8 +19,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"github.com/zyx-tw/carrel/internal/durable"
-	"github.com/zyx-tw/carrel/internal/pluginpb"
+	"github.com/zyx-tw/carrel-plugins/sdk/durable"
+	"github.com/zyx-tw/carrel-plugins/sdk/pluginpb"
 )
 
 // Version is the plugin's version; the build may set it.

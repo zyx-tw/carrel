@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zyx-tw/carrel/internal/pluginpb"
+	"github.com/zyx-tw/carrel-plugins/sdk/pluginpb"
 )
 
 // fakeS3 keeps buckets in memory and answers the calls S3 makes, without

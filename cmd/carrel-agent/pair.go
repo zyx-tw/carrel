@@ -34,7 +34,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/zyx-tw/carrel/internal/durable"
+	"github.com/zyx-tw/carrel-plugins/sdk/durable"
 )
 
 // pairPoll is how long the agent waits between redeems while the site waits

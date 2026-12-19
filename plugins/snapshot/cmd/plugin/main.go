@@ -8,7 +8,7 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/zyx-tw/carrel/internal/pluginpb"
+	"github.com/zyx-tw/carrel-plugins/sdk/serve"
 	"github.com/zyx-tw/carrel/plugins/snapshot"
 )
 
@@ -21,7 +21,7 @@ func main() {
 	if version != "" {
 		snapshot.Version = version
 	}
-	l, err := pluginpb.Listen("snapshot", *socket)
+	l, err := serve.Listener("snapshot", *socket)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -30,7 +30,7 @@ func main() {
 	if problem := snapshot.Problem(s); problem != "" {
 		slog.Warn("snapshot_plugin_unsupported", "reason", problem)
 	}
-	if err := pluginpb.Serve(l, s); err != nil {
+	if err := serve.Serve(l, s); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

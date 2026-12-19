@@ -1,7 +1,7 @@
 package main
 
 // Plugins (#564, #660): services on unix sockets in plugin_dir, one
-// <name>.sock each, speaking the contract in proto/plugin/v1. The agent
+// <name>.sock each, speaking the protocol in github.com/zyx-tw/carrel-plugins/spec/v1. The agent
 // describes and probes them, reports them in every claim, and relays the
 // control plane's plugin jobs to them. A plugin keeps its operations by
 // idempotency key, so a plugin or agent restart loses none: the control
@@ -26,8 +26,8 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 
+	"github.com/zyx-tw/carrel-plugins/sdk/pluginpb"
 	"github.com/zyx-tw/carrel/internal/carrel"
-	"github.com/zyx-tw/carrel/internal/pluginpb"
 )
 
 const (

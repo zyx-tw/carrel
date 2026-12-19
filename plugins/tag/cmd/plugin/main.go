@@ -8,7 +8,7 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/zyx-tw/carrel/internal/pluginpb"
+	"github.com/zyx-tw/carrel-plugins/sdk/serve"
 	"github.com/zyx-tw/carrel/plugins/tag"
 )
 
@@ -21,7 +21,7 @@ func main() {
 	if version != "" {
 		tag.Version = version
 	}
-	l, err := pluginpb.Listen("tag", *socket)
+	l, err := serve.Listener("tag", *socket)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -30,7 +30,7 @@ func main() {
 	if problem := tag.Problem(s); problem != "" {
 		slog.Warn("tag_plugin_unsupported", "reason", problem)
 	}
-	if err := pluginpb.Serve(l, s); err != nil {
+	if err := serve.Serve(l, s); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
