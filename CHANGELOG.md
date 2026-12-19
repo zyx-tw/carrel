@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.81.2](https://github.com/zyx-tw/carrel/compare/v0.81.1...v0.81.2) (2026-12-19)
+
+
+### Bug fixes
+
+* **docs:** add use pages for runners, VPN, special domains, public addresses, GPU jobs and nested virtualization ([#1984](https://github.com/zyx-tw/carrel/issues/1984)) ([17a5e2c](https://github.com/zyx-tw/carrel/commit/17a5e2c60dedefee9f1096af8937a0b8a22a3914))
+
 ## [0.81.1](https://github.com/zyx-tw/carrel/compare/v0.81.0...v0.81.1) (2026-12-19)
 
 
