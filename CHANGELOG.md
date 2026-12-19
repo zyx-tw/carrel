@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.83.1](https://github.com/zyx-tw/carrel/compare/v0.83.0...v0.83.1) (2026-12-19)
+
+
+### Bug fixes
+
+* do not wait for a guest that was not reporting after a stopping plugin run ([#2054](https://github.com/zyx-tw/carrel/issues/2054)) ([00632f6](https://github.com/zyx-tw/carrel/commit/00632f64b0e669ce3343e9cb9e41664979c11f17)), closes [#2050](https://github.com/zyx-tw/carrel/issues/2050)
+* run a plugin operation without waiting for the guest first ([#2049](https://github.com/zyx-tw/carrel/issues/2049)) ([5289841](https://github.com/zyx-tw/carrel/commit/5289841af48c02d5f398b10605e929aa160fde7d)), closes [#2036](https://github.com/zyx-tw/carrel/issues/2036)
+
 ## [0.83.0](https://github.com/zyx-tw/carrel/compare/v0.82.0...v0.83.0) (2026-12-19)
 
 
