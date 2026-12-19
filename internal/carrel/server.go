@@ -717,6 +717,24 @@ func instructionsFor(sel selection) string {
 	return str(Contract["instructions"])
 }
 
+// siteText puts the site's own names into text written for WinLab: the
+// contract's instructions and tool descriptions name WinLab, its domain and
+// its origin. On WinLab's own site it changes nothing.
+func (c Config) siteText() *strings.Replacer {
+	org := c.OrganizationName()
+	if org == "" {
+		org = "Carrel"
+	}
+	words := []string{"WinLab", org}
+	if c.Domain != "" {
+		if host := c.OriginHost(); host != "" {
+			words = append(words, "carrel.winlab.tw", host)
+		}
+		words = append(words, "winlab.tw", c.Domain)
+	}
+	return strings.NewReplacer(words...)
+}
+
 // mcpServer registers every tool the caller may call: admin tools only for an
 // admin, and only readOnlyHint tools plus whoami on the read-only endpoint (whoami
 // is not annotated read-only but only reports state there). A tool outside
@@ -725,7 +743,8 @@ func instructionsFor(sel selection) string {
 func (a *App) mcpServer(admin bool, sel selection) *mcp.Server {
 	// Plugin tools change as nodes report plugins, so no list may be kept
 	// for long or shared between callers.
-	server := mcp.NewServer(&mcp.Implementation{Name: "carrel", Version: Version}, &mcp.ServerOptions{Instructions: instructionsFor(sel),
+	site := a.Platform.Config.siteText()
+	server := mcp.NewServer(&mcp.Implementation{Name: "carrel", Version: Version}, &mcp.ServerOptions{Instructions: site.Replace(instructionsFor(sel)),
 		SetCacheable: func(_ context.Context, _ mcp.Request, c *mcp.Cacheable) { c.CacheScope, c.TTLMs = "private", 0 }})
 	listed := map[string]bool{}
 	call := func(ctx context.Context, name string, raw json.RawMessage) *mcp.CallToolResult {
@@ -748,7 +767,7 @@ func (a *App) mcpServer(admin bool, sel selection) *mcp.Server {
 		}
 		listed[name] = sel.lists(definition, admin) && a.Platform.Config.listsTool(name)
 		var tool mcp.Tool
-		must(json.Unmarshal(encoded(definition), &tool))
+		must(json.Unmarshal([]byte(site.Replace(string(encoded(definition)))), &tool))
 		server.AddTool(&tool, func(ctx context.Context, request *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			return call(ctx, name, request.Params.Arguments), nil
 		})
