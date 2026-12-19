@@ -307,7 +307,7 @@ func (g *goldenRun) see(tool string, r D) {
 var sometimesThere = map[string][]string{
 	"peer_list":      {"from_machine"},
 	"public_ip_list": {"machine", "ports"},
-	"usage_get":      {"own_limit", "over_limit"},
+	"tenant_list":    {"own_limit", "over_limit"},
 	"zone_list":      {"added_at"},
 }
 
@@ -606,7 +606,6 @@ func goldenScenario(g *goldenRun) {
 	call("admin", "domain_transfer", D{"domain": "lab.winlab.tw", "tenant": "alice", "dry_run": true}, admin)
 	call("admin", "tenant_list", D{}, admin)
 	call("admin", "node_list", D{}, admin)
-	call("admin", "usage_get", D{}, admin)
 	call("admin", "quota_update", D{"tenant": "alice", "dimension": "domains", "amount": 12, "dry_run": true}, admin)
 	call("admin", "quota_update", D{"tenant": "alice", "dimension": "domains", "amount": 12}, admin)
 	call("admin", "reconcile_run", D{"dry_run": true}, admin)

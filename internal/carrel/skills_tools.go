@@ -68,7 +68,7 @@ func (e *Execution) skillGet(name string) D {
 // skill read: the same 20 calls PLAN 4.6 attaches to an issue.
 const skillErrorWindow = 20
 
-// skillUsage is the skills section of usage_get: per skill and version,
+// skillUsage is the skills section of tenant_list: per skill and version,
 // how often it was read, and how many error results followed in the same
 // session within the next skillErrorWindow calls. The audit log has no session
 // id, so a caller (the actor) stands for its session.

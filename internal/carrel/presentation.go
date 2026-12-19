@@ -47,7 +47,7 @@ func memberResponse(tool string, args, result D) D {
 	case "capacity_get":
 		r["capacity"] = capacitySummary(obj(r["capacity"]))
 		return r
-	case "whoami", "tenant_list", "usage_get":
+	case "whoami", "tenant_list":
 		return tenantsSummary(tool, r)
 	case "quota_get":
 		return quotaSummary(r)

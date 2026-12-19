@@ -50,7 +50,7 @@ var renamedTools = map[string]string{
 	"public_ip_bind":       "public_ip_attach",
 	"public_ip_release":    "public_ip_delete",
 	"audit_log":            "audit_list",
-	"usage_report":         "usage_get",
+	"usage_report":         "tenant_list",
 	"quota_set":            "quota_update",
 	"site_access_set":      "site_access_update",
 	"plugin_record_forget": "plugin_record_delete",

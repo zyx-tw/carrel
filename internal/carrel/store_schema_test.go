@@ -471,7 +471,16 @@ func TestSchemaSevenRenamesStoredOperations(t *testing.T) {
 	}
 	// Every name the tables rename is one this release has, and every name
 	// that was renamed is in the tables.
+	// A tool a later release removed keeps its schema 7 name: usage_get
+	// folded into tenant_list (#2009).
+	removedLater := map[string]string{"usage_get": "tenant_list"}
 	for old, now := range schema7Tools {
+		if later, ok := removedLater[now]; ok {
+			if coreTools[now] || renamedTools[old] != later {
+				t.Errorf("schema7Tools: %s to %s, which %s replaced", old, now, later)
+			}
+			continue
+		}
 		if !coreTools[now] || coreTools[old] {
 			t.Errorf("schema7Tools: %s to %s", old, now)
 		}

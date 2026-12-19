@@ -114,7 +114,7 @@ func snapshotScenario(g *goldenRun, fb *flakyBackend, b *fakeBackend) {
 		call(step, "quota_get", D{}, alice)
 		call(step, "quota_get", D{}, bob)
 		call(step, "capacity_get", D{}, alice)
-		call(step, "usage_get", D{}, admin)
+		call(step, "tenant_list", D{}, admin)
 		e := g.p.execution(context.Background())
 		g.lines = append(g.lines, step+" capacity-fresh "+normalize(encoded(e.Capacity(nil, false))))
 		g.lines = append(g.lines, step+" usage1 "+normalize(encoded(e.Usage(g.p.Store.TenantN(1), ""))))
