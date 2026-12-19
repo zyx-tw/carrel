@@ -3,6 +3,7 @@ package carrel
 import (
 	"context"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -75,13 +76,21 @@ func TestPluginsFromTheRegistry(t *testing.T) {
 	}
 
 	state["wanted"] = D{"backup": D{"action": "install"}}
-	state["last"] = D{"snapshot": D{"action": "install", "result": "failed", "detail": "does not match the registry's sha256", "at": 1}}
+	state["last"] = D{"snapshot": D{"action": "install", "result": "failed", "detail": "does not match the registry's sha256", "at": 1, "sha256": strings.Repeat("a", 64)}}
 	rows = map[string]D{}
 	for _, row := range dicts(app.Call(ctx, "plugin_list", D{}, admin)["plugins"]) {
 		rows[str(row["name"])] = row
 	}
 	if rows["backup"]["state"] != "installing" || rows["snapshot"]["state"] != "failed" || obj(rows["snapshot"]["last"])["detail"] == nil {
 		t.Fatalf("after: %v", rows)
+	}
+
+	// The registry lists another archive since: the failure is past.
+	obj(state["last"])["snapshot"].(D)["sha256"] = strings.Repeat("c", 64)
+	for _, row := range dicts(app.Call(ctx, "plugin_list", D{}, admin)["plugins"]) {
+		if row["name"] == "snapshot" && row["state"] != "update_available" {
+			t.Fatalf("a failure of an archive the registry no longer lists: %v", row)
+		}
 	}
 
 	assertCode(t, app.Call(ctx, "plugin_list", D{}, person("alice", false)), "forbidden")

@@ -210,8 +210,9 @@ def test_install_gives_the_token_writes_the_site_file_and_keeps_an_old_plugin(ho
 def test_a_checksum_mismatch_changes_nothing(host, monkeypatch):
     nodes, get, reg, _, _ = setup_apply(host, monkeypatch, b"tampered", registry_sha="0" * 64)
     before = cli.SITE.read_text()
-    result, _, detail = cli.apply_one("backup", WANT, {"version": "0.83.0"}, get, reg)
-    assert result == "failed" and "sha256" in detail
+    tried = {}
+    result, _, detail = cli.apply_one("backup", WANT, {"version": "0.83.0"}, get, reg, tried)
+    assert result == "failed" and "sha256" in detail and tried == {"sha256": "0" * 64}
     assert cli.SITE.read_text() == before and nodes.ran == [] and nodes.installed is None
 
 
@@ -276,9 +277,14 @@ def test_apply_works_through_every_request_and_records_each(host, monkeypatch):
     cli.WANTED.write_text(json.dumps({"a": {"action": "install"}, "b": {"action": "remove"}}))
     monkeypatch.setattr(cli, "running", lambda runner=None: {"version": "0.83.0"})
     results = {"a": ("installed", "1.0.0", ""), "b": ("failed", None, "no")}
-    monkeypatch.setattr(cli, "apply_one", lambda name, want, current, get: results[name])
+
+    def apply_one(name, want, current, get, tried):
+        tried["sha256"] = "s" + name
+        return results[name]
+
+    monkeypatch.setattr(cli, "apply_one", apply_one)
     out = {}
     assert cli.plugin_apply(out) == 1
     assert json.loads(cli.WANTED.read_text()) == {}
     last = json.loads(cli.LAST.read_text())
-    assert last["a"]["result"] == "installed" and last["b"]["detail"] == "no"
+    assert last["a"]["result"] == "installed" and last["b"]["detail"] == "no" and last["b"]["sha256"] == "sb"

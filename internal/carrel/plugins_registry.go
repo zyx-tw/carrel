@@ -51,13 +51,15 @@ func (e *Execution) pluginReported() map[string][]string {
 }
 
 // pluginStateOf is one plugin's state: what was asked last, and whether it is done.
-func pluginStateOf(installed string, latest string, wanted, last D) string {
+// A failed install of an archive the registry no longer lists is past: the
+// registry changed since, and a new try may work.
+func pluginStateOf(installed, latest, sha string, wanted, last D) string {
 	switch {
 	case str(wanted["action"]) == "install":
 		return "installing"
 	case str(wanted["action"]) == "remove":
 		return "removing"
-	case str(last["result"]) == "failed":
+	case str(last["result"]) == "failed" && (str(last["sha256"]) == "" || str(last["sha256"]) == sha):
 		return "failed"
 	case installed == "":
 		return "available"
@@ -81,7 +83,7 @@ func (e *Execution) pluginList() D {
 		listed[name] = true
 		row := D{
 			"name": name, "description": p["description"], "version": p["version"], "installed": installed[name],
-			"state":    pluginStateOf(installed[name], str(p["version"]), obj(wanted[name]), obj(last[name])),
+			"state":    pluginStateOf(installed[name], str(p["version"]), str(p["sha256"]), obj(wanted[name]), obj(last[name])),
 			"settings": p["settings"], "pve": p["pve"], "network": p["network"],
 		}
 		rows = append(rows, pluginRowExtras(row, obj(last[name]), reported[name]))
@@ -96,7 +98,7 @@ func (e *Execution) pluginList() D {
 	for _, name := range names {
 		// Installed from the site file, or no longer in the registry: it keeps running.
 		row := D{"name": name, "installed": installed[name], "in_registry": false,
-			"state": pluginStateOf(installed[name], "", obj(wanted[name]), obj(last[name]))}
+			"state": pluginStateOf(installed[name], "", "", obj(wanted[name]), obj(last[name]))}
 		rows = append(rows, pluginRowExtras(row, obj(last[name]), reported[name]))
 	}
 	out := D{"plugins": rows, "registry": st["registry_url"]}

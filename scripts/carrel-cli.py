@@ -506,8 +506,8 @@ def write_site(site):
     return backup
 
 
-def apply_one(name, want, current, get=download, fetch_registry=None):
-    """Install or remove one plugin. Returns (result, version, detail)."""
+def apply_one(name, want, current, get=download, fetch_registry=None, tried=None):
+    """Install or remove one plugin. Returns (result, version, detail); tried gets the sha256 it tried."""
     site = json.loads(SITE.read_text())
     listed = site.get("plugins") or []
     before = next((p for p in listed if p["name"] == name), None)
@@ -517,6 +517,8 @@ def apply_one(name, want, current, get=download, fetch_registry=None):
             entry = (fetch_registry or registry)(registry_url(site)).get(name)
             if not entry:
                 return "failed", None, f"{name} is not in the registry"
+            if tried is not None:
+                tried["sha256"] = entry["sha256"]
             settings = checked_settings(entry, want.get("settings") or {})
             work = release_stage(current)
             module = nodes_module(work)
@@ -579,7 +581,8 @@ def plugin_apply(out, get=download):
         if not wanted:
             break
         name, want = next(iter(wanted.items()))
-        result, version, detail = apply_one(name, want, current, get)
+        tried = {}
+        result, version, detail = apply_one(name, want, current, get, tried=tried)
         with (STAGES / "plugins-wanted.lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             wanted = load(WANTED, {})
@@ -588,8 +591,10 @@ def plugin_apply(out, get=download):
                 del wanted[name]
                 store(WANTED, wanted)
             last = load(LAST, {})
+            # sha256 is the archive it tried: a registry that lists another one has
+            # changed since, so plugin_list does not show this failure as current.
             last[name] = {"action": want["action"], "result": result, "version": version, "detail": detail,
-                          "by": want.get("by"), "at": int(time.time())}
+                          "by": want.get("by"), "at": int(time.time())} | tried
             store(LAST, last)
         done[name] = last[name]
         print(f"plugin {name}: {result} {version or ''} {detail}".rstrip(), file=sys.stderr)
