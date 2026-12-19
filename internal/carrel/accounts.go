@@ -39,21 +39,14 @@ const (
 	localAccessTTL   = 900
 	localRefreshTTL  = 30 * 24 * 3600
 	accountInviteTTL = 48 * 3600
-	// pendingAccountTTL is how long a sign-up waits for an admin before it
-	// is dropped and its name is free again; one address holds at most one
-	// waiting sign-up (#1554).
-	pendingAccountTTL = 24 * 3600
 )
 
 // Account states. invited has no passkey and no password yet; revoked may not
-// sign in; rejected keeps the name taken. pending is a sign-up waiting for an
-// admin: sign-up is gone, so only a site from before has such rows.
+// sign in.
 const (
-	accountInvited  = "invited"
-	accountPending  = "pending"
-	accountActive   = "active"
-	accountRevoked  = "revoked"
-	accountRejected = "rejected"
+	accountInvited = "invited"
+	accountActive  = "active"
+	accountRevoked = "revoked"
 )
 
 // account is a stored account as webauthn sees it.
@@ -106,17 +99,6 @@ func accountsOpen(s *Store) bool {
 	return false
 }
 
-// expirePending drops sign-ups no admin approved within pendingAccountTTL,
-// with their names, so the people behind them may sign up again.
-func expirePending(tx *Store) {
-	for _, a := range tx.SiteRows(accountKind) {
-		if a["state"] == accountPending && time.Now().Unix()-int64(integer(a["created_at"])) > pendingAccountTTL {
-			tx.SiteRemove(accountKind, str(a["sub"]))
-			tx.SiteRemove(accountNameKind, str(a["username"]))
-		}
-	}
-}
-
 // newAccount stores a fresh account. The caller holds a transaction.
 func newAccount(tx *Store, sub, name, state string, admin bool) account {
 	if !portalUsername.MatchString(name) {
@@ -152,13 +134,6 @@ func inviteAccountFor(tx *Store, origin, name string, admin bool, ttl int) D {
 	a := accountByName(tx, name)
 	if a == nil {
 		a = newAccount(tx, "", name, accountInvited, admin).D
-	} else if a["state"] == accountPending {
-		// A sign-up nobody approved yet may be anyone's: the invite takes the
-		// name over, and the sign-up's passkey goes (review of 2026-12-07).
-		a["state"] = accountInvited
-		a["passkeys"] = "[]"
-		delete(a, "signup_from")
-		tx.SitePut(accountKind, str(a["sub"]), a)
 	}
 	tx.Exec("DELETE FROM oauth WHERE kind='account_invite' AND json_extract(data,'$.sub')=?", a["sub"])
 	token := random(32)
@@ -229,7 +204,7 @@ func SetRootPassword(store *Store, cfg Config, secret string, hashed bool) (resu
 		} else if !boolean(a["root"]) {
 			// An account named root from before the name was kept may be
 			// anyone's: what its holder gave it goes.
-			for _, k := range []string{"signup_from", "groups", "name", "email"} {
+			for _, k := range []string{"groups", "name", "email"} {
 				delete(a, k)
 			}
 		}
@@ -652,8 +627,6 @@ func (l *localIssuer) consented(r *http.Request, body D) D {
 func (l *localIssuer) signedIn(r *http.Request, found account, txn D, method string) D {
 	switch found.D["state"] {
 	case accountActive:
-	case accountPending:
-		fail("pending", "An admin has to approve your account before you can sign in.")
 	default:
 		fail("revoked", "This account may not sign in. Ask your admin.")
 	}
@@ -793,7 +766,7 @@ func accountPage(w http.ResponseWriter, status int, t *theme, title, body string
 
 // accountTools are the admin tools of Carrel accounts. A site with an issuer
 // refuses them and names where people are added instead.
-var accountTools = []string{"account_list", "account_create", "account_import", "account_approve", "account_reject", "account_revoke"}
+var accountTools = []string{"account_list", "account_create", "account_import", "account_approve", "account_revoke"}
 
 func (e *Execution) requireAccounts() {
 	if e.P.Config.Issuer != "" {
@@ -810,7 +783,6 @@ func (e *Execution) requireAccounts() {
 func (e *Execution) accountTool(tool string, a, w D) D {
 	e.requireAccounts()
 	if tool == "account_list" {
-		e.Transaction(func(tx *Execution) { expirePending(tx.S) })
 		out := []D{}
 		links := inviteExpiries(e.S)
 		for _, acct := range e.S.SiteRows(accountKind) {
@@ -862,13 +834,12 @@ func (e *Execution) accountTool(tool string, a, w D) D {
 	if acct == nil {
 		fail("not_found", "No account has that username", D{"recovery": "use_account_list"})
 	}
-	// approve lets in a revoked account or an old pending sign-up; a revoked one
-	// with no passkey and no password goes back to waiting for its invitation.
+	// approve lets a revoked account back in; one with no passkey and no
+	// password goes back to waiting for its invitation.
 	from, to := map[string][]string{
-		"account_approve": {accountPending, accountRevoked},
-		"account_reject":  {accountPending},
-		"account_revoke":  {accountActive, accountInvited, accountPending},
-	}[tool], map[string]string{"account_approve": accountActive, "account_reject": accountRejected, "account_revoke": accountRevoked}[tool]
+		"account_approve": {accountRevoked},
+		"account_revoke":  {accountActive, accountInvited},
+	}[tool], map[string]string{"account_approve": accountActive, "account_revoke": accountRevoked}[tool]
 	if tool == "account_approve" && acct["state"] == accountRevoked && len((account{acct}).WebAuthnCredentials()) == 0 && str(acct["password"]) == "" {
 		to = accountInvited
 	}
@@ -892,7 +863,7 @@ func (e *Execution) accountTool(tool string, a, w D) D {
 		}
 		acct["state"] = to
 		tx.SitePut(accountKind, str(acct["sub"]), acct)
-		if to == accountRevoked || to == accountRejected {
+		if to == accountRevoked {
 			endAccountTokens(tx, str(acct["sub"]))
 		}
 	})

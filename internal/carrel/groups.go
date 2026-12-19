@@ -149,7 +149,7 @@ func (e *Execution) groupTool(tool string, a, w D) D {
 	}
 	// A revoked account would come back with the group when approved.
 	for _, u := range add {
-		if st := accountByName(e.S, u)["state"]; st == accountRevoked || st == accountRejected {
+		if st := accountByName(e.S, u)["state"]; st == accountRevoked {
 			failSaying("conflict", "", "{account} is {state}: approve the account first", D{"account": u, "state": str(st)}, D{"recovery": "use_account_list"})
 		}
 	}

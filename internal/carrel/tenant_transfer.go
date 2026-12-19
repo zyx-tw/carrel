@@ -37,7 +37,7 @@ func (e *Execution) tenantTransfer(a, w D) D {
 	}
 	// Its holder can still sign in: moving it would take their machines
 	// from under them. They are revoked first, on purpose.
-	if old := accountGet(e.S, strings.TrimPrefix(from, "user:")); old != nil && old["state"] != accountRevoked && old["state"] != accountRejected {
+	if old := accountGet(e.S, strings.TrimPrefix(from, "user:")); old != nil && old["state"] != accountRevoked {
 		failSaying("conflict", "", "The tenant's account {account} can still sign in; account_revoke it first", D{"account": str(old["username"])}, D{"recovery": "resolve_prerequisite", "account": old["username"]})
 	}
 	name := str(a["account"])

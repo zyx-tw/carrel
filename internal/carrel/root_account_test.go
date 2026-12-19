@@ -64,7 +64,6 @@ func TestTheRootAccountIsTheSitesOwn(t *testing.T) {
 	}{
 		{"account_revoke", D{"username": "root"}},
 		{"account_revoke", D{"username": "root", "dry_run": true}},
-		{"account_reject", D{"username": "root"}},
 		{"account_create", D{"username": "root"}},
 		{"account_create", D{"username": "root", "dry_run": true}},
 		{"group_update", D{"group": "admins", "remove": []any{"root"}}},
@@ -96,7 +95,7 @@ func TestTheRootAccountIsTheSitesOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Transaction(func(tx *Store) {
-		if p := attempt(func() { newAccount(tx, "", "root", accountPending, false) }); p == nil {
+		if p := attempt(func() { newAccount(tx, "", "root", accountInvited, false) }); p == nil {
 			t.Fatal("a second root was made")
 		}
 	})
@@ -120,14 +119,14 @@ func TestRootTakesOverAnOlderAccountOfThatName(t *testing.T) {
 	app := accountsApp(t)
 	s := app.Platform.Store
 	s.Transaction(func(tx *Store) {
-		a := D{"sub": "acct-old", "username": "root", "state": accountActive, "admin": false, "passkeys": `[{"id":"AAAA"}]`, "groups": []any{"lab"}, "email": "x@y.z", "signup_from": "f"}
+		a := D{"sub": "acct-old", "username": "root", "state": accountActive, "admin": false, "passkeys": `[{"id":"AAAA"}]`, "groups": []any{"lab"}, "email": "x@y.z"}
 		tx.SitePut(accountNameKind, "root", D{"sub": "acct-old"})
 		tx.SitePut(accountKind, "acct-old", a)
 	})
 	_, err := SetRootPassword(s, app.Platform.Config, "a long enough password", false)
 	must(err)
 	root := accountByName(s, "root")
-	if root["passkeys"] != "[]" || root["groups"] != nil || root["email"] != nil || root["signup_from"] != nil || !boolean(root["admin"]) || !boolean(root["root"]) {
+	if root["passkeys"] != "[]" || root["groups"] != nil || root["email"] != nil || !boolean(root["admin"]) || !boolean(root["root"]) {
 		t.Fatalf("root kept the old holder's things: %v", root)
 	}
 	// A second run keeps what root itself has.

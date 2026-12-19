@@ -7469,7 +7469,7 @@
     },
     {
       "name": "account_list",
-      "description": "Admin: list Carrel accounts with their state (invited, pending, active, revoked or rejected) and whether each is an admin. An invited account has invite_expires_at while its link works; none means the link ended, and account_create or account_import with renew makes a new one. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys; a site with an issuer answers unsupported with issuer_admin_url, where people are added to its groups.",
+      "description": "Admin: list Carrel accounts with their state (invited, active or revoked) and whether each is an admin. An invited account has invite_expires_at while its link works; none means the link ended, and account_create or account_import with renew makes a new one. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys; a site with an issuer answers unsupported with issuer_admin_url, where people are added to its groups.",
       "inputSchema": {
         "type": "object",
         "properties": {},
@@ -7966,36 +7966,7 @@
     },
     {
       "name": "account_approve",
-      "description": "Admin: let a revoked account sign in again, with the passkey or password it had. If it had neither, its state becomes invited: account_create makes it a new link. It also lets in an account in state pending, which only a site from before sign-up was removed has. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys; a site with an issuer answers unsupported with issuer_admin_url, where people are added to its groups.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "username": {
-            "type": "string",
-            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
-            "description": "The account's username."
-          },
-          "dry_run": {
-            "type": "boolean",
-            "default": false,
-            "description": "Preview only: the account as it would be, and nothing changes."
-          }
-        },
-        "required": [
-          "username"
-        ],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "openWorldHint": false,
-        "idempotentHint": true
-      }
-    },
-    {
-      "name": "account_reject",
-      "description": "Admin: turn down an account in state pending, which only a site from before sign-up was removed has. The username stays taken. To stop any other account use account_revoke. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys; a site with an issuer answers unsupported with issuer_admin_url, where people are added to its groups.",
+      "description": "Admin: let a revoked account sign in again, with the passkey or password it had. If it had neither, its state becomes invited: account_create makes it a new link. Only on a site with no issuer, which signs people in with Carrel accounts and passkeys; a site with an issuer answers unsupported with issuer_admin_url, where people are added to its groups.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -8351,7 +8322,6 @@
     "account_create",
     "account_import",
     "account_approve",
-    "account_reject",
     "account_revoke",
     "client_list",
     "client_create",
@@ -8462,7 +8432,6 @@
     "account_create",
     "account_import",
     "account_approve",
-    "account_reject",
     "account_revoke",
     "client_create",
     "client_delete",
@@ -8769,7 +8738,6 @@
       "account_create",
       "account_import",
       "account_approve",
-      "account_reject",
       "account_revoke",
       "client_list",
       "client_create",

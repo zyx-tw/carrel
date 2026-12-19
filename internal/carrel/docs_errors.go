@@ -22,7 +22,6 @@ var errorCodes = []errorCode{
 	{"cancelled", "The operation was cancelled before it changed anything.", "Use `operation_retry` to run it after all."},
 	{"expired", "The link or the request is too old.", "Ask for a new one."},
 	{"revoked", "Access was taken away.", "Ask an admin."},
-	{"pending", "The account or the request waits for an admin.", "Ask an admin to approve it."},
 	{"refused", "A sign-in was not accepted.", "Try again, or use the other way to sign in."},
 	{"rate_limited", "Too many requests from your address.", "Wait as long as `Retry-After` says."},
 	{"site_mismatch", "The machine is on another site than the one in the request.", "Leave `site` out, or give the site that `machine_get` shows."},

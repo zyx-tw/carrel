@@ -217,7 +217,6 @@ func TestAccountsPreview(t *testing.T) {
 	t.Logf("invite %s", invite["invite_url"])
 	// Made-up people in each state, for the admin page.
 	app.Platform.Store.Transaction(func(tx *Store) {
-		newAccount(tx, "", "dave", accountPending, false)
 		inviteAccount(tx, origin, "erin", false)
 		newAccount(tx, "", "carol", accountRevoked, false)
 	})
