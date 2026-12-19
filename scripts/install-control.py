@@ -888,6 +888,25 @@ def older_plugins(older, newer):
             os.replace(pending, target)
 
 
+def restart_local_agent(previous):
+    """Restart this node's carrel-agent on the binary undo() put back (#2091).
+
+    Without a kept stage of the previous release its node step cannot run, and a running
+    agent would keep the newer binary in memory against the older control plane. Only an
+    agent that already runs restarts: a node on SSH keeps its agent stopped. --no-block for
+    the same reason configure-nodes.py uses it: an agent finishing a long job keeps its old
+    process until the job is answered."""
+    unit = "carrel-agent.service"
+    if subprocess.run(["systemctl", "is-active", "--quiet", unit], check=False).returncode:
+        return
+    since = int(time.time())
+    restarted = subprocess.run(["systemctl", "restart", "--no-block", unit], check=False)
+    if restarted.returncode or not agent_connected(since):
+        raise SystemExit(f"Rolled back to {previous}, but carrel-agent on this node did not reach the control "
+                         "plane on the binary put back: see journalctl -u carrel-agent. Do not run rollback "
+                         f"again: it would go one more upgrade back. Deploy {previous} again instead.")
+
+
 def rollback(database):
     """Undo the upgrade that installed the running release: binaries, units,
     configuration and node programs, and with database, the database copy
@@ -965,6 +984,7 @@ def roll_back(database):
     # release's own node step: a newer configure-nodes.py may write config keys
     # the restored carrel refuses.
     if older is None:
+        restart_local_agent(previous)
         print("No kept stage of " + previous + " with its configure-nodes.py: deploy " + previous +
               " again, so every node has the same programs.", file=sys.stderr)
         return
