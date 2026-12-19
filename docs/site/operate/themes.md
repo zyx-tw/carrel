@@ -13,10 +13,6 @@ It changes every page Carrel serves: the home page, sign-in with Carrel accounts
 admin pages, and the page that asks whether an application may act for you. A sign-in page that
 belongs to your issuer, such as Keycloak's, keeps its own look.
 
-![The machines page of a site with the theme on this page, in light mode: the WiseLab logo and name at the top left, a green New machine button](../images/themes-light.png)
-
-![The same page in dark mode](../images/themes-dark.png)
-
 ## Before you begin
 
 - Your site runs v0.69.0 or later. v0.68.0 takes the 2 built-in names only, and older releases have
@@ -41,10 +37,10 @@ Then go to [Check and apply](#check-and-apply).
 
    ```json
    {
-     "name": "WiseLab",
-     "home": "https://wiselab.example.org",
-     "owner": "NTUST WiseLab",
-     "logo": "wiselab.svg",
+     "name": "Example Lab",
+     "home": "https://lab.example.org",
+     "owner": "Example University Lab",
+     "logo": "lab.svg",
      "font": "inter",
      "font_mono": "jetbrains-mono",
      "layout": "shell",
@@ -88,7 +84,7 @@ Then go to [Check and apply](#check-and-apply).
    `colors.dark` is all or nothing. [Keys](#keys) has the limits of each one.
 
 3. Save your logo beside it, under the name in `logo`. To try the steps with no logo of your own, save
-   this as `wiselab.svg`:
+   this as `lab.svg`:
 
    ```xml
    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#0b6b4f"/><path d="M5 7l3.5 10L12 9l3.5 8L19 7" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -98,7 +94,7 @@ Then go to [Check and apply](#check-and-apply).
 
    ```sh
    pct push 100 theme.json /etc/carrel/theme.json --perms 644
-   pct push 100 wiselab.svg /etc/carrel/wiselab.svg --perms 644
+   pct push 100 lab.svg /etc/carrel/lab.svg --perms 644
    ```
 
 5. Keep a copy of the configuration, then set `theme` in it to the path of the file:

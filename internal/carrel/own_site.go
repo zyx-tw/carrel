@@ -102,7 +102,7 @@ func ownPortReserved(public int) bool {
 }
 
 // benchmarkNet is the range a test site uses as its public network
-// (scripts/test-site): an own address there counts only beside a home site
+// (a nested test site): an own address there counts only beside a home site
 // that is in it too.
 var benchmarkNet = netip.MustParsePrefix("198.18.0.0/15")
 

@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-SITE = json.loads((ROOT / "sites/b09/cluster.json").read_text())
+SITE = json.loads((ROOT / "tests/fixtures/site.json").read_text())
 KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIControlPlaneKey"
 
 
@@ -32,18 +32,17 @@ def test_the_first_exit_node_keeps_the_carrel_node_alias():
         "name": "carrel01",
         "target": "carrel-node",
         "host": "10.200.0.1",
-        "address": "192.168.19.101",
+        "address": "10.0.19.101",
     }
     assert [n["target"] for n in nodes[1:]] == ["carrel02", "carrel03", "carrel04"]
-    assert nodes[2]["host"] == "192.168.19.103"
+    assert nodes[2]["host"] == "10.0.19.103"
 
 
 def test_one_authorized_line_serves_every_node_and_replaces_older_ones():
     module = load("configure-nodes.py")
-    line = module.authorized_line(KEY, "192.168.19.101")
+    line = module.authorized_line(KEY, "10.0.19.101")
     assert (
-        line
-        == f'from="10.200.0.3,192.168.19.101",restrict,command="/usr/local/lib/carrel/node-agent.py" {KEY}'
+        line == f'from="10.200.0.3,10.0.19.101",restrict,command="/usr/local/lib/carrel/node-agent.py" {KEY}'
     )
     existing = "\n".join(
         [
@@ -61,13 +60,13 @@ def test_one_authorized_line_serves_every_node_and_replaces_older_ones():
 def test_ssh_config_replaces_the_hand_written_node_block_and_keeps_other_hosts():
     module = load("configure-nodes.py")
     nodes = module.targets(SITE, "carrel01")
-    legacy = "Host *\n  User root\nHost carrel-node\n  HostName 10.200.0.1\nHost carrel-backup\n  HostName 140.113.194.229\n  Port 1121\n"
+    legacy = "Host *\n  User root\nHost carrel-node\n  HostName 10.200.0.1\nHost carrel-backup\n  HostName 192.88.99.229\n  Port 1121\n"
     first = module.ssh_config(legacy, nodes)
     assert (
         first.count("Host carrel-node\n") == 1
-        and "Host carrel-backup\n  HostName 140.113.194.229\n  Port 1121" in first
+        and "Host carrel-backup\n  HostName 192.88.99.229\n  Port 1121" in first
     )
-    assert "Host carrel04\n  HostName 192.168.19.104" in first
+    assert "Host carrel04\n  HostName 10.0.19.104" in first
     assert module.ssh_config(first, nodes) == first
     fresh = module.ssh_config("", nodes)
     assert fresh.startswith("Host *\n  User root\n  IdentityFile /etc/carrel/node_key")
@@ -75,21 +74,21 @@ def test_ssh_config_replaces_the_hand_written_node_block_and_keeps_other_hosts()
 
 def test_known_hosts_pins_each_node_and_keeps_other_hosts():
     module = load("configure-nodes.py")
-    existing = "10.200.0.1 ssh-ed25519 OLD\n[140.113.194.229]:1121 ssh-ed25519 BACKUP\n"
+    existing = "10.200.0.1 ssh-ed25519 OLD\n[192.88.99.229]:1121 ssh-ed25519 BACKUP\n"
     merged = module.known_hosts(
-        existing, [("10.200.0.1", "ssh-ed25519 NEW"), ("192.168.19.102", "ssh-ed25519 TWO")]
+        existing, [("10.200.0.1", "ssh-ed25519 NEW"), ("10.0.19.102", "ssh-ed25519 TWO")]
     )
     assert merged.splitlines() == [
-        "[140.113.194.229]:1121 ssh-ed25519 BACKUP",
+        "[192.88.99.229]:1121 ssh-ed25519 BACKUP",
         "10.200.0.1 ssh-ed25519 NEW",
-        "192.168.19.102 ssh-ed25519 TWO",
+        "10.0.19.102 ssh-ed25519 TWO",
     ]
 
 
 def test_infra_firewall_lets_the_control_plane_reach_peer_ssh():
     module = load("bootstrap-platform.py")
     assert module.peer_ssh(SITE, "carrel01") == [
-        'iifname "vmbr98" ip saddr 10.200.0.3 ip daddr { 192.168.19.102, 192.168.19.103, 192.168.19.104 } tcp dport 22 accept'
+        'iifname "vmbr98" ip saddr 10.200.0.3 ip daddr { 10.0.19.102, 10.0.19.103, 10.0.19.104 } tcp dport 22 accept'
     ]
 
 
@@ -166,7 +165,7 @@ def test_authorized_keys_are_replaced_by_rename(tmp_path):
 def test_a_node_name_cannot_inject_ssh_options():
     import pytest
 
-    site = {**SITE, "nodes": [*SITE["nodes"], {"name": "x\n  ProxyCommand sh", "address": "192.168.19.105"}]}
+    site = {**SITE, "nodes": [*SITE["nodes"], {"name": "x\n  ProxyCommand sh", "address": "10.0.19.105"}]}
     with pytest.raises(SystemExit):
         load("configure-nodes.py").targets(site, "carrel01")
 
@@ -559,9 +558,9 @@ def test_infra_firewall_admits_the_agent_port_from_the_other_nodes_only():
     module = load("bootstrap-platform.py")
     [rule] = module.peer_agent(SITE, "carrel01")
     assert rule.startswith(
-        f'iifname "{SITE["underlay_interface"]}" oifname "vmbr98" ip saddr {{ 192.168.19.102,'
+        f'iifname "{SITE["underlay_interface"]}" oifname "vmbr98" ip saddr {{ 10.0.19.102,'
     )
-    assert "192.168.19.101" not in rule and rule.endswith("ip daddr 10.200.0.3 tcp dport 8443 accept")
+    assert "10.0.19.101" not in rule and rule.endswith("ip daddr 10.200.0.3 tcp dport 8443 accept")
 
 
 def test_the_agent_token_is_made_once_and_its_digest_matches(tmp_path, monkeypatch):
@@ -683,11 +682,11 @@ def test_the_agent_page_names_the_rotate_files_the_code_reads():
 def test_ssh_config_gives_the_gateway_and_backup_the_service_key():
     module = load("configure-nodes.py")
     nodes = module.targets(SITE, "carrel01")
-    legacy = "Host *\n  User root\n  IdentityFile /etc/carrel/node_key\nHost carrel-backup\n  HostName 140.113.194.229\n  Port 1121\n"
+    legacy = "Host *\n  User root\n  IdentityFile /etc/carrel/node_key\nHost carrel-backup\n  HostName 192.88.99.229\n  Port 1121\n"
     config = module.ssh_config(legacy, [*nodes, module.GATEWAY, module.BACKUP])
     assert "Host carrel-gateway\n  HostName 10.200.0.2\n  IdentityFile /etc/carrel/service_key\n" in config
     # The hand-written address of the backup target stays; only its key is added.
-    assert "Host carrel-backup\n  HostName 140.113.194.229\n  Port 1121\n" in config
+    assert "Host carrel-backup\n  HostName 192.88.99.229\n  Port 1121\n" in config
     assert "Host carrel-backup\n  IdentityFile /etc/carrel/service_key\n" in config
     # Nodes keep the node key of "Host *" and get no service key.
     assert "Host carrel-node\n  HostName 10.200.0.1\nHost" in config
@@ -709,7 +708,7 @@ def test_the_site_file_places_the_backup_target():
     assert module.backup_target(bare) == (module.BACKUP, None)
     # B09's site file names its target.
     assert module.backup_target(SITE)[0]["port"] == 1121
-    site = {**SITE, "backup_target": {"address": "140.113.194.229", "port": 1121, "host_key": host_key}}
+    site = {**SITE, "backup_target": {"address": "192.88.99.229", "port": 1121, "host_key": host_key}}
     backup, pinned = module.backup_target(site)
     # Pinned under the alias alone: a node at the same address keeps its own line.
     assert pinned == (
@@ -717,7 +716,7 @@ def test_the_site_file_places_the_backup_target():
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDfi0jmLoWN6gbNVlwexNr2qYZo5rUmEXa1EXQZFX79x",
     )
     stanza = (
-        "Host carrel-backup\n  HostName 140.113.194.229\n  Port 1121\n  HostKeyAlias carrel-backup\n"
+        "Host carrel-backup\n  HostName 192.88.99.229\n  Port 1121\n  HostKeyAlias carrel-backup\n"
         "  StrictHostKeyChecking yes\n  UserKnownHostsFile /etc/carrel/known_hosts\n  IdentityFile /etc/carrel/service_key\n"
     )
     # Hand-written backup entries go, above and below the block; everything else stays.
@@ -1073,11 +1072,11 @@ def test_the_b09_site_node_ca_setting_is_valid():
 
 
 IDENTITY = {
-    "ca_url": "https://ca.winlab.tw",
+    "ca_url": "https://ca.example.org",
     "lab_root": "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n",
     "provisioner": "5Ys6ZRy1hvsI-FHi_831uQptxvkKQ3vtGxyz-TzbwGw",
     "certificate_nodes": ["carrel02"],
-    "domain": "agent.carrel.winlab.tw",
+    "domain": "agent.carrel.example.org",
 }
 
 
@@ -1093,8 +1092,8 @@ def test_agent_identity_is_checked_before_anything_changes():
         SITE["agent_nodes"]
     )
     for bad, says in [
-        ({**IDENTITY, "ca_url": "http://ca.winlab.tw"}, "https URL"),
-        ({**IDENTITY, "ca_url": "https://ca.winlab.tw/x"}, "https URL"),
+        ({**IDENTITY, "ca_url": "http://ca.example.org"}, "https URL"),
+        ({**IDENTITY, "ca_url": "https://ca.example.org/x"}, "https URL"),
         ({**IDENTITY, "provisioner": "short"}, "key id"),
         ({**IDENTITY, "lab_root": "not a certificate"}, "PEM"),
         ({**IDENTITY, "lab_root": IDENTITY["lab_root"] * 2}, "PEM"),
@@ -1126,7 +1125,7 @@ def test_a_certificate_node_carries_its_name_and_no_token():
         "target": "carrel02",
         "transport": "agent",
         "agent_source": nodes[1]["address"],
-        "agent_certificate": "carrel02.b09.agent.carrel.winlab.tw",
+        "agent_certificate": "carrel02.b09.agent.carrel.example.org",
     }
 
 
@@ -1153,8 +1152,8 @@ def test_the_agent_config_names_its_certificate_with_agent_identity(tmp_path, mo
         "node": "carrel01",
         "cert_file": str(tmp_path / "agent-identity/agent.crt"),
         "key_file": str(tmp_path / "agent-identity/agent.key"),
-        "certificate_name": "carrel01.b09.agent.carrel.winlab.tw",
-        "ca_url": "https://ca.winlab.tw",
+        "certificate_name": "carrel01.b09.agent.carrel.example.org",
+        "ca_url": "https://ca.example.org",
         "lab_root_file": str(tmp_path / "lab-root.pem"),
     }
     assert (tmp_path / "lab-root.pem").read_text() == IDENTITY["lab_root"]
@@ -1175,7 +1174,7 @@ def test_the_listener_gets_the_lab_root_and_drops_it_without_agent_identity(monk
         "agent_client_ca_file": "/etc/carrel/agent/lab-root.pem",
         "agent_provisioner": IDENTITY["provisioner"],
     }
-    assert names == {"carrel02": "carrel02.b09.agent.carrel.winlab.tw"}
+    assert names == {"carrel02": "carrel02.b09.agent.carrel.example.org"}
     [(args, given)] = calls
     assert args[:4] == ("pct", "exec", "100", "--") and given == IDENTITY["lab_root"]
 
@@ -1489,7 +1488,7 @@ def test_ssh_config_keeps_the_node_key_line_for_older_releases():
 
 def test_no_node_agent_line_once_every_node_uses_the_agent():
     module = load("configure-nodes.py")
-    line = module.authorized_line(KEY, "192.168.19.101")
+    line = module.authorized_line(KEY, "10.0.19.101")
     existing = "ssh-ed25519 ADMIN admin\n" + line + "\n"
     assert module.merge_authorized(existing, None, KEY) == "ssh-ed25519 ADMIN admin\n"
 
@@ -1509,7 +1508,7 @@ def retire_fakes(monkeypatch, tmp_path, site, live=None, answers=None):
     module.SITE.write_text(json.dumps(site))
     monkeypatch.setattr(module, "AUTHORIZED", tmp_path / "authorized_keys")
     module.AUTHORIZED.write_text(
-        "ssh-ed25519 ADMIN admin\n" + module.authorized_line(KEY, "192.168.19.101") + "\n"
+        "ssh-ed25519 ADMIN admin\n" + module.authorized_line(KEY, "10.0.19.101") + "\n"
     )
     names = [n["name"] for n in module.targets(site, "carrel01")]
     live = live if live is not None else [{"name": n, "transport": "agent"} for n in names]
@@ -1707,23 +1706,23 @@ def test_the_pairing_certificate_names_the_public_address_and_chains_to_the_agen
     d = tmp_path / "ca"
     run_sh(module.AGENT_CERTIFICATES.replace(str(module.AGENT_CA), str(d)))
     monkeypatch.setattr(module, "AGENT_CA", d)
-    run_sh(module.pairing_certificate("140.113.60.184"))
+    run_sh(module.pairing_certificate("203.0.113.184"))
     subprocess.run(
         ["openssl", "verify", "-CAfile", d / "ca.pem", d / "pairing.pem"], check=True, capture_output=True
     )
     text = openssl_text(d / "pairing.pem")
-    assert "IP Address:140.113.60.184" in text and "TLS Web Server Authentication" in text
+    assert "IP Address:203.0.113.184" in text and "TLS Web Server Authentication" in text
     assert "CA:FALSE" in text and "IP Address:10.200.0.3" not in text
     assert (d / "pairing.key").stat().st_mode & 0o777 == 0o600
     kept = (d / "pairing.pem").read_bytes()
-    run_sh(module.pairing_certificate("140.113.60.184"))
+    run_sh(module.pairing_certificate("203.0.113.184"))
     assert (d / "pairing.pem").read_bytes() == kept
     assert not any(p.name.endswith((".csr", ".ext", ".next")) for p in d.iterdir())
     # Another address gets a certificate of its own.
-    run_sh(module.pairing_certificate("140.113.60.185"))
-    assert "IP Address:140.113.60.185" in openssl_text(d / "pairing.pem")
+    run_sh(module.pairing_certificate("203.0.113.185"))
+    assert "IP Address:203.0.113.185" in openssl_text(d / "pairing.pem")
     with pytest.raises(ValueError):
-        module.pairing_certificate("140.113.60.184; rm -rf /")
+        module.pairing_certificate("203.0.113.184; rm -rf /")
 
 
 def test_the_private_site_ca_is_made_once_and_is_not_the_agent_ca(tmp_path):
@@ -1751,7 +1750,7 @@ def test_the_pairing_listener_sets_its_keys_only_when_the_site_turns_it_on(monke
     on = module.pairing_listener({**SITE, "pairing_listener": True})
     assert on == {
         "pairing_listen": "10.200.0.3:8444",
-        "pairing_url": "https://140.113.60.184:8444",
+        "pairing_url": "https://203.0.113.184:8444",
         "pairing_cert_file": "/etc/carrel/agent/pairing.pem",
         "pairing_key_file": "/etc/carrel/agent/pairing.key",
         "pairing_ca_file": "/etc/carrel/agent/pairing-ca.pem",

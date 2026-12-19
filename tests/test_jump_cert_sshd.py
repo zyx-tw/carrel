@@ -30,7 +30,7 @@ pytestmark = pytest.mark.skipif(
 
 OWNER, OTHER = "10.200.1.10:22", "10.200.2.10:22"
 # The B09 site file, so the drop-in carries its jump_exempt_sources.
-B09_SITE = json.loads((ROOT / "sites/b09/cluster.json").read_text())
+B09_SITE = json.loads((ROOT / "tests/fixtures/site.json").read_text())
 
 
 # Directives newer than some supported sshd. Any other rejected directive is a

@@ -69,9 +69,7 @@ Your agent calls `machine_update` with `"nested_virt": false`, then `machine_pow
 ## Limits
 
 - There is no setting for single CPU flags. `nested_virt` gives the whole host CPU, or nothing.
-- A whole Carrel test site needs 16 GiB of memory at least. The script
-  [`scripts/test-site/in-carrel.sh`](https://github.com/zyx-tw/carrel/blob/main/scripts/test-site/in-carrel.sh)
-  lists the machine to make and the steps to run in it.
+- A whole Carrel test site needs 16 GiB of memory at least.
 
 ## Related
 

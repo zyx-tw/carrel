@@ -21,7 +21,7 @@ invite link and a personal tenant with the limits you give. To give each person 
 
 1. Open **Accounts** in the admin pages and choose **Invite a list**, or ask your agent:
 
-   > Invite the people in staff.csv to Carrel, in the group yuanta, with 4 vCPU and 8 GiB memory each.
+   > Invite the people in staff.csv to Carrel, in the group workshop, with 4 vCPU and 8 GiB memory each.
 
    The agent calls `account_import`:
 
@@ -31,7 +31,7 @@ invite link and a personal tenant with the limits you give. To give each person 
        { "username": "chen", "name": "Chen Mei", "email": "chen@example.com" },
        { "username": "lin", "name": "Lin Wei" }
      ],
-     "group": "yuanta",
+     "group": "workshop",
      "quota": { "vcpu": 4, "memory_mb": 8192 }
    }
    ```

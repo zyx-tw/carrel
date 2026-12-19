@@ -67,13 +67,13 @@ Ask your agent for a machine, get an SSH line back, and never touch Proxmox.
 | 2026-09-27 | carrel ignores the Keycloak groups `vm-users` and `vm-sudoers` |
 | 2026-09-27 | Admin notifications and alerts go by email (alerts superseded 2026-11-17: an alerting service reads the telemetry collector, section 9.3) |
 | 2026-09-27 | The old host keeps running outside carrel. Selected guests move; the rest stay, with the room-bound services, the DERP relay and the tailnet subnet router (section 10.7) |
-| 2026-09-30 | B09 first node is `carrel01` at `192.168.13.159`; future nodes get distinct names instead of reusing the room name as an SSH alias (superseded 2026-10-19) |
+| 2026-09-30 | B09 first node is `carrel01`; future nodes get distinct names instead of reusing the room name as an SSH alias (superseded 2026-10-19) |
 | 2026-09-30 | Keep the installed LVM-thin storage on the PERC hardware RAID; do not use the ZFS design or reinstall the host for it (superseded 2026-10-19) |
 | 2026-09-30 | B09 has no allocated public ingress. Use the old PVE public address, existing CT 200 TLS gateway, a new CT 207 proxy, and a dedicated WireGuard link to B09; the old PVE stays outside the cluster (superseded 2026-10-19) |
 | 2026-10-12 | Apps deploy on push: GitHub Actions builds, a GitHub OIDC token authorizes the upload, and an agent the member installs in the machine switches releases (section 7.9) |
-| 2026-10-19 | B09 becomes the four-node cluster `carrel` (`carrel01` to `carrel04`, `192.168.19.101` to `.104`). The R640 node retires after its guests move. carrel supports several nodes before the move (section 15.15) |
+| 2026-10-19 | B09 becomes the four-node cluster `carrel` (`carrel01` to `carrel04`). The R640 node retires after its guests move. carrel supports several nodes before the move (section 15.15) |
 | 2026-10-19 | B09 storage is ZFS `local-zfs` on a stripe of two disks per node, with no disk redundancy. Recovery uses independent backups |
-| 2026-10-19 | Public ingress uses `140.113.60.184/27` on VLAN 60 at the exit node. CT 207 and the WireGuard hop through the old PVE retire for carrel |
+| 2026-10-19 | Public ingress uses a public `/27` on its own VLAN at the exit node. The old ingress CT and the WireGuard hop through the old PVE retire for carrel |
 | 2026-10-19 | No QDevice: every place it could run fails together with B09 |
 | 2026-10-20 | `network_access=restricted` filters the primary NIC only. Restricted machines may have private NICs, which stay unfiltered on the tenant's own segments (issue #75) |
 | 2026-10-22 | carrel can push machines, networks and addresses to NetBox, off by default and best effort. One shared VRF for tenant segments, one VRF per private network, all owned by carrel; the `owner` is set at creation (section 9.4, issue #141) |
@@ -98,10 +98,10 @@ Ask your agent for a machine, get an SSH line back, and never touch Proxmox.
 | 2026-12-07 | An organization's site runs on its own machines under its own domain, with its own DNS provider or certificate. The main site registers the organization and binds its sign-in with a claim code (the sign-in part superseded 2026-12-10: a claim binds only the report key); it gives no names and writes no DNS records. It checks the site from outside and names the missing record or step (section 8.4, issues #1479, #1547 and #1598) |
 | 2026-12-08 | Endpoints: a tenant registers an HTTP server that speaks OpenAI API paths, carrel verifies each claimed path by calling it, and the organization's control plane serves them behind one OpenAI compatible address with tenant API keys and metered quota. carrel states the contract and verifies it; it ships no model catalog and no scheduler (section 7.12) |
 | 2026-12-08 | Carrel Auth: a site with no external issuer is its own OpenID Provider, with accounts, groups, passwords and passkeys in its own database. The protocol is zitadel/oidc; Carrel adds dynamic client registration and Client ID Metadata Documents for MCP clients (section 3.4, issue #1615) |
-| 2026-12-09 | A lab zone (a second lab-run cluster, such as anvil or a cluster in another building) joins over the same WireGuard star as a private site, with its own `10.<site>.<tenant>.0/24`; no EVPN runs between zones, and zones reach each other by routing. It stays trusted, and any tenant its access rule allows places machines there. This replaces the stretched `10.200.N.0/24` between lab sites of 2026-11-27 (section 8.4) |
+| 2026-12-09 | A lab zone (a second lab-run cluster, such as one in another building) joins over the same WireGuard star as a private site, with its own `10.<site>.<tenant>.0/24`; no EVPN runs between zones, and zones reach each other by routing. It stays trusted, and any tenant its access rule allows places machines there. This replaces the stretched `10.200.N.0/24` between lab sites of 2026-11-27 (section 8.4) |
 | 2026-12-09 | A site is described by attributes, not by a kind: its organization, who places machines (an access rule or the owner), its link (the cluster's own EVPN or the WireGuard star), trust in both directions, its role (home or member) and its capabilities (CPU, GPU, DPU). A private site, a lab zone and a GPU zone are combinations of them. This folds in the organization and two-way trust of 2026-12-05 (section 8.4, issue #1648, replacing pull request #1477) |
 | 2026-12-10 | Every organization is autonomous for identity: its own issuer or its own Carrel Auth. The main site is a register (name, origin, health and capacity reports, version) and holds no member accounts and no groups for organizations. A claim only proves that a box belongs to a register entry, by binding its report key, and never touches the site's issuer, client or groups. Decided by Loki; the open questions are in #1680 |
-| 2026-12-10 | A zone is named by its place and a letter, as cloud zones are: `b09-a` is the B09 main cluster, `b09-b` the next cluster there (anvil), `b09-c` the one after; another place takes its own prefix, such as `ec3-a`. A nickname is never a zone name, and what kind of zone it is (placement, link, trust) lives in its attributes, not its name. Machine names stay fleet-wide numbers, independent of the zone (anvil is `carrel05`). Decided by Loki; renaming B09's main cluster from `b09` to `b09-a` is its own change |
+| 2026-12-10 | A zone is named by its place and a letter, as cloud zones are: `b09-a` is the B09 main cluster, `b09-b` the next cluster there, `b09-c` the one after; another place takes its own prefix, such as `ec3-a`. A nickname is never a zone name, and what kind of zone it is (placement, link, trust) lives in its attributes, not its name. Machine names stay fleet-wide numbers, independent of the zone. Decided by Loki; renaming B09's main cluster from `b09` to `b09-a` is its own change |
 | 2026-12-10 | Organizations, decided by Loki on the questions of #1680: the main site signs its own operators in with Carrel Auth and its `root` account, and the carrel-auth Keycloak retires; an operator's `org_create` and a claim code create an entry, with no self-registration; lending (Federation step 4) leaves the plan for now |
 
 ### 1.6 Current core and deferred work
@@ -676,8 +676,8 @@ automatically.
 
 Why these ranges:
 
-- `10.200.0.0/16` avoids the lab's other networks (`10.10.10.0/24` on the old host, the tailnet
-  `100.64.0.0/10`, the lab Wi-Fi `192.168.1.0/24`) and the defaults tenants will run inside their
+- `10.200.0.0/16` avoids the lab's other networks (the old host's network, the tailnet
+  `100.64.0.0/10`, the lab Wi-Fi) and the defaults tenants will run inside their
   machines: k3s `10.42/16` and `10.43/16`, kubeadm services `10.96.0.0/12`, flannel `10.244/16`,
   Docker `172.17/16`.
 - Ports `20000` to `29999` are below the Linux ephemeral range (`32768` to `60999`), so they never
@@ -716,10 +716,10 @@ Every tenant machine gets the security group of its tenant:
    the old host's guests.
 5. Drop traffic addressed to any node itself. Routing through the
    anycast gateway still works. Public entry points listed in `node.json` `public_entries` are
-   accepted above this drop: TCP 443 on the public address (`140.113.60.184`), the HTTPS gateway
+   accepted above this drop: TCP 443 on the public address, the HTTPS gateway
    the internet already reaches, so tenants can use carrel and lab sites by their public names
    (the hairpin in section 6.4), TCP 443 on each protected host the site file lists in its own
-   `public_entries` (the lab host's gateway `140.113.194.229`, which serves door, display and other
+   `public_entries` (the old lab host's gateway, which serves door, display and other
    lab sites), and the tenants' public port blocks (TCP and UDP 20010 to 22549,
    issue #28): what the internet reaches, tenants reach too. The first exit node gives a tenant
    reaching another tenant's public port the public address as its source, so the answer comes
@@ -1128,7 +1128,7 @@ carrel. A site without NetBox sync, or with no such range, offers no public IPs.
 ranges on each NetBox pass (a failed read keeps the last pool) and records each bound address as
 an IP address it owns, with the length of its range, whose `nat_inside` is the machine's primary
 address, so NetBox shows which machine holds it. A range that shrinks under a held address keeps
-its binding working, but the address cannot be bound again and is not handed out once released. On B09 the range is `140.113.60.163` to `.165`
+its binding working, but the address cannot be bound again and is not handed out once released. On B09 the range is 3 addresses
 (2026-10-23).
 
 **Objects and tools.** Like special ports, approval grants and the member applies.
@@ -1336,7 +1336,7 @@ key injection, the SSH check and graceful shutdown.
 
 - **Where files live** (issue #92, decided 2026-10-21): the site file's `content_storage` names one
   storage for each file kind: `vztmpl` (the platform CT templates), `iso` and `import`. Each
-  defaults to `local`. B09 uses `rs822rp1`, an NFS export of the lab NAS that every node mounts
+  defaults to `local`. B09 uses an NFS export of the lab NAS that every node mounts
   and Proxmox marks `shared`, so each file exists once per site. Tenant imports are offered only
   where the `iso` and `import` storages are shared, or the site has one node; carrel never copies
   an image between nodes. VM base templates stay per node on the guest storage (7.2), and
@@ -2020,7 +2020,7 @@ them in order on one host, with `--join <existing node>` to add a node that hold
 
 | Item | Decision |
 |---|---|
-| Node names and management addresses | stable names `carrel01` to `carrel04`; fixed management addresses `192.168.19.101` to `.104`; site `b09` identifies the room |
+| Node names and management addresses | stable names `carrel01` to `carrel04`; fixed management addresses; site `b09` identifies the room |
 | Storage | One storage id on every node of a site, read from site configuration, never hardcoded. A ZFS pool or an LVM thin pool (2026-11-29, #993: the Proxmox installer makes a thin pool on a disk without ZFS, so a spare machine pairs without a reinstall). B09: ZFS `local-zfs` on a two-disk stripe per node (2026-10-19; the R640 node used LVM-thin `local-lvm`). Migrations copy local disks. No ZFS replication; recovery uses independent backups |
 | Tenant networks | EVPN zone for primary networks, VXLAN zone for private networks (section 6.2) |
 | VMIDs and templates | site-unique ranges (section 6.1) |
@@ -2083,7 +2083,7 @@ The shapes in use or planned are combinations:
 |---|---|---|---|---|---|
 | B09 | the lab | access | evpn | home | CPU |
 | Private site (issue #568) | the member | owner | star | member | CPU |
-| Lab zone, such as anvil (decided 2026-12-09) | the lab | access | star | member | CPU |
+| Lab zone (decided 2026-12-09) | the lab | access | star | member | CPU |
 | GPU zone, such as a cluster in another building | the lab | access | star | member | CPU and GPUs |
 
 A GPU zone needs no new branch: its GPUs are a capability, and allocating them (passthrough or
@@ -2185,7 +2185,7 @@ for private sites, and a third zone copies the same steps (handbook, "Add a lab 
 of #567 was settled on 2026-11-30:
 
 - **Private address pool.** Each private site or lab zone takes one second octet `O` from `10.1` to `10.99`,
-  except `10.10` (the old host's `10.10.10.0/24`). The owner's network there is `10.O.N.0/24`,
+  except `10.10` (the old host's network). The owner's network there is `10.O.N.0/24`,
   with `N` the owner's serial; gateway `.1` and machines `.10` to `.250`, as in 6.1. The pool
   stays clear of `10.200` (tenants), `10.201` (VPN clients) and `10.251` (service egress). An
   octet whose `/16` overlaps one of the owner's networks (a CIDR it chose, or the `/18` its
@@ -2709,7 +2709,7 @@ Configuration, in `config.json` (omitted or `enabled` false means no sync, no go
 | `cluster` | NetBox cluster (name) that holds the virtual machines. It must exist; the NetBox operator owns it |
 | `owner` | name of the NetBox owner (NetBox 4.5+) every created object carries. It must exist; the NetBox operator creates it, since an owner needs a group. Use a different owner for each carrel installation that shares a NetBox |
 | `vmid_field` | integer custom field on the NetBox VM for the Proxmox VMID, default `vmid`. The NetBox operator creates it |
-| `device_field` | custom field of a NetBox device that holds the Proxmox node name, for devices named differently from their node (`serverQ10` for `carrel01`). Empty, the default, matches the device name |
+| `device_field` | custom field of a NetBox device that holds the Proxmox node name, for devices named differently from their node (a NetBox name for `carrel01`). Empty, the default, matches the device name |
 | `tunnel_group` | name of an existing NetBox tunnel group for the client VPN tunnels (issue #184, phase 2). Empty, the default, leaves WireGuard out of NetBox: no tunnel, no interface, and the token needs none of the permissions below for them. The NetBox operator creates the group and gives it carrel's owner; carrel only reads it, so installations that share a NetBox each name their own. A missing group fails the tunnels with an error and creates nothing; what NetBox already holds stays |
 | `tenant_group` | name of an existing NetBox tenant group that every carrel tenant joins. Empty, the default, leaves tenants out of a group. Set it when the token's tenant permission is constrained by the group's owner (`group__owner__users`): a tenant outside the group is then refused. The NetBox operator creates the group; a missing one fails tenants and VNIs with an error and creates none |
 | `subject_field` | name of a text custom field on NetBox tenants that receives the tenant's Keycloak subject: `user:<sub>` for a personal tenant, `winlab-projects/<name>` for a project tenant. Empty, the default, leaves it unset. With it, one NetBox permission constrained by `custom_field_data__<field>__in` (or `tenant__custom_field_data__<field>__in` on tenanted objects) shows members their own tenants; NetBox fills the list from the portal developer API at sign-in. The NetBox operator creates the field |
@@ -2853,7 +2853,7 @@ Scheduled backups of running machines stay out of scope.
 
 Until then, the control plane sends one archive each night (database, configuration,
 certificates and each node's files) to the SSH target `carrel-backup`: `scripts/backup-target.py`,
-a forced command on a host outside the cluster (spawner, the old PVE), keeps 14 of them.
+a forced command on a host outside the cluster, keeps 14 of them.
 
 ### 10.2 Upgrades
 
@@ -2890,15 +2890,15 @@ Let's Encrypt staging CA, so a run never issues real certificates or touches `wi
 M9 (import) is production only and is checked once, by hand, against its sentence.
 
 The nested staging VM on the R640 node retired with that node (2026-10-20). The staging site on
-anvil (`sites/stg`, VM 1110 to 1112, zone `zhanyongxiang.com`) retired on 2026-12-09, when anvil
+a separate lab host (`sites/stg`) retired on 2026-12-09, when that host
 was emptied to become a site of its own; its files and the release drill are in git history
 before that date, and the skill bench glue moved to `scripts/bench/`. A test site is now a nested
 Proxmox VE inside a B09 tenant machine (`machine_create` with `nested_virt`), made for one check
 and deleted after it. A check that moves a machine between nodes needs 2 nested nodes in the test
 site's cluster, joined with `install.sh --join`. A test site that a star site pairs with (a private site or a lab zone,
 #1648) cannot live in a B09 tenant machine: the star's WireGuard port, UDP 31300 on the public
-address, is B09's own (#1677). `scripts/test-site/anvil.sh` builds that one in a nested VM on
-anvil, on a bridge of anvil's own, with anvil as the zone.
+address, is B09's own (#1677). That one runs in a nested VM on a
+separate host, on a bridge of that host's own, with the host as the zone.
 
 ### 10.6 Importing machines
 
@@ -2907,7 +2907,7 @@ anvil, on a bridge of anvil's own, with anvil as the zone.
 - **Sources**: a Proxmox host registered with `source_create` (an API token on that host), moved with
   Proxmox's `qm remote-migrate` or `pct remote-migrate`, which leaves the source stopped as a
   rollback. Proxmox marks remote migration experimental; staging proved it on test guests
-  (anvil, PVE 9.2.21, `local-lvm`, to carrel-stg01, PVE 9.3.1, `tank`, ZFS), so it is the default
+  (PVE 9.2.21 on `local-lvm` to PVE 9.3.1 on ZFS), so it is the default
   path. The vzdump archive restore stays a documented fallback and is not built for M9.
 - **Storage rules**: ZFS imports only the `zfs` stream format and LVM-thin exports only
   `raw+size`. Every guest moves offline (see the running VM rule below), and every disk copied
@@ -2949,25 +2949,14 @@ anvil, on a bridge of anvil's own, with anvil as the zone.
 
 ### 10.7 Living next to the old host
 
-The old lab host (`140.113.194.229`, 7 VMs and 7 CTs on 2026-09-27) keeps running outside carrel.
-Selected guests move to carrel. Everything else stays, including the room-bound services (display
-bridge, HomeKit door, Wi-Fi uplink), the DERP relay and the tailnet subnet router. Which guests
-move, and to which owner, is decided guest by guest (open decision 13.10); the table is the
-starting proposal.
-
-| Guests | Owner if moved | Notes |
-|---|---|---|
-| sandbox 104, kilo 116, vivado 100, agent-noir 105, sensorium-zyx 205 | tenant `zyx1121` | vivado has a 250 GB disk |
-| minecraft 103, kitbash 115 | tenant `zyx1121` | 25565 as a special port or `mc.winlab.tw` as an `srv` domain; `*.kitbash.zyx.tw` as a `delegated` domain in the `zyx.tw` zone |
-| video 114, agent-oai 201, agent-portal 203, dst 204, hams-bridge 206 | a lab services project tenant | `video`, `hams` and `door` names adopted as special domains |
-| sensorium-winlab 202 | infra (`N = 0`) | carrel's own telemetry was to go there; since 2026-11-17 it goes to sensorium-zyx, which the alerting service reads (section 9.1) |
-| gateway 200, template 9000 | stay | the old gateway keeps serving the names of the guests that stay |
+The old lab host keeps running outside carrel. Selected guests move to carrel; the room-bound
+services stay. Which guests move, and to which owner, is decided guest by guest (open decision
+13.10). The guest list and the checks for each guest are kept outside this repository.
 
 **Two gateways, one zone**: the old gateway keeps serving the names of the guests that stay, and
 carrel serves the names in its database. Each Cloudflare record points at whichever host serves
 it. carrel changes only records it owns; a name moves from the old gateway to carrel only through
-adoption (section 6.10). Both gateways draw on the same `winlab.tw` certificate budget
-(section 6.4).
+adoption (section 6.10). Both gateways draw on the same certificate budget (section 6.4).
 
 **Moving one guest**:
 
@@ -2979,14 +2968,9 @@ adoption (section 6.10). Both gateways draw on the same `winlab.tw` certificate 
    `lock: migrate`, so nobody starts both copies; a rollback stops the carrel copy first, then runs
    `pct unlock` or `qm unlock` on the source.
 
-**Checks before a guest with outside dependencies moves**:
-
-- hams-bridge reaches the door controller (`140.113.194.254`) inside the same `/27` today. It moves
-  only after the controller is shown to accept connections from the new site's address.
-- `door.winlab.tw` passes through the lab router's port forward to the door relay, which accepts
-  only `140.113.194.229`. If its route moves to carrel's gateway, that rule changes first.
-- Guests that talk to each other across the two hosts (minecraft 103 sends telemetry to dst 204
-  today) either move together or switch to public names.
+A guest that reaches devices by address, or that devices allow by address, moves only after those
+devices are shown to accept the new site's address. Guests that talk to each other across the two
+hosts either move together or switch to public names.
 
 ## 11. Version 1
 
@@ -3067,10 +3051,10 @@ M3 note: `machine_access_reset` exists (section 7.10) and the M3 sentence about 
     `winlab.tw` zone, the exposure section 6.4 keeps off carrel's gateway, and it stays while both
     gateways run. Keep it, scope it down, or move DNS changes for the old host's names into carrel's
     control plane.
-13. Resolved 2026-09-30: public TLS and explicit tenant port grants on `140.113.194.229`,
+13. Resolved 2026-09-30: public TLS and explicit tenant port grants on the old lab host's address,
     through CT 207 and WireGuard. The management ProxyJump account is not member ingress.
     Real OAuth, public SSH and tenant HTTPS were verified; see 15.4. Superseded 2026-10-19: the
-    four-node cluster takes ingress on `140.113.60.184` (section 15.15).
+    four-node cluster takes ingress on its own public address (section 15.15).
 14. B09 links and backups. Resolved 2026-10-19: four nodes, no QDevice. Open: every node has one
     connected 1 Gbit/s port, so corosync, the VXLAN underlay, management and VLAN 60 share it.
     A second link (the X540 and X710 ports have no cable) and backup storage outside the cluster
@@ -3113,7 +3097,7 @@ M3 note: `machine_access_reset` exists (section 7.10) and the M3 sentence about 
 | fetch network | the reserved network `N = 255`, used only by the image fetcher's namespace on each node |
 | grant | one allocation: a port, a domain (own or special), a peer rule, a snapshot |
 | lab site | a site of the lab's own organization, run by the lab admins: B09 or a lab zone (section 8.4) |
-| lab zone | a lab site joined over the WireGuard star, such as anvil (section 8.4, decided 2026-12-09) |
+| lab zone | a lab site joined over the WireGuard star (section 8.4, decided 2026-12-09) |
 | module | an optional part of the control plane that a setting switches, such as NetBox sync (section 8.5) |
 | managed machine | a machine carrel can configure and check from outside: cloud-init keys and addresses, the SSH check |
 | organization | whoever owns a cluster's hardware and sets its policy: the lab for a lab site, the member for a private site. Above it: machine, then cluster (= site). Called owner, or AS, before 2026-12-07 (section 8.4) |
@@ -3137,7 +3121,6 @@ M3 note: `machine_access_reset` exists (section 7.10) and the M3 sentence about 
 
 ## 15. B09 rollout record
 
-The record of the B09 rollout, subsections 15.1 to 15.15, lives in
-[docs/b09-rollout-record.md](docs/b09-rollout-record.md). It is history, not design: what was
-installed, measured and accepted, version by version. References such as "PLAN 15.15" in code and
-tests point there.
+The record of the B09 rollout, subsections 15.1 to 15.15, is kept outside this repository. It is
+history, not design: what was installed, measured and accepted, version by version. References such
+as "PLAN 15.15" in code and tests point there.
