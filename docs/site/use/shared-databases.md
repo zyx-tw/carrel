@@ -43,17 +43,35 @@ a [database machine](databases.md) of your own.
 `database_list` shows the database `ready`, the space it uses and the machines let in. On the machine, run:
 
 ```sh
-. ~/database-*-shop.env && psql "$DATABASE_URL" -c 'select current_user'
+. ~/database-*_shop.env && psql "$DATABASE_URL" -c 'select current_user'
 ```
 
-It prints the role, such as `t5_shop`. The role owns the database and may create tables in it.
+It prints the role, such as `t5_shop`. The role owns the database and may create tables in it. Debian images
+have no `psql`: install it with `sudo apt install postgresql-client`.
+
+## Connect from your own computer
+
+The database port is open only to the machines you let in. From your computer, run `psql` on one of them
+over SSH:
+
+```sh
+ssh web.example '. ~/database-*_shop.env && psql "$DATABASE_URL" -c "select now()"'
+```
 
 ## Restore a daily dump
 
 > Restore my database shop from yesterday's dump on Carrel.
 
-`database_rollback` takes a dump that `database_list` shows. It ends the database's sessions first, then
-replaces all of its data. The host keeps the last 7 dumps.
+`database_rollback` takes a dump that `database_list` shows, and the database's name again in `confirm`:
+
+```json
+{ "database": "shop", "dump": "20261219T130549Z", "confirm": "shop" }
+```
+
+The host ends the database's sessions, then puts the dump in a new database in place of the old one.
+Tables made after the dump are gone. `database_list` shows `restore.state` as `done` within a few minutes.
+
+The host takes the first dump a minute after `database_create`, then one each night, and keeps the last 7.
 
 ## Delete the database
 
@@ -74,7 +92,8 @@ database again in `confirm`.
 | What you see | What to do |
 | --- | --- |
 | `unsupported` from `database_create` | The site has no shared database machine. Ask the site's admin, or create a [database machine](databases.md) |
-| `state` is `over_limit` | Raise `gb` with `database_update`, log in and delete data |
+| `state` is `over_limit`, and `psql` says `pg_hba.conf rejects connection` | Raise `gb` with `database_update`, wait a minute, log in and delete data |
+| `gb must be at most 20` | Ask for 20 or less, or split the data over two databases |
 | `restore.state` is `failed` | Read `restore.error`, then try another dump |
 
 ## For admins
