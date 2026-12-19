@@ -1,7 +1,7 @@
 ---
 name: stacks
 description: Use when a member wants a whole set of services at once from one sentence (組合包, stack, 架一整套, 一鍵安裝, guestbook, 留言板, AI 平台): read a stack declaration, check the site, preview, then install it with the existing tools; also to change or remove an installed stack.
-version: 1.0.0
+version: 1.0.1
 requires_tools: [catalog_get, deployment_plan, deployment_apply, operation_get, machine_create, database_access_update, app_create, app_get, machine_list, machine_get, machine_labels_update, machine_update, machine_delete, domain_list, domain_create, domain_delete]
 verified:
 ---
