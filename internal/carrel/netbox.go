@@ -725,7 +725,7 @@ func (e *Execution) netboxTenancy(c *nbClient, s *nbState, t *nbTenant) int {
 	if have == nil && len(c.List("tenancy/tenants/", url.Values{"slug": {slug}})) > 0 {
 		panic(nbError{Msg: "NetBox tenant " + slug + " exists but carrel did not create it"})
 	}
-	want := D{"name": "Carrel: " + nbTitle(t.slug), "slug": slug, "description": "Carrel tenant "+t.slug+", segment "+tenantPrefix(t.n)}
+	want := D{"name": "Carrel: " + nbTitle(t.slug), "slug": slug, "description": "Carrel tenant " + t.slug + ", segment " + tenantPrefix(t.n)}
 	if s.tenantGroup != 0 {
 		want["group"] = s.tenantGroup
 	}
