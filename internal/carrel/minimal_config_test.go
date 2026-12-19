@@ -147,3 +147,20 @@ func TestRetiredConfigKeysLoad(t *testing.T) {
 		t.Fatal("unknown key accepted")
 	}
 }
+
+func TestInfrastructureSubnetsMustBeNetworks(t *testing.T) {
+	var c map[string]any
+	must(json.Unmarshal(exampleConfig(t, t.TempDir()), &c))
+	for _, bad := range []string{"10.254.0.1/16", "nope"} {
+		c["infrastructure_subnets"] = []string{bad}
+		content, _ := json.Marshal(c)
+		if _, err := LoadConfig(content); err == nil {
+			t.Fatal("accepted", bad)
+		}
+	}
+	c["infrastructure_subnets"] = []string{}
+	content, _ := json.Marshal(c)
+	if _, err := LoadConfig(content); err != nil {
+		t.Fatal(err)
+	}
+}

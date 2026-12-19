@@ -112,6 +112,7 @@ var configGroups = []configGroup{
 		{"nodes[].agent_source", "The IP address the agent connects from. Required with `agent`.", "v0.12.0"},
 		{"nodes[].agent_certificate", "The name the agent's client certificate must carry. When it is set, the agent's token is refused. It needs `agent_client_ca_file` and `agent_provisioner`.", "v0.14.0"},
 		{"ssh_config", "The SSH client configuration carrel uses to reach the nodes.", ""},
+		{"infrastructure_subnets", "The site's own networks, such as its management and VPN networks, that no managed private network may overlap. carrel's `10.200.0.0/16` is always refused. Left out, it is B09's: `10.254.0.0/16`, `192.168.13.0/24` and `172.31.255.0/24`.", ""},
 		{"agent_listen", "The address and port node agents connect to, such as `10.200.0.3:8443`. Required when a node uses `agent`.", "v0.12.0"},
 		{"agent_cert_file", "The certificate that listener serves. Agents pin its CA.", "v0.12.0"},
 		{"agent_key_file", "The key of that certificate.", "v0.12.0"},

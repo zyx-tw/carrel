@@ -112,7 +112,7 @@ func (e *Execution) NetworkSpec(t, a D, existing []D) D {
 		if (prefix.Bits() != 24 && prefix.Bits() != 25) || !private {
 			fail("invalid", "Managed private networks require an RFC1918 /24 or /25")
 		}
-		for _, c := range []string{"10.200.0.0/16", "10.254.0.0/16", "192.168.13.0/24", "172.31.255.0/24"} {
+		for _, c := range e.P.Config.reservedSubnets() {
 			if prefix.Overlaps(netip.MustParsePrefix(c)) {
 				fail("invalid", "Private subnet overlaps infrastructure")
 			}

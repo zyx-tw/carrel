@@ -1,6 +1,10 @@
 package carrel
 
-import "testing"
+import (
+	"context"
+	"strings"
+	"testing"
+)
 
 // TestGoldenNetworks covers private networks, NICs and snapshots: previews,
 // reuse and conflicts, deployments that attach, rollbacks, quotas and the
@@ -79,4 +83,26 @@ func networkScenario(g *goldenRun) {
 	}
 	call("x", "network_list", D{}, alice)
 	call("x", "quota_get", D{}, alice)
+}
+
+// A managed network may not overlap carrel's 10.200.0.0/16 or the site's
+// infrastructure_subnets, B09's when the key is left out.
+func TestInfrastructureSubnetsAreRefused(t *testing.T) {
+	try := func(p *Platform, cidr string) bool {
+		r := p.Execute(context.Background(), "network_create", D{"name": "n", "cidr": cidr, "dry_run": true}, person("alice", false))
+		return !strings.Contains(str(failure(r)["message"]), "overlaps infrastructure")
+	}
+	p, _ := fixture(t)
+	for _, cidr := range []string{"10.200.5.0/24", "10.254.1.0/24", "192.168.13.0/24", "172.31.255.0/25"} {
+		if try(p, cidr) {
+			t.Fatal("default accepted", cidr)
+		}
+	}
+	if !try(p, "10.80.1.0/25") {
+		t.Fatal("refused 10.80.1.0/25")
+	}
+	p.Config.InfrastructureSubnets = []string{"10.81.0.0/16"}
+	if try(p, "10.81.3.0/24") || try(p, "10.200.5.0/24") || !try(p, "10.254.1.0/24") {
+		t.Fatal("the site's list is not the one refused")
+	}
 }
