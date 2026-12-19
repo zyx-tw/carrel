@@ -73,6 +73,8 @@ var renamedTools = map[string]string{
 	"service_registry":     "service_update with registry",
 	"service_link":         "service_update with link",
 	"service_schedule":     "service_schedule_create or service_schedule_delete",
+	// Folded into another tool (#2009).
+	"usage_get": "tenant_list",
 }
 
 // unknownTool is the refusal for a name no tool has.
