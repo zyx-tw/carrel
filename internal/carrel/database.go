@@ -341,7 +341,7 @@ func withDatabase(m, a D, parent D) D {
 	m["runcmd"] = append([]any{setup}, arr(m["runcmd"])...)
 	m["health_checks"] = append(arr(m["health_checks"]), D{"type": "tcp", "port": 5432})
 	// certificates: first boot includes the certificate rules (#644); an
-	// older database does not, so database_access_update refuses it.
+	// older database does not, so access_update refuses it.
 	m["database"] = record
 	if parent != nil {
 		obj(m["database"])["branch_of"] = parent["name"]
@@ -546,7 +546,7 @@ func (e *Execution) DatabaseAccess(a, w, t D) D {
 			tx.S.Put("apps", cur["id"], n, cur)
 		}
 	})
-	e.S.Log(by, n, "database_access_update", D{"vmid": m["vmid"], "grant": a["grant"], "revoke": a["revoke"]}, "ok")
+	e.S.Log(by, n, "access_update", D{"vmid": m["vmid"], "grant": a["grant"], "revoke": a["revoke"]}, "ok")
 	return D{"machine": m["name"], "access": e.databaseAccessView(n, m), "dry_run": false,
 		"connect": "A machine let in finds ~/database-" + str(m["name"]) + "-<role>.env within a minute; a revoke takes effect on the database within 15 seconds. An app named in the grant gets DATABASE_URL in its environment and restarts once the file is there."}
 }

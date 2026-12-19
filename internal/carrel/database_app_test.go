@@ -25,7 +25,7 @@ func TestAGrantToAnAppBindsItsEnvironment(t *testing.T) {
 		t.Fatalf("unbound revision %q", before)
 	}
 
-	r = member(p, "database_access_update", D{"machine": "db", "grant": []any{D{"app": "web"}}})
+	r = member(p, "access_update", D{"machine": "db", "grant": []any{D{"app": "web"}}})
 	assertOK(t, r)
 	if access := arr(r["access"]); len(access) != 1 || obj(access[0])["machine"] != "app" || obj(access[0])["role"] != "shop" {
 		t.Fatalf("grant: %s", encoded(r))
@@ -66,12 +66,12 @@ func TestAGrantToAnAppBindsItsEnvironment(t *testing.T) {
 	db2 := seedMachine(p, "db2", 10103)
 	db2["database"] = D{"engine": "postgresql", "name": "two", "user": "two", "port": 5432, "certificates": true}
 	p.Store.Put("machines", 10103, 1, db2)
-	if f := failure(member(p, "database_access_update", D{"machine": "db2", "grant": []any{D{"app": "web"}}})); f["code"] != "conflict" {
+	if f := failure(member(p, "access_update", D{"machine": "db2", "grant": []any{D{"app": "web"}}})); f["code"] != "conflict" {
 		t.Fatalf("second database: %v", f)
 	}
 
 	// A revoke by app takes the grant and the binding away.
-	assertOK(t, member(p, "database_access_update", D{"machine": "db", "revoke": []any{D{"app": "web"}}}))
+	assertOK(t, member(p, "access_update", D{"machine": "db", "revoke": []any{D{"app": "web"}}}))
 	app = p.Store.Get("apps", appID(1, "web"))
 	if app["database"] != nil || len(databaseGrants(p.Store.Get("machines", "10101"))) != 0 {
 		t.Fatalf("revoke: %s", encoded(app))
@@ -86,8 +86,8 @@ func TestAGrantToAnAppBindsItsEnvironment(t *testing.T) {
 func TestABindingFollowsItsGrant(t *testing.T) {
 	p, _ := databaseFixture(t)
 	assertOK(t, member(p, "app_create", D{"machine": "app", "name": "web", "repo": "alice/web", "start": "x", "port": 8000}))
-	assertOK(t, member(p, "database_access_update", D{"machine": "db", "grant": []any{D{"app": "web", "role": "reader"}}}))
-	assertOK(t, member(p, "database_access_update", D{"machine": "db", "revoke": []any{D{"machine": "app", "role": "reader"}}}))
+	assertOK(t, member(p, "access_update", D{"machine": "db", "grant": []any{D{"app": "web", "role": "reader"}}}))
+	assertOK(t, member(p, "access_update", D{"machine": "db", "revoke": []any{D{"machine": "app", "role": "reader"}}}))
 	app := p.Store.Get("apps", appID(1, "web"))
 	if p.Store.appDatabaseFile(app) != "" {
 		t.Fatal("a revoked grant still adds its file")
@@ -96,11 +96,11 @@ func TestABindingFollowsItsGrant(t *testing.T) {
 		t.Fatalf("app_get: %s", encoded(v))
 	}
 	for _, bad := range []D{{"machine": "app", "app": "web"}, {}} {
-		if f := failure(member(p, "database_access_update", D{"machine": "db", "grant": []any{bad}})); f["code"] != "invalid" {
+		if f := failure(member(p, "access_update", D{"machine": "db", "grant": []any{bad}})); f["code"] != "invalid" {
 			t.Fatalf("%v: %v", bad, f)
 		}
 	}
-	if f := failure(member(p, "database_access_update", D{"machine": "db", "grant": []any{D{"app": "nope"}}})); f["code"] != "not_found" {
+	if f := failure(member(p, "access_update", D{"machine": "db", "grant": []any{D{"app": "nope"}}})); f["code"] != "not_found" {
 		t.Fatalf("unknown app: %v", f)
 	}
 }

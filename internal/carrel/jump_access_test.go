@@ -214,7 +214,7 @@ func TestARevokedGrantOpensNothingAtTheNextCertificateLogin(t *testing.T) {
 		t.Fatalf("the granted member's certificate opens nothing: %q", text)
 	}
 	app := NewApp(p, nil)
-	assertOK(t, app.Call(context.Background(), "machine_access_update", D{"machine": "box", "revoke": []any{"bob"}}, person("alice", false)))
+	assertOK(t, app.Call(context.Background(), "access_update", D{"machine": "box", "revoke": []any{D{"user": "bob"}}}, person("alice", false)))
 	if text := ask(); text != "" {
 		t.Fatalf("the revoked member's certificate is still answered: %q", text)
 	}

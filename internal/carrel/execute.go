@@ -429,10 +429,8 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 		return e.RenameMachine(a, t)
 	case "machine_labels_update":
 		return e.LabelMachine(a, t)
-	case "machine_access_update":
-		return e.MachineAccess(a, w, t)
-	case "database_access_update":
-		return e.DatabaseAccess(a, w, t)
+	case "access_update":
+		return e.updateAccess(a, w, t)
 	case "database_create", "database_list", "database_update", "database_delete", "database_rollback":
 		return e.SharedDatabaseAction(tool, a, w, t)
 	case "machine_access_reset":
@@ -463,7 +461,7 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 		return e.serviceUpdate(a, w, t)
 	case "runner_create", "runner_list", "runner_delete":
 		return e.RunnerTool(tool, a, t)
-	case "env_list", "env_upload", "env_access_update", "env_trust", "env_delete":
+	case "env_list", "env_upload", "env_trust", "env_delete":
 		return e.EnvTool(tool, a, w, t)
 	case "site_pair", "site_pair_cancel":
 		return e.SitePair(tool, a, w, t)

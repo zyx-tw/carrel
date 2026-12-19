@@ -24,10 +24,10 @@ them for those apps, so it cannot read them itself, and no tool ever shows a val
 
    > Make an environment set called shared on Carrel and let the app site read it.
 
-   It calls `env_upload` with `{ "env": "shared" }`, then `env_access_update`:
+   It calls `env_upload` with `{ "env": "shared" }`, then `access_update`:
 
    ```json
-   { "env": "shared", "grant": ["site"] }
+   { "env": "shared", "grant": [{ "app": "site" }] }
    ```
 
 2. Ask for an upload line, and run it yourself in the directory of the `.env` file:
@@ -48,7 +48,7 @@ values.
 
 ## Roll back
 
-To take the values from an app, use `env_access_update` with `revoke`. To remove the set, `env_delete`
+To take the values from an app, use `access_update` with `revoke`. To remove the set, `env_delete`
 takes its name again in `confirm`. The apps restart without the values.
 
 ## If it fails
@@ -63,4 +63,4 @@ takes its name again in `confirm`. The apps restart without the values.
 ## Related
 
 - [`env_upload`](../reference/tools-apps.md#env-upload)
-- [`env_access_update`](../reference/tools-apps.md#env-access-update)
+- [`access_update`](../reference/tools-core.md#access-update)

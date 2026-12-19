@@ -64,7 +64,7 @@ func TestEnvironmentSetsAreSealedToEachAppAndOnlyThere(t *testing.T) {
 	if code, _ := do(t, a, "PUT", link, "", strings.NewReader(file)); code != 409 {
 		t.Fatalf("upload with no reader: %d", code)
 	}
-	assertOK(t, call("env_access_update", D{"env": "shared", "grant": []any{"site", "api"}}))
+	assertOK(t, call("access_update", D{"env": "shared", "grant": []any{D{"app": "site"}, D{"app": "api"}}}))
 	// Neither agent has a key yet.
 	if code, _ := do(t, a, "PUT", link, "", strings.NewReader(file)); code != 409 {
 		t.Fatalf("upload with no key: %d", code)
@@ -143,7 +143,7 @@ func TestEnvironmentSetsAreSealedToEachAppAndOnlyThere(t *testing.T) {
 	if code, _ := do(t, a, "POST", "/apps/v1/agent/env", api, strings.NewReader(`{"revision":"`+str(apiEnv["revision"])+`"}`)); code != 200 {
 		t.Fatalf("api report: %d", code)
 	}
-	assertOK(t, call("env_access_update", D{"env": "shared", "revoke": []any{"api"}}))
+	assertOK(t, call("access_update", D{"env": "shared", "revoke": []any{D{"app": "api"}}}))
 	_, next = do(t, a, "POST", "/apps/v1/agent/next", api, nil)
 	if env := obj(next["env"]); env["revision"] != "none" || len(arr(env["sets"])) != 0 {
 		t.Fatalf("revoked app still gets %s", encoded(next))
@@ -193,7 +193,7 @@ func TestAnUnlinkedAppLosesItsGrants(t *testing.T) {
 	ctx, alice := context.Background(), person("alice", false)
 	envAgentKey(t, a, site)
 	assertOK(t, a.Call(ctx, "env_upload", D{"env": "shared"}, alice))
-	assertOK(t, a.Call(ctx, "env_access_update", D{"env": "shared", "grant": []any{"site"}}, alice))
+	assertOK(t, a.Call(ctx, "access_update", D{"env": "shared", "grant": []any{D{"app": "site"}}}, alice))
 	assertOK(t, a.Call(ctx, "app_delete", D{"app": "site", "confirm": "site"}, alice))
 	if s := p.Store.Get("env_sets", envSetID(1, "shared")); len(envRecipients(s)) != 0 {
 		t.Fatalf("grants kept: %s", encoded(s))

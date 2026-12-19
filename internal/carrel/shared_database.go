@@ -153,7 +153,7 @@ func (e *Execution) SharedDatabaseAction(tool string, a, w, t D) D {
 		})
 		e.S.Log(by, n, tool, D{"name": name, "gb": gb}, "ok")
 		return D{"database": e.publicSharedDatabase(d), "dry_run": false, "quota_after": e.Quota(t, site),
-			"next_action": "database_access_update with database and grant lets a machine or an app in"}
+			"next_action": "access_update with database and grant lets a machine or an app in"}
 	case "database_update":
 		d := e.sharedDatabase(t, a["database"])
 		gb := integer(a["gb"])
@@ -268,7 +268,7 @@ func (e *Execution) publicSharedDatabase(d D) D {
 	return out
 }
 
-// SharedDatabaseAccess is database_access_update with database: grant
+// SharedDatabaseAccess is access_update with database: grant
 // and revoke take {machine} or {app}; the role is the database's own.
 func (e *Execution) SharedDatabaseAccess(a, w, t D) D {
 	n := integer(t["n"])
@@ -340,7 +340,7 @@ func (e *Execution) SharedDatabaseAccess(a, w, t D) D {
 			tx.S.Put("apps", cur["id"], n, cur)
 		}
 	})
-	e.S.Log(str(w["sub"]), n, "database_access_update", D{"database": d["name"], "grant": a["grant"], "revoke": a["revoke"]}, "ok")
+	e.S.Log(str(w["sub"]), n, "access_update", D{"database": d["name"], "grant": a["grant"], "revoke": a["revoke"]}, "ok")
 	return D{"database": e.publicSharedDatabase(planned), "dry_run": false,
 		"connect": "A machine let in finds ~/database-" + str(host["name"]) + "-" + str(d["role"]) + ".env within a minute. An app named in the grant gets DATABASE_URL in its environment and restarts once the file is there."}
 }

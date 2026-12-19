@@ -1,8 +1,8 @@
 ---
 name: stacks
 description: Use when a member wants a whole set of services at once from one sentence (組合包, stack, 架一整套, 一鍵安裝, guestbook, 留言板, AI 平台): read a stack declaration, check the site, preview, then install it with the existing tools; also to change or remove an installed stack.
-version: 1.0.1
-requires_tools: [catalog_get, deployment_plan, deployment_apply, operation_get, machine_create, database_access_update, app_create, app_get, machine_list, machine_get, machine_labels_update, machine_update, machine_delete, domain_list, domain_create, domain_delete]
+version: 1.0.2
+requires_tools: [catalog_get, deployment_plan, deployment_apply, operation_get, machine_create, access_update, app_create, app_get, machine_list, machine_get, machine_labels_update, machine_update, machine_delete, domain_list, domain_create, domain_delete]
 verified:
 ---
 
@@ -84,7 +84,7 @@ A one-page guestbook: 1 web machine, 1 PostgreSQL machine, 1 HTTPS name. The app
       "access": [{ "machine": "{name}-db", "network_access": "restricted", "confirm": "{name}-db" }],
       "connections": [{ "from": "{name}-web", "to": "{name}-db", "port": 5432 }],
       "publications": [{ "machine": "{name}-web", "protocol": "https", "port": 8080, "sub": "{sub}" }] }],
-    ["database_access_update", { "machine": "{name}-db",
+    ["access_update", { "machine": "{name}-db",
       "grant": [{ "machine": "{name}-web", "role": "app" }] }],
     ["app_create", { "machine": "{name}-web", "name": "{name}", "mode": "pull",
       "repo": "https://github.com/zyx-tw/carrel-guestbook.git", "port": 8080,
@@ -94,5 +94,5 @@ A one-page guestbook: 1 web machine, 1 PostgreSQL machine, 1 HTTPS name. The app
 }
 ```
 
-- The app reads `~/database-{name}-db-app.env`, which `database_access_update` writes on the web
+- The app reads `~/database-{name}-db-app.env`, which `access_update` writes on the web
   machine within a minute. Until then the page answers 503, which is not a failure.

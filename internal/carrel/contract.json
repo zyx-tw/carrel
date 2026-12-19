@@ -1034,58 +1034,8 @@
       }
     },
     {
-      "name": "machine_access_update",
-      "description": "Who else may log in to one of your machines with a lab certificate (step ssh login on ca.winlab.tw). grant and revoke take portal usernames; with neither, it shows the current list. The machine's own principal (its creator, or the project group in a project tenant) stays. A VM picks up a change within 15 seconds while it runs; a CT must be running and takes it at once. On a CT a grant logs in as root. Existing logins stay open; the next login uses the new list. A grant does not need a new certificate. Machines created before this tool, ISO installs and images with their own ports are not supported: the result says so.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "machine": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 32
-          },
-          "grant": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
-            },
-            "maxItems": 20,
-            "description": "Portal usernames to let in."
-          },
-          "revoke": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
-            },
-            "maxItems": 50,
-            "description": "Portal usernames to remove."
-          },
-          "tenant": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
-          },
-          "dry_run": {
-            "type": "boolean",
-            "default": false,
-            "description": "Preview only: no resource writes or reservations (audit is recorded)."
-          }
-        },
-        "required": [
-          "machine"
-        ],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "database_access_update",
-      "description": "Which of your VMs may log in to a database machine (machine_create database), or a shared one (database) with a client certificate instead of a password, and as which role. grant and revoke take {machine, role}, or {app, role} to also give that app DATABASE_URL; with neither, it shows the list. A VM let in gets a 24-hour certificate from the database CA, renewed on its own, and ~/database-<database machine>-<role>.env with a DATABASE_URL that uses it (sslmode=verify-full); Postgres refuses an expired certificate. The role is created on the database with no privileges of its own unless it is the database's user: grant it what it needs in SQL. A revoke takes effect on the database within 15 seconds. The VM must reach port 5432 (same tenant network, or deployment_apply connections when restricted). A VM holds at most 40 grants over all databases (none on older machines).",
+      "name": "access_update",
+      "description": "Who may use your machine, database or env set: name one, and grant or revoke entries; with neither, it shows the lists. Sign in to a machine: entries {user} with portal usernames, who may log in with a lab certificate (step ssh login on ca.winlab.tw). The machine's own principal (its creator, or the project group in a project tenant) stays. A running VM takes a change within 15 seconds; a CT must be running. On a CT a grant logs in as root. Existing logins stay open. Machines without the lab CA are not supported: the result says so. Log in to a database: machine names a database machine (machine_create database), or database a shared one; entries {machine, role}, or {app, role} to also give that app DATABASE_URL. A VM let in gets a 24-hour certificate from the database CA, renewed on its own, and ~/database-<database machine>-<role>.env with a DATABASE_URL that uses it (sslmode=verify-full); Postgres refuses an expired certificate. The role is created on the database with no privileges of its own unless it is the database's user: grant it what it needs in SQL. A revoke takes effect on the database within 15 seconds. The VM must reach port 5432 (same tenant network, or deployment_apply connections when restricted). A VM holds at most 40 grants over all databases (none on older machines). Apps and an env set: env names the set, entries {app}. A revoked app gets no later version and drops the set's values at its next poll. A granted app gets the values at the next upload: call env_upload after granting.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1093,10 +1043,16 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 32,
-            "description": "The database machine."
+            "description": "A machine: user entries change who signs in, machine or app entries who logs in to its database."
           },
           "database": {
-            "type": "string"
+            "type": "string",
+            "description": "A shared database (database_create)."
+          },
+          "env": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "The environment set's name."
           },
           "grant": {
             "type": "array",
@@ -1104,47 +1060,63 @@
             "items": {
               "type": "object",
               "properties": {
+                "user": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+                  "description": "A portal username: may sign in to the machine."
+                },
                 "machine": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 32
+                  "maxLength": 32,
+                  "description": "A VM that may log in to the database."
+                },
+                "app": {
+                  "type": "string",
+                  "maxLength": 32,
+                  "description": "An app: gets the env set, or DATABASE_URL."
                 },
                 "role": {
                   "type": "string",
                   "pattern": "^[a-z][a-z0-9_]{0,31}$",
                   "description": "Database role; default the database's own user."
-                },
-                "app": {
-                  "type": "string",
-                  "maxLength": 32
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "description": "Entries to let in."
           },
           "revoke": {
             "type": "array",
-            "maxItems": 20,
+            "maxItems": 50,
             "items": {
               "type": "object",
               "properties": {
+                "user": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+                  "description": "A portal username: may sign in to the machine."
+                },
                 "machine": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 32
+                  "maxLength": 32,
+                  "description": "A VM that may log in to the database."
+                },
+                "app": {
+                  "type": "string",
+                  "maxLength": 32,
+                  "description": "An app: gets the env set, or DATABASE_URL."
                 },
                 "role": {
                   "type": "string",
                   "pattern": "^[a-z][a-z0-9_]{0,31}$",
                   "description": "Database role; default the database's own user."
-                },
-                "app": {
-                  "type": "string",
-                  "maxLength": 32
                 }
               },
               "additionalProperties": false
-            }
+            },
+            "description": "Entries to remove."
           },
           "tenant": {
             "type": "string",
@@ -1166,7 +1138,7 @@
     },
     {
       "name": "database_create",
-      "description": "Create a Postgres database on the site's shared database machine, instead of a database machine of your own. gb (1 to 20, default 1) is its size limit and counts toward disk_gb; over it, its role cannot log in until it is under again. Once a day the host keeps a dump (the last 7). Then database_access_update with database lets machines and apps in.",
+      "description": "Create a Postgres database on the site's shared database machine, instead of a database machine of your own. gb (1 to 20, default 1) is its size limit and counts toward disk_gb; over it, its role cannot log in until it is under again. Once a day the host keeps a dump (the last 7). Then access_update with database lets machines and apps in.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5177,7 +5149,7 @@
     },
     {
       "name": "env_upload",
-      "description": "Store environment variables once for apps on machines, without passing the values through tool arguments. Creates the set when it is new and returns a single-use upload link valid for 15 minutes: run its upload line where the environment file is (same format as the env of service_update). The values replace the whole set and are sealed to the public key of each granted app's carrel-deployd, so carrel itself cannot read them back; each app writes them to a root-only file its unit reads, and restarts. Grant apps first with env_access_update. Prefer OIDC federation (GitHub, AWS, GCP) over storing a long-lived key.",
+      "description": "Store environment variables once for apps on machines, without passing the values through tool arguments. Creates the set when it is new and returns a single-use upload link valid for 15 minutes: run its upload line where the environment file is (same format as the env of service_update). The values replace the whole set and are sealed to the public key of each granted app's carrel-deployd, so carrel itself cannot read them back; each app writes them to a root-only file its unit reads, and restarts. Grant apps first with access_update. Prefer OIDC federation (GitHub, AWS, GCP) over storing a long-lived key.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5185,56 +5157,6 @@
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$",
             "description": "The environment set's name."
-          },
-          "dry_run": {
-            "type": "boolean",
-            "default": false,
-            "description": "Preview only: no resource writes or reservations (audit is recorded). Returns quota_before, delta, quota_after, requirements and ready_to_apply. No follow-up list/quota/key checks are needed to prove it made no changes."
-          },
-          "tenant": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
-          }
-        },
-        "required": [
-          "env"
-        ],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "env_access_update",
-      "description": "Grant or revoke apps' access to an environment set. A revoked app gets no later version and drops the set's values at its next poll. A granted app gets the values at the next upload, because carrel holds no plain value to seal for it now: call env_upload after granting.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "env": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$",
-            "description": "The environment set's name."
-          },
-          "grant": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "pattern": "^[a-z][a-z0-9-]{0,31}$"
-            },
-            "maxItems": 20,
-            "uniqueItems": true
-          },
-          "revoke": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "pattern": "^[a-z][a-z0-9-]{0,31}$"
-            },
-            "maxItems": 20,
-            "uniqueItems": true
           },
           "dry_run": {
             "type": "boolean",
@@ -8479,8 +8401,6 @@
     "machine_nic_detach",
     "machine_power",
     "machine_rename",
-    "machine_access_update",
-    "database_access_update",
     "machine_access_reset",
     "machine_update",
     "machine_thaw",
@@ -8526,7 +8446,6 @@
     "webhook_delete",
     "webhook_rotate",
     "env_upload",
-    "env_access_update",
     "env_trust",
     "env_delete",
     "site_pair",
@@ -8557,7 +8476,8 @@
     "database_delete",
     "database_rollback",
     "database_update",
-    "request_create"
+    "request_create",
+    "access_update"
   ],
   "async_tools": [
     "deployment_apply",
@@ -8716,8 +8636,7 @@
       "machine_update",
       "machine_rename",
       "machine_labels_update",
-      "machine_access_update",
-      "database_access_update",
+      "access_update",
       "machine_access_reset",
       "machine_metrics_get",
       "ssh_key_create",
@@ -8782,7 +8701,6 @@
       "app_webhook_rotate",
       "env_list",
       "env_upload",
-      "env_access_update",
       "env_trust",
       "env_delete",
       "runner_create",
