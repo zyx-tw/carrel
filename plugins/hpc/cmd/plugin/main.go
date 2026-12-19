@@ -6,17 +6,13 @@ package main
 import (
 	"context"
 	"encoding/base64"
-	"errors"
 	"flag"
 	"fmt"
-	"net"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
-
-	"google.golang.org/grpc"
 
 	"github.com/zyx-tw/carrel/internal/pluginpb"
 	"github.com/zyx-tw/carrel/plugins/hpc"
@@ -24,16 +20,6 @@ import (
 
 // version is set at build time.
 var version = ""
-
-func listener(path string) (net.Listener, error) {
-	if path != "" {
-		return net.Listen("unix", path)
-	}
-	if os.Getenv("LISTEN_FDS") != "1" || os.Getenv("LISTEN_PID") != strconv.Itoa(os.Getpid()) {
-		return nil, errors.New("no socket from systemd (LISTEN_FDS=1) and no -socket")
-	}
-	return net.FileListener(os.NewFile(3, "carrel-plugin-hpc.socket"))
-}
 
 func number(name string, def float64) float64 {
 	if v, err := strconv.ParseFloat(os.Getenv(name), 64); err == nil && v >= 0 {
@@ -125,7 +111,7 @@ func main() {
 	if version != "" {
 		hpc.Version = version
 	}
-	l, err := listener(*socket)
+	l, err := pluginpb.Listen("hpc", *socket)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -139,9 +125,7 @@ func main() {
 			os.Exit(1)
 		}
 	}
-	g := grpc.NewServer()
-	pluginpb.RegisterPluginServer(g, s)
-	if err := g.Serve(l); err != nil {
+	if err := pluginpb.Serve(l, s); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

@@ -3,15 +3,10 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
-	"net"
 	"os"
-	"strconv"
-
-	"google.golang.org/grpc"
 
 	"github.com/zyx-tw/carrel/internal/pluginpb"
 	"github.com/zyx-tw/carrel/plugins/tag"
@@ -20,23 +15,13 @@ import (
 // version is set at build time.
 var version = ""
 
-func listener(path string) (net.Listener, error) {
-	if path != "" {
-		return net.Listen("unix", path)
-	}
-	if os.Getenv("LISTEN_FDS") != "1" || os.Getenv("LISTEN_PID") != strconv.Itoa(os.Getpid()) {
-		return nil, errors.New("no socket from systemd (LISTEN_FDS=1) and no -socket")
-	}
-	return net.FileListener(os.NewFile(3, "carrel-plugin-tag.socket"))
-}
-
 func main() {
 	socket := flag.String("socket", "", "listen on this unix socket instead of fd 3")
 	flag.Parse()
 	if version != "" {
 		tag.Version = version
 	}
-	l, err := listener(*socket)
+	l, err := pluginpb.Listen("tag", *socket)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -45,9 +30,7 @@ func main() {
 	if problem := tag.Problem(s); problem != "" {
 		slog.Warn("tag_plugin_unsupported", "reason", problem)
 	}
-	g := grpc.NewServer()
-	pluginpb.RegisterPluginServer(g, s)
-	if err := g.Serve(l); err != nil {
+	if err := pluginpb.Serve(l, s); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
