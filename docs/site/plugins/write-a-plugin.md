@@ -29,21 +29,31 @@ minutes. [The plugin contract](contract.md) has every rule, and
    go get github.com/zyx-tw/carrel-plugins/sdk@v0.1.0
    ```
 
-2. Copy [`notes.go`](https://github.com/zyx-tw/carrel-plugins/blob/main/examples/notes/notes.go) and
-   [`main.go`](https://github.com/zyx-tw/carrel-plugins/blob/main/examples/notes/main.go) from the example.
-   The parts that every plugin has:
+2. Copy [`notes.go`](https://raw.githubusercontent.com/zyx-tw/carrel-plugins/main/examples/notes/notes.go),
+   [`main.go`](https://raw.githubusercontent.com/zyx-tw/carrel-plugins/main/examples/notes/main.go) and
+   [`notes_test.go`](https://raw.githubusercontent.com/zyx-tw/carrel-plugins/main/examples/notes/notes_test.go)
+   from the example. The parts that every plugin has:
 
    | Part | What it does |
    | --- | --- |
    | `Describe` | Names the plugin and its operations. `notes_set` and `notes_get` come from it |
    | `Probe` | Says whether this node can run it, and if not, why |
-   | `StartOperation` | Does the work, once for each idempotency key, and keeps the answer on disk |
+   | `StartOperation` | Does the work, once for each idempotency key |
    | `GetOperation` | Answers a key again, after a restart too. `NOT_FOUND` only for a key it never had |
    | `main` | `serve.Listener` takes the socket that systemd passes, and `serve.Serve` answers on it |
 
-   A member's operation requires a `machine` parameter. Carrel checks that the member owns that machine.
+   For your own plugin, change the name in `Describe`, in `serve.Listener` and in the check of step 4.
 
-3. Test it. `plugintest` checks the rules that Carrel checks, with no site:
+   Each operation has a JSON schema of its parameters in `ParamsSchema`, such as
+   `"sides": {"type": "integer", "minimum": 2}` under `properties`.
+   A member's operation requires a `machine` parameter. Carrel checks that the member owns that machine, and
+   sends its VMID as a string.
+
+   Keep each answer on disk before you return it, so that the same key gets the same answer after a restart.
+   A read that answers the same every time, like `notes_get`, need not keep it.
+
+3. Test it. `plugintest` checks the rules that Carrel checks, with no site. From `notes_test.go`, where `set`
+   builds one `StartRequest`:
 
    ```go
    func TestTheProtocol(t *testing.T) {
@@ -76,11 +86,12 @@ minutes. [The plugin contract](contract.md) has every rule, and
 5. Put the archive at an https address, such as a GitHub release of your repository.
 
 6. Write a registry with your plugin in it, and put it at an https address too. Copy
-   [`registry.schema.json`](https://github.com/zyx-tw/carrel-plugins/blob/main/registry/registry.schema.json)
-   beside it:
+   [`registry.schema.json`](https://raw.githubusercontent.com/zyx-tw/carrel-plugins/main/registry/registry.schema.json)
+   beside it: a site reads the schema from the same place, and refuses a registry that breaks it.
 
    ```json
    {
+     "$schema": "./registry.schema.json",
      "plugins": [
        {
          "name": "notes", "description": "Members keep a short note on each machine.", "version": "0.1.0",
@@ -92,7 +103,12 @@ minutes. [The plugin contract](contract.md) has every rule, and
    }
    ```
 
-   `pve` lists the Proxmox VE privileges of the plugin's token; `notes` needs none.
+   `pve` lists the Proxmox VE privileges of the plugin's token; `notes` needs none. The archive's file name
+   does not matter: a site checks only the `sha256`. Check the registry before you publish it:
+
+   ```sh
+   uvx check-jsonschema --schemafile registry.schema.json registry.json
+   ```
 
 7. On the test site, set `"plugin_registry"` in `/etc/carrel/site.json` on the first exit node to your
    registry's address. Then ask your agent:
