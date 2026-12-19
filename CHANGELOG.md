@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.83.0](https://github.com/zyx-tw/carrel/compare/v0.82.0...v0.83.0) (2026-12-19)
+
+
+### Features
+
+* bind an app to a database, and plan database machines in deployment_apply ([#2012](https://github.com/zyx-tw/carrel/issues/2012)) ([c01cf82](https://github.com/zyx-tw/carrel/commit/c01cf8260fe6b477ad9ce3d97052ae0b158d5326))
+* install plugins from the registry ([#2023](https://github.com/zyx-tw/carrel/issues/2023)) ([4e19f03](https://github.com/zyx-tw/carrel/commit/4e19f039e92c86c2f203f0e699585d5bfe835f43))
+* name the backup and freeze storages once in the site file ([#2025](https://github.com/zyx-tw/carrel/issues/2025)) ([f16a2f8](https://github.com/zyx-tw/carrel/commit/f16a2f8f2291b4e49d4c88f3bbdb11e380b8eb24))
+* shared databases on one database machine of the site ([#2035](https://github.com/zyx-tw/carrel/issues/2035)) ([c46a68c](https://github.com/zyx-tw/carrel/commit/c46a68c7d5c533f9fcfa29451da08a74dec226f1))
+* **skills:** stacks, a whole set of services from one declaration ([#2010](https://github.com/zyx-tw/carrel/issues/2010)) ([a03e34e](https://github.com/zyx-tw/carrel/commit/a03e34e8a24f0d3b93d45619cdd15af0486c4b46))
+
+
+### Bug fixes
+
+* keep the site kind inside the store for lab zone pairing ([#2026](https://github.com/zyx-tw/carrel/issues/2026)) ([fe66ade](https://github.com/zyx-tw/carrel/commit/fe66adeb5e63495e7cd136e846e7b590ef5804ce))
+* **release:** build the install image after carrel-dist has the release ([#2027](https://github.com/zyx-tw/carrel/issues/2027)) ([d63e6ee](https://github.com/zyx-tw/carrel/commit/d63e6ee0804f3604f5dd1ad112939cc26df95e28))
+
+
+### Performance
+
+* compile each matches pattern once ([#2017](https://github.com/zyx-tw/carrel/issues/2017)) ([d175a40](https://github.com/zyx-tw/carrel/commit/d175a40e18cae069ee14e0ec26bf2eadf2b44db5))
+
 ## [0.82.0](https://github.com/zyx-tw/carrel/compare/v0.81.2...v0.82.0) (2026-12-19)
 
 
