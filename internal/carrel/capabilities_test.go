@@ -91,7 +91,9 @@ func TestAPluginBringsItsOwnFeature(t *testing.T) {
 		if f["available"] != true || !contains(f["tools"], "jobs_submit") {
 			t.Fatalf("%s: %s", s["name"], encoded(s["features"]))
 		}
-		if f := obj(obj(s["features"])["snapshot"]); f["available"] != true || len(arr(f["tools"])) != 4 {
+		// The site remembers the snapshot plugin's tools, and its node
+		// reports no snapshot plugin now.
+		if f := obj(obj(s["features"])["snapshot"]); f["available"] != false || !strings.Contains(str(f["reason"]), "snapshot plugin") || len(arr(f["tools"])) != 4 {
 			t.Fatalf("%s snapshot: %v", s["name"], f)
 		}
 	}
