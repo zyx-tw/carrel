@@ -252,8 +252,7 @@ def test_new_guests_use_the_site_mirror(monkeypatch, tmp_path):
     assert debian["security"][0]["uri"] == "https://deb.debian.org/debian-security"
     ubuntu = user_data("ubuntu-24.04")
     assert (
-        ubuntu["apt"]["primary"][0]["uri"] == "https://ubuntu.example.org/ubuntu"
-        and "bootcmd" not in ubuntu
+        ubuntu["apt"]["primary"][0]["uri"] == "https://ubuntu.example.org/ubuntu" and "bootcmd" not in ubuntu
     )
     assert module.mirror_command("tenant:talos") is None
     site.write_text(json.dumps({"apt_mirrors": {"debian": "https://x; rm -rf /"}}))
