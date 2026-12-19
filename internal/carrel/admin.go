@@ -267,8 +267,10 @@ func (e *Execution) Admin(tool string, a, w D) D {
 			out["deleted_records_removed"] = gone
 		}
 		// Also a side task: a plugin that does not answer keeps every record.
+		// The keys keep the names they had when snapshots were the only kind
+		// swept; each entry names its plugin and kind.
 		var dropped []D
-		if problem := attempt(func() { dropped = e.SweepMissingSnapshots() }); problem != nil {
+		if problem := attempt(func() { dropped = e.SweepMissingPluginObjects() }); problem != nil {
 			out["snapshot_records_error"] = describe(problem)
 		} else if len(dropped) > 0 {
 			out["snapshot_records_dropped"] = dropped

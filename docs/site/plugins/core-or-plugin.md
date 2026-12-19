@@ -43,7 +43,8 @@ core. Some services still live in core because the SDK lacks a capability. Each 
 the capability and one for the move.
 
 Two alint rules enforce the import side: `plugins-use-the-public-sdk` and
-`agent-does-not-import-the-control-plane`.
+`agent-does-not-import-the-control-plane`. A third, `core-does-not-name-plugins`, keeps core from
+naming a plugin or its quota dimensions: core reads the plugin's own report instead.
 
 ## Limits
 

@@ -98,7 +98,7 @@ func Describe() *pluginpb.DescribeResponse {
 		return `{"type":"object","properties":{` + props + `},"required":` + string(req) + `,"additionalProperties":false}`
 	}
 	return &pluginpb.DescribeResponse{Name: "backup", Version: Version, Contract: 1,
-		Quota: []*pluginpb.QuotaDimension{{Name: "backups_gb", DefaultLimit: 200, Unit: "GiB"}},
+		Quota: []*pluginpb.QuotaDimension{{Name: "backups_gb", DefaultLimit: 200, Unit: "GiB", Title: "Backups"}},
 		Objects: []*pluginpb.ObjectKind{{Name: "schedule", Holds: []string{"freeze", "delete", "migrate", "resize"},
 			Charges: []*pluginpb.Charge{{Dimension: "backups_gb", Amount: Keep, Per: "disk_gb"}}}},
 		Operations: []*pluginpb.OperationType{

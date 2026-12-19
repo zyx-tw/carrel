@@ -47,10 +47,6 @@ func (e *Execution) pluginObjectList(n int) []D {
 	return out
 }
 
-// quotaTitles are the titles of the dimensions of carrel's own plugins, which
-// declare none. A title a plugin declares wins.
-var quotaTitles = map[string]string{"backups_gb": "Backups", "snapshots": "Snapshots", "snapshot_gb": "Snapshot storage"}
-
 // quotaPlugins names, in a quota_get answer, the dimensions plugins declare,
 // and the titles they give them, so a page can show them without a list of
 // its own.
@@ -61,8 +57,8 @@ func (e *Execution) quotaPlugins(out D) D {
 	}
 	titles := D{}
 	for d, q := range all {
-		if t := or(q.Title, quotaTitles[d]); t != "" {
-			titles[d] = t
+		if q.Title != "" {
+			titles[d] = q.Title
 		}
 	}
 	if len(titles) > 0 {
