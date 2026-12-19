@@ -140,7 +140,7 @@ func NewServer() *Server {
 }
 
 func newServer(cfg Config, stateDir string) *Server {
-	return &Server{pve: &pve{cfg: cfg}, store: store{dir: stateDir}}
+	return &Server{pve: &pve{cfg: cfg}, store: store{Dir: stateDir}}
 }
 
 // Problem says why this node cannot run the plugin, or "" when it can.
@@ -151,11 +151,11 @@ func Problem(s *Server) string {
 }
 
 func (s *Server) problem(ctx context.Context) string {
-	if s.store.dir == "" {
+	if s.store.Dir == "" {
 		return "STATE_DIRECTORY is not set: run the plugin as its systemd unit"
 	}
-	if st, err := os.Stat(s.store.dir); err != nil || !st.IsDir() {
-		return fmt.Sprintf("the state directory %s is not usable", s.store.dir)
+	if st, err := os.Stat(s.store.Dir); err != nil || !st.IsDir() {
+		return fmt.Sprintf("the state directory %s is not usable", s.store.Dir)
 	}
 	if m := s.pve.cfg.missing(); m != "" {
 		return fmt.Sprintf("%s: run %s", m, configureScript)
@@ -315,7 +315,7 @@ func (s *Server) StartOperation(ctx context.Context, req *pluginpb.StartRequest)
 	key := req.GetIdempotencyKey()
 	// 1. A key the plugin knows is answered before any other check.
 	if key != "" {
-		known, err := s.store.load(key)
+		known, err := s.store.Load(key)
 		if err != nil {
 			return nil, refuse(codes.Unavailable, "the state of key %s cannot be read: %v", key, err)
 		}
@@ -387,7 +387,7 @@ func (s *Server) StartOperation(ctx context.Context, req *pluginpb.StartRequest)
 		return r.operation(), nil
 	}
 	// 5. Save the run before the request that changes the guest.
-	if err := s.store.save(r); err != nil {
+	if err := s.store.Save(r.Key, r); err != nil {
 		return nil, refuse(codes.Unavailable, "the run cannot be saved: %v", err)
 	}
 	return s.apply(ctx, r, cfg)
@@ -472,7 +472,7 @@ func refusalCode(pe *pveError) string {
 // finish saves the outcome of a run and answers with it. When the outcome
 // cannot be saved the run stays not done, and the next call settles it.
 func (s *Server) finish(r *run) (*pluginpb.Operation, error) {
-	if err := s.store.save(r); err != nil {
+	if err := s.store.Save(r.Key, r); err != nil {
 		return nil, refuse(codes.Unavailable, "the outcome cannot be saved: %v", err)
 	}
 	return r.operation(), nil
@@ -481,7 +481,7 @@ func (s *Server) finish(r *run) (*pluginpb.Operation, error) {
 func (s *Server) GetOperation(ctx context.Context, req *pluginpb.GetRequest) (*pluginpb.Operation, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	r, err := s.store.load(req.GetIdempotencyKey())
+	r, err := s.store.Load(req.GetIdempotencyKey())
 	if err != nil {
 		return nil, refuse(codes.Unavailable, "the state of key %s cannot be read: %v", req.GetIdempotencyKey(), err)
 	}
@@ -497,7 +497,7 @@ func (s *Server) GetOperation(ctx context.Context, req *pluginpb.GetRequest) (*p
 func (s *Server) Cancel(ctx context.Context, req *pluginpb.CancelRequest) (*pluginpb.Operation, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	r, err := s.store.load(req.GetIdempotencyKey())
+	r, err := s.store.Load(req.GetIdempotencyKey())
 	if err != nil {
 		return nil, refuse(codes.Unavailable, "the state of key %s cannot be read: %v", req.GetIdempotencyKey(), err)
 	}

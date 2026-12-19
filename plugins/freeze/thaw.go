@@ -304,7 +304,7 @@ func (s *server) startThaw(ctx context.Context, req *pluginpb.StartRequest) (*pl
 			s.fail(r, message+"; the backup is kept")
 		}
 	}
-	if err := s.runs.save(r); err != nil {
+	if err := s.runs.Save(r.Key, r); err != nil {
 		return nil, refuse(codes.Unavailable, "save the run: %v", err)
 	}
 	return s.answer(ctx, r), nil
