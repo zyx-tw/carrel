@@ -27,9 +27,22 @@ func TestAdminSetsAndClearsAPluginQuota(t *testing.T) {
 		t.Fatalf("a core dimension has a plugin default: %s", encoded(q))
 	}
 
+	// root is not a member of alice: tenant_list, the admin form's source,
+	// still names the defaults, the titles and what alice follows.
+	list := app.Call(ctx, "tenant_list", D{"detail": "full"}, root)
+	row := find(dicts(list["tenants"]), func(t D) bool { return t["slug"] == "alice" })
+	if obj(list["defaults"])["gpu_hours"] != float64(10) || obj(list["titles"])["gpu_hours"] != "GPU hours" || !slices.Contains(strs(row["following_default"]), "gpu_hours") {
+		t.Fatalf("tenant_list: %s", encoded(list))
+	}
+	if short := app.Call(ctx, "tenant_list", D{}, root); short["titles"] != nil || short["defaults"] != nil {
+		t.Fatalf("tenant_list summary: %s", encoded(short))
+	}
+
 	r := update(D{"dimension": "gpu_hours", "amount": 20})
 	assertOK(t, r)
-	if r["default_limit"] != float64(10) || limit() != float64(20) || slices.Contains(strs(full()["following_default"]), "gpu_hours") {
+	list = app.Call(ctx, "tenant_list", D{"detail": "full"}, root)
+	row = find(dicts(list["tenants"]), func(t D) bool { return t["slug"] == "alice" })
+	if r["default_limit"] != float64(10) || limit() != float64(20) || slices.Contains(strs(full()["following_default"]), "gpu_hours") || slices.Contains(strs(row["following_default"]), "gpu_hours") {
 		t.Fatalf("set: %s, limit %v", encoded(r), limit())
 	}
 

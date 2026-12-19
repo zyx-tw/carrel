@@ -24,11 +24,19 @@ func (e *Execution) Admin(tool string, a, w D) D {
 		}
 		for _, t := range e.S.Tenants() {
 			// images_gb is outside Quota: the admin form shows its limit too.
-			out = append(out, merge(t, D{"quota": e.Quota(t, ""), "images_gb": e.imageUsage(t)}, e.graceFields(grace[integer(t["n"])])))
+			// following_default: the plugin dimensions it has no limit of its
+			// own for (#2084), so the admin form can show them blank.
+			row := merge(t, D{"quota": e.Quota(t, ""), "images_gb": e.imageUsage(t)}, e.graceFields(grace[integer(t["n"])]))
+			if f, ok := e.quotaPlugins(t, D{})["following_default"]; ok {
+				row["following_default"] = f
+			}
+			out = append(out, row)
 		}
 		// skillUsage reads the whole audit log: 20 ms for 15,600 rows (#2009).
-		// The summary leaves skills out; detail=full shows them.
-		return D{"default_limit": e.defaultLimit(), "tenants": out, "skills": e.skillUsage()}
+		// The summary leaves skills out; detail=full shows them. The plugins'
+		// dimensions, defaults and titles are named once, as quota_get names them.
+		plugins := without(e.quotaPlugins(D{}, D{}), "following_default")
+		return merge(plugins, D{"default_limit": e.defaultLimit(), "tenants": out, "skills": e.skillUsage()})
 	case "node_list":
 		nodes := []D{}
 		// Every node's inventory is asked for at once: one at a time, the

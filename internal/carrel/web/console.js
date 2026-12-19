@@ -572,19 +572,19 @@ export default function ({ h, call, modal, ask, menu, empty, dot, bar, copyButto
     const slot = h("div");
     document.body.append(slot);
     const close = () => slot.remove();
-    const [list, catalog, got] = await Promise.all([call("tenant_list", { detail: "full" }), call("catalog_get", {}).catch(() => ({})),
-      call("quota_get", { tenant: given.tenant, detail: "full" }).catch(() => ({}))]);
+    // tenant_list is the admin's: it holds any tenant, one the admin is not a member of too.
+    const [list, catalog] = await Promise.all([call("tenant_list", { detail: "full" }), call("catalog_get", {}).catch(() => ({}))]);
     const one = (list.tenants || []).find((x) => x.slug === given.tenant) || {};
     const q = one.quota || {};
-    const limit = { ...got.quota?.limit, ...q.limit, images_gb: one.images_gb?.limit_gib };
-    const used = { ...got.quota?.used, ...q.used, images_gb: one.images_gb?.used_gib };
+    const limit = { ...q.limit, images_gb: one.images_gb?.limit_gib };
+    const used = { ...q.used, images_gb: one.images_gb?.used_gib };
     const perSite = "vcpu memory_mb disk_gb frozen_gb snapshots snapshot_gb backups_gb".split(" "); // as quota_update says of site
     // carrel's own dimensions, then the plugins' (a plugin that declares one
     // of carrel's own, such as snapshots, has no default of its own).
-    const defaults = got.defaults || {};
-    const following = new Set(got.following_default || []);
-    const unit = (d) => (got.quota?.units?.[d] ? ` ${t(got.quota.units[d])}` : "");
-    const name = (d) => (got.titles?.[d] ? t(got.titles[d]) : label(d));
+    const defaults = list.defaults || {};
+    const following = new Set(one.following_default || []);
+    const unit = (d) => (q.units?.[d] ? ` ${t(q.units[d])}` : "");
+    const name = (d) => (list.titles?.[d] ? t(list.titles[d]) : label(d));
     const dims = [...Object.keys(quotaNames), ...Object.keys(defaults).filter((d) => !quotaNames[d])].filter((d) => limit[d] !== undefined);
     const rows = dims.map((d) => {
       const plugin = d in defaults;
