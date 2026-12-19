@@ -203,6 +203,8 @@ type installLimiter struct {
 	mu     sync.Mutex
 	minute int64
 	counts map[string]int
+	// now is the clock the minute is read by; nil is time.Now. Tests pin it.
+	now func() time.Time
 }
 
 func (l *installLimiter) allow(key string) bool { return l.allowUpTo(key, installReportsPerMinute) }
@@ -210,7 +212,11 @@ func (l *installLimiter) allow(key string) bool { return l.allowUpTo(key, instal
 func (l *installLimiter) allowUpTo(key string, limit int) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if m := time.Now().Unix() / 60; m != l.minute || l.counts == nil {
+	now := time.Now
+	if l.now != nil {
+		now = l.now
+	}
+	if m := now().Unix() / 60; m != l.minute || l.counts == nil {
 		l.minute, l.counts = m, map[string]int{}
 	}
 	if _, seen := l.counts[key]; !seen && len(l.counts) >= installLimiterKeys {
