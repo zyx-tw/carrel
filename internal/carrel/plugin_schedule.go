@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -63,6 +64,16 @@ func (e *Execution) declaredSchedules() map[string]PluginSchedule {
 	return out
 }
 
+// hasSchedule is whether any node reports a schedule of plugin.
+func hasSchedule(declared map[string]PluginSchedule, plugin string) bool {
+	for key := range declared {
+		if strings.HasPrefix(key, plugin+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 // RunSchedules queues, for each ready object of a kind with a schedule, the
 // schedule's operation when the machine's last runs were queued an interval
 // ago or more, on an active tenant. A machine that already has a run of the
@@ -111,7 +122,9 @@ func (e *Execution) RunSchedules(now time.Time) []string {
 			}
 			sc, op, ok := pluginSchedule(pl, o.Kind, declared)
 			if !ok {
-				unscheduled[o.Plugin] = true
+				if !slices.ContainsFunc(pl.Objects, func(k PluginObjectKind) bool { return k.Schedule != nil }) && !hasSchedule(declared, pl.Name) {
+					unscheduled[o.Plugin] = true
+				}
 				continue
 			}
 			lastKind := scheduleLastKind(pl.Name)

@@ -234,5 +234,12 @@ func TestAnOlderAgentDoesNotHideTheDeclaration(t *testing.T) {
 		if sc, op, ok := pluginSchedule(older, "watch", e.declaredSchedules()); !ok || op.Name != "check" || sc.IntervalHours != 2 {
 			t.Fatal("a machine on the older agent's node gets no schedule")
 		}
+		// Both nodes still list the tools: the digest leaves the fields out.
+		tools, left := p.pluginRegistry()
+		for _, name := range []string{"poll_add", "poll_check"} {
+			if tools[name] == nil {
+				t.Fatalf("order %s first: %s left out: %v", order[0].Version, name, left)
+			}
+		}
 	}
 }

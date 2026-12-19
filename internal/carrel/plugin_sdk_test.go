@@ -123,3 +123,26 @@ func TestTheSDKContractCheckAgreesWithCarrel(t *testing.T) {
 		}
 	}
 }
+
+// The schedule rules (#2041) agree too: the backup plugin with its schedule
+// broken in each way is refused by both.
+func TestTheSDKAndCarrelAgreeOnSchedules(t *testing.T) {
+	broken := map[string]func(*pluginpb.DescribeResponse){
+		"no interval":       func(d *pluginpb.DescribeResponse) { d.Objects[0].Schedule.IntervalHours = 0 },
+		"too long":          func(d *pluginpb.DescribeResponse) { d.Objects[0].Schedule.IntervalHours = 721 },
+		"unknown operation": func(d *pluginpb.DescribeResponse) { d.Objects[0].Schedule.Operation = "poke" },
+		"a delete":          func(d *pluginpb.DescribeResponse) { d.Objects[0].Schedule.Operation = "disable" },
+		"two kinds": func(d *pluginpb.DescribeResponse) {
+			d.Objects = append(d.Objects, &pluginpb.ObjectKind{Name: "copy", Schedule: &pluginpb.Schedule{Operation: "run", IntervalHours: 1}})
+		},
+	}
+	for name, breakIt := range broken {
+		b := backup.Describe()
+		breakIt(b)
+		sdk := len(contract.Check(b)) == 0
+		core, why := carrelAccepts(t, b)
+		if sdk || core {
+			t.Errorf("%s: the SDK accepts %v, carrel accepts %v (%s)", name, sdk, core, why)
+		}
+	}
+}
