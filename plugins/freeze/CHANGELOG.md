@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.5.1](https://github.com/zyx-tw/carrel/compare/freeze-v0.5.0...freeze-v0.5.1) (2026-12-19)
+
+
+### Refactoring
+
+* drop the snapshot and frozen row moves and the manifest links ([#2000](https://github.com/zyx-tw/carrel/issues/2000)) ([9c7da32](https://github.com/zyx-tw/carrel/commit/9c7da3292f5142ece1db4df3bde9d2e83bde1b0a))
+* plugins keep their runs through one package ([#2007](https://github.com/zyx-tw/carrel/issues/2007)) ([a0474da](https://github.com/zyx-tw/carrel/commit/a0474dacd79ce01049acee198467962c8e5539c2))
+* plugins keep their runs through the public SDK ([#2055](https://github.com/zyx-tw/carrel/issues/2055)) ([07eb0e0](https://github.com/zyx-tw/carrel/commit/07eb0e002d0746ced193f6668397ab8035c69419))
+* plugins share one listen and serve ([#2002](https://github.com/zyx-tw/carrel/issues/2002)) ([53ff57f](https://github.com/zyx-tw/carrel/commit/53ff57f71b73c6e12ca92c282986c996cb27bfd1))
+* take the plugin protocol from the public SDK ([#2016](https://github.com/zyx-tw/carrel/issues/2016)) ([5190085](https://github.com/zyx-tw/carrel/commit/5190085b934a1913f35a21913d30d8f9b7d35782))
+
 ## [0.5.0](https://github.com/zyx-tw/carrel/compare/freeze-v0.4.1...freeze-v0.5.0) (2026-12-10)
 
 

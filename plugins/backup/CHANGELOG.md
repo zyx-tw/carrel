@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.1](https://github.com/zyx-tw/carrel/compare/backup-v0.3.0...backup-v0.3.1) (2026-12-19)
+
+
+### Refactoring
+
+* plugins keep their runs through one package ([#2007](https://github.com/zyx-tw/carrel/issues/2007)) ([a0474da](https://github.com/zyx-tw/carrel/commit/a0474dacd79ce01049acee198467962c8e5539c2))
+* plugins keep their runs through the public SDK ([#2055](https://github.com/zyx-tw/carrel/issues/2055)) ([07eb0e0](https://github.com/zyx-tw/carrel/commit/07eb0e002d0746ced193f6668397ab8035c69419))
+* plugins share one listen and serve ([#2002](https://github.com/zyx-tw/carrel/issues/2002)) ([53ff57f](https://github.com/zyx-tw/carrel/commit/53ff57f71b73c6e12ca92c282986c996cb27bfd1))
+* remove code nothing calls ([#1990](https://github.com/zyx-tw/carrel/issues/1990)) ([46d4ae9](https://github.com/zyx-tw/carrel/commit/46d4ae96e1b09a8b6589167dc97b1086fb10353a))
+* take the plugin protocol from the public SDK ([#2016](https://github.com/zyx-tw/carrel/issues/2016)) ([5190085](https://github.com/zyx-tw/carrel/commit/5190085b934a1913f35a21913d30d8f9b7d35782))
+
 ## [0.3.0](https://github.com/zyx-tw/carrel/compare/backup-v0.2.0...backup-v0.3.0) (2026-12-16)
 
 

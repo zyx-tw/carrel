@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.83.2](https://github.com/zyx-tw/carrel/compare/v0.83.1...v0.83.2) (2026-12-19)
+
+
+### Bug fixes
+
+* restore a shared database into a new database, so tables made after the dump go ([#2057](https://github.com/zyx-tw/carrel/issues/2057)) ([4689eb2](https://github.com/zyx-tw/carrel/commit/4689eb2f91cbfeccbcf23a0c1f1c6816446a19ec))
+
 ## [0.83.1](https://github.com/zyx-tw/carrel/compare/v0.83.0...v0.83.1) (2026-12-19)
 
 
