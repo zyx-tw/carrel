@@ -591,7 +591,7 @@
  "{name} is not JSON": "{name} 不是 JSON",
  "{name}, an admin, removes this machine: it is deleted {when}{held}. Start it to copy your data off before then.": "管理員 {name} 要移除這台機器，{when} 刪除{held}。請在那之前開機把資料複製出來。",
  "{name}, an admin, {when}": "管理員 {name}，{when}",
- "{name}, resets {date}": "{name}，{date} 重新計算",
+ "Resets {date}": "{date} 重新計算",
  "{n} GiB disk": "磁碟 {n} GiB",
  "{n} GiB memory": "記憶體 {n} GiB",
  "{n} machine": "{n} 台機器",
