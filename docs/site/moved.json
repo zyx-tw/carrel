@@ -1,5 +1,4 @@
 {
-  "install/lab-zone": "install/remote-lab-site",
   "operator-handbook#themes": "operate/themes",
   "operator-handbook#minimal-install": "install/minimal-install",
   "operator-handbook#1-get-the-release": "install/minimal-install#steps",
