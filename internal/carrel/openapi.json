@@ -72,7 +72,7 @@
         "schema": {
           "type": "string"
         },
-        "description": "A link token from app_create, env_upload or service_update (env or registry)."
+        "description": "A link token from app_create, env_upload or app_update (registry)."
       },
       "id": {
         "name": "id",
@@ -1422,66 +1422,10 @@
         }
       }
     },
-    "/services/v1/env/{token}": {
-      "put": {
-        "x-carrel-audience": "member",
-        "summary": "Upload a service's environment file through an env link of service_update",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/token"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "text/plain": {
-              "schema": {
-                "type": "string"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "$ref": "#/components/responses/Ok"
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      },
-      "post": {
-        "x-carrel-audience": "member",
-        "summary": "Upload a service's environment file through an env link of service_update",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/token"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "text/plain": {
-              "schema": {
-                "type": "string"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "$ref": "#/components/responses/Ok"
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      }
-    },
     "/services/v1/registry/{token}": {
       "put": {
         "x-carrel-audience": "member",
-        "summary": "Upload registry credentials through a registry link of service_update",
+        "summary": "Upload registry credentials through a registry link of app_update",
         "parameters": [
           {
             "$ref": "#/components/parameters/token"
@@ -1508,7 +1452,7 @@
       },
       "post": {
         "x-carrel-audience": "member",
-        "summary": "Upload registry credentials through a registry link of service_update",
+        "summary": "Upload registry credentials through a registry link of app_update",
         "parameters": [
           {
             "$ref": "#/components/parameters/token"

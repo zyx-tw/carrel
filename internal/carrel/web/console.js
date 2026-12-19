@@ -60,13 +60,9 @@ const groups = [
   ] },
   { title: "Apps", pages: [
     { path: "/r/apps", title: "Apps", list: action("app_list"), arg: "app", field: "name",
-      row: (a) => [a.name, [a.machine, a.repo, a.branch].filter(Boolean).join(", ")],
-      head: [action("app_create", "New app", { show: ["branch"] })],
-      actions: [action("app_get", "Details"), action("app_logs_get", "Logs"), action("app_deploy", "Deploy a release"), action("app_rollback", "Roll back"), action("env_trust", "Trust a machine's key"), action("app_webhook_rotate", "New webhook secret"), action("app_delete", "Delete")] },
-    { path: "/r/services", title: "Services", list: action("service_list"), arg: "service", field: "name",
-      row: (s) => [s.name, s.host, s.state],
-      head: [action("service_deploy", "New service", { show: ["port"] })],
-      actions: [action("service_get", "Details"), action("service_logs_get", "Logs"), action("service_update", "Change"), action("service_rollback", "Roll back"), action("service_schedule_create", "Add a schedule"), action("service_schedule_delete", "Remove a schedule"), action("service_delete", "Delete")] },
+      row: (a) => [a.name, a.runs_on === "service_host" ? [t("Sleeps when idle"), a.state].filter(Boolean).join(", ") : [a.machine, a.repo, a.branch].filter(Boolean).join(", ")],
+      head: [action("app_create", "New app", { show: ["branch", "image"] })],
+      actions: [action("app_get", "Details"), action("app_logs_get", "Logs"), action("app_deploy", "Deploy"), action("app_rollback", "Roll back"), action("app_update", "Change"), action("app_schedule_create", "Add a schedule"), action("app_schedule_delete", "Remove a schedule"), action("env_trust", "Trust a machine's key"), action("app_webhook_rotate", "New webhook secret"), action("app_delete", "Delete")] },
     { path: "/r/environment", title: "Environment", none: "No environment sets yet.", list: action("env_list"), arg: "env", field: "name",
       row: (s) => [s.name, [listed(s.keys), s.updated_at && t("changed {when}", { when: when(s.updated_at) })].filter(Boolean).join(", ")],
       head: [action("env_upload", "New set")],
@@ -204,7 +200,7 @@ const sources = {
   iso: ["image_list", (r) => r.images.filter((i) => i.kind === "iso").map((i) => i.name)],
   site: ["catalog_get", each("sites")],
   release: ["app_get", each("releases", "id"), ["app"]],
-  schedule: ["service_get", each("schedules"), ["service"]],
+  schedule: ["app_get", each("schedules"), ["app"]],
   nic: ["machine_get", (r) => (dig(r, "nics") || []).map((n) => [n.index, n.network_name || `Card ${n.index}`]), ["machine"]],
 };
 for (const p of pages) if (p.arg && !p.arg.endsWith("_id")) sources[p.arg] ||= [p.list.tool, (r, list) => (p.rows ? p.rows(r) : r[list] || []).map((x) => x[p.field])];
@@ -212,7 +208,7 @@ for (const p of pages) if (p.arg && !p.arg.endsWith("_id")) sources[p.arg] ||= [
 const own = {
   // A new machine goes to a site the tenant may use; catalog_get lists the closed ones too.
   machine_create: { image: ["catalog_get", each("images")], site: ["catalog_get", (r) => (r.sites || []).filter((s) => s.access?.usable !== false).map((s) => s.name)] },
-  service_deploy: { service: null, image: null }, env_upload: { env: null }, request_create: { site: null },
+  app_create: { image: null }, app_deploy: { image: null }, env_upload: { env: null }, request_create: { site: null },
   account_create: { username: null }, account_import: { group: ["group_list", (r) => (r.groups || []).filter((g) => !g.builtin).map((g) => g.name)] }, group_create: { group: null }, site_revoke: { site: null }, machine_migrate: { from: sources.node },
 };
 

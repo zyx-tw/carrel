@@ -65,14 +65,14 @@ var renamedTools = map[string]string{
 	"runner_remove":        "runner_delete",
 	"webhook_add":          "webhook_create",
 	"webhook_remove":       "webhook_delete",
-	"service_remove":       "service_delete",
-	"service_logs":         "service_logs_get",
+	"service_remove":       "app_delete",
+	"service_logs":         "app_logs_get",
 	"request_list_all":     "request_list with all true",
 	"machine_media":        "machine_iso_attach or machine_iso_detach",
-	"service_env":          "service_update with env",
-	"service_registry":     "service_update with registry",
-	"service_link":         "service_update with link",
-	"service_schedule":     "service_schedule_create or service_schedule_delete",
+	"service_env":          "access_update with env, then env_upload",
+	"service_registry":     "app_update with registry",
+	"service_link":         "app_update with link",
+	"service_schedule":     "app_schedule_create or app_schedule_delete",
 	// Folded into another tool (#2009).
 	"usage_get":              "tenant_list",
 	"quota_request":          "request_create with kind quota",
@@ -83,6 +83,16 @@ var renamedTools = map[string]string{
 	"machine_access_update":  "access_update with machine",
 	"database_access_update": "access_update with database or machine",
 	"env_access_update":      "access_update with env",
+	// A service is an app that sleeps when idle (#2009).
+	"service_deploy":          "app_create with image, or app_deploy",
+	"service_get":             "app_get",
+	"service_list":            "app_list",
+	"service_logs_get":        "app_logs_get",
+	"service_rollback":        "app_rollback",
+	"service_delete":          "app_delete",
+	"service_update":          "app_update, or access_update with env for variables",
+	"service_schedule_create": "app_schedule_create",
+	"service_schedule_delete": "app_schedule_delete",
 }
 
 // unknownTool is the refusal for a name no tool has.

@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// The link part of service_update binds a GitHub repository branch to a service (PLAN 7.11),
+// The link part of app_update binds a GitHub repository branch to a service (PLAN 7.11),
 // the way app_create does for a machine (PLAN 7.9). The workflow builds and
 // pushes the image in GitHub Actions, then NYCU-WinLab/carrel-deploy sends its
 // digest with the job's OIDC token. carrel checks the token as for an app and
@@ -22,7 +22,7 @@ var pinnedImageRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._/:-]{0,254}@sha256:[a-
 
 const maxServiceDeployBody = 4 << 10
 
-// serviceLink runs the link part of service_update. It also reports whether it
+// serviceLink runs the link part of app_update. It also reports whether it
 // removed previews: the caller wakes the maintenance loop once its
 // transaction has committed, so the gateway drops their routes.
 func (e *Execution) serviceLink(a, t D) (D, bool) {
@@ -75,7 +75,7 @@ func (e *Execution) serviceLink(a, t D) (D, bool) {
 	return D{
 		"dry_run": dry, "service": f["name"], "repo": repo, "branch": branch, "previews": previews,
 		"workflow":    e.serviceWorkflow(t, f, repo, branch, previews),
-		"next_action": "Commit workflow to .github/workflows/carrel.yml on " + branch + ". Each push builds the image, pushes it to ghcr.io and deploys it as a new version with this service's settings. A ghcr.io package is private by default: make it public in its package settings, or give the service credentials with service_update and registry (registry ghcr.io) before the first push.",
+		"next_action": "Commit workflow to .github/workflows/carrel.yml on " + branch + ". Each push builds the image, pushes it to ghcr.io and deploys it as a new version with this service's settings. A ghcr.io package is private by default: make it public in its package settings, or give the service credentials with app_update and registry (registry ghcr.io) before the first push.",
 	}, removed
 }
 
@@ -128,11 +128,11 @@ func (e *Execution) serviceBySlug(slug, name string) (D, D) {
 	// One answer for an unknown tenant, service or link: a GitHub token
 	// learns nothing about who exists.
 	if t == nil || t["status"] != "active" {
-		fail("not_found", "Service not found or not linked to a repository; call service_update with link")
+		fail("not_found", "Service not found or not linked to a repository; call app_update with link")
 	}
 	f := e.S.Get("services", serviceID(integer(t["n"]), name))
 	if f == nil || str(f["repo"]) == "" {
-		fail("not_found", "Service not found or not linked to a repository; call service_update with link")
+		fail("not_found", "Service not found or not linked to a repository; call app_update with link")
 	}
 	return t, f
 }
@@ -168,7 +168,7 @@ func (p *Platform) ReceiveServiceImage(ctx context.Context, slug, name string, c
 		}
 	}
 	if base == nil {
-		fail("conflict", "The service has no version to take its settings from; deploy it once with service_deploy")
+		fail("conflict", "The service has no version to take its settings from; make it once with app_create and image")
 	}
 	spec := pick(base, serviceSpecKeys...)
 	spec["image"] = in.Image

@@ -19,7 +19,7 @@ var appsDeployScript string
 //go:embed runners_install.sh
 var runnersInstallScript string
 
-var appStatus = map[string]int{"forbidden": 403, "not_found": 404, "invalid": 400, "conflict": 409, "quota_exceeded": 409, "unsupported": 409, "capacity_exhausted": 507}
+var appStatus = map[string]int{"forbidden": 403, "not_found": 404, "invalid": 400, "conflict": 409, "quota_exceeded": 409, "unsupported": 409, "unavailable": 503, "capacity_exhausted": 507}
 
 // appHandler turns a failed call into a JSON error with a matching status.
 func appHandler(f func(http.ResponseWriter, *http.Request) D) http.HandlerFunc {
@@ -189,12 +189,6 @@ func (a *App) serviceRoutes(mux *http.ServeMux) {
 		c := a.ciClaims(r)
 		return D{"version": p.ServiceImageStatus(r.Context(), r.PathValue("tenant"), r.PathValue("service"), r.PathValue("version"), c)}
 	}))
-	// A member's agent uploads an environment file to an env link of service_update.
-	env := appHandler(func(w http.ResponseWriter, r *http.Request) D {
-		return p.ReceiveServiceEnv(r.Context(), r.PathValue("token"), r.Body)
-	})
-	mux.Handle("PUT /services/v1/env/{token}", env)
-	mux.Handle("POST /services/v1/env/{token}", env)
 	registry := appHandler(func(w http.ResponseWriter, r *http.Request) D {
 		return p.ReceiveServiceRegistry(r.Context(), r.PathValue("token"), r.Body)
 	})

@@ -83,7 +83,7 @@ var features = []feature{
 		}
 		return ""
 	}, false, "DNS provider and ACME"},
-	{"services", []string{"service_deploy"}, func(p *Platform, s site) string {
+	{"services", []string{}, func(p *Platform, s site) string {
 		if len(s.ServiceHosts) == 0 {
 			return "The site has no service host (service_hosts)"
 		}

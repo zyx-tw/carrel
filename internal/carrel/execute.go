@@ -113,6 +113,9 @@ func (e *Execution) Dispatch(tool string, a, w D) (D, any) {
 		if f := requestFeature(a); f != "" {
 			e.P.requireNamed(f)
 		}
+	} else if tool == "app_create" && a["image"] != nil {
+		// An app that sleeps when idle runs on the service host.
+		e.P.requireNamed("services")
 	} else if !named("admin_tools", tool) {
 		e.P.requireFeature(tool, e.namedSite(tool, a)...)
 	}
@@ -453,12 +456,8 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 		return e.createRequest(a, w, t)
 	case "public_ip_list", "public_ip_attach", "public_ip_delete":
 		return e.PublicIPAction(tool, a, t)
-	case "app_create", "app_list", "app_get", "app_logs_get", "app_deploy", "app_rollback", "app_delete", "app_webhook_rotate":
-		return e.AppTool(tool, a, t)
-	case "service_deploy", "service_list", "service_get", "service_rollback", "service_schedule_create", "service_schedule_delete", "service_delete", "service_logs_get":
-		return e.ServiceTool(tool, a, t)
-	case "service_update":
-		return e.serviceUpdate(a, w, t)
+	case "app_create", "app_list", "app_get", "app_logs_get", "app_deploy", "app_rollback", "app_delete", "app_webhook_rotate", "app_update", "app_schedule_create", "app_schedule_delete":
+		return e.appRoute(tool, a, w, t)
 	case "runner_create", "runner_list", "runner_delete":
 		return e.RunnerTool(tool, a, t)
 	case "env_list", "env_upload", "env_trust", "env_delete":

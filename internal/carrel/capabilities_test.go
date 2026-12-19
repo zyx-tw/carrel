@@ -29,8 +29,13 @@ func TestSiteFeaturesGateTools(t *testing.T) {
 			t.Fatalf("%s: %v", name, f)
 		}
 	}
-	for tool, feature := range map[string]string{"machine_freeze": "machine_freeze", "machine_thaw": "machine_freeze", "iso_import": "image_import", "service_deploy": "services", "node_drain": "machine_migrate"} {
-		r := failureResult(attempt(func() { e.Dispatch(tool, D{"tenant": "alice"}, person("admin", true)) }))
+	for tool, feature := range map[string]string{"machine_freeze": "machine_freeze", "machine_thaw": "machine_freeze", "iso_import": "image_import", "app_create": "services", "node_drain": "machine_migrate"} {
+		args := D{"tenant": "alice"}
+		if tool == "app_create" {
+			// Only an app that sleeps when idle needs the service host.
+			args = D{"tenant": "alice", "name": "hook", "image": "ghcr.io/alice/hook:1"}
+		}
+		r := failureResult(attempt(func() { e.Dispatch(tool, args, person("admin", true)) }))
 		err := obj(r["error"])
 		if err["code"] != "unsupported" || err["feature"] != feature || !strings.Contains(str(err["message"]), "does not support") || len(arr(err["sites_with_feature"])) != 0 {
 			t.Fatalf("%s: %v", tool, r)

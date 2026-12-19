@@ -55,9 +55,9 @@ Carrel restarts once, so the site is away for a few seconds.
 
 ## Verify
 
-> Deploy docker.io/traefik/whoami:latest as a service called hello on Carrel. It listens on port 80.
+> Run docker.io/traefik/whoami:latest as an app called hello on Carrel. It listens on port 80.
 
-`service_get` shows `"state": "deployed"`, and `"host": "connected"`.
+`app_get` shows `"state": "deployed"`, and `"host": "connected"`.
 
 ## Upgrade it
 
@@ -67,7 +67,7 @@ programs that changed. Services that are awake stop, and wake again on the next 
 
 ## Roll back
 
-This removes the service host. Delete the services first with `service_delete`.
+This removes the service host. Delete the apps that sleep when idle first with `app_delete`.
 
 1. Take `service_hosts` out of `config.json`, as in
    [Change the configuration](change-the-configuration.md).

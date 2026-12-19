@@ -224,7 +224,7 @@ type Config struct {
 	// (#1155). It defaults to site-marks.json next to the database.
 	SiteMarksFile string `json:"-"`
 	// ServiceEnvKey encrypts services' environment values at rest: 32
-	// bytes in standard base64. Without it the env of service_update is unavailable.
+	// bytes in standard base64. Without it the env of app_update is unavailable.
 	ServiceEnvKey string `json:"service_env_key,omitempty"`
 	// ServiceEnvOldKeys are earlier service_env_key values, in the same
 	// form. They only open values; new values are sealed with

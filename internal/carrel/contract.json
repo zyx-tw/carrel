@@ -2261,7 +2261,7 @@
     },
     {
       "name": "domain_create",
-      "description": "Publish HTTPS at <sub>.<tenant>.winlab.tw, or with name at a special domain the tenant was granted (request_create kind domain): the granted name, or for a wildcard grant the catch-all *.<base> or one label under it. Give exactly one of sub and name. Under a delegated grant, publish its catch-all *.<base>; the target serves /.well-known/carrel/ask. Under an srv grant, domain_create writes an SRV record that names carrel.winlab.tw and the public port that forwards to the machine's target_port with the grant's protocol; open that port with port_create first. DNS and TLS are automatic; the operation waits until routing is configured. Application responses require an external check. sub \"*\" is a catch-all: every single-label name under the tenant without its own domain goes to that target, for an ingress controller that routes by Host. The gateway ends TLS and forwards plain HTTP with the original Host header, X-Forwarded-For and X-Forwarded-Proto; WebSockets pass through. With vip instead of machine, the gateway forwards to the virtual address. A service (service_deploy) can be the target in place of a machine and port. For a name under your own domain on your private site's own address, give address.",
+      "description": "Publish HTTPS at <sub>.<tenant>.winlab.tw, or with name at a special domain the tenant was granted (request_create kind domain): the granted name, or for a wildcard grant the catch-all *.<base> or one label under it. Give exactly one of sub and name. Under a delegated grant, publish its catch-all *.<base>; the target serves /.well-known/carrel/ask. Under an srv grant, domain_create writes an SRV record that names carrel.winlab.tw and the public port that forwards to the machine's target_port with the grant's protocol; open that port with port_create first. DNS and TLS are automatic; the operation waits until routing is configured. Application responses require an external check. sub \"*\" is a catch-all: every single-label name under the tenant without its own domain goes to that target, for an ingress controller that routes by Host. The gateway ends TLS and forwards plain HTTP with the original Host header, X-Forwarded-For and X-Forwarded-Proto; WebSockets pass through. With vip instead of machine, the gateway forwards to the virtual address. An app that sleeps when idle (app_create with image), named in service, can be the target in place of a machine and port. For a name under your own domain on your private site's own address, give address.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4741,7 +4741,7 @@
     },
     {
       "name": "app_create",
-      "description": "Bind a repository branch to a machine so every push deploys (PLAN 7.9). In push mode GitHub Actions or GitLab CI builds; in pull mode (mode=pull, any git host) carrel-deployd on the machine fetches, builds and uploads, and webhook_url makes it check at once; carrel stores the release; carrel-deployd in the machine switches it and rolls back on a failed health check. Returns install (run once on the machine over SSH with sudo) and agent_token (shown only here), which install reads on standard input: pipe it from the client, printf '%s\\n' <agent_token> | ssh <machine> <install>, so it appears in no command line on the machine and workflow (commit to workflow_path: .github/workflows/carrel.yml on GitHub, .gitlab-ci.yml on GitLab). Runtime secrets go in /srv/apps/<name>/env on the machine. Publish the port separately with domain_create.",
+      "description": "Make an app. On a machine: bind a repository branch to it so every push deploys (PLAN 7.9). In push mode GitHub Actions or GitLab CI builds; in pull mode (mode=pull, any git host) carrel-deployd on the machine fetches, builds and uploads, and webhook_url makes it check at once; carrel stores the release; carrel-deployd in the machine switches it and rolls back on a failed health check. Returns install (run once on the machine over SSH with sudo) and agent_token (shown only here), which install reads on standard input: pipe it from the client, printf '%s\\n' <agent_token> | ssh <machine> <install>, so it appears in no command line on the machine and workflow (commit to workflow_path: .github/workflows/carrel.yml on GitHub, .gitlab-ci.yml on GitLab). Runtime secrets go in /srv/apps/<name>/env on the machine. Publish the port separately with domain_create. With image instead, the app sleeps when idle: it runs on the site's service host only while it has requests, sleeps without memory otherwise and wakes from a snapshot in about 100 ms. The image must serve HTTP on port. It returns at once with state building; follow it with app_get and wait_seconds. app_update link binds a GitHub repository so every push deploys it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4775,9 +4775,9 @@
           },
           "port": {
             "type": "integer",
-            "minimum": 1024,
+            "minimum": 1,
             "maximum": 65535,
-            "description": "Local port the app listens on; the health check requests http://127.0.0.1:<port>/."
+            "description": "Local port the app listens on; the health check requests http://127.0.0.1:<port>/. An app on a machine takes 1024 or more; an app that sleeps when idle takes any, 8080 when not given."
           },
           "mode": {
             "type": "string",
@@ -4815,14 +4815,56 @@
             ],
             "default": "summary",
             "description": "summary (default) or full."
+          },
+          "image": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._/:@+-]{0,254}$",
+            "description": "An app that sleeps when idle: the container image, in a registry that needs no credentials (app_update registry for a private one), such as ghcr.io/owner/app:1.2. It runs on the site's service host only while it has requests, and takes no machine, repo or mode."
+          },
+          "memory_mb": {
+            "type": "integer",
+            "minimum": 128,
+            "maximum": 2048,
+            "default": 512
+          },
+          "instance": {
+            "type": "string",
+            "enum": [
+              "reuse",
+              "fresh"
+            ],
+            "default": "reuse",
+            "description": "reuse: one instance serves requests until idle (web services, APIs). fresh: every request gets its own instance, destroyed after the answer (untrusted code, job runners)."
+          },
+          "idle_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 86400,
+            "default": 300,
+            "description": "reuse: seconds without a request before the instance sleeps."
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600,
+            "default": 300,
+            "description": "Longest one request may take."
+          },
+          "max_instances": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "default": 10,
+            "description": "fresh: instances at once."
+          },
+          "wake_path": {
+            "type": "string",
+            "pattern": "^/[ -~]{0,254}$",
+            "description": "Path the platform calls once after every wake, to reseed state kept in memory; every wake restores the same snapshot."
           }
         },
         "required": [
-          "machine",
-          "name",
-          "repo",
-          "start",
-          "port"
+          "name"
         ],
         "additionalProperties": false
       },
@@ -4893,6 +4935,13 @@
             ],
             "default": "summary",
             "description": "summary (default) or full."
+          },
+          "wait_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 55,
+            "default": 0,
+            "description": "An app that sleeps when idle: seconds to wait for a build to finish; 0 answers at once."
           }
         },
         "required": [
@@ -4932,6 +4981,18 @@
           "tenant": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          },
+          "build": {
+            "type": "boolean",
+            "default": false,
+            "description": "An app that sleeps when idle: the log of its last build instead."
+          },
+          "max_bytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1048576,
+            "default": 4096,
+            "description": "An app that sleeps when idle: return at most this many bytes from the end."
           }
         },
         "required": [
@@ -4947,7 +5008,7 @@
     },
     {
       "name": "app_deploy",
-      "description": "Deploy a stored release again. The agent switches to it on its next poll.",
+      "description": "Deploy a stored release again. The agent switches to it on its next poll. For an app that sleeps when idle, it builds a new version from image and the settings given; the others keep their values, and so do its variables.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4957,7 +5018,8 @@
           },
           "release": {
             "type": "string",
-            "pattern": "^[0-9a-f]{16}$"
+            "pattern": "^[0-9a-f]{16}$",
+            "description": "An app on a machine: the stored release to deploy again. Required for it."
           },
           "tenant": {
             "type": "string",
@@ -4976,11 +5038,63 @@
             ],
             "default": "summary",
             "description": "summary (default) or full."
+          },
+          "image": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._/:@+-]{0,254}$",
+            "description": "An app that sleeps when idle: the image of the new version. Without it the version keeps the current image with the settings given."
+          },
+          "memory_mb": {
+            "type": "integer",
+            "minimum": 128,
+            "maximum": 2048,
+            "default": 512
+          },
+          "instance": {
+            "type": "string",
+            "enum": [
+              "reuse",
+              "fresh"
+            ],
+            "default": "reuse",
+            "description": "reuse: one instance serves requests until idle (web services, APIs). fresh: every request gets its own instance, destroyed after the answer (untrusted code, job runners)."
+          },
+          "idle_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 86400,
+            "default": 300,
+            "description": "reuse: seconds without a request before the instance sleeps."
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600,
+            "default": 300,
+            "description": "Longest one request may take."
+          },
+          "max_instances": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "default": 10,
+            "description": "fresh: instances at once."
+          },
+          "wake_path": {
+            "type": "string",
+            "pattern": "^/[ -~]{0,254}$",
+            "description": "Path the platform calls once after every wake, to reseed state kept in memory; every wake restores the same snapshot."
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535,
+            "default": 8080,
+            "description": "Port the image serves HTTP on."
           }
         },
         "required": [
-          "app",
-          "release"
+          "app"
         ],
         "additionalProperties": false
       },
@@ -5117,6 +5231,187 @@
       }
     },
     {
+      "name": "app_update",
+      "description": "Change an app that sleeps when idle: its private registry credentials (registry) or its GitHub link (link). Give one or both, or name the ones to remove in clear. Every part is checked before any is applied, so a refused call changes nothing. Secret values never pass through tool arguments: registry returns a single-use upload link valid for 15 minutes. Its variables come from an environment set: access_update with env and grant [{app}], then env_upload; the upload builds a new version.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "An app that sleeps when idle."
+          },
+          "registry": {
+            "type": "object",
+            "properties": {
+              "registry": {
+                "type": "string",
+                "pattern": "^[a-z0-9.-]+(:[0-9]{1,5})?$",
+                "maxLength": 253,
+                "description": "Registry host, such as ghcr.io. Default: the registry of the service's current image."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Let the service pull its image from a private registry. Returns a single-use upload link and an upload line that reads REGISTRY_USER and REGISTRY_TOKEN from the shell. The credentials are kept encrypted and sent only to that registry, when the service's host builds a version. Deploy after uploading."
+          },
+          "link": {
+            "type": "object",
+            "properties": {
+              "repo": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+                "description": "GitHub owner/name."
+              },
+              "branch": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255,
+                "pattern": "^[A-Za-z0-9._/-]+$",
+                "default": "main"
+              },
+              "previews": {
+                "type": "boolean",
+                "default": false,
+                "description": "Also deploy each pull request from the repository itself to its own preview, pr-<number>-<service>, at https://pr-<number>-<service>.<tenant>.winlab.tw, removed when the pull request closes. A preview starts from the service's settings without its environment, schedules or registry credentials. At most 5 at once; they count against the services and domains quota. Needs one push deploy first."
+              }
+            },
+            "required": [
+              "repo"
+            ],
+            "additionalProperties": false,
+            "description": "Deploy the service on every push to a GitHub repository branch (PLAN 7.11). Returns workflow (commit to .github/workflows/carrel.yml): GitHub Actions builds the image, pushes it to ghcr.io and sends its digest to carrel with the job's OIDC token, so the repository holds no carrel secret. Each push builds a new version with the service's current settings and environment; make it once with app_create and image first. Only the linked repository and branch, on push or workflow_dispatch, can deploy; with previews, each pull request from the repository itself also deploys to its own preview."
+          },
+          "clear": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "registry",
+                "link"
+              ]
+            },
+            "uniqueItems": true,
+            "maxItems": 2,
+            "description": "The parts to remove: registry removes the credentials, link unlinks the repository and removes the previews. A part is not both given and cleared."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "description": "Preview only: every part is checked and nothing is written."
+          },
+          "tenant": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          }
+        },
+        "required": [
+          "app"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "app_schedule_create",
+      "description": "Add one cron schedule to an app that sleeps when idle; a schedule with the same name is replaced. At each minute the expression matches in time_zone, the app's host sends GET path (POST with body as application/json when body is set) to the app with the header X-Carrel-Schedule: <name>, which outside requests can never carry. A run still going when its schedule comes round is skipped; minutes missed during an outage are not replayed. Each run's status goes to app_logs_get. app_get lists the schedules. At most 10 per app.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "The schedule's name, unique within the app."
+          },
+          "cron": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "5 fields: minute hour day-of-month month day-of-week, with *, numbers, a-b ranges, lists and /steps, such as */5 * * * * or 0 9 * * 1-5."
+          },
+          "time_zone": {
+            "type": "string",
+            "maxLength": 64,
+            "default": "UTC",
+            "description": "IANA zone such as UTC or Asia/Taipei."
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 1024,
+            "default": "/",
+            "description": "Path and query to request."
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "Sent with POST; without it the request is a GET."
+          },
+          "tenant": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "description": "Preview only: no resource writes or reservations (audit is recorded). Returns quota_before, delta, quota_after, requirements and ready_to_apply. No follow-up list/quota/key checks are needed to prove it made no changes."
+          }
+        },
+        "required": [
+          "app",
+          "name",
+          "cron"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "app_schedule_delete",
+      "description": "Remove one cron schedule of an app.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          },
+          "schedule": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "The schedule's name from app_get."
+          },
+          "tenant": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "description": "Preview only: no resource writes or reservations (audit is recorded). Returns quota_before, delta, quota_after, requirements and ready_to_apply. No follow-up list/quota/key checks are needed to prove it made no changes."
+          }
+        },
+        "required": [
+          "app",
+          "schedule"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "env_list",
       "description": "List the tenant's environment sets: each set's variable names, version, and the apps granted it with their state (current, waiting_for_upload, waiting_for_key, key_changed, app_unlinked). Never shows a value.",
       "inputSchema": {
@@ -5148,7 +5443,7 @@
     },
     {
       "name": "env_upload",
-      "description": "Store environment variables once for apps on machines, without passing the values through tool arguments. Creates the set when it is new and returns a single-use upload link valid for 15 minutes: run its upload line where the environment file is (same format as the env of service_update). The values replace the whole set and are sealed to the public key of each granted app's carrel-deployd, so carrel itself cannot read them back; each app writes them to a root-only file its unit reads, and restarts. Grant apps first with access_update. Prefer OIDC federation (GitHub, AWS, GCP) over storing a long-lived key.",
+      "description": "Store environment variables once for apps on machines, without passing the values through tool arguments. Creates the set when it is new and returns a single-use upload link valid for 15 minutes: run its upload line where the environment file is (UTF-8, one KEY=VALUE per line; whole-line # comments, export and one pair of quotes around a value are allowed). The values replace the whole set and are sealed to the public key of each granted app's carrel-deployd, so carrel itself cannot read them back; each app writes them to a root-only file its unit reads, and restarts. Grant apps first with access_update. Prefer OIDC federation (GitHub, AWS, GCP) over storing a long-lived key.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5553,497 +5848,6 @@
         "readOnlyHint": false,
         "destructiveHint": false,
         "openWorldHint": true
-      }
-    },
-    {
-      "name": "service_deploy",
-      "description": "Deploy a container image as a service: it runs only while it has requests and sleeps without memory otherwise, waking from a snapshot in about 100 ms. The image must serve HTTP on its port. Each deploy builds a new version from the image (pulled anonymously; linux/amd64) and puts it live once its first answer below 500 arrives. Returns at once with state building; follow it with service_get and wait_seconds. A service keeps no state between instances.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "service": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$",
-            "description": "The service's name. A new name creates the service."
-          },
-          "image": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._/:@+-]{0,254}$",
-            "description": "Image reference in a registry that needs no credentials, such as ghcr.io/owner/app:1.2 or docker.io/library/nginx:1.27."
-          },
-          "port": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 65535,
-            "default": 8080,
-            "description": "Port the image serves HTTP on."
-          },
-          "memory_mb": {
-            "type": "integer",
-            "minimum": 128,
-            "maximum": 2048,
-            "default": 512
-          },
-          "instance": {
-            "type": "string",
-            "enum": [
-              "reuse",
-              "fresh"
-            ],
-            "default": "reuse",
-            "description": "reuse: one instance serves requests until idle (web services, APIs). fresh: every request gets its own instance, destroyed after the answer (untrusted code, job runners)."
-          },
-          "idle_seconds": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 86400,
-            "default": 300,
-            "description": "reuse: seconds without a request before the instance sleeps."
-          },
-          "timeout_seconds": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 3600,
-            "default": 300,
-            "description": "Longest one request may take."
-          },
-          "max_instances": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 10,
-            "default": 10,
-            "description": "fresh: instances at once."
-          },
-          "wake_path": {
-            "type": "string",
-            "pattern": "^/[ -~]{0,254}$",
-            "description": "Path the platform calls once after every wake, to reseed state kept in memory; every wake restores the same snapshot."
-          },
-          "tenant": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
-          },
-          "dry_run": {
-            "type": "boolean",
-            "default": false,
-            "description": "Preview only: no resource writes or reservations (audit is recorded). Returns quota_before, delta, quota_after, requirements and ready_to_apply. No follow-up list/quota/key checks are needed to prove it made no changes."
-          },
-          "detail": {
-            "type": "string",
-            "enum": [
-              "summary",
-              "full"
-            ],
-            "default": "summary",
-            "description": "summary (default) or full."
-          }
-        },
-        "required": [
-          "service",
-          "image"
-        ],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "service_get",
-      "description": "Show one service: state (building, deployed, failed, not_deployed), the settings of its current version, its latest versions with build errors and sizes, and whether its service host is connected. With wait_seconds, waits up to 55 seconds while a build is in progress. detail=full has every kept version with its own settings, image and run.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "service": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
-          },
-          "wait_seconds": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 55,
-            "default": 0,
-            "description": "Seconds to wait for completion; 0 returns the job at once."
-          },
-          "tenant": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
-          },
-          "detail": {
-            "type": "string",
-            "enum": [
-              "summary",
-              "full"
-            ],
-            "default": "summary",
-            "description": "summary (default) or full."
-          }
-        },
-        "required": [
-          "service"
-        ],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "service_logs_get",
-      "description": "Read the end of a service's output: what its instances wrote to standard output and standard error, each line starting with the time it was written. The platform keeps the last 10 MB per service on its host. With build, reads the output of its builds instead, the place to look when a version failed. Returns the last 4 KiB; raise max_bytes for more. Asks the service host and waits up to 15 seconds for it.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "service": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
-          },
-          "since_seconds": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 2592000,
-            "description": "Only lines written in the last this many seconds."
-          },
-          "build": {
-            "type": "boolean",
-            "default": false
-          },
-          "max_bytes": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 1048576,
-            "default": 4096,
-            "description": "Return at most this many bytes from the end."
-          },
-          "tenant": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
-          }
-        },
-        "required": [
-          "service"
-        ],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "service_update",
-      "description": "Change a service's settings: its environment (env), its private registry credentials (registry) or its GitHub link (link). Give one or more of the three, or name the ones to remove in clear. Every part is checked before any is applied, so a refused call changes nothing. The result has one entry per part. Secret values never pass through tool arguments: env and registry each return a single-use upload link valid for 15 minutes. service_get shows the variable names, the registry and the link, never a value.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "service": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
-          },
-          "env": {
-            "type": "object",
-            "properties": {},
-            "additionalProperties": false,
-            "description": "Give {} to replace the environment variables. Returns a single-use upload link: run its upload line where the environment file is (UTF-8, one KEY=VALUE per line; whole-line # comments, export and one pair of quotes around a value are allowed; no inline comments, escapes or multi-line values). The values replace the whole environment, are kept encrypted, and a new version of the service builds with them; follow it with service_get and wait_seconds. A deploy keeps the environment; a rollback brings back the one its version was built with."
-          },
-          "registry": {
-            "type": "object",
-            "properties": {
-              "registry": {
-                "type": "string",
-                "pattern": "^[a-z0-9.-]+(:[0-9]{1,5})?$",
-                "maxLength": 253,
-                "description": "Registry host, such as ghcr.io. Default: the registry of the service's current image."
-              }
-            },
-            "additionalProperties": false,
-            "description": "Let the service pull its image from a private registry. Returns a single-use upload link and an upload line that reads REGISTRY_USER and REGISTRY_TOKEN from the shell. The credentials are kept encrypted and sent only to that registry, when the service's host builds a version. Deploy after uploading."
-          },
-          "link": {
-            "type": "object",
-            "properties": {
-              "repo": {
-                "type": "string",
-                "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
-                "description": "GitHub owner/name."
-              },
-              "branch": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 255,
-                "pattern": "^[A-Za-z0-9._/-]+$",
-                "default": "main"
-              },
-              "previews": {
-                "type": "boolean",
-                "default": false,
-                "description": "Also deploy each pull request from the repository itself to its own preview, pr-<number>-<service>, at https://pr-<number>-<service>.<tenant>.winlab.tw, removed when the pull request closes. A preview starts from the service's settings without its environment, schedules or registry credentials. At most 5 at once; they count against the services and domains quota. Needs one push deploy first."
-              }
-            },
-            "required": [
-              "repo"
-            ],
-            "additionalProperties": false,
-            "description": "Deploy the service on every push to a GitHub repository branch (PLAN 7.11). Returns workflow (commit to .github/workflows/carrel.yml): GitHub Actions builds the image, pushes it to ghcr.io and sends its digest to carrel with the job's OIDC token, so the repository holds no carrel secret. Each push builds a new version with the service's current settings and environment; deploy once with service_deploy first. Only the linked repository and branch, on push or workflow_dispatch, can deploy; with previews, each pull request from the repository itself also deploys to its own preview."
-          },
-          "clear": {
-            "type": "array",
-            "items": {
-              "enum": [
-                "env",
-                "registry",
-                "link"
-              ]
-            },
-            "uniqueItems": true,
-            "maxItems": 3,
-            "description": "The parts to remove: env builds a version without variables, registry removes the credentials, link unlinks the repository and removes the previews. A part is not both given and cleared."
-          },
-          "dry_run": {
-            "type": "boolean",
-            "default": false,
-            "description": "Preview only: every part is checked and nothing is written."
-          },
-          "tenant": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
-          }
-        },
-        "required": [
-          "service"
-        ],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "service_list",
-      "description": "List the tenant's services with their state, current version and URLs. service_get has the settings and versions.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "tenant": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
-          },
-          "detail": {
-            "type": "string",
-            "enum": [
-              "summary",
-              "full"
-            ],
-            "default": "summary",
-            "description": "summary (default) or full."
-          }
-        },
-        "required": [],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "openWorldHint": false
-      },
-      "output": {
-        "list": "services",
-        "columns": [
-          "name",
-          "state",
-          "host",
-          "pending"
-        ]
-      }
-    },
-    {
-      "name": "service_rollback",
-      "description": "Put the previous version live again, without a new build.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "service": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
-          },
-          "tenant": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
-          },
-          "dry_run": {
-            "type": "boolean",
-            "default": false,
-            "description": "Preview only: no resource writes or reservations (audit is recorded). Returns quota_before, delta, quota_after, requirements and ready_to_apply. No follow-up list/quota/key checks are needed to prove it made no changes."
-          },
-          "detail": {
-            "type": "string",
-            "enum": [
-              "summary",
-              "full"
-            ],
-            "default": "summary",
-            "description": "summary (default) or full."
-          }
-        },
-        "required": [
-          "service"
-        ],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "service_schedule_create",
-      "description": "Add one cron schedule to a service; a schedule with the same name is replaced. At each minute the expression matches in time_zone, the service's host sends GET path (POST with body as application/json when body is set) to the service with the header X-Carrel-Schedule: <name>, which outside requests can never carry. A run still going when its schedule comes round is skipped; minutes missed during an outage are not replayed. Each run's status goes to service_logs_get. service_get lists the schedules. At most 10 per service.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "service": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
-          },
-          "name": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$",
-            "description": "The schedule's name, unique within the service."
-          },
-          "cron": {
-            "type": "string",
-            "maxLength": 100,
-            "description": "5 fields: minute hour day-of-month month day-of-week, with *, numbers, a-b ranges, lists and /steps, such as */5 * * * * or 0 9 * * 1-5."
-          },
-          "time_zone": {
-            "type": "string",
-            "maxLength": 64,
-            "default": "UTC",
-            "description": "IANA zone such as UTC or Asia/Taipei."
-          },
-          "path": {
-            "type": "string",
-            "maxLength": 1024,
-            "default": "/",
-            "description": "Path and query to request."
-          },
-          "body": {
-            "type": "string",
-            "maxLength": 65536,
-            "description": "Sent with POST; without it the request is a GET."
-          },
-          "tenant": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
-          },
-          "dry_run": {
-            "type": "boolean",
-            "default": false,
-            "description": "Preview only: no resource writes or reservations (audit is recorded). Returns quota_before, delta, quota_after, requirements and ready_to_apply. No follow-up list/quota/key checks are needed to prove it made no changes."
-          }
-        },
-        "required": [
-          "service",
-          "name",
-          "cron"
-        ],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "service_schedule_delete",
-      "description": "Remove one cron schedule of a service.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "service": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
-          },
-          "schedule": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$",
-            "description": "The schedule's name from service_get."
-          },
-          "tenant": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
-          },
-          "dry_run": {
-            "type": "boolean",
-            "default": false,
-            "description": "Preview only: no resource writes or reservations (audit is recorded). Returns quota_before, delta, quota_after, requirements and ready_to_apply. No follow-up list/quota/key checks are needed to prove it made no changes."
-          }
-        },
-        "required": [
-          "service",
-          "schedule"
-        ],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "service_delete",
-      "description": "Remove a service, its versions and snapshots.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "service": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
-          },
-          "confirm": {
-            "type": "string",
-            "description": "Must equal the service name."
-          },
-          "tenant": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,31}$"
-          },
-          "dry_run": {
-            "type": "boolean",
-            "default": false,
-            "description": "Preview only: no resource writes or reservations (audit is recorded). Returns quota_before, delta, quota_after, requirements and ready_to_apply. No follow-up list/quota/key checks are needed to prove it made no changes."
-          },
-          "detail": {
-            "type": "string",
-            "enum": [
-              "summary",
-              "full"
-            ],
-            "default": "summary",
-            "description": "summary (default) or full."
-          }
-        },
-        "required": [
-          "service",
-          "confirm"
-        ],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": true,
-        "idempotentHint": true,
-        "openWorldHint": false
       }
     },
     {
@@ -8432,12 +8236,6 @@
     "machine_import",
     "zone_create",
     "zone_delete",
-    "service_deploy",
-    "service_update",
-    "service_rollback",
-    "service_schedule_create",
-    "service_schedule_delete",
-    "service_delete",
     "runner_create",
     "runner_delete",
     "operation_cancel",
@@ -8476,7 +8274,10 @@
     "database_rollback",
     "database_update",
     "request_create",
-    "access_update"
+    "access_update",
+    "app_update",
+    "app_schedule_create",
+    "app_schedule_delete"
   ],
   "async_tools": [
     "deployment_apply",
@@ -8615,9 +8416,8 @@
     "existing_machine_access": true,
     "machine_freeze": false
   },
-  "instructions": "WinLab machines through MCP. Call the tool for the task directly with the known machine name; whoami, catalog_get, quota_get and capacity_get are not prerequisites. Use machine_list only to list or for an ambiguous target. Omit tenant for personal resources. Do not use operator memories, runbooks, hypervisor access or unrelated SSH inspection. dry_run previews; wait_seconds 0 returns the job at once. Toolsets: core, machines (snapshot_*, machine_freeze/thaw), network (domain_*, port_*, peer_*), apps (app_*, runner_*), services; all listed by default, ?toolsets=<names> lists fewer.\nRouting: create -> machine_create; status/connect -> machine_get; start/shutdown/reboot/pause/resume -> machine_power; resize -> machine_update; rename -> machine_rename; no key logs in any more -> machine_access_reset; delete -> machine_delete; park a stopped machine -> machine_freeze, back -> machine_thaw; disk snapshots -> snapshot_*; HTTPS -> domain_create; a name outside *.<tenant>.winlab.tw -> request_create kind domain, then domain_create with name once approved; TCP/UDP -> port_create; a fixed port such as 25565 -> request_create kind port, then port_create with public_port once approved. Deploy on every push, or any website or service built from a GitHub repository -> app_create (then run its install line over SSH and commit its workflow), not manual SSH copies; status -> app_get. CI jobs on your own machine -> runner_create. A container image that runs only while it has requests -> service_deploy, then service_get with wait_seconds until deployed. Features, images, size presets and quota defaults -> catalog_get. Read the matching skill with skill_get before the first state change.\nIsolation: to let one machine reach another in the same tenant, or to limit what reaches a machine, use deployment_apply with access=[{machine, network_access, confirm: machine_name}] together with connections; restricted permits declared connections and public services, tenant allows same-tenant traffic. peer_create is only for another tenant. Preview only when asked to plan or compare: deployment_plan is the complete preview. Authorized groups go straight to deployment_apply.\nSSH: after creating a machine or connection for a local CLI client, merge the returned ssh_config into the client config, keep existing entries, verify the tenant-qualified alias HostName/User/Port with ssh -G, then present ssh_short. If local file access is unavailable, the user opts out or setup fails, present ssh and say the alias is not installed. Status-only requests need no local edits. Never disable host-key checking or replace unrelated aliases. A creation with no ssh_keys uses the tenant's saved keys, then the creator's key; pass a key inline only when the plan lists ssh_public_key as a requirement, reading only the known default public key. Never read or send private keys or tokens.\nResults: member mutations wait up to 55 seconds. Read operation.state/result/error; succeeded needs no follow-up call. If pending, follow next_action and poll_after_seconds with operation_get. Queued is not reserved or completed; disconnects do not cancel jobs, operation_list finds them. Reuse an idempotency_key for an identical lost submission; operation_retry resumes, revise_request needs corrected arguments. detail=full gives the rest. A result may carry suggestions: a Carrel feature that fits the task. Follow one that matches the user's goal.\nSafety: shutdown is graceful, stop is forced and needs explicit intent. Deletion is never a substitute for shutdown. Do not shut down running work just to resize without authorization. Required confirmation fields express the user's existing authorization; ask only when intent or target is unclear. VM pause retains RAM, disks and quota; CT pause is unsupported. machine_list state is recorded, machine_get power and SSH are live. not_checked and routing_configured do not verify an application response. Units: MiB for memory_mb and swap_mb, GiB for disk_gb.",
+  "instructions": "WinLab machines through MCP. Call the tool for the task directly with the known machine name; whoami, catalog_get, quota_get and capacity_get are not prerequisites. Use machine_list only to list or for an ambiguous target. Omit tenant for personal resources. Do not use operator memories, runbooks, hypervisor access or unrelated SSH inspection. dry_run previews; wait_seconds 0 returns the job at once. Toolsets: core, machines (snapshot_*, machine_freeze/thaw), network (domain_*, port_*, peer_*), apps (app_*, runner_*), services; all listed by default, ?toolsets=<names> lists fewer.\nRouting: create -> machine_create; status/connect -> machine_get; start/shutdown/reboot/pause/resume -> machine_power; resize -> machine_update; rename -> machine_rename; no key logs in any more -> machine_access_reset; delete -> machine_delete; park a stopped machine -> machine_freeze, back -> machine_thaw; disk snapshots -> snapshot_*; HTTPS -> domain_create; a name outside *.<tenant>.winlab.tw -> request_create kind domain, then domain_create with name once approved; TCP/UDP -> port_create; a fixed port such as 25565 -> request_create kind port, then port_create with public_port once approved. Deploy on every push, or any website or service built from a GitHub repository -> app_create (then run its install line over SSH and commit its workflow), not manual SSH copies; status -> app_get. CI jobs on your own machine -> runner_create. A container image that runs only while it has requests -> app_create with image, then app_get with wait_seconds until deployed. Features, images, size presets and quota defaults -> catalog_get. Read the matching skill with skill_get before the first state change.\nIsolation: to let one machine reach another in the same tenant, or to limit what reaches a machine, use deployment_apply with access=[{machine, network_access, confirm: machine_name}] together with connections; restricted permits declared connections and public services, tenant allows same-tenant traffic. peer_create is only for another tenant. Preview only when asked to plan or compare: deployment_plan is the complete preview. Authorized groups go straight to deployment_apply.\nSSH: after creating a machine or connection for a local CLI client, merge the returned ssh_config into the client config, keep existing entries, verify the tenant-qualified alias HostName/User/Port with ssh -G, then present ssh_short. If local file access is unavailable, the user opts out or setup fails, present ssh and say the alias is not installed. Status-only requests need no local edits. Never disable host-key checking or replace unrelated aliases. A creation with no ssh_keys uses the tenant's saved keys, then the creator's key; pass a key inline only when the plan lists ssh_public_key as a requirement, reading only the known default public key. Never read or send private keys or tokens.\nResults: member mutations wait up to 55 seconds. Read operation.state/result/error; succeeded needs no follow-up call. If pending, follow next_action and poll_after_seconds with operation_get. Queued is not reserved or completed; disconnects do not cancel jobs, operation_list finds them. Reuse an idempotency_key for an identical lost submission; operation_retry resumes, revise_request needs corrected arguments. detail=full gives the rest. A result may carry suggestions: a Carrel feature that fits the task. Follow one that matches the user's goal.\nSafety: shutdown is graceful, stop is forced and needs explicit intent. Deletion is never a substitute for shutdown. Do not shut down running work just to resize without authorization. Required confirmation fields express the user's existing authorization; ask only when intent or target is unclear. VM pause retains RAM, disks and quota; CT pause is unsupported. machine_list state is recorded, machine_get power and SSH are live. not_checked and routing_configured do not verify an application response. Units: MiB for memory_mb and swap_mb, GiB for disk_gb.",
   "toolsets": {
-    "plugins": [],
     "core": [
       "whoami",
       "quota_get",
@@ -8709,24 +8509,19 @@
       "webhook_list",
       "webhook_delete",
       "webhook_rotate",
-      "webhook_test"
+      "webhook_test",
+      "app_update",
+      "app_schedule_create",
+      "app_schedule_delete"
     ],
     "services": [
-      "service_deploy",
-      "service_get",
-      "service_logs_get",
-      "service_update",
-      "service_list",
-      "service_rollback",
-      "service_schedule_create",
-      "service_schedule_delete",
-      "service_delete",
       "database_create",
       "database_list",
       "database_update",
       "database_delete",
       "database_rollback"
     ],
+    "plugins": [],
     "admin": [
       "domain_update",
       "domain_transfer",

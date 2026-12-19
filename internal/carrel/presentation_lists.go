@@ -421,7 +421,7 @@ func appSummary(a D) D {
 	return r
 }
 
-// serviceListRow is one service in service_list; service_get has its
+// serviceListRow is one service in app_list; app_get has its
 // settings and versions.
 func serviceListRow(s D) D {
 	r := present(pick(s, "name", "state", "current", "pending", "repo", "preview_of", "urls"))

@@ -1,6 +1,6 @@
 ---
 title: Service tools
-description: Container images that run only while they have requests.
+description: Shared databases the site runs for you. Apps that sleep when idle are app tools.
 type: reference
 audience: members
 ---

@@ -271,7 +271,7 @@ Tool annotations follow one rule, and `TestContractAnnotations` checks it over t
 registers an eligible tenant, and `webhook_test`, which sends a request out but changes nothing in
 Carrel, so it runs without the write lock and stays off the read-only endpoint. `destructiveHint` is true when the call removes something the member
 cannot get back with one call: deleted data (`machine_delete`, `snapshot_delete`, `image_delete`,
-`service_delete`, `app_delete`, `env_delete`), state that is overwritten (`snapshot_rollback`), a resource
+`app_delete`, `env_delete`), state that is overwritten (`snapshot_rollback`), a resource
 returned to a pool (`vip_delete`, `public_ip_delete`) and a secret replaced (`app_webhook_rotate`, `webhook_rotate`).
 Removing a grant, key, route or client that one add call restores is not destructive.
 `idempotentHint` is true on a write whose repeat with the same arguments changes nothing more.
@@ -358,13 +358,13 @@ a token exchange, which extends it to 90 days, so unused registrations cannot fi
 | Runners | `runner_create` | `machine`, `provider: github \| gitlab`, `url`, `name`, `labels`, `allow_public`; returns the install line and `token_command` (section 7.9) |
 | | `runner_list` | Runners with machine, provider, URL and labels |
 | | `runner_delete` | `runner`, `confirm: <name>`; returns the commands that stop and unregister it |
-| Services (planned) | `service_deploy` | `service`, `image`, `port`, `memory_mb`, `instance: reuse \| fresh`, `idle_seconds`, `timeout_seconds`, `schedule`, `wake_path`; returns the URL (section 7.11) |
-| | `service_update` | `service`, and one or more of `env: {}` (a single-use link for the environment file), `registry: {registry}` (a single-use link for a private registry's credentials) and `link: {repo, branch, previews}` (deploy on every push with GitHub OIDC, and each pull request to its own preview); `clear: [env, registry, link]` removes them. Every part is checked before one is applied, and the parts are written in one transaction: all of them, or none (section 7.11) |
-| | `service_get`, `service_list` | state, URL, current and previous version, wake times of the last 24 hours |
-| | `service_logs_get` | `service`, `since`; the output the platform captured |
-| | `service_rollback` | `service`; switches back to the previous version |
-| | `service_schedule_create`, `service_schedule_delete` | `service`, then `name`, `cron`, `time_zone`, `path`, `body` to add or replace a cron schedule the service's host fires with `X-Carrel-Schedule`, or `schedule` to remove one |
-| | `service_delete` | `confirm: <name>`; deletes every version and snapshot |
+| Apps that sleep when idle | `app_create` with `image` | `name`, `image`, `port`, `memory_mb`, `instance: reuse \| fresh`, `idle_seconds`, `timeout_seconds`, `max_instances`, `wake_path`; makes the app on the service host, or builds a new version of one that exists (section 7.11). `app_deploy` takes the same settings for a new version |
+| | `app_update` | `app`, and one or both of `registry: {registry}` (a single-use link for a private registry's credentials) and `link: {repo, branch, previews}` (deploy on every push with GitHub OIDC, and each pull request to its own preview); `clear: [registry, link]` removes them. Every part is checked before one is applied. Variables come from an environment set (section 7.12) |
+| | `app_get`, `app_list` | with `runs_on: service_host`: state, URL, current and previous version, wake times of the last 24 hours |
+| | `app_logs_get` | `app`, `since_seconds`, `build`, `max_bytes`; the output the platform captured |
+| | `app_rollback` | `app`; switches back to the previous version |
+| | `app_schedule_create`, `app_schedule_delete` | `app`, then `name`, `cron`, `time_zone`, `path`, `body` to add or replace a cron schedule the service host fires with `X-Carrel-Schedule`, or `schedule` to remove one |
+| | `app_delete` | `confirm: <name>`; deletes every version and snapshot |
 | Events | `webhook_create` | `url`, `types`; signed POSTs (Standard Webhooks) of the tenant's events, retried for about 8 hours; returns the secret once |
 | | `webhook_list`, `webhook_delete`, `webhook_test` | the webhooks and their last delivery; `webhook_test` sends one `webhook.test` event |
 | | `webhook_rotate` | `webhook`; a new secret, the old one also signs for 24 hours |
@@ -533,7 +533,7 @@ in `internal/carrel/tool_names.go`:
 |---|---|
 | `get`, `list` | read one thing or many; a read that needs a qualifier keeps the verb last, as in `machine_metrics_get` |
 | `create`, `delete` | make a thing and remove it, whatever the thing is: a machine, a port, a domain, a key, a webhook |
-| `update` | change settings of a thing that exists. One tool per thing: `machine_update`, `service_update`, `quota_update` |
+| `update` | change settings of a thing that exists. One tool per thing: `machine_update`, `app_update`, `quota_update` |
 | `attach`, `detach` | join two things that both stay: a NIC, an ISO, a public address |
 | `request`, `approve`, `reject` | ask for something an admin decides |
 | named actions | what a thing is told to do, such as `machine_power`, `app_deploy`, `operation_retry`, `webhook_rotate` |
@@ -1531,7 +1531,7 @@ any `project_path`, so the path alone proves nothing. The verifier reads the ins
 `<issuer>/oauth/discovery/keys` and maps `project_path` to the repository, `project_id` to the
 pinned id, `ref_path` to the ref and `pipeline_source` (`push` or `web`) to the event. The returned
 `workflow` is a `.gitlab-ci.yml` job with an ID token for carrel's audience that runs
-`/apps/v1/deploy.sh`, the counterpart of `carrel-deploy`. The `link` of `service_update` stays GitHub only.
+`/apps/v1/deploy.sh`, the counterpart of `carrel-deploy`. The `link` of `app_update` stays GitHub only.
 
 **Why the build runs in GitHub Actions**: the default machine has 1 GiB of memory and cannot run
 `next build`. GitHub runners have 7 GB, cost carrel nothing to operate, and keep build tools and
@@ -1680,7 +1680,7 @@ traffic (issue #229) and a guard that keeps the rules loaded (issue #230).
 
 **Deploy**
 
-1. The member's agent calls `service_deploy` with a name and an image reference. A repository can
+1. The member's agent calls `app_create` with a name and an image reference. A repository can
    also deploy on every push through `NYCU-WinLab/carrel-deploy@v1` with the same OIDC checks as
    apps (section 7.9).
 2. A service host pulls the image without a Docker daemon and flattens it into an ext4 root file
@@ -1692,7 +1692,7 @@ traffic (issue #229) and a guard that keeps the rules loaded (issue #230).
 3. The host boots the microVM and waits for readiness: any HTTP answer below 500 on the port
    within 60 seconds, the rule apps use.
 4. It pauses the microVM, writes the snapshot and stops it. The service is now `asleep`.
-5. A version is one image digest. carrel keeps the last 3. `service_rollback` switches to the
+5. A version is one image digest. carrel keeps the last 3. `app_rollback` switches to the
    previous one without a new build.
 
 Measured from image to `asleep`: 10.4 seconds for a 118 MB image, 33.5 seconds for a 945 MB image.
@@ -1755,7 +1755,7 @@ Measured from image to `asleep`: 10.4 seconds for a 118 MB image, 33.5 seconds f
 
 **Environment and secrets**
 
-`service_update` with `env` returns a single-use upload link, valid for 15 minutes. The agent pipes an
+An environment set granted to the app (`access_update` with `env`, then `env_upload`) returns a single-use upload link, valid for 15 minutes. The agent pipes an
 environment file to it (`PUT /services/v1/env/<link>`), so values never appear in tool
 arguments, in the audit log or in a transcript. The control plane stores them encrypted with
 AES-256-GCM under `service_env_key` of the configuration, bound to the service. A change of
@@ -1764,7 +1764,7 @@ snapshot; each version keeps the environment it was built with, so a rollback br
 values, and a deploy keeps the service's environment. `clear` builds a version without one.
 The desired state only marks a version that has an environment (`has_env`); the host
 fetches its values from `GET /services/v1/agent/env` when it builds that version, and writes
-them into the version's root file system, never into `service.json`. `service_get` shows the names only. Snapshots stay on
+them into the version's root file system, never into `service.json`. `app_get` shows the names only. Snapshots stay on
 service hosts and are deleted with their version. `service_env_old_keys` lists earlier keys that
 still open values; new values are sealed with `service_env_key` only. A value no key opens
 answers 409, and the host fails that version instead of asking again.
@@ -1777,7 +1777,7 @@ returns it as `env_box` and only the host opens it. When a host registers its fi
 seals that host's values under `service_env_key` again to the key, in the same transaction, and
 drops the old copies. A different key later is refused until an operator runs
 `carrel -trust-service-host-key <host>=<fingerprint>`; values sealed to the old key then fail
-their build, and members upload them again. Registry credentials (`service_update` with `registry`) take the same path:
+their build, and members upload them again. Registry credentials (`app_update` with `registry`) take the same path:
 sealed to the host's key, bound to the service's host id and the registry, returned as `auth_box`
 with the registry, and moved from `service_env_key` when the host registers. Each start of the
 host's agent also moves values sealed under `service_env_key` since. Webhook secrets stay under
@@ -1798,9 +1798,9 @@ host's agent also moves values sealed under `service_env_key` since. Webhook sec
 - Each wake is a span in sensorium with service, version, mode, restore time and whether the
   snapshot came from the page cache.
 - The platform captures standard output and standard error, keeps the last 10 MB per service
-  and returns it through `service_logs_get`. Apps keep their logs in the machine's journal, and
+  and returns it through `app_logs_get`. Apps keep their logs in the machine's journal, and
   `app_logs_get` asks the app's agent for them; services have no machine to keep them in.
-- `service_get` reports state, the URL, versions and the p50 and p95 wake time of the last
+- `app_get` reports state, the URL, versions and the p50 and p95 wake time of the last
   24 hours.
 
 **Measured on 2026-11-12** (nested virtualization, 1 vCPU, from process start to the first HTTP 200)
@@ -1881,17 +1881,17 @@ to tenant networks, one instance per `reuse` service.
    restart heals on the next pass. A service is named `t<tenant>-<name>` on a host. The
    control plane decides which version is current; the host never activates a build on its own.
    The services' directory must be on a file system without `nodev`, or no tap device opens.
-   The control plane side is built: `service_deploy`, `service_get` (with `wait_seconds`, the
-   way an agent follows a build), `service_list`, `service_rollback` and `service_delete`,
+   The control plane side is built (app tools since #2009): `app_create` with `image`, `app_get` (with `wait_seconds`, the
+   way an agent follows a build), `app_list`, `app_rollback` and `app_delete`,
    the quota `services` and `service_gb`, and the two agent endpoints, reached only from the
    infra network with a host token whose SHA-256 is in `service_hosts` of the configuration.
    A deploy makes version `v<n>` and returns at once; the host's report makes it current, or
-   records its build error and leaves the current version live. `service_logs_get` reads the
+   records its build error and leaves the current version live. `app_logs_get` reads the
    tail of a service's output, or of its builds, from its host: the agent collects the request
    on a second long poll (`GET /services/v1/agent/logs`) and posts the answer, so carrel still
    never connects to a host and keeps no log. Each line starts with the time the host read it,
    which `since_seconds` filters on; Firecracker's own log is limited to errors so that the log
-   holds the service's output. `service_update` with `env` sets the environment through a single-use
+   holds the service's output. an environment set gives the environment through a single-use
    upload link (see Environment and secrets). Its `registry` takes credentials for a private
    registry the same way: a single-use link, sealed on the service and bound to one registry
    host. The desired state marks a version whose image is on that registry (`has_auth`), the host
@@ -1904,7 +1904,7 @@ to tenant networks, one instance per `reuse` service.
    `traefik/whoami` from Docker Hub, 6.7 seconds for the 118 MB test image from a tarball, both
    from image to `asleep`.
 3. Gateway routes, domains and the OIDC deploy action. The deploy action is built:
-   `service_update` with `link` binds a repository branch to a service and returns a workflow that builds
+   `app_update` with `link` binds a repository branch to a service and returns a workflow that builds
    the image, pushes it to ghcr.io and runs `NYCU-WinLab/carrel-deploy@v2` with `service` and
    `image`. The action sends the image by digest to `POST /services/v1/deploy/<tenant>/<name>`
    with the job's OIDC token, checked as for apps (section 7.9), including the pinned
