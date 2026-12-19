@@ -280,20 +280,19 @@ const empty = (...children) => h("div.empty", { "data-slot": "empty-state" }, ..
 // a screen reader hears it from the dot.
 const dot = (kind, word) => h(kind ? `span.dot.${kind}` : "span.dot", { "data-slot": "status-dot", role: "img", "aria-label": word || { busy: "Working", off: "Stopped", bad: "Failed" }[kind] || "Ready" });
 
-// copyButton copies text (ui.zyx.tw copy-button): it says Copied for 2
-// seconds, and says so when the browser refused.
+// copyButton copies text (ui.zyx.tw copy-button): its label says Copied for
+// 2 seconds, or that the browser refused, and a screen reader hears it.
 function copyButton(text, cls = "btn.ghost") {
-  const said = h("span.sr-only", { "aria-live": "polite" });
-  const shown = h("span", "Copy");
+  const shown = h("span", { "aria-live": "polite" }, "Copy");
   let timer;
-  const el = h(`button.${cls}`, { type: "button", "data-slot": "copy-button" }, shown, said);
+  const el = h(`button.${cls}`, { type: "button", "data-slot": "copy-button" }, shown);
   el.addEventListener("click", () => {
     const write = navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error("no clipboard"));
     write.then(() => t("Copied"), () => t("Could not copy")).then((word) => {
-      shown.textContent = said.textContent = word;
+      shown.textContent = word;
       el.dataset.copied = "";
       clearTimeout(timer);
-      timer = setTimeout(() => { shown.textContent = t("Copy"); said.textContent = ""; delete el.dataset.copied; }, 2000);
+      timer = setTimeout(() => { shown.textContent = t("Copy"); delete el.dataset.copied; }, 2000);
     });
   });
   return el;
