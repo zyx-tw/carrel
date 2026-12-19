@@ -170,11 +170,21 @@ func TestTheDatabaseCAIsItsOwn(t *testing.T) {
 	dir := t.TempDir()
 	cert, key := privateCAFiles(t, dir)
 	c := Config{DatabaseCACertFile: cert, DatabaseCAKeyFile: key, PrivateSiteCACertFile: cert, PrivateSiteCAKeyFile: key}
-	if err := c.validateDatabaseCA(); err == nil {
-		t.Fatal("the private site CA was taken as the database CA")
+	if err := c.validateDatabaseCA(); err == nil || !strings.Contains(err.Error(), "database_ca_cert_file must not be, or share a key with, the CA in private_site_ca_cert_file") {
+		t.Fatal("the private site CA was taken as the database CA", err)
 	}
 	if err := (Config{DatabaseCACertFile: cert}).validateDatabaseCA(); err == nil {
 		t.Fatal("a certificate without its key")
+	}
+	// The private site CA refuses the pairing CA the same way.
+	if _, _, err := loadPrivateCA(Config{PrivateSiteCACertFile: cert, PrivateSiteCAKeyFile: key, PairingCAFile: cert}); err == nil || err.Error() != "private_site_ca_cert_file must not be, or share a key with, the CA in pairing_ca_file" {
+		t.Fatal(err)
+	}
+	if _, _, err := loadPrivateCA(Config{PrivateSiteCACertFile: key, PrivateSiteCAKeyFile: key}); err == nil || !strings.HasPrefix(err.Error(), "private_site_ca_cert_file and private_site_ca_key_file: ") {
+		t.Fatal(err)
+	}
+	if _, _, err := loadDatabaseCA(Config{DatabaseCACertFile: cert, DatabaseCAKeyFile: key}); err != nil {
+		t.Fatal(err)
 	}
 }
 

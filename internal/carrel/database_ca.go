@@ -1,18 +1,14 @@
 package carrel
 
 import (
-	"bytes"
 	"crypto"
 	"crypto/rand"
-	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"errors"
-	"fmt"
 	"math/big"
 	"net"
-	"os"
 	"time"
 )
 
@@ -40,42 +36,8 @@ const databaseServerLifetime = 7 * 24 * time.Hour
 // loadDatabaseCA reads the database CA: exactly 1 CA certificate that may
 // sign certificates, and its key, apart from every other CA carrel knows.
 func loadDatabaseCA(c Config) (*x509.Certificate, crypto.Signer, error) {
-	pair, err := tls.LoadX509KeyPair(c.DatabaseCACertFile, c.DatabaseCAKeyFile)
-	if err != nil {
-		return nil, nil, fmt.Errorf("database_ca_cert_file and database_ca_key_file: %w", err)
-	}
-	if len(pair.Certificate) != 1 {
-		return nil, nil, errors.New("database_ca_cert_file must hold exactly 1 certificate")
-	}
-	ca, err := x509.ParseCertificate(pair.Certificate[0])
-	if err != nil || !ca.IsCA || ca.KeyUsage&x509.KeyUsageCertSign == 0 {
-		return nil, nil, errors.New("database_ca_cert_file must hold a CA certificate that may sign certificates")
-	}
-	signer, ok := pair.PrivateKey.(crypto.Signer)
-	if !ok {
-		return nil, nil, errors.New("database_ca_key_file must hold a signing key")
-	}
-	others := map[string]string{"pairing_ca_file": c.PairingCAFile, "agent_client_ca_file": c.AgentClientCAFile, "private_site_ca_cert_file": c.PrivateSiteCACertFile}
-	for name, path := range others {
-		if path == "" {
-			continue
-		}
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			continue // its own check reports it
-		}
-		for rest := raw; ; {
-			var block *pem.Block
-			if block, rest = pem.Decode(rest); block == nil {
-				break
-			}
-			other, err := x509.ParseCertificate(block.Bytes)
-			if bytes.Equal(block.Bytes, ca.Raw) || err == nil && bytes.Equal(other.RawSubjectPublicKeyInfo, ca.RawSubjectPublicKeyInfo) {
-				return nil, nil, fmt.Errorf("database_ca_cert_file must not be, or share a key with, the CA in %s", name)
-			}
-		}
-	}
-	return ca, signer, nil
+	return loadSigningCA("database_ca_cert_file", c.DatabaseCACertFile, "database_ca_key_file", c.DatabaseCAKeyFile,
+		map[string]string{"pairing_ca_file": c.PairingCAFile, "agent_client_ca_file": c.AgentClientCAFile, "private_site_ca_cert_file": c.PrivateSiteCACertFile})
 }
 
 // validateDatabaseCA checks the database CA's settings: both or neither,
