@@ -89,7 +89,7 @@ and D11.
 | "The core is what every site must run ... Every other feature is a plugin that runs next to the site agent" (`PLAN.md:1745-1746`) | IPv6, NetBox, the SSH user CA, telemetry and the portal keys are optional and run inside the control plane, switched by a config key. PLAN 8.5 lists several of them as plugins | A2 |
 | A plugin is the optional tier | The plugin mechanism was chosen for crash isolation, its own release cadence and the systemd sandbox, not for optionality (`docs/evaluations/2026-11-26-plugin-mechanism.md`). "Optional" and "separate process" are 2 independent axes | A2 |
 | Plugins are independent of the core | The core keeps each plugin's object ledger, holds, quota dimensions and the frozen machine record (#663, #664) | A2 |
-| "Plugins loaded into the control plane process" are not planned (`PLAN.md:2171`), and the contract is per node and per machine (`docs/plugins.md`) | So public entry, NetBox, deploy and the alumni schedule cannot be plugins as the contract stands | A2 text, 3 inference |
+| "Plugins loaded into the control plane process" are not planned (`PLAN.md:2171`), and the contract is per node and per machine (`docs/site/plugins/contract.md`) | So public entry, NetBox, deploy and the alumni schedule cannot be plugins as the contract stands | A2 text, 3 inference |
 
 Conflicts inside the plan that this boundary has to settle:
 

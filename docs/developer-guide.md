@@ -4,17 +4,8 @@ For people changing carrel. Pull request, review and label rules are in [AGENTS.
 
 ## Build and test
 
-The runtime is Go (1.26 or newer; CI uses the version in `.go-version`). Run builds and tests in a development VM:
-
-```sh
-go test -race ./... -count=1
-go vet ./...
-for cmd in carrel carrel-agent carrel-deployd carrel-fetch; do CGO_ENABLED=0 go build -trimpath -o dist/$cmd ./cmd/$cmd; done
-uv sync --locked
-uv run pytest -q
-uv run ruff check tests
-python3 -m compileall -q scripts
-```
+The runtime is Go (1.26 or newer; CI uses the version in `.go-version`), with Python through `uv`. Run
+builds and tests in a development VM, with the checks listed in [AGENTS.md](../AGENTS.md#checks).
 
 Go owns the MCP server, OAuth, durable jobs, admission, state and backups. The existing bounded
 Python node adapter, gateway sync, backup target and guest reporter remain. Go issues certificates itself
