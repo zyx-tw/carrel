@@ -818,12 +818,7 @@ func (a *App) mcpServer(admin bool, sel selection) *mcp.Server {
 }
 
 // kickDomains runs only MaintainDomains now, without the full pass.
-func (p *Platform) kickDomains() {
-	select {
-	case p.domainKick <- struct{}{}:
-	default:
-	}
-}
+func (p *Platform) kickDomains() { kick(p.domainKick) }
 
 // kickDomainsAt kicks the domain loop when a certificate becomes ready. It
 // keeps the earliest pending time; a past or missing time retries in 5 s.
@@ -848,9 +843,13 @@ func (p *Platform) kickDomainsAt(readyAt float64) {
 }
 
 // kickMaintenance runs the maintenance loop's next pass now.
-func (p *Platform) kickMaintenance() {
+func (p *Platform) kickMaintenance() { kick(p.maintainKick) }
+
+// kick asks a loop for a pass without blocking: one already asked for
+// covers this too.
+func kick(c chan struct{}) {
 	select {
-	case p.maintainKick <- struct{}{}:
+	case c <- struct{}{}:
 	default:
 	}
 }

@@ -199,11 +199,11 @@ func (e *Execution) netboxWanted(c nbConfig) []nbTenant {
 		n, slug := integer(t["n"]), str(t["slug"])
 		machines := filter(e.S.Objects("machines", n), live)
 		networks := filter(e.S.Objects("networks", n), live)
-		ports := filter(dicts(portsAsD(e.ports(n))), live)
-		domains := filter(dicts(domainsAsD(e.domains(n))), live)
-		vips := filter(dicts(vipsAsD(e.vips(n))), live)
+		ports := filter(rows(e.ports(n)), live)
+		domains := filter(rows(e.domains(n)), live)
+		vips := filter(rows(e.vips(n)), live)
 		// A client that is expiring or being removed has left the desired state.
-		clients := filter(dicts(vpnClientsAsD(e.vpnClients(n))), vpnClientLive)
+		clients := filter(rows(e.vpnClients(n)), vpnClientLive)
 		if len(machines) == 0 && len(networks) == 0 && len(vips) == 0 && len(clients) == 0 {
 			continue
 		}
@@ -311,32 +311,9 @@ func netboxServices(c *nbClient, s *nbState, services []nbService, parentType st
 	}
 }
 
-func portsAsD(xs []portGrant) []any {
-	out := make([]any, len(xs))
-	for i, x := range xs {
-		out[i] = x.D()
-	}
-	return out
-}
-
-func domainsAsD(xs []domainRecord) []any {
-	out := make([]any, len(xs))
-	for i, x := range xs {
-		out[i] = x.D()
-	}
-	return out
-}
-
-func vpnClientsAsD(xs []vpnClient) []any {
-	out := make([]any, len(xs))
-	for i, x := range xs {
-		out[i] = x.D()
-	}
-	return out
-}
-
-func vipsAsD(xs []vipRecord) []any {
-	out := make([]any, len(xs))
+// rows is records as the rows a NetBox pass compares.
+func rows[T interface{ D() D }](xs []T) []D {
+	out := make([]D, len(xs))
 	for i, x := range xs {
 		out[i] = x.D()
 	}
@@ -1120,12 +1097,7 @@ func (e *Execution) netboxStatus(vmid any) any {
 
 // NetBoxKick asks for a pass soon. It never blocks: a pass already asked for
 // covers this change too.
-func (p *Platform) NetBoxKick() {
-	select {
-	case p.netboxKick <- struct{}{}:
-	default:
-	}
-}
+func (p *Platform) NetBoxKick() { kick(p.netboxKick) }
 
 func (p *Platform) startNetBox() {
 	cfg, ok, err := p.netboxConfig()
