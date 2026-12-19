@@ -48,6 +48,9 @@ Answers are short, because your agent reads each one. With `"detail": "full"` yo
   counts as the whole disk.
 - **A daily backup counts as 7 times the disk.**
 - **A quota is a limit and not a promise.** A node also needs room for the machine.
+- **A plugin can count its own things**, such as GPU hours. Ask for more of one as of any other quota: `request_create`
+  with kind `quota` and the name `quota_get` lists in `plugin_dimensions`, or Request more on the console. An admin
+  decides each one.
 
 When a higher limit ends, your machines keep running. You cannot make new ones until you are below the limit again.
 
