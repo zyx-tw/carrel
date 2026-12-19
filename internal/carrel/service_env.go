@@ -184,7 +184,7 @@ func (p *Platform) openServiceEnv(fid, sealed string) []string {
 // with a new environment: env is the sealed environment, keys its names.
 func (e *Execution) newServiceVersion(t, f D, keys []string, env string, dry bool, also ...func(*Execution)) D {
 	if str(f["pending"]) != "" {
-		fail("conflict", "A build of this service is in progress; follow it with app_get and wait_seconds", D{"pending": f["pending"]})
+		fail("conflict", "A build of this app is in progress; follow it with app_get and wait_seconds", D{"pending": f["pending"]})
 	}
 	var base D
 	for _, v := range e.ServiceVersions(f) {

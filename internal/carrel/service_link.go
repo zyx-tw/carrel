@@ -75,7 +75,7 @@ func (e *Execution) serviceLink(a, t D) (D, bool) {
 	return D{
 		"dry_run": dry, "service": f["name"], "repo": repo, "branch": branch, "previews": previews,
 		"workflow":    e.serviceWorkflow(t, f, repo, branch, previews),
-		"next_action": "Commit workflow to .github/workflows/carrel.yml on " + branch + ". Each push builds the image, pushes it to ghcr.io and deploys it as a new version with this service's settings. A ghcr.io package is private by default: make it public in its package settings, or give the service credentials with app_update and registry (registry ghcr.io) before the first push.",
+		"next_action": "Commit workflow to .github/workflows/carrel.yml on " + branch + ". Each push builds the image, pushes it to ghcr.io and deploys it as a new version with this app's settings. A ghcr.io package is private by default: make it public in its package settings, or give the app credentials with app_update and registry (registry ghcr.io) before the first push.",
 	}, removed
 }
 
@@ -159,7 +159,7 @@ func (p *Platform) ReceiveServiceImage(ctx context.Context, slug, name string, c
 	// Same checks as an app release: repository, its pinned id, branch, event.
 	e.authorizeRelease(f, c)
 	if str(f["pending"]) != "" {
-		fail("conflict", "A build of this service is in progress", D{"pending": f["pending"]})
+		fail("conflict", "A build of this app is in progress", D{"pending": f["pending"]})
 	}
 	var base D
 	for _, v := range e.ServiceVersions(f) {
