@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// #1924: a tenant that may use a lab zone sees each site's capacity, the
+// #1924: a tenant that may use a remote lab site sees each site's capacity, the
 // home first; one that may not sees the home alone, as before.
 func TestAnOpenLabZoneShowsItsOwnCapacity(t *testing.T) {
 	p, b, zone, _, _ := labZoneFixture(t, siteActive)
@@ -46,7 +46,7 @@ func TestAnOpenLabZoneShowsItsOwnCapacity(t *testing.T) {
 	}
 }
 
-// #1924: a lab zone whose node runs no snapshot plugin offers no snapshots:
+// #1924: a remote lab site whose node runs no snapshot plugin offers no snapshots:
 // the catalog says so, and snapshot_create is refused at once rather than
 // waiting for a plugin that never comes.
 func TestALabZoneWithoutTheSnapshotPluginHasNoSnapshots(t *testing.T) {
@@ -119,7 +119,7 @@ func TestTheStatusPageShowsEachSiteTheMemberMayUse(t *testing.T) {
 	}
 }
 
-// #1941: a lab zone offers image import once its agent reports its own
+// #1941: a remote lab site offers image import once its agent reports its own
 // fetch container ready, and only from the zone's first node; a private
 // site's agent saying the same is never believed.
 func TestALabZoneImportsImagesOnceItsFetcherIsReady(t *testing.T) {
@@ -160,7 +160,7 @@ func TestALabZoneImportsImagesOnceItsFetcherIsReady(t *testing.T) {
 	}
 }
 
-// #1941: an ISO imported to a lab zone is fetched and stored by the zone's
+// #1941: an ISO imported to a remote lab site is fetched and stored by the zone's
 // own first node, and recorded on the zone.
 func TestAnISOImportedToALabZoneGoesToTheZonesNode(t *testing.T) {
 	p, b, zone, _, _ := labZoneFixture(t, siteActive)
@@ -204,7 +204,7 @@ func TestAnISOImportedToALabZoneGoesToTheZonesNode(t *testing.T) {
 	}
 }
 
-// #1941: an installer on a lab zone is told the zone's resolver, its
+// #1941: an installer on a remote lab site is told the zone's resolver, its
 // gateway, not the lab's CT 101.
 func TestAnInstallOnALabZoneUsesTheZonesResolver(t *testing.T) {
 	if got := installInfo(D{"ip": "10.7.1.16"})["dns"]; got != "10.7.1.1" {

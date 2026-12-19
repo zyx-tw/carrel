@@ -42,7 +42,7 @@ type site struct {
 func (p *Platform) Sites() []site {
 	out := p.configSites()
 	for _, s := range p.storedSites() {
-		// A restore holds every star site, lab zones too (starSites).
+		// A restore holds every star site, remote lab sites too (starSites).
 		if !s.ownerPlaced() && !s.untrusted() && s.State == siteActive && !(s.onStar() && p.privateSitesHeld.Load()) {
 			out = append(out, s)
 		}
@@ -68,7 +68,7 @@ func (p *Platform) configSites() []site {
 }
 
 // fetches is whether site s has an image fetcher (PLAN 7.8): a config
-// site's fetch key, or a lab zone whose first node's agent reports its own
+// site's fetch key, or a remote lab site whose first node's agent reports its own
 // fetch container ready (#1941). A private site never has one: its host is
 // its owner's, so its agent's word is not taken.
 func (p *Platform) fetches(s site) bool {
@@ -89,7 +89,7 @@ func (p *Platform) home() site { return p.Sites()[0] }
 func (p *Platform) siteOf(m D) site { return p.siteOfNode(str(m["node"])) }
 
 // siteOfNode is the site a node belongs to. A star site's node, a private
-// site's or a lab zone's, belongs to its site in every state, so its
+// site's or a remote lab site's, belongs to its site in every state, so its
 // machines never count on the lab (#1098, #1651). Any other node no site
 // lists belongs to the first, as every node did before sites had names.
 func (p *Platform) siteOfNode(node string) site {
@@ -140,7 +140,7 @@ func (s site) has(node string) bool {
 	return false
 }
 
-// labZoneNamed is whether name is a lab zone in any state: a star site its
+// labZoneNamed is whether name is a remote lab site in any state: a star site its
 // access rule opens (#1648).
 func (p *Platform) labZoneNamed(name string) bool {
 	for _, s := range p.starSites(sitePending, siteActive, siteRevoked) {
@@ -265,12 +265,12 @@ const (
 	entryPeer                      // another tenant's peer into it
 )
 
-// labZoneRefusals say why a lab zone's machine takes no entry of a kind
+// labZoneRefusals say why a remote lab site's machine takes no entry of a kind
 // (PLAN 8.4, #1851).
 var labZoneRefusals = map[entryKind]string{
-	entryVIP:      "A machine on a lab zone cannot hold a virtual address: guests move one inside a shared lab network (10.200.N.0/24 over EVPN), and a zone's machines sit on their own routed 10.<site>.N.0/24",
-	entryPublicIP: "A machine on a lab zone cannot take a lab public address: the address binds on the lab's uplink at the home site, and a zone has none; use port_create or domain_create",
-	entryPeer:     "A machine on a lab zone takes no peer from another tenant: the star carries each tenant's own traffic only; use port_create for a public port",
+	entryVIP:      "A machine on a remote lab site cannot hold a virtual address: guests move one inside a shared lab network (10.200.N.0/24 over EVPN), and a remote site's machines sit on their own routed 10.<site>.N.0/24",
+	entryPublicIP: "A machine on a remote lab site cannot take a lab public address: the address binds on the lab's uplink at the home site, and a remote site has none; use port_create or domain_create",
+	entryPeer:     "A machine on a remote lab site takes no peer from another tenant: the star carries each tenant's own traffic only; use port_create for a public port",
 }
 
 // refusePortEntry fails a call that would open a public port to a machine
@@ -280,7 +280,7 @@ func (e *Execution) refusePortEntry(m D) { e.refuseEntry(m, entryPort) }
 
 // refuseEntry fails a call that would give machine m public entry of this
 // kind where its site takes none: a private site's machine every kind
-// (an admin approves its ports and names one by one, #1102), a lab zone's
+// (an admin approves its ports and names one by one, #1102), a remote lab site's
 // a virtual or public address or another tenant's peer (#1851).
 func (e *Execution) refuseEntry(m D, kind entryKind) {
 	if m == nil || str(m["node"]) == "" {
@@ -354,7 +354,7 @@ func (e *Execution) recordSite(at site) {
 
 // failureSite is the site a refused call names: the one it acts on, else
 // a configured site the arguments name, else none, which is the home site
-// (#1957). A request on a lab zone refused before placement, an unknown
+// (#1957). A request on a remote lab site refused before placement, an unknown
 // ISO say, names the zone, not the home site.
 func (e *Execution) failureSite(a D) string {
 	if e.site != "" {

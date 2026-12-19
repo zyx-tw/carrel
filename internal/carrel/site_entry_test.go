@@ -57,7 +57,7 @@ func TestAPrivateMachineTakesALabPortOnlyAfterApproval(t *testing.T) {
 		t.Fatal("lab state ports:", ports)
 	}
 	p.Store.SitePut("site_hub", "exit", D{"public_key": "BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "port": sitePort})
-	p.Config.PublicAddress = "140.113.60.184"
+	p.Config.PublicAddress = "158.101.60.184"
 	if peer := e.labPeer(st); peer == nil || !contains(arr(peer["allowed_ips"]), siteEntryAddress+"/32") {
 		t.Fatal("no entry address in the site's peer:", peer)
 	}
@@ -162,7 +162,7 @@ func TestAPrivateMachineTakesALabNameOnlyAfterApproval(t *testing.T) {
 		t.Fatal("lab state domains:", domains)
 	}
 	p.Store.SitePut("site_hub", "exit", D{"public_key": "BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "port": sitePort})
-	p.Config.PublicAddress = "140.113.60.184"
+	p.Config.PublicAddress = "158.101.60.184"
 	peer := e.labPeer(st)
 	if peer == nil || !contains(arr(peer["allowed_ips"]), gatewayAddress+"/32") || contains(arr(peer["allowed_ips"]), siteEntryAddress+"/32") {
 		t.Fatal("the site's peer:", peer)
@@ -247,7 +247,7 @@ func TestOwnAddressRecordsAreBounded(t *testing.T) {
 func TestAnOwnAddressIsOnlyRecorded(t *testing.T) {
 	p, app, _, alice := entryFixture(t)
 	ctx, member := context.Background(), person("alice", false)
-	p.Config.PublicAddress = "140.113.60.184"
+	p.Config.PublicAddress = "158.101.60.184"
 	open := D{"machine": "home", "port": 22, "proto": "tcp", "public_port": 2222, "address": "8.8.4.4"}
 	before := p.Store.Desired()
 	out := app.Call(ctx, "port_create", open, member)
@@ -268,7 +268,7 @@ func TestAnOwnAddressIsOnlyRecorded(t *testing.T) {
 		{"address": "9.9.9.10"},                    // the lab's public pool, first address
 		{"address": "9.9.9.20"},                    // the lab's public pool, last address
 		{"address": "::ffff:9.9.9.15"},             // the lab's public pool, IPv4-mapped
-		{"address": "140.113.60.184"},              // the lab's address
+		{"address": "158.101.60.184"},              // the lab's address
 		{"address": "10.0.0.1"},                    // private
 		{"address": "home.winlab.tw"},              // the lab's zone
 		{"address": "nope_name"},                   // no host name

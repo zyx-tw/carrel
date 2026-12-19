@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// #1648: an admin pairs a lab zone. The zone and its name come from the
+// #1648: an admin pairs a remote lab site. The zone and its name come from the
 // admin's code; approval writes a trusted access row below 10.64, closed;
 // its agent signs in, independent of the pairing admin's tenant, records
 // its key and can be revoked with every tenant's machines counted.
@@ -22,24 +22,24 @@ func TestAnAdminPairsALabZone(t *testing.T) {
 	ctx := context.Background()
 	root := person("root", true)
 
-	// A member cannot mint a lab zone's code.
-	if r := p.Execute(ctx, "site_pair", D{"lab_zone": "anvil"}, person("alice", false)); obj(r["error"])["code"] != "forbidden" {
-		t.Fatal("a member minted a lab zone", r)
+	// A member cannot mint a remote lab site's code.
+	if r := p.Execute(ctx, "site_pair", D{"remote_lab_site": "anvil"}, person("alice", false)); obj(r["error"])["code"] != "forbidden" {
+		t.Fatal("a member minted a remote lab site", r)
 	}
 	// A name site_revoke could not take is refused.
-	if r := p.Execute(ctx, "site_pair", D{"lab_zone": "7anvil"}, root); r["ok"] == true {
+	if r := p.Execute(ctx, "site_pair", D{"remote_lab_site": "7anvil"}, root); r["ok"] == true {
 		t.Fatal("a name starting with a digit", r)
 	}
 	// A name a lab site has is refused.
-	if r := p.Execute(ctx, "site_pair", D{"lab_zone": p.configSites()[0].Name}, root); obj(r["error"])["code"] != "conflict" {
+	if r := p.Execute(ctx, "site_pair", D{"remote_lab_site": p.configSites()[0].Name}, root); obj(r["error"])["code"] != "conflict" {
 		t.Fatal("a lab site's name", r)
 	}
 	// The admin's own private site code and the zone's do not replace
 	// each other.
 	private := p.Execute(ctx, "site_pair", D{}, root)
-	minted := p.Execute(ctx, "site_pair", D{"lab_zone": "anvil"}, root)
+	minted := p.Execute(ctx, "site_pair", D{"remote_lab_site": "anvil"}, root)
 	// Another admin's code for the same name.
-	stale := p.Execute(ctx, "site_pair", D{"lab_zone": "anvil"}, person("alice", true))
+	stale := p.Execute(ctx, "site_pair", D{"remote_lab_site": "anvil"}, person("alice", true))
 	if private["ok"] != true || minted["ok"] != true || minted["replaced_codes"] != 0 {
 		t.Fatal("mint", private, minted)
 	}
@@ -117,7 +117,7 @@ func TestAnAdminPairsALabZone(t *testing.T) {
 		t.Fatalf("a stale zone code: %d", code)
 	}
 	// The name is taken now, in any state.
-	if r := p.Execute(ctx, "site_pair", D{"lab_zone": "anvil"}, root); obj(r["error"])["code"] != "conflict" {
+	if r := p.Execute(ctx, "site_pair", D{"remote_lab_site": "anvil"}, root); obj(r["error"])["code"] != "conflict" {
 		t.Fatal("a taken name", r)
 	}
 
@@ -181,7 +181,7 @@ func TestAnAdminPairsALabZone(t *testing.T) {
 	}
 }
 
-// #1648: a lab zone's octet stays below 10.64, where the tenants' default
+// #1648: a remote lab site's octet stays below 10.64, where the tenants' default
 // networks start.
 func TestALabZoneOctetStaysBelowTheDefaultNetworks(t *testing.T) {
 	p, _ := fixture(t)

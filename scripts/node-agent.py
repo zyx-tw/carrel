@@ -281,7 +281,7 @@ def owner_site_prefixes(state, n):
             ipaddress.IPv4Network("10.200.0.0/16")
         ):
             out.append(str(net))
-    # A lab zone that serves tenant n (#1648): its /24 there.
+    # A remote lab site that serves tenant n (#1648): its /24 there.
     for z in state.get("zone_peers") or []:
         try:
             o = integer(z.get("site"), 1, ZONE_LAST_OCTET)
@@ -1144,7 +1144,7 @@ def ports_nft(state, address, bindings=(), jump_port=22, entry_iface=None):
             nets, zones_refused = entry_site_nets(state)
             net = ipaddress.IPv4Network(f"{ip}/24", strict=False)
             if zones_refused and net not in nets and ip in ZONE_RANGE:
-                # The lab zone list was refused (site_apply reports it): the
+                # The remote lab site list was refused (site_apply reports it): the
                 # zones' ports stay closed, every other grant still goes.
                 continue
             if net not in nets or net.network_address.packed[2] != n or g.get("vip") or int(str(ip).rsplit(".", 1)[1]) not in hosts:
@@ -1252,14 +1252,14 @@ def site_peers(state):
     return sorted(out)
 
 
-# A lab zone (#1648) sits below 10.64.0.0/10, where the tenants' default
+# A remote lab site (#1648) sits below 10.64.0.0/10, where the tenants' default
 # networks are.
 ZONE_LAST_OCTET = 63
 
 
 def zone_peers(state, peers):
-    """The checked lab zone peers: [(octet, public key, 10.O.0.0/16, tenants)],
-    sorted by octet. A lab zone is trusted and serves several tenants, so its
+    """The checked remote lab site peers: [(octet, public key, 10.O.0.0/16, tenants)],
+    sorted by octet. A remote lab site is trusted and serves several tenants, so its
     peer has its whole /16 and each tenant it serves reaches its own lab /24.
     They come under their own state key, which an older node-agent ignores.
     A bad entry, or a key or octet a private site in peers already has,
@@ -1268,36 +1268,36 @@ def zone_peers(state, peers):
     for p in state.get("zone_peers") or []:
         o = integer(p["site"], 1, ZONE_LAST_OCTET)
         if o == 10:
-            raise ValueError("lab zone octet 10 is the old host's range")
+            raise ValueError("remote lab site octet 10 is the old host's range")
         key = str(p["public_key"])
         if not WG_KEY.fullmatch(key):
-            raise ValueError("invalid lab zone public key")
+            raise ValueError("invalid remote lab site public key")
         if str(p["prefix"]) != f"10.{o}.0.0/16":
-            raise ValueError("a lab zone's prefix is its own 10.O.0.0/16")
+            raise ValueError("a remote lab site's prefix is its own 10.O.0.0/16")
         tenants = p.get("tenants")
         if not isinstance(tenants, list) or len(set(tenants)) != len(tenants):
-            raise ValueError("a lab zone's tenants are a list without repeats")
+            raise ValueError("a remote lab site's tenants are a list without repeats")
         tenants = sorted(integer(n, 1, 254) for n in tenants)
         if key in keys or o in octets:
-            raise ValueError("a lab zone repeats a key or an octet")
+            raise ValueError("a remote lab site repeats a key or an octet")
         keys.add(key)
         octets.add(o)
         out.append((o, key, f"10.{o}.0.0/16", tenants))
     return sorted(out)
 
 
-# Every lab zone's range, 10.1.0.0/16 to 10.63.0.0/16.
+# Every remote lab site's range, 10.1.0.0/16 to 10.63.0.0/16.
 ZONE_RANGE = ipaddress.IPv4Network("10.0.0.0/10")
 
 
 def zone_tenant_nets(zones):
-    """Each tenant's /24 in each lab zone that serves it: 10.O.N.0/24."""
+    """Each tenant's /24 in each remote lab site that serves it: 10.O.N.0/24."""
     return [f"10.{o}.{n}.0/24" for o, _, _, tenants in zones for n in tenants]
 
 
 def entry_site_nets(state):
     """The star /24s a site entry may lead to: each private site's, and each
-    served tenant's in each lab zone; and whether the lab zone list was
+    served tenant's in each remote lab site; and whether the remote lab site list was
     refused, which leaves the zones out, as site_apply keeps the private
     sites then."""
     peers = site_peers(state)
@@ -1381,7 +1381,7 @@ def site_nft(sites):
     machines ("entries", #1102): a port from SITE_ENTRY, a name from the
     gateway.
 
-    A lab zone (#1648) comes as one entry per tenant it serves, marked
+    A remote lab site (#1648) comes as one entry per tenant it serves, marked
     "zone": true, with network_access "tenant": that tenant's /24 in the
     zone reaches that tenant's lab /24 alone, as a private site's does.
 
@@ -1398,7 +1398,7 @@ def site_nft(sites):
         if o == 10:
             raise ValueError("private site octet 10 is the old host's range")
         n = integer(site["tenant_n"], 1, 254)
-        # A lab zone (#1648) has one entry per tenant it serves, all at its
+        # A remote lab site (#1648) has one entry per tenant it serves, all at its
         # octet; a private site has one, and no zone shares its octet.
         zone = site.get("zone") is True
         if (o, n) in seen or o in (privates if zone else zones | privates):
@@ -1506,7 +1506,7 @@ def site_entries(state, peers, zones=(), zones_refused=False, address=None):
     """The approved lab entries into each private site, by its /24: the
     state's port grants marked site_entry, from SITE_ENTRY, and its domains
     marked site_entry, from the gateway (#1102), whose address is a machine
-    of its tenant in a site that has a peer here. A lab zone's ports come the
+    of its tenant in a site that has a peer here. A remote lab site's ports come the
     same way, by each served tenant's /24 in the zone (#1648). Another one is
     refused, failing the reconcile. A port carries the exit node's public
     address and the grant's public port, when address is given (#1847)."""
@@ -1518,7 +1518,7 @@ def site_entries(state, peers, zones=(), zones_refused=False, address=None):
         ip = ipaddress.IPv4Address(g["ip"])
         net = next((n for n in nets if ip in n), None)
         if net is None and zones_refused and ip in ZONE_RANGE:
-            # A refused lab zone list: the zones' entries stay closed and the
+            # A refused remote lab site list: the zones' entries stay closed and the
             # private sites keep theirs.
             return
         if net is None or net.network_address.packed[2] != integer(g["tenant_n"], 1, 254):
@@ -1560,7 +1560,7 @@ def site_apply(state):
     zone_error = None
     try:
         peers = site_peers(state)
-        # A bad lab zone list costs the zones only, never the private sites.
+        # A bad remote lab site list costs the zones only, never the private sites.
         try:
             zones = zone_peers(state, peers)
         except (ValueError, KeyError, TypeError) as e:
@@ -2426,6 +2426,26 @@ def ipv6(state, v6):
         return ipv6_apply(v6, [a for a in (machine_ipv6(m, v6) for m in state["machines"]) if a])
     except Exception as e:  # noqa: BLE001 - reported to the control plane
         return {"error": f"{type(e).__name__}: {e}"[:300]}
+
+
+def plugin_host(op, req):
+    """Ask root's carrel command on this host about plugins (#1995).
+
+    plugin_state reads the registry, the site file's plugins and the requests;
+    plugin_want passes on one request, a plugin name and its settings only:
+    the host reads the url, the checksum and the privileges from the registry
+    itself, so carrel in CT 100 cannot choose what gets installed."""
+    if op == "plugin_want":
+        request = {k: req[k] for k in ("install", "remove", "by") if k in req}
+        argv = ["/usr/local/sbin/carrel", "plugin", "want", json.dumps(request), "--json"]
+    else:
+        argv = ["/usr/local/sbin/carrel", "plugin", "state", "--json"]
+    if not Path(argv[0]).exists():
+        raise ValueError("this host has no carrel command: deploy a newer release")
+    done = subprocess.run(argv, text=True, capture_output=True, check=False, timeout=90)
+    if done.returncode:
+        raise ValueError((done.stderr.strip().splitlines() or ["carrel plugin failed"])[-1][:300])
+    return json.loads(done.stdout)
 
 
 def first_exit_node():
@@ -4050,7 +4070,7 @@ def in_fetch(job, name, limit):
 
 def fetch_on(state):
     """Whether this site runs the fetch network and container (PLAN 7.8): a
-    lab site when the control plane says so, a lab zone when its own site
+    lab site when the control plane says so, a remote lab site when its own site
     file sets fetch (#1941). The control plane never sends a star site the
     fetch key, and it uses a zone's fetcher only once the zone's agent
     reports it ready and the zone is trusted."""
@@ -4061,7 +4081,7 @@ def fetch_on(state):
 
 def fetch_net():
     """The fetch network's addresses: N = 255 in this site's tenant range, so
-    10.200.255.0/24 in the lab and 10.O.255.0/24 on a lab zone, with the
+    10.200.255.0/24 in the lab and 10.O.255.0/24 on a remote lab site, with the
     site's resolver for N."""
     base = tenant_base()
     return {"subnet": f"{base}.255.0/24", "gateway": f"{base}.255.1", "address": f"{base}.255.10",
@@ -5185,7 +5205,7 @@ def main():
     long = op in ("migrate", "migrate_finish", "import_finish", "adopt_guest", "import_network", "import_verify", "branch_copy", "branch_data_copy")
     lock_path = STATE / (f"vm-{integer(req['vmid'], 10000, 99999999) if op in ('import_finish', 'adopt_guest') else machine(req['machine'])}.lock" if long else "node.lock")
     with lock_path.open("w") as lock:
-        if op not in ("inventory", "guest_memory", "status", "metrics", "node_files", "cloud_init_read", "disk_volume", "fetch_status", "fetch_store", "vmids_present", "probe_ssh", "adopt_read"):
+        if op not in ("inventory", "guest_memory", "status", "metrics", "node_files", "cloud_init_read", "disk_volume", "fetch_status", "fetch_store", "vmids_present", "probe_ssh", "adopt_read", "plugin_state", "plugin_want"):
             fcntl.flock(lock, fcntl.LOCK_EX)
         journal = None
         if req.get("request_id") and op in ("create", "action"):
@@ -5296,6 +5316,10 @@ def main():
                 raise ValueError("fetches run on the first exit node")
             out = {"fetch_start": fetch_start, "fetch_status": fetch_status, "fetch_store": fetch_store,
                    "fetch_clean": fetch_clean, "image_delete": image_delete}[op](req)
+        elif op in ("plugin_state", "plugin_want"):
+            if not first_exit_node():
+                raise ValueError("plugins are installed from the first exit node")
+            out = plugin_host(op, req)
         elif op == "cloud_init_read":
             m = req["machine"]
             owned(m)

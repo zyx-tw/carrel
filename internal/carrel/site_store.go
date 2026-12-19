@@ -73,15 +73,15 @@ func (s *Store) outsideTransaction() error {
 	return nil
 }
 
-// starNodes checks a star site's nodes, a lab zone's or a private site's,
+// starNodes checks a star site's nodes, a remote lab site's or a private site's,
 // and returns them as stored. Code outside the store asks for it, so only
 // the store names the kind (.alint/rules/site-attributes-not-kind.md).
 func starNodes(name string, nodes []NodeConfig) ([]NodeConfig, error) {
 	return pairedNodes(siteKindPrivate, name, nodes)
 }
 
-// insertLabZone writes an active lab zone's row (#1648): stored as a star
-// row with the lab zone's attributes. It runs inside the approval's
+// insertLabZone writes an active remote lab site's row (#1648): stored as a star
+// row with the remote lab site's attributes. It runs inside the approval's
 // transaction.
 func (s *Store) insertLabZone(id, tenant int, name, prefix string, nodes []NodeConfig) error {
 	_, err := s.q.ExecContext(context.Background(), `INSERT INTO paired_sites(id,kind,tenant,state,name,prefix,nodes,attributes) VALUES(?,?,?,?,?,?,?,?)`,
@@ -233,7 +233,7 @@ func boolOrder(a, b bool) int {
 }
 
 // starSites are the usable stored sites on the WireGuard star in one of the
-// given states: private sites and lab zones. A restore holds every one
+// given states: private sites and remote lab sites. A restore holds every one
 // (#1237, #1651): the archive may show one active that was revoked
 // after it, so none gets a peer, a route, an agent sign-in or a certificate
 // until an admin lifts the hold. A caller that also asks for other states

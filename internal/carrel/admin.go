@@ -183,6 +183,12 @@ func (e *Execution) Admin(tool string, a, w D) D {
 		return e.incidentSave(a)
 	case "incident_delete":
 		return e.incidentDelete(a)
+	case "plugin_list":
+		return e.pluginList()
+	case "plugin_create":
+		return e.pluginCreate(a, w)
+	case "plugin_delete":
+		return e.pluginDelete(a, w)
 	case "upgrade_get":
 		return e.upgradeGet()
 	case "upgrade_update":
@@ -460,7 +466,7 @@ func (e *Execution) ExpireGrants() {
 }
 
 // graceFields shows a tenant's alumni grace: when it started (RFC 3339 or
-// null), why, and the date the machines stop (start plus alumni_grace_days).
+// null), why, and the date the machines stop (start plus 30 days).
 func (e *Execution) graceFields(t D) D {
 	out := D{"grace_started_at": nil, "grace_reason": nil, "stop_after": nil}
 	if t["grace_started_at"] == nil {
@@ -504,7 +510,7 @@ func (e *Execution) suspendTenant(t D) {
 			continue
 		}
 		stop := func() { e.Call(D{"op": "action", "machine": m, "action": "stop"}) }
-		// A star site's host, a private site's or a lab zone's, may be off
+		// A star site's host, a private site's or a remote lab site's, may be off
 		// or revoked: the suspension stands, and the site loses its tunnel
 		// and entries (#1651). A copied
 		// branch may still be the untagged clone, which the node refuses

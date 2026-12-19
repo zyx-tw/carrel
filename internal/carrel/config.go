@@ -57,8 +57,8 @@ type Config struct {
 	CloudflareZone  string `json:"cloudflare_zone,omitempty"`
 	CloudflareToken string `json:"cloudflare_token,omitempty"`
 	CloudflareAPI   string `json:"cloudflare_api,omitempty"`
-	CertificateDir  string `json:"certificate_dir,omitempty"`
-	ZoneDir         string `json:"zone_dir,omitempty"`
+	CertificateDir  string `json:"-"`
+	ZoneDir         string `json:"-"`
 	SourceDir       string `json:"source_dir,omitempty"`
 	// Import* tell a source's Proxmox where machine_import moves a guest to
 	// (PLAN 10.6): the target node's API address (host or host:port), the
@@ -159,24 +159,24 @@ type Config struct {
 	// defaultInfrastructureSubnets, B09's.
 	InfrastructureSubnets []string `json:"infrastructure_subnets,omitempty"`
 
-	GuestReadyTimeout         int     `json:"guest_ready_timeout,omitempty"`
-	ApplicationReadyTimeout   int     `json:"application_ready_timeout,omitempty"`
-	GuestPollInterval         int     `json:"guest_poll_interval,omitempty"`
-	MigrationSlotRetrySeconds float64 `json:"migration_slot_retry_seconds,omitempty"`
+	GuestReadyTimeout         int     `json:"-"`
+	ApplicationReadyTimeout   int     `json:"-"`
+	GuestPollInterval         int     `json:"-"`
+	MigrationSlotRetrySeconds float64 `json:"-"`
 	MigrationBwlimitKiB       int     `json:"migration_bwlimit_kib,omitempty"`
 
-	MaxPendingOperations int `json:"max_pending_operations,omitempty"`
+	MaxPendingOperations int `json:"-"`
 	// AlumniGraceDays is how long machines of an alumni tenant keep
 	// running after the grace starts, before they are stopped. 0: 30.
-	AlumniGraceDays int `json:"alumni_grace_days,omitempty"`
+	AlumniGraceDays int `json:"-"`
 	// CertificateBudget stops new certificates once this many were issued
 	// in the last 7 days. 0: 30. Valid values are 1 to 50.
-	CertificateBudget          int `json:"certificate_budget,omitempty"`
-	MaxTenantPendingOperations int `json:"max_tenant_pending_operations,omitempty"`
+	CertificateBudget          int `json:"-"`
+	MaxTenantPendingOperations int `json:"-"`
 
-	AppsDir               string `json:"apps_dir,omitempty"`
-	AppsDiskHeadroomBytes *int64 `json:"apps_disk_headroom_bytes,omitempty"` // nil: diskHeadroom
-	DeploydBinary         string `json:"deployd_binary,omitempty"`
+	AppsDir               string `json:"-"`
+	AppsDiskHeadroomBytes *int64 `json:"-"` // nil: diskHeadroom
+	DeploydBinary         string `json:"-"`
 	// GitLabIssuers are the GitLab instances whose CI tokens can deploy an
 	// app, as https origins. nil: gitlab.com only; [] turns GitLab off.
 	GitLabIssuers []string `json:"gitlab_issuers,omitempty"`
@@ -196,7 +196,7 @@ type Config struct {
 	// PairingListen is the public pairing listener (#1092): the agent of a
 	// member's private site redeems its pairing token there, reached through
 	// a DNAT from the lab public address, never through the gateway.
-	// PairingURL is what that agent dials, such as https://140.113.60.184:8444.
+	// PairingURL is what that agent dials, such as https://158.101.60.184:8444.
 	// The listener serves PairingCertFile, which must chain to PairingCAFile
 	// and name PairingURL's host; the pairing code pins that CA by its
 	// SHA-256. All 5 are set together or not at all.
@@ -220,7 +220,7 @@ type Config struct {
 	// SiteMarksFile keeps the next private site id and octet outside the
 	// store, so a restore of an older store never hands them out again
 	// (#1155). It defaults to site-marks.json next to the database.
-	SiteMarksFile string `json:"site_marks_file,omitempty"`
+	SiteMarksFile string `json:"-"`
 	// ServiceEnvKey encrypts services' environment values at rest: 32
 	// bytes in standard base64. Without it the env of service_update is unavailable.
 	ServiceEnvKey string `json:"service_env_key,omitempty"`

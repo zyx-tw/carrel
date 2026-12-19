@@ -81,8 +81,8 @@ func specialDomainScenario(g *goldenRun, dns *statefulDNS) {
 
 	// Someone else's records: the old home of video, and a name under a
 	// base a wildcard would cover.
-	dns.records["video.winlab.tw"] = []D{{"id": "old1", "type": "A", "name": "video.winlab.tw", "content": "140.113.194.229"}}
-	dns.records["x.taken.winlab.tw"] = []D{{"id": "old2", "type": "A", "name": "x.taken.winlab.tw", "content": "140.113.194.230"}}
+	dns.records["video.winlab.tw"] = []D{{"id": "old1", "type": "A", "name": "video.winlab.tw", "content": "158.101.194.229"}}
+	dns.records["x.taken.winlab.tw"] = []D{{"id": "old2", "type": "A", "name": "x.taken.winlab.tw", "content": "158.101.194.230"}}
 
 	call("s", "ssh_key_create", D{"key": key}, alice)
 	call("s", "ssh_key_create", D{"key": key}, bob)
@@ -275,7 +275,7 @@ func specialDomainScenario(g *goldenRun, dns *statefulDNS) {
 	call("p", "domain_request", D{"name": "_minecraft._tcp.video.winlab.tw", "kind": "srv", "reason": "alice's name"}, bob)
 	call("p", "domain_request", D{"name": "_minecraft._tcp.x.lab.winlab.tw", "kind": "srv", "reason": "under bob's wildcard"}, alice)
 	// Someone else's address at the name needs adopt.
-	dns.records["mc2.winlab.tw"] = []D{{"id": "old3", "type": "A", "name": "mc2.winlab.tw", "content": "140.113.194.231"}}
+	dns.records["mc2.winlab.tw"] = []D{{"id": "old3", "type": "A", "name": "mc2.winlab.tw", "content": "158.101.194.231"}}
 	call("p", "domain_request", D{"name": "_minecraft._tcp.mc2.winlab.tw", "kind": "srv", "reason": "foreign base", "dry_run": true}, alice)
 	call("p", "request_approve", D{"request_id": requestID(srv)}, admin)
 	call("p", "domain_create", D{"machine": "web", "name": "_minecraft._tcp.mc.winlab.tw", "target_port": 25566}, alice)

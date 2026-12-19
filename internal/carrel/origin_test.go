@@ -88,7 +88,7 @@ func TestDomainRecordsFollowTheSitesAddress(t *testing.T) {
 	p, b, dns := originFixture(t)
 	tenant := p.Store.TenantN(1)
 	name := "*." + str(tenant["slug"]) + ".winlab.tw"
-	dns.records[name] = []D{{"id": "r1", "content": "140.113.194.229", "comment": "carrel:b09:tenant:1"}}
+	dns.records[name] = []D{{"id": "r1", "content": "158.101.194.229", "comment": "carrel:b09:tenant:1"}}
 	chain, key := testPair(t)
 	p.Store.Put("certificates", "1", 1, D{"id": "1", "tenant_n": 1, "slug": tenant["slug"]})
 	e := p.execution(context.Background())
@@ -102,19 +102,19 @@ func TestDomainRecordsFollowTheSitesAddress(t *testing.T) {
 		return D{"certificates": D{str(tenant["slug"]): fingerprint(string(chain))}}, nil
 	}
 	e.DomainRecord(tenant, false)
-	if len(dns.writes) != 1 || dns.writes[0]["method"] != "PATCH" || obj(dns.writes[0]["body"])["content"] != "140.113.60.184" {
+	if len(dns.writes) != 1 || dns.writes[0]["method"] != "PATCH" || obj(dns.writes[0]["body"])["content"] != "158.101.60.184" {
 		t.Fatal(encoded(dns.writes))
 	}
 	dns.records[name] = nil
 	e.DomainRecord(tenant, false)
-	if last := dns.writes[len(dns.writes)-1]; last["method"] != "POST" || obj(last["body"])["content"] != "140.113.60.184" {
+	if last := dns.writes[len(dns.writes)-1]; last["method"] != "POST" || obj(last["body"])["content"] != "158.101.60.184" {
 		t.Fatal(encoded(last))
 	}
 }
 
 func TestOriginRecordMovesOnlyAfterTheGatewayHasTheCertificate(t *testing.T) {
 	p, b, dns := originFixture(t)
-	dns.records["carrel.winlab.tw"] = []D{{"id": "o1", "content": "140.113.194.229", "comment": originOwner}}
+	dns.records["carrel.winlab.tw"] = []D{{"id": "o1", "content": "158.101.194.229", "comment": originOwner}}
 	sent := D{}
 	confirm := true
 	// What the fake gateway serves: the fingerprints of the last pairs it took.
@@ -166,12 +166,12 @@ func TestOriginRecordMovesOnlyAfterTheGatewayHasTheCertificate(t *testing.T) {
 		t.Fatal("the gateway did not receive the origin pair")
 	}
 	e.MaintainOrigin()
-	if len(dns.writes) != 1 || dns.writes[0]["method"] != "PATCH" || obj(dns.writes[0]["body"])["content"] != "140.113.60.184" {
+	if len(dns.writes) != 1 || dns.writes[0]["method"] != "PATCH" || obj(dns.writes[0]["body"])["content"] != "158.101.60.184" {
 		t.Fatal(encoded(dns.writes))
 	}
 	// A gateway restored from an older snapshot no longer serves the pair,
 	// although the acknowledgement kept in memory still matches (issue #801).
-	dns.records["carrel.winlab.tw"] = []D{{"id": "o1", "content": "140.113.194.229", "comment": originOwner}}
+	dns.records["carrel.winlab.tw"] = []D{{"id": "o1", "content": "158.101.194.229", "comment": originOwner}}
 	served = D{}
 	before := len(dns.writes)
 	e.MaintainOrigin()
@@ -727,8 +727,8 @@ func TestAnEmptyDatabaseChecksEverySite(t *testing.T) {
 	p, b, _ := originFixture(t)
 	home := p.Config.Nodes
 	p.Config.Nodes = nil
-	p.Config.Sites = []SiteConfig{{Name: "b09", PublicAddress: "140.113.60.184", Nodes: home},
-		{Name: "gpu", PublicAddress: "140.113.1.1", Nodes: []NodeConfig{{Name: "gpu01", Target: "gpu01"}}}}
+	p.Config.Sites = []SiteConfig{{Name: "b09", PublicAddress: "158.101.60.184", Nodes: home},
+		{Name: "gpu", PublicAddress: "158.101.1.1", Nodes: []NodeConfig{{Name: "gpu01", Target: "gpu01"}}}}
 	p.Store.Exec("DELETE FROM objects")
 	p.Store.Exec("DELETE FROM tenants")
 	gpuFirst := p.Sites()[1].Nodes[0].Target

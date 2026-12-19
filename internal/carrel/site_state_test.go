@@ -34,7 +34,7 @@ func privateStateFixture(t *testing.T) (*Execution, site, int, int) {
 	put("peers", "cross", alice, D{"id": "cross", "source": "10.200.2.10/32", "target": "10.1.1.10", "port": 22})
 	put("peers", "bobs", bob, D{"id": "bobs", "source": "10.200.2.11/32", "target": "10.200.2.10", "port": 22})
 	put("vips", "vb", bob, D{"id": "vb", "ip": "10.200.2.251"})
-	put("public_ips", "pb", bob, D{"id": "pb", "address": "140.113.60.170", "vmid": 10210})
+	put("public_ips", "pb", bob, D{"id": "pb", "address": "158.101.60.170", "vmid": 10210})
 	put("vpn_clients", "cb", bob, D{"id": "cb", "address": "10.201.2.2", "expires_at": now() + 3600})
 	e := &Execution{P: p, S: s, Ctx: context.Background()}
 	return e, p.privateSites(siteActive)[0], alice, bob
@@ -76,7 +76,7 @@ func TestAPrivateSiteGetsOnlyItsOwnersRows(t *testing.T) {
 		}
 	}
 	text := string(encoded(got))
-	for _, leak := range []string{"bob", "10.200.2.", "TOKEN", "10111", "pbs:1", "140.113.60.170"} {
+	for _, leak := range []string{"bob", "10.200.2.", "TOKEN", "10111", "pbs:1", "158.101.60.170"} {
 		if strings.Contains(text, leak) {
 			t.Fatal("the private state holds", leak)
 		}

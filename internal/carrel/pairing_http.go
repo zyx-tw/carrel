@@ -48,12 +48,12 @@ const (
 	// privateSiteRequest is the request kind a redeem files; an admin
 	// approves it (#1093).
 	privateSiteRequest = "private_site"
-	// labZoneRequest is the request kind a lab zone's redeem files (#1648).
+	// labZoneRequest is the request kind a remote lab site's redeem files (#1648).
 	labZoneRequest = "lab_zone"
 )
 
 // pairingRequest is a request a pairing redeem filed: a private site's or
-// a lab zone's.
+// a remote lab site's.
 func pairingRequest(r D) bool { return r["kind"] == privateSiteRequest || r["kind"] == labZoneRequest }
 
 // pairingRefused is the one answer for every token that does not pair:
@@ -112,7 +112,7 @@ func pairingHost(raw string) (string, error) {
 		bad = perr != nil || port < 1 || port > 65535
 	}
 	if bad {
-		return "", errors.New("pairing_url must be https://host:port with no path, such as https://140.113.60.184:8444")
+		return "", errors.New("pairing_url must be https://host:port with no path, such as https://158.101.60.184:8444")
 	}
 	return u.Hostname(), nil
 }

@@ -466,7 +466,7 @@ func (p *Platform) reconcileKey(s site) string {
 }
 
 // addStarPeers puts the exit node's star peers in the lab state: the
-// private sites' under site_peers, the lab zones' under zone_peers. Each is
+// private sites' under site_peers, the remote lab sites' under zone_peers. Each is
 // left out when empty: node-agent reads a missing list as none, and a lab
 // with neither sends what it sent before.
 func (e *Execution) addStarPeers(state D) {

@@ -16,14 +16,14 @@ import (
 	"github.com/zyx-tw/carrel/plugins/backup"
 	"github.com/zyx-tw/carrel/plugins/hpc"
 	"github.com/zyx-tw/carrel/plugins/snapshot"
-	"github.com/zyx-tw/carrel/plugins/tag"
 )
 
 // plugins are the ones a site can install. meter only tests the plugin
-// contract, and freeze runs under the core's machine_freeze.
+// contract, tag is the example for plugin authors and is never released, and
+// freeze runs under the core's machine_freeze.
 func plugins() ([]*pluginpb.DescribeResponse, error) {
 	h, err := (&hpc.Server{}).Describe(context.Background(), nil)
-	return []*pluginpb.DescribeResponse{backup.Describe(), h, snapshot.Describe(), tag.Describe()}, err
+	return []*pluginpb.DescribeResponse{backup.Describe(), h, snapshot.Describe()}, err
 }
 
 func main() {

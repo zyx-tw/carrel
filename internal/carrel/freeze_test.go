@@ -95,8 +95,8 @@ func TestFreezeRefusals(t *testing.T) {
 			putSnapshotRecord(p, 1, 10100, "s", 20, "", nil)
 		}, "conflict", "snapshots"},
 		{"public ip", func(p *Platform, b *fakeBackend) {
-			p.Store.Put("public_ips", "ip1", 1, D{"id": "ip1", "address": "140.113.1.1", "tenant_n": 1, "vmid": 10100})
-		}, "conflict", "140.113.1.1"},
+			p.Store.Put("public_ips", "ip1", 1, D{"id": "ip1", "address": "158.101.1.1", "tenant_n": 1, "vmid": 10100})
+		}, "conflict", "158.101.1.1"},
 		{"special port", func(p *Platform, b *fakeBackend) {
 			p.Store.Put("ports", "sp", 1, D{"id": "sp", "vmid": 10100, "special": true, "public_port": 25565, "proto": "tcp", "port": 25565, "ip": "10.200.1.10", "tenant_n": 1})
 		}, "conflict", "25565/tcp"},
@@ -254,7 +254,7 @@ func TestFrozenQuotaDefaultsToTheDiskQuota(t *testing.T) {
 
 func TestFreezeReleaseListComesFromTheConfig(t *testing.T) {
 	p, _, _ := freezeSite(t)
-	p.Store.Put("public_ips", "ip1", 1, D{"id": "ip1", "address": "140.113.1.1", "tenant_n": 1, "vmid": 10100})
+	p.Store.Put("public_ips", "ip1", 1, D{"id": "ip1", "address": "158.101.1.1", "tenant_n": 1, "vmid": 10100})
 	p.Config.FreezeRelease = []string{"nothing"}
 	if f := failure(member(p, "machine_freeze", D{"machine": "box", "confirm": "box", "dry_run": true})); f["code"] != "invalid" {
 		t.Fatalf("an unknown resource kind was accepted: %s", encoded(f))
@@ -652,7 +652,7 @@ func TestDeleteForgetsWhatHangsOffTheMachineWhenReconcileFails(t *testing.T) {
 	st.Put("peers", "p2", 1, D{"id": "p2", "tenant_n": 1, "source": "10.200.1.10/32", "target": "10.200.1.20", "port": 22, "proto": "tcp"})
 	st.Put("peers", "p3", 1, D{"id": "p3", "tenant_n": 1, "source": "10.200.1.30/32", "target": "10.200.1.20", "port": 22, "proto": "tcp"})
 	st.Put("vips", "v1", 1, D{"id": "v1", "tenant_n": 1, "name": "api", "address": "10.200.9.1", "vmids": []int{10100, 10200}})
-	st.Put("public_ips", "ip1", 1, D{"id": "ip1", "address": "140.113.1.1", "tenant_n": 1, "vmid": 10100, "ports": []string{"80/tcp"}, "bound_at": 5})
+	st.Put("public_ips", "ip1", 1, D{"id": "ip1", "address": "158.101.1.1", "tenant_n": 1, "vmid": 10100, "ports": []string{"80/tcp"}, "bound_at": 5})
 	intercept(b, func(r D) (any, error, bool) {
 		if r["op"] == "reconcile" {
 			return nil, Failure{D{"ok": false, "error": D{"code": "backend_unavailable", "message": "node unreachable", "recovery": "retry_infrastructure"}}}, true

@@ -82,7 +82,6 @@ var configGroups = []configGroup{
 		{"organization", "Whose accounts sign in, as the pages say it. Left out, it is `WinLab`. An empty string shows Carrel alone.", "v0.47.0"},
 		{"theme", "The look of the pages: `zyx`, `winlab`, the absolute path of a theme file, or the theme itself as an object. See [Themes](../operate/themes.md).", "v0.68.0"},
 		{"database", "Required. The SQLite file that holds carrel's state.", ""},
-		{"site_marks_file", "Keeps the next private site number outside the database, so a restored older database never gives a number out twice. Left out, it is `site-marks.json` beside the database.", "v0.24.0"},
 	}},
 	{"Sign-in", []configKey{
 		{"issuer", "The OpenID Connect issuer people sign in with: an https address with no query. Left out, carrel signs people in itself with Carrel accounts.", ""},
@@ -101,7 +100,6 @@ var configGroups = []configGroup{
 		{"keycloak_client_id", "A confidential client that has the `view-users` role.", ""},
 		{"keycloak_client_secret_file", "A file with that client's secret.", ""},
 		{"alumni_group", "The group that ends a membership, as a path under a parent. It must match no admin or member group. Left out, it is `lab-member/alumni`.", "v0.32.0"},
-		{"alumni_grace_days", "Days that the machines of someone who left keep running before carrel stops them.", "v0.19.0"},
 	}},
 	{"Nodes", []configKey{
 		{"nodes", "Required unless `no_machines` is set. The Proxmox VE nodes.", ""},
@@ -141,11 +139,8 @@ var configGroups = []configGroup{
 		{"cloudflare_zone", "The Cloudflare zone that holds `domain`. Set it with `cloudflare_token`, or set neither.", ""},
 		{"cloudflare_token", "A token that edits that zone's DNS.", ""},
 		{"cloudflare_api", "The address of Cloudflare's API. Only a test changes it.", ""},
-		{"certificate_dir", "Where carrel keeps certificates.", ""},
-		{"certificate_budget", "Carrel stops asking for new certificates once this many were issued in the last 7 days. From 1 to 50.", "v0.34.0"},
 		{"acme_directory", "The ACME directory certificates come from.", ""},
 		{"acme_email", "The contact address of the ACME account.", ""},
-		{"zone_dir", "Where carrel keeps the credentials of zones an admin added with `zone_create`.", ""},
 	}},
 	{"Keys and certificate authorities", []configKey{
 		{"ssh_user_ca", "The public key of an SSH user CA: the type and the base64, with no comment. New machines also trust certificates it signs for their creator.", ""},
@@ -158,9 +153,6 @@ var configGroups = []configGroup{
 		{"shared_database.machine", "The name of the shared database machine.", "v0.83.0"},
 	}},
 	{"Apps and services", []configKey{
-		{"apps_dir", "Where carrel keeps the releases of apps.", ""},
-		{"apps_disk_headroom_bytes", "The free disk space that store keeps. Left out, it is 2 GiB.", ""},
-		{"deployd_binary", "The carrel-deployd program a machine downloads.", ""},
 		{"gitlab_issuers", "The GitLab instances whose CI tokens can deploy an app, as lower-case https origins with no trailing slash. An empty list turns GitLab off.", ""},
 		{"service_hosts", "The machines that run services.", "v0.19.0"},
 		{"service_hosts[].name", "The host's name: lower-case letters, digits and dashes, at most 32 characters.", "v0.19.0"},
@@ -196,13 +188,7 @@ var configGroups = []configGroup{
 		{"import_hop_storage", "The directory storage that disks of stopped machines land on first.", "v0.19.0"},
 	}},
 	{"Waits and limits", []configKey{
-		{"guest_ready_timeout", "Seconds to wait for a new machine to finish its first boot.", ""},
-		{"application_ready_timeout", "Seconds to wait for a machine's applications after that.", ""},
-		{"guest_poll_interval", "Seconds between 2 looks at a machine that is starting.", ""},
-		{"migration_slot_retry_seconds", "Seconds before a migration asks for a free slot again.", ""},
 		{"migration_bwlimit_kib", "The bandwidth of one migration, in KiB a second.", ""},
-		{"max_pending_operations", "Operations that may wait at the same time on the site.", ""},
-		{"max_tenant_pending_operations", "Operations that may wait at the same time in one tenant.", ""},
 		{"frozen_total_gb", "The most disk space all frozen machines may hold together, in GiB. Left out, there is no limit.", ""},
 		{"freeze_release", "The quota dimensions that freezing a machine gives back. Left out, carrel uses its own list.", ""},
 	}},
@@ -220,6 +206,9 @@ func configTypes() map[string]string {
 		for i := range t.NumField() {
 			f := t.Field(i)
 			name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+			if name == "-" {
+				continue // fixed in code, not a setting
+			}
 			path, ft := prefix+name, f.Type
 			if ft.Kind() == reflect.Pointer {
 				ft = ft.Elem()

@@ -40,7 +40,8 @@ def test_scripts_name_no_site():
     # A site is described by its files under sites/, not by the installer.
     for script in (ROOT / "scripts").glob("*.py"):
         text = script.read_text()
-        for name in ("140.113.", "carrel01", "sites/b09", "rs822"):
+        public = B09["public"]["address"].split("/")[0]
+        for name in (public, B09["content_storage"]["iso"], "carrel01", "sites/b09"):
             assert name not in text, f"{script.name} names {name}"
 
 

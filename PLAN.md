@@ -98,8 +98,8 @@ Ask your agent for a machine, get an SSH line back, and never touch Proxmox.
 | 2026-12-07 | An organization's site runs on its own machines under its own domain, with its own DNS provider or certificate. The main site registers the organization and binds its sign-in with a claim code (the sign-in part superseded 2026-12-10: a claim binds only the report key); it gives no names and writes no DNS records. It checks the site from outside and names the missing record or step (section 8.4, issues #1479, #1547 and #1598) |
 | 2026-12-08 | Endpoints: a tenant registers an HTTP server that speaks OpenAI API paths, carrel verifies each claimed path by calling it, and the organization's control plane serves them behind one OpenAI compatible address with tenant API keys and metered quota. carrel states the contract and verifies it; it ships no model catalog and no scheduler (section 7.12) |
 | 2026-12-08 | Carrel Auth: a site with no external issuer is its own OpenID Provider, with accounts, groups, passwords and passkeys in its own database. The protocol is zitadel/oidc; Carrel adds dynamic client registration and Client ID Metadata Documents for MCP clients (section 3.4, issue #1615) |
-| 2026-12-09 | A lab zone (a second lab-run cluster, such as one in another building) joins over the same WireGuard star as a private site, with its own `10.<site>.<tenant>.0/24`; no EVPN runs between zones, and zones reach each other by routing. It stays trusted, and any tenant its access rule allows places machines there. This replaces the stretched `10.200.N.0/24` between lab sites of 2026-11-27 (section 8.4) |
-| 2026-12-09 | A site is described by attributes, not by a kind: its organization, who places machines (an access rule or the owner), its link (the cluster's own EVPN or the WireGuard star), trust in both directions, its role (home or member) and its capabilities (CPU, GPU, DPU). A private site, a lab zone and a GPU zone are combinations of them. This folds in the organization and two-way trust of 2026-12-05 (section 8.4, issue #1648, replacing pull request #1477) |
+| 2026-12-09 | A remote lab site (a second lab-run cluster, such as one in another building) joins over the same WireGuard star as a private site, with its own `10.<site>.<tenant>.0/24`; no EVPN runs between zones, and zones reach each other by routing. It stays trusted, and any tenant its access rule allows places machines there. This replaces the stretched `10.200.N.0/24` between lab sites of 2026-11-27 (section 8.4) |
+| 2026-12-09 | A site is described by attributes, not by a kind: its organization, who places machines (an access rule or the owner), its link (the cluster's own EVPN or the WireGuard star), trust in both directions, its role (home or member) and its capabilities (CPU, GPU, DPU). A private site, a remote lab site and a GPU site are combinations of them. This folds in the organization and two-way trust of 2026-12-05 (section 8.4, issue #1648, replacing pull request #1477) |
 | 2026-12-10 | Every organization is autonomous for identity: its own issuer or its own Carrel Auth. The main site is a register (name, origin, health and capacity reports, version) and holds no member accounts and no groups for organizations. A claim only proves that a box belongs to a register entry, by binding its report key, and never touches the site's issuer, client or groups. Decided by Loki; the open questions are in #1680 |
 | 2026-12-10 | A zone is named by its place and a letter, as cloud zones are: `b09-a` is the B09 main cluster, `b09-b` the next cluster there, `b09-c` the one after; another place takes its own prefix, such as `ec3-a`. A nickname is never a zone name, and what kind of zone it is (placement, link, trust) lives in its attributes, not its name. Machine names stay fleet-wide numbers, independent of the zone. Decided by Loki; renaming B09's main cluster from `b09` to `b09-a` is its own change |
 | 2026-12-10 | Organizations, decided by Loki on the questions of #1680: the main site signs its own operators in with Carrel Auth and its `root` account, and the carrel-auth Keycloak retires; an operator's `org_create` and a claim code create an entry, with no self-registration; lending (Federation step 4) leaves the plan for now |
@@ -984,7 +984,7 @@ tenant passes the same checks a request would, the grant itself aside.
 
 **Zones**: admins add DNS zones with `zone_create`: the Cloudflare token, kept as a server secret, and
 the tenants the zone is open to. Built: `zone_create` checks that the token sees exactly that zone
-and can write (a TXT probe it removes at once), keeps the token in `zone_dir/<zone>.token` (0600,
+and can write (a TXT probe it removes at once), keeps the token in `/var/lib/carrel/zones/<zone>.token` (0600,
 never in the database, a result or the audit log) and the zone in the site table; calling it again
 replaces the token and tenant list. `zone_list` shows the site's zone and the added ones;
 `zone_delete` refuses while a name in the zone is granted or requested. A name belongs to the
@@ -1169,7 +1169,7 @@ did before (tests/test_ipv6_off_golden.py): guest firewalls, host nft, sysctl, c
 with the block changes nothing for a machine that did not opt in.
 
 ```json
-"ipv6": {"prefix": "2a14:7581:880::/44", "tenants": "2a14:7581:880::/48",
+"ipv6": {"prefix": "2a0b:4d17:880::/44", "tenants": "2a0b:4d17:880::/48",
          "peer": {"endpoint": "<IPv4>:<port>", "public_key": "<WireGuard key>"}, "mtu": 1370}
 ```
 
@@ -1355,7 +1355,7 @@ key injection, the SSH check and graceful shutdown.
   server that lies about size cannot fill a node. (Decided 2026-10-21 instead of a network
   namespace per node: with the files on shared storage one fetch point is enough, and an
   unprivileged container gives the same isolation with no plumbing of its own.)
-- **A lab zone's fetcher** (#1941): a lab zone has no shared storage with the lab, so it runs its own
+- **A remote lab site's fetcher** (#1941): a remote lab site has no shared storage with the lab, so it runs its own
   CT 103 on its first node, set by `fetch` in the zone's site file. It sits on `t255` in the zone's
   range (`10.O.255.10`), resolves through the zone's resolver at `10.O.255.1`, leaves through the
   zone's own uplink as the zone's machines do, and stores on the node's own storage. The zone's agent
@@ -2083,10 +2083,10 @@ The shapes in use or planned are combinations:
 |---|---|---|---|---|---|
 | B09 | the lab | access | evpn | home | CPU |
 | Private site (issue #568) | the member | owner | star | member | CPU |
-| Lab zone (decided 2026-12-09) | the lab | access | star | member | CPU |
-| GPU zone, such as a cluster in another building | the lab | access | star | member | CPU and GPUs |
+| Remote lab site (decided 2026-12-09) | the lab | access | star | member | CPU |
+| GPU site, such as a cluster in another building | the lab | access | star | member | CPU and GPUs |
 
-A GPU zone needs no new branch: its GPUs are a capability, and allocating them (passthrough or
+A GPU site needs no new branch: its GPUs are a capability, and allocating them (passthrough or
 vGPU, not decided) is a node op and a quota dimension added later (section 11.2, design in 8.4.2).
 
 A private site joins through a WireGuard gateway to a lab site, and the lab site treats its traffic
@@ -2152,14 +2152,14 @@ site from that control plane's view. That shape is a goal (decided 2026-11-29, i
 
 Addresses are per site (issue #567, decided 2026-11-27; lab sites changed 2026-12-09). The first
 lab site (B09) keeps each tenant's `10.200.N.0/24` over EVPN inside its own cluster. Every other
-site, a private site or a lab zone, uses `10.<site>.<tenant>.0/24`, reached over a WireGuard star
+site, a private site or a remote lab site, uses `10.<site>.<tenant>.0/24`, reached over a WireGuard star
 to the first lab site, with no EVPN shared with another site. A tenant's machines in 2 sites are on
 2 networks and reach each other by routing through the star, like subnets in 2 availability zones.
 
 Decided 2026-12-09 (Loki), replacing "lab sites share a stretched `10.200.N.0/24` over EVPN" of
-2026-11-27: a lab zone and a private site differ only in trust, never in how they connect.
+2026-11-27: a remote lab site and a private site differ only in trust, never in how they connect.
 
-| | Private site | Lab zone |
+| | Private site | Remote lab site |
 |---|---|---|
 | Joins | pairing token, WireGuard star | the same |
 | Addresses | `10.<site>.<tenant>.0/24` | the same |
@@ -2168,7 +2168,7 @@ Decided 2026-12-09 (Loki), replacing "lab sites share a stretched `10.200.N.0/24
 | Public ports and names | an admin approves each, or the owner's own address and domain (8.4.1) | through the first lab site's address, like B09's own machines: ports with no approval, which the exit node forwards over the star from `10.200.0.5` (#1648); names with no approval, which the HTTPS gateway proxies over the star from `10.200.0.2` (#1851) |
 | Virtual addresses, public addresses, peers | none | none (#1851), see below |
 
-A lab zone's machine is refused, each with its reason (#1851):
+A remote lab site's machine is refused, each with its reason (#1851):
 
 - **Virtual address.** Guests move one inside a shared network, the stretched `10.200.N.0/24` over EVPN.
   A zone's machines sit on their own routed `10.<site>.N.0/24`, with no segment shared with B09.
@@ -2181,10 +2181,10 @@ A lab zone's machine is refused, each with its reason (#1851):
 
 Why: a second cluster in another room or building reaches B09 only by routing, so a stretched
 EVPN needs a routed underlay, BGP between clusters and an MTU plan first; the star already runs
-for private sites, and a third zone copies the same steps (handbook, "Add a lab zone"). The rest
+for private sites, and a third zone copies the same steps (handbook, "Add a remote lab site"). The rest
 of #567 was settled on 2026-11-30:
 
-- **Private address pool.** Each private site or lab zone takes one second octet `O` from `10.1` to `10.99`,
+- **Private address pool.** Each private site or remote lab site takes one second octet `O` from `10.1` to `10.99`,
   except `10.10` (the old host's network). The owner's network there is `10.O.N.0/24`,
   with `N` the owner's serial; gateway `.1` and machines `.10` to `.250`, as in 6.1. The pool
   stays clear of `10.200` (tenants), `10.201` (VPN clients) and `10.251` (service egress). An
@@ -2195,10 +2195,10 @@ of #567 was settled on 2026-11-30:
   octet stays with its site id after the site is removed. The site name comes from the owner's
   slug; a site agent never names its site. Node names are kept per site. A VMID stays unique
   across every site (6.1), so a machine is known by its site and its VMID with no new key.
-- **Limits.** 98 sites ever from this pool (private sites and lab zones together), and 1 private site per member; a second needs a request an admin approves
+- **Limits.** 98 sites ever from this pool (private sites and remote lab sites together), and 1 private site per member; a second needs a request an admin approves
   (decided by Loki 2026-11-30). Tenant serials stay `1` to `254` (3.2). When the pool, the serials
   or the member's allowance runs out, pairing is refused with an error that says which.
-- **IPv6.** (Before 2026-12-09; a lab zone gets no IPv6 until decided.) Lab sites share one tenant IPv6 pool, stretched like `10.200.N.0/24`, so a machine
+- **IPv6.** (Before 2026-12-09; a remote lab site gets no IPv6 until decided.) Lab sites share one tenant IPv6 pool, stretched like `10.200.N.0/24`, so a machine
   keeps the 6.13 address on any lab site; this replaces the earlier plan of a `/48` per lab site.
   Private sites get no IPv6 for now (decided by Loki 2026-11-30). When they do, they take ULA
   only, never lab public addresses: one carrel-wide `/48`, a `/56` per site id, a `/64` per tenant.
@@ -2313,7 +2313,7 @@ The node must already hold that address on its uplink. Carrel adds no address, r
 the owner sets up the host's network, and the uplink's gateway serves the address. The node
 reports the address it read. The control plane never chooses one, and the node refuses a state
 that names another. `port_create` and `domain_create` from the owner's tenant then take effect
-with no request. A lab zone has no `own_address`: its entry is the lab's (#1648).
+with no request. A remote lab site has no `own_address`: its entry is the lab's (#1648).
 
 **Proof of the address.** The control plane makes a random 256 bit token for each site and
 address and sends it to the site over the agent's channel. The node answers
@@ -2416,14 +2416,14 @@ packet is filtered or routed differently. `sysctl -w net.ipv4.tcp_early_demux=1`
 | Recovery | node restart, control plane stopped, revoke with the node online and offline |
 
 **Left out.** An address on a router in front of the node (record only, as before), a site of more
-than 1 node, wildcard names, IPv6 and lab zones.
+than 1 node, wildcard names, IPv6 and remote lab sites.
 
 #### 8.4.2 Attaching GPUs (design, not built; issue #1648)
 
 Today a GPU is a placement filter only: `machine_create` takes `gpu: {model, count}`, keeps the
 sites that offer it (`catalog_get` `sites[].capabilities`) and refuses the call, because nothing
 attaches a GPU yet. This section is what attaching needs. Nothing below is built until the
-measurements at the end are done on the GPU zone's hosts (a cluster in another building, zone
+measurements at the end are done on the GPU site's hosts (a cluster in another building, zone
 `ec3-a`): the hardware decides between the modes, and building blind would pick for it. The
 choices marked proposal are for the owner to decide.
 
@@ -2456,14 +2456,14 @@ q35), so the VM config never holds a raw PCI address. A `vgpu` slot adds `mdev=<
 
 **Quota.** Proposal: a new per-site dimension `gpus`, counted in whole GPUs (a vGPU slice counts as its
 fraction, rounded up per machine). The default limit is 0: an admin grants GPUs to a tenant with
-`quota_update`, so a GPU zone opened to a tenant does not hand out GPUs by itself.
+`quota_update`, so a GPU site opened to a tenant does not hand out GPUs by itself.
 
 **What a GPU machine cannot do.** Until measured (item 9 below), `machine_migrate` moves a GPU
 machine only stopped, and only to a node with the same model free: a passed-through device is
 on one host. `machine_pause` keeps the GPU held. Disk snapshots, freeze and backups work, since
 they copy disks only. A refused tool says why, as for other site features (8.5).
 
-**Measure on the GPU zone's hosts before building** (each result goes in the issue that builds the mode):
+**Measure on the GPU site's hosts before building** (each result goes in the issue that builds the mode):
 
 1. The GPU models and count per host: `lspci -nnk -d 10de:`, and `nvidia-smi -L` if a driver is in.
 2. IOMMU: VT-d or AMD-Vi on in firmware, `dmesg | grep -i -e DMAR -e IOMMU`, and the IOMMU group
@@ -2483,7 +2483,7 @@ they copy disks only. A refused tool says why, as for other site features (8.5).
 9. Moving: whether Proxmox live-migrates a running VM holding a mapped GPU to a node with the same
    model free (`qm migrate --online`), and how long an offline move takes.
 
-**Acceptance, once a mode is built.** On the GPU zone, as a test project tenant with a `gpus`
+**Acceptance, once a mode is built.** On the GPU site, as a test project tenant with a `gpus`
 grant of 1: `machine_create` with `gpu` places on the zone, `nvidia-smi` in the guest shows the
 GPU, a second tenant's request for the same GPU is refused with capacity, `machine_delete` frees
 the slot and the next request takes it, and B09 is unchanged.
@@ -2872,7 +2872,7 @@ Built (#856): the maintenance pass asks Keycloak once an hour about every active
 personal tenant leaves when its account is disabled or gone, or sits only in `lab-member/alumni`;
 a project tenant leaves when its group is gone or none of its members is a current lab member. The
 grace start and reason show in `tenant_list`, and a member back in time clears them. When the grace
-has run `alumni_grace_days` (default 30) and Keycloak still says so, the tenant is suspended as by
+has run 30 days and Keycloak still says so, the tenant is suspended as by
 `tenant_suspend` (machines stopped, audit actor `alumni-schedule`); an admin resumes it with `tenant_resume`. An answer
 Keycloak cannot give changes nothing. Archive or delete after the second 30 days is deferred.
 
@@ -2895,7 +2895,7 @@ was emptied to become a site of its own; its files and the release drill are in 
 before that date, and the skill bench glue moved to `scripts/bench/`. A test site is now a nested
 Proxmox VE inside a B09 tenant machine (`machine_create` with `nested_virt`), made for one check
 and deleted after it. A check that moves a machine between nodes needs 2 nested nodes in the test
-site's cluster, joined with `install.sh --join`. A test site that a star site pairs with (a private site or a lab zone,
+site's cluster, joined with `install.sh --join`. A test site that a star site pairs with (a private site or a remote lab site,
 #1648) cannot live in a B09 tenant machine: the star's WireGuard port, UDP 31300 on the public
 address, is B09's own (#1677). That one runs in a nested VM on a
 separate host, on a bridge of that host's own, with the host as the zone.
@@ -3096,8 +3096,8 @@ M3 note: `machine_access_reset` exists (section 7.10) and the M3 sentence about 
 | exit node | the node with the public address; does SNAT and DNAT |
 | fetch network | the reserved network `N = 255`, used only by the image fetcher's namespace on each node |
 | grant | one allocation: a port, a domain (own or special), a peer rule, a snapshot |
-| lab site | a site of the lab's own organization, run by the lab admins: B09 or a lab zone (section 8.4) |
-| lab zone | a lab site joined over the WireGuard star (section 8.4, decided 2026-12-09) |
+| lab site | a site of the lab's own organization, run by the lab admins: B09 or a remote lab site (section 8.4) |
+| remote lab site | a lab site joined over the WireGuard star (section 8.4, decided 2026-12-09) |
 | module | an optional part of the control plane that a setting switches, such as NetBox sync (section 8.5) |
 | managed machine | a machine carrel can configure and check from outside: cloud-init keys and addresses, the SSH check |
 | organization | whoever owns a cluster's hardware and sets its policy: the lab for a lab site, the member for a private site. Above it: machine, then cluster (= site). Called owner, or AS, before 2026-12-07 (section 8.4) |
@@ -3115,8 +3115,8 @@ M3 note: `machine_access_reset` exists (section 7.10) and the M3 sentence about 
 | source | a Proxmox host that machines are imported from |
 | special domain, special port | a name or public port outside the tenant's own subtree or block, granted by an admin (section 6.10) |
 | tenant | a member or a project |
-| zone | a DNS zone carrel manages (section 6.10), or an EVPN zone (section 6.2). In conversation, a cluster's purpose label, such as GPU or server: see site purpose |
-| site purpose | what a site's hardware is for: servers, GPUs or DPUs; its capabilities, and its zone in conversation. Only server sites exist today (section 8.4) |
+| zone | a DNS zone carrel manages (section 6.10), and nothing else: a lab site in another place is a remote lab site, a cluster's purpose is its site purpose, and Proxmox's SDN zones (section 6.2) are Proxmox's word, not carrel's |
+| site purpose | what a site's hardware is for: servers, GPUs or DPUs; its capabilities. Only server sites exist today (section 8.4) |
 | unmanaged machine | a machine installed from an ISO: quota and metrics work, key injection and the SSH check do not |
 
 ## 15. B09 rollout record

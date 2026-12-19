@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-// labZoneFixture has a lab zone "zone" (a private row with the lab zone's
+// labZoneFixture has a remote lab site "zone" (a private row with the remote lab site's
 // attributes, octet 5, paired by alice) in state, with a machine of alice
 // and one of bob on its node, beside alice's lab machine.
 func labZoneFixture(t *testing.T, state string) (*Platform, *fakeBackend, site, int, int) {
@@ -40,7 +40,7 @@ func labZoneFixture(t *testing.T, state string) (*Platform, *fakeBackend, site, 
 		}
 	}
 	if zone.ownerPlaced() || !zone.onStar() || zone.untrusted() {
-		t.Fatal("not a lab zone", zone.siteAttributes)
+		t.Fatal("not a remote lab site", zone.siteAttributes)
 	}
 	node := pairedNodeName(id, "pve1")
 	put := func(name string, vmid, tn int, extra D) {
@@ -55,7 +55,7 @@ func labZoneFixture(t *testing.T, state string) (*Platform, *fakeBackend, site, 
 	return p, b, zone, alice, bob
 }
 
-// Item 1 of #1651: a lab zone gets its own machines, every tenant's, with
+// Item 1 of #1651: a remote lab site gets its own machines, every tenant's, with
 // its prefix and its peer at the exit node; the lab state and a private
 // site's state stay as they were.
 func TestALabZoneGetsItsOwnState(t *testing.T) {
@@ -65,7 +65,7 @@ func TestALabZoneGetsItsOwnState(t *testing.T) {
 	lab := e.withoutPrivateMachines(p.Store.Desired())
 	for _, m := range dicts(lab["machines"]) {
 		if m["name"] == "za" || m["name"] == "zb" {
-			t.Fatal("a lab zone's machine in the lab state", m["name"])
+			t.Fatal("a remote lab site's machine in the lab state", m["name"])
 		}
 	}
 	if got := e.siteState(lab, p.home()); string(encoded(got)) != string(encoded(lab)) {
@@ -80,7 +80,7 @@ func TestALabZoneGetsItsOwnState(t *testing.T) {
 		}
 		for _, k := range labMachineDrops {
 			if _, ok := m[k]; ok {
-				t.Fatal("a lab zone's state holds", k)
+				t.Fatal("a remote lab site's state holds", k)
 			}
 		}
 	}
@@ -106,11 +106,11 @@ func TestALabZoneGetsItsOwnState(t *testing.T) {
 	}
 	// No port leads into the zone yet, so no entry address goes.
 	if contains(allowed, siteEntryAddress+"/32") || contains(allowed, gatewayAddress+"/32") {
-		t.Fatal("a lab zone with no port carries the entry addresses", allowed)
+		t.Fatal("a remote lab site with no port carries the entry addresses", allowed)
 	}
 }
 
-// A lab zone's machine takes ports and names with no approval; a virtual
+// A remote lab site's machine takes ports and names with no approval; a virtual
 // or public address and another tenant's peer are refused, each with its
 // reason (PLAN 8.4, #1851).
 func TestALabZoneMachineTakesPortsAndNames(t *testing.T) {
@@ -124,7 +124,7 @@ func TestALabZoneMachineTakesPortsAndNames(t *testing.T) {
 	}{
 		"vip_create":  {D{"name": "v", "machines": []any{"za"}}, "virtual address"},
 		"peer_create": {D{"machine": "za", "from_tenant": "bob", "port": 22}, "no peer from another tenant"},
-		// A lab zone's machine takes a name as a lab machine does.
+		// A remote lab site's machine takes a name as a lab machine does.
 		"domain_request": {D{"name": "za.example.winlab.tw", "machine": "za", "target_port": 80, "reason": "a website"}, "a lab machine takes a name with domain_create"},
 	} {
 		out := app.Call(ctx, tool, c.args, a)
@@ -142,7 +142,7 @@ func TestALabZoneMachineTakesPortsAndNames(t *testing.T) {
 	if len(p.Store.Objects("vips")) != 0 || len(p.Store.Objects("peers")) != 0 {
 		t.Fatal("a refused entry was saved")
 	}
-	// A lab zone's machine opens its ports itself, as a lab machine does.
+	// A remote lab site's machine opens its ports itself, as a lab machine does.
 	out = app.Call(ctx, "port_request", D{"machine": "za", "port": 22, "proto": "tcp", "reason": "ssh access"}, a)
 	if f := failure(out); f["code"] != "invalid" || !strings.Contains(str(f["message"]), "port_create") {
 		t.Fatal("port_request", string(encoded(out)))
@@ -201,7 +201,7 @@ func TestALabZoneMachineIsNoPeerSource(t *testing.T) {
 	}
 }
 
-// A lab zone's port goes through the exit node only while the zone's agent
+// A remote lab site's port goes through the exit node only while the zone's agent
 // has reported its key, marked site_entry, and the zone's tunnel then
 // carries the entry address (#1648). Other tenants' rows stay as they are.
 func TestALabZonePortGoesThroughTheExitNode(t *testing.T) {
@@ -232,7 +232,7 @@ func TestALabZonePortGoesThroughTheExitNode(t *testing.T) {
 	}
 }
 
-// A machine created on a lab zone gets its SSH port on the home site's
+// A machine created on a remote lab site gets its SSH port on the home site's
 // address, as a lab machine does (#1648); public_ssh false opts out.
 func TestALabZoneMachineGetsItsSSHPort(t *testing.T) {
 	p, _, zone, alice, _ := labZoneFixture(t, siteActive)
@@ -262,26 +262,26 @@ func TestALabZoneMachineGetsItsSSHPort(t *testing.T) {
 	}
 }
 
-// Item 3 and the restore hold: a restore holds a lab zone as it holds a
+// Item 3 and the restore hold: a restore holds a remote lab site as it holds a
 // private site, and its machines show the hold.
 func TestTheRestoreHoldCoversALabZone(t *testing.T) {
 	p, _, zone, _, _ := labZoneFixture(t, siteActive)
 	e := p.execution(context.Background())
 	m := p.Store.Get("machines", "10250")
 	if !siteListed(p.Sites(), zone.Name) || str(e.PublicMachine(m, nil)["site_state"]) != siteActive {
-		t.Fatal("an active lab zone is not live")
+		t.Fatal("an active remote lab site is not live")
 	}
 	p.privateSitesHeld.Store(true)
 	if siteListed(p.Sites(), zone.Name) {
-		t.Fatal("a held lab zone stayed in Sites")
+		t.Fatal("a held remote lab site stayed in Sites")
 	}
 	if got := str(e.PublicMachine(m, nil)["site_state"]); got != siteHeld {
 		t.Fatal("site_state", got)
 	}
 	if _, ok := p.lookupNode(m); ok {
-		t.Fatal("a held lab zone's machine has a node")
+		t.Fatal("a held remote lab site's machine has a node")
 	}
-	if f := failOf(func() { p.nodeOf(m) }); f["site_state"] != siteHeld || !strings.Contains(str(f["message"]), "lab zone") {
+	if f := failOf(func() { p.nodeOf(m) }); f["site_state"] != siteHeld || !strings.Contains(str(f["message"]), "remote lab site") {
 		t.Fatal("nodeOf", f)
 	}
 	if siteListed(p.Sites(), p.home().Name) == false {
@@ -289,7 +289,7 @@ func TestTheRestoreHoldCoversALabZone(t *testing.T) {
 	}
 }
 
-// Item 5: a pending or revoked lab zone's machines belong to it, any
+// Item 5: a pending or revoked remote lab site's machines belong to it, any
 // tenant's, never to the home site.
 func TestAPendingLabZoneKeepsItsMachines(t *testing.T) {
 	for _, state := range []string{sitePending, siteRevoked} {
@@ -299,7 +299,7 @@ func TestAPendingLabZoneKeepsItsMachines(t *testing.T) {
 			t.Fatal(state, "machine of bob reads as", got.Name)
 		}
 		f := failOf(func() { p.nodeOf(m) })
-		if f["site"] != zone.Name || !strings.Contains(str(f["message"]), "lab zone") {
+		if f["site"] != zone.Name || !strings.Contains(str(f["message"]), "remote lab site") {
 			t.Fatal(state, "nodeOf", f)
 		}
 		if _, ok := p.revokedSiteOf(m); ok != (state == siteRevoked) {
@@ -308,7 +308,7 @@ func TestAPendingLabZoneKeepsItsMachines(t *testing.T) {
 	}
 }
 
-// Item 4: suspending a tenant goes on when a lab zone's host does not stop
+// Item 4: suspending a tenant goes on when a remote lab site's host does not stop
 // its machine.
 func TestASuspensionStandsWhenALabZoneHostIsDown(t *testing.T) {
 	p, b, _, _, bob := labZoneFixture(t, siteActive)
@@ -320,11 +320,11 @@ func TestASuspensionStandsWhenALabZoneHostIsDown(t *testing.T) {
 	}
 	err := attempt(func() { p.execution(context.Background()).suspendTenant(p.Store.TenantN(bob)) })
 	if err != nil || p.Store.Get("machines", "10250")["state"] != "stopped" {
-		t.Fatal("the suspension stopped at the lab zone:", err, p.Store.Get("machines", "10250")["state"])
+		t.Fatal("the suspension stopped at the remote lab site:", err, p.Store.Get("machines", "10250")["state"])
 	}
 }
 
-// Item 6: a lab zone's pool is refused to every tenant's network, not only
+// Item 6: a remote lab site's pool is refused to every tenant's network, not only
 // the tenant that paired it.
 func TestALabZonePoolIsRefusedToEveryTenant(t *testing.T) {
 	p, _, zone, _, _ := labZoneFixture(t, siteActive)
@@ -337,14 +337,14 @@ func TestALabZonePoolIsRefusedToEveryTenant(t *testing.T) {
 	}
 }
 
-// Item 7: a job for a lab zone's node that nobody takes fails as a private
+// Item 7: a job for a remote lab site's node that nobody takes fails as a private
 // site's does; its reply is not held to a private site's checks.
 func TestALabZoneCallIsBoundedNotChecked(t *testing.T) {
 	p, _, zone, _, _ := labZoneFixture(t, siteActive)
 	boundPrivateCalls(t, 50*time.Millisecond, time.Second)
 	target := zone.first().Target
 	routed := &RoutedBackend{Hub: NewAgentHub(), Nodes: p.routedNodes, StoredSite: p.storedSite,
-		OwnVMIDs: func(string) map[int]bool { t.Fatal("a lab zone's reply was checked"); return nil }}
+		OwnVMIDs: func(string) map[int]bool { t.Fatal("a remote lab site's reply was checked"); return nil }}
 	// Nobody claims the job: a private site's claim bound fails it, where
 	// a lab node's call would wait for its full timeout.
 	started := time.Now()
@@ -354,7 +354,7 @@ func TestALabZoneCallIsBoundedNotChecked(t *testing.T) {
 	}
 }
 
-// The closed default (#1648): a lab zone with no access row is no tenant's
+// The closed default (#1648): a remote lab site with no access row is no tenant's
 // until an admin opens it; the config sites keep their open default.
 func TestALabZoneIsClosedByDefault(t *testing.T) {
 	p, _, zone, _, _ := labZoneFixture(t, siteActive)
@@ -365,7 +365,7 @@ func TestALabZoneIsClosedByDefault(t *testing.T) {
 	}
 	p.Store.SitePut(siteAccessKind, zone.Name, D{"mode": siteOpen})
 	if !siteListed(e.usableSites(bob), zone.Name) {
-		t.Fatal("an opened lab zone stayed closed")
+		t.Fatal("an opened remote lab site stayed closed")
 	}
 }
 
@@ -386,7 +386,7 @@ func failOf(f func()) D {
 	return nil
 }
 
-// #1728: a lab zone node answers node_files under its Proxmox name; the
+// #1728: a remote lab site node answers node_files under its Proxmox name; the
 // backup keeps its files under the carrel name and counts as complete.
 func TestTheBackupKeepsALabZoneNode(t *testing.T) {
 	p, b, zone, _, _ := labZoneFixture(t, siteActive)
@@ -448,7 +448,7 @@ func TestTheBackupKeepsALabZoneNode(t *testing.T) {
 	}
 }
 
-// A lab zone's name goes through the exit node as a private site's approved
+// A remote lab site's name goes through the exit node as a private site's approved
 // name does: marked site_entry with the machine's address, while the zone's
 // agent has reported its key, and the zone's tunnel then carries the
 // gateway's address (#1851).
@@ -481,7 +481,7 @@ func TestALabZoneNameGoesThroughTheExitNode(t *testing.T) {
 }
 
 // A delegated name asks its target from the control plane, which the star
-// does not carry: a lab zone's machine is refused one (#1851).
+// does not carry: a remote lab site's machine is refused one (#1851).
 func TestALabZoneMachineTakesNoDelegatedName(t *testing.T) {
 	p, _, _, alice, _ := labZoneFixture(t, siteActive)
 	ctx := context.Background()

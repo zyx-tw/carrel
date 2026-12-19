@@ -1,8 +1,8 @@
 package main
 
-// A lab zone's image fetcher (#1941): the agent tells the control plane the
+// A remote lab site's image fetcher (#1941): the agent tells the control plane the
 // zone's fetch container is in place, so iso_import and image_import may
-// use it. The control plane trusts this from a lab zone only; a private
+// use it. The control plane trusts this from a remote lab site only; a private
 // site's agent is its owner's program, and its word is never used.
 
 import (

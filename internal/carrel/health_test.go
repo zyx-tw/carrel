@@ -241,7 +241,7 @@ func TestTheStatusPageShowsTheSiteResources(t *testing.T) {
 }
 
 // A plugin call refused by the site's fault on another site marks that
-// site's part only: a lab zone without the plugin does not mark the home's
+// site's part only: a remote lab site without the plugin does not mark the home's
 // (#1923). A record that names no site, from before, counts as it did.
 func TestAPluginFaultMarksOnlyItsOwnSite(t *testing.T) {
 	p, b := fixture(t)

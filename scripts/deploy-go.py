@@ -40,6 +40,9 @@ SCRIPTS = ("install-control.py", "node-agent.py", "configure-reader.py", "config
 # installs them, so they are staged when the release has them.
 RETIRED = ("jump-sync.py", "jump-cert.py")
 HOST_SCRIPTS = ("carrel-cli.py",)
+# The token scripts `carrel plugin apply` runs from the stage (#1995); a release from before it has none.
+PLUGIN_SCRIPTS = ("configure-plugin-token.py", "configure-snapshot-plugin.py", "configure-backup-plugin.py",
+                  "configure-freeze-plugin.py")
 # The firewall check and the two installers it renders from; a release from before #1199 has none.
 FIREWALL_CHECK = ("firewall-drift.py", "install-network.py", "bootstrap-platform.py")
 # With --local: CT 100, its configuration and carrel's health endpoint there.
@@ -231,7 +234,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     where = parser.add_mutually_exclusive_group(required=True)
     where.add_argument("--host",
-                       help="SSH target of the site's first exit node, which holds CT 100, e.g. root@192.168.19.101")
+                       help="SSH target of the site's first exit node, which holds CT 100, e.g. root@192.168.57.101")
     where.add_argument("--local", action="store_true",
                        help="Run on the first exit node itself, as install.sh does (needs --release)")
     source = parser.add_mutually_exclusive_group(required=True)
@@ -287,6 +290,7 @@ def main():
     sources += [scripts / name for name in RETIRED if (scripts / name).is_file()]
     # Root's carrel command on the host (#1568); a release from before it has none.
     sources += [scripts / name for name in HOST_SCRIPTS if (scripts / name).is_file()]
+    sources += [scripts / name for name in PLUGIN_SCRIPTS if (scripts / name).is_file()]
     # A development build is this checkout, which has the agent.
     checked = all((scripts / name).is_file() for name in FIREWALL_CHECK)
     if checked:

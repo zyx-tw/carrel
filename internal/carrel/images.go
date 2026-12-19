@@ -258,7 +258,7 @@ func (e *Execution) PlanImport(tool string, a, t D) D {
 		return D{"image": merge(r.public(), D{"state": "planned"}), "dry_run": true, "images_gb": e.imageUsage(t)}
 	}
 	refused := []any{}
-	// A lab zone's fetcher is refused the home site's address as well: the
+	// A remote lab site's fetcher is refused the home site's address as well: the
 	// lab's own entry is no image source (#1941).
 	for _, address := range []string{at.PublicAddress, e.P.home().PublicAddress} {
 		if ip, err := netip.ParseAddr(address); err == nil && !slices.Contains(refused, any(ip.String()+"/32")) {

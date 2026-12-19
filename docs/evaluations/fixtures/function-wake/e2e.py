@@ -119,7 +119,7 @@ for label, host, port in [("the service host's own address", host_addr, 22),
     check(f"egress control: the host itself reaches {label}", from_host(host, port), f"{host}:{port}")
     check(f"egress: cannot reach {label}", connect(host, port)["ok"] is False, f"{host}:{port}")
 for label, host, port in [("the guest link's host end", "172.16.0.1", 22), ("a metadata address", "169.254.169.254", 80),
-                          ("the platform gateway", "10.200.0.2", 443), ("a node", "192.168.19.101", 8006),
+                          ("the platform gateway", "10.200.0.2", 443), ("a node", "10.0.19.101", 8006),
                           ("a tailnet address", "100.100.1.4", 22), ("loopback of the host", "127.0.0.2", 22)]:
     check(f"egress: cannot reach {label}", connect(host, port)["ok"] is False, f"{host}:{port}")
 

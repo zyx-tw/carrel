@@ -36,7 +36,7 @@ func TestSitesListAndFlatKeysDescribeTheSameSite(t *testing.T) {
 	}
 	for name, change := range map[string]func(*Config){
 		"mixed with a flat key":      func(c *Config) { c.Fetch = true },
-		"a second site":              func(c *Config) { c.Sites = append(c.Sites, SiteConfig{Name: "gpu", PublicAddress: "140.113.1.1"}) },
+		"a second site":              func(c *Config) { c.Sites = append(c.Sites, SiteConfig{Name: "gpu", PublicAddress: "158.101.1.1"}) },
 		"no name":                    func(c *Config) { c.Sites[0].Name = "" },
 		"a name that is not a label": func(c *Config) { c.Sites[0].Name = "B09" },
 		"no nodes":                   func(c *Config) { c.Sites[0].Nodes = nil },
@@ -56,8 +56,8 @@ func TestCatalogNamesEachSite(t *testing.T) {
 	p, _ := fixture(t)
 	p.Config.Nodes = nil
 	p.Config.Sites = []SiteConfig{
-		{Name: "b09", PublicAddress: "140.113.60.184", Nodes: []NodeConfig{{Name: "carrel01", Target: "carrel-node"}, {Name: "carrel02", Target: "carrel-node-2"}}},
-		{Name: "gpu", PublicAddress: "140.113.1.1", Nodes: []NodeConfig{{Name: "gpu01", Target: "gpu-node"}}, Fetch: true},
+		{Name: "b09", PublicAddress: "158.101.60.184", Nodes: []NodeConfig{{Name: "carrel01", Target: "carrel-node"}, {Name: "carrel02", Target: "carrel-node-2"}}},
+		{Name: "gpu", PublicAddress: "158.101.1.1", Nodes: []NodeConfig{{Name: "gpu01", Target: "gpu-node"}}, Fetch: true},
 	}
 	sites := p.sites()
 	if len(sites) != 2 || sites[0]["name"] != "b09" || sites[1]["name"] != "gpu" {
@@ -84,8 +84,8 @@ func twoSites(p *Platform) {
 	nodes := p.Config.Nodes
 	p.Config.Nodes = nil
 	p.Config.Sites = []SiteConfig{
-		{Name: "b09", PublicAddress: "140.113.60.184", Nodes: nodes[:2]},
-		{Name: "gpu", PublicAddress: "140.113.1.1", Nodes: nodes[2:]},
+		{Name: "b09", PublicAddress: "158.101.60.184", Nodes: nodes[:2]},
+		{Name: "gpu", PublicAddress: "158.101.1.1", Nodes: nodes[2:]},
 	}
 }
 
@@ -436,8 +436,8 @@ func TestMigrateAdmitsOnTheMachinesOwnSite(t *testing.T) {
 	nodes := p.Config.Nodes
 	p.Config.Nodes = nil
 	p.Config.Sites = []SiteConfig{
-		{Name: "b09", PublicAddress: "140.113.60.184", Nodes: nodes[:1]},
-		{Name: "gpu", PublicAddress: "140.113.1.1", Nodes: nodes[1:]},
+		{Name: "b09", PublicAddress: "158.101.60.184", Nodes: nodes[:1]},
+		{Name: "gpu", PublicAddress: "158.101.1.1", Nodes: nodes[1:]},
 	}
 	m := seedMachine(p, "web", 10100)
 	m["node"], m["kind"] = "carrel02", "ct" // a CT: no cloud-init files to read
@@ -454,10 +454,10 @@ func TestMigrateAdmitsOnTheMachinesOwnSite(t *testing.T) {
 func TestMachineIPv6FollowsTheMachinesSite(t *testing.T) {
 	p, _, _ := nodeFixture(t)
 	twoSites(p)
-	p.Config.Sites[0].IPv6Prefix = "2a14:7581:880::/48"
+	p.Config.Sites[0].IPv6Prefix = "2a0b:4d17:880::/48"
 	e := &Execution{P: p}
 	m := D{"ipv6": true, "tenant_n": 17, "ip": "10.200.17.11", "node": "carrel01"}
-	if got := e.machineIPv6(m); got == nil || got["address"] != "2a14:7581:880:170::11" {
+	if got := e.machineIPv6(m); got == nil || got["address"] != "2a0b:4d17:880:170::11" {
 		t.Fatal("b09 machine", got)
 	}
 	m["node"] = "carrel03"

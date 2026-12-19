@@ -758,6 +758,15 @@ Type=oneshot
 ExecStart=/usr/local/sbin/carrel upgrade apply --auto
 TimeoutStartSec=infinity
 """,
+    "carrel-plugins.service": """[Unit]
+Description=Carrel plugin installs and removals an admin asked for (plugin_create, plugin_delete)
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/carrel plugin apply
+TimeoutStartSec=1h
+""",
     "carrel-upgrade.timer": """[Unit]
 Description=Look for a newer Carrel release every hour
 [Timer]

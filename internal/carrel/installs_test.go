@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 func installReportBody(step int, state string) string {
@@ -96,6 +97,9 @@ func TestInstallReportsFollowOneInstall(t *testing.T) {
 // One token gets installReportsPerMinute reports a minute, then 429.
 func TestInstallReportsAreLimited(t *testing.T) {
 	app, _ := noMachinesApp(t)
+	// Pin the minute, so the reports never cross into the next one (#2028).
+	minute := time.Unix(1_800_000_000, 0)
+	app.installLimit.now = func() time.Time { return minute }
 	out := app.Platform.execution(context.Background()).Admin("install_create", D{"name": "x", "disk_serial": "S"}, person("carol", true))
 	token := str(obj(out["agent_config"])["report_token"])
 	for i := 0; i < installReportsPerMinute; i++ {
@@ -126,12 +130,17 @@ func TestInstallReportsAreLimited(t *testing.T) {
 		t.Fatalf("one address: %d limited, %d keys", limited, len(app.installLimit.counts))
 	}
 	// One minute counts a bounded number of keys.
-	var l installLimiter
+	l := installLimiter{now: app.installLimit.now}
 	for i := 0; i < installLimiterKeys; i++ {
 		l.allow(str(i))
 	}
 	if l.allow("one more") || !l.allow("0") {
 		t.Fatal("the limiter grew past its keys, or forgot a known one")
+	}
+	// The next minute counts afresh.
+	minute = minute.Add(time.Minute)
+	if !l.allow("one more") {
+		t.Fatal("the next minute kept the last one's keys")
 	}
 }
 

@@ -25,7 +25,7 @@ func newTransferSite(t *testing.T) *transferSite {
 	must(err)
 	s.Register("user:github-4711", "hhh1715")
 	b := &fakeBackend{inventory: baseInventory()}
-	p := NewPlatform(s, b, Config{Origin: "https://carrel.test", PublicAddress: "140.113.60.184",
+	p := NewPlatform(s, b, Config{Origin: "https://carrel.test", PublicAddress: "158.101.60.184",
 		Nodes: []NodeConfig{{Name: "carrel01", Target: "carrel-node"}}}.WithDefaults())
 	p.sshProbe = func(context.Context, D) bool { return false }
 	t.Cleanup(func() { p.Close(); s.DB.Close() })

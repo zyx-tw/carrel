@@ -24,7 +24,7 @@ func storedSite(t *testing.T, s *Store, id int) site {
 	return site{}
 }
 
-// A row's attributes column (schema 8): NULL reads as its kind; a lab zone
+// A row's attributes column (schema 8): NULL reads as its kind; a remote lab site
 // is a private row with access, star and trusted; anything wider than the
 // kind, or not a known shape, reads as the narrowest site instead.
 func TestStoredSiteAttributesColumn(t *testing.T) {
@@ -40,7 +40,7 @@ func TestStoredSiteAttributesColumn(t *testing.T) {
 	setAttributes(t, s, id, `{"placement":"access","link":"star","trust":"trusted","capabilities":{"gpus":[{"model":"RTX 3080","count":1}]}}`)
 	zone := storedSite(t, s, id)
 	if zone.ownerPlaced() || !zone.onStar() || zone.untrusted() || zone.autoEntry() || zone.Role != roleMember {
-		t.Fatal("lab zone", zone.siteAttributes)
+		t.Fatal("remote lab site", zone.siteAttributes)
 	}
 	if len(zone.Capabilities.GPUs) != 1 || zone.Capabilities.GPUs[0].Model != "RTX 3080" {
 		t.Fatal("capabilities", zone.Capabilities)

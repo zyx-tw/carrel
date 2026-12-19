@@ -57,7 +57,7 @@ func TestBlockedCoversPrivateAddresses(t *testing.T) {
 		"10.200.17.10",    // a tenant machine
 		"10.251.0.1",      // the service host's end of a link
 		"172.16.0.1",      // the namespace's end of the guest link
-		"192.168.19.101",  // a node
+		"192.168.57.101",  // a node
 		"169.254.169.254", // a metadata service
 		"100.100.1.4",     // a tailnet host
 		"127.0.0.1", "0.0.0.0", "224.0.0.1", "255.255.255.255", "240.0.0.1",
@@ -66,7 +66,7 @@ func TestBlockedCoversPrivateAddresses(t *testing.T) {
 			t.Errorf("%s is not blocked", address)
 		}
 	}
-	for _, address := range []string{"1.1.1.1", "8.8.8.8", "140.113.60.184", "172.32.0.1", "11.0.0.1", "100.128.0.1", "223.255.255.1"} {
+	for _, address := range []string{"1.1.1.1", "8.8.8.8", "158.101.60.184", "172.32.0.1", "11.0.0.1", "100.128.0.1", "223.255.255.1"} {
 		if covered(address) {
 			t.Errorf("%s is public but blocked", address)
 		}
@@ -77,11 +77,11 @@ func TestBlockedCoversPrivateAddresses(t *testing.T) {
 }
 
 func TestEgressResolveChecksWhatGoesIntoRules(t *testing.T) {
-	good, err := Egress{Uplink: "ens18", Blocked: []string{"140.113.60.189", "140.113.194.0/24"}}.resolve()
+	good, err := Egress{Uplink: "ens18", Blocked: []string{"158.101.60.189", "158.101.194.0/24"}}.resolve()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if good.Blocked[0] != "140.113.60.189/32" || good.Blocked[1] != "140.113.194.0/24" {
+	if good.Blocked[0] != "158.101.60.189/32" || good.Blocked[1] != "158.101.194.0/24" {
 		t.Fatalf("blocked = %v", good.Blocked)
 	}
 	for _, bad := range []Egress{
@@ -101,7 +101,7 @@ func TestEgressResolveChecksWhatGoesIntoRules(t *testing.T) {
 // The rules a reviewer asked for must stay: no forged source, no untracked
 // packet, one way out, and nothing the namespace starts on its own.
 func TestRulesKeepTheirGuards(t *testing.T) {
-	e := Egress{Uplink: "ens18", Blocked: []string{"140.113.60.189/32"}}
+	e := Egress{Uplink: "ens18", Blocked: []string{"158.101.60.189/32"}}
 	host, inside := hostRules(e), insideRules(e)
 	for _, want := range []string{
 		`iifname "cfnv*" ct state invalid drop`,
@@ -112,7 +112,7 @@ func TestRulesKeepTheirGuards(t *testing.T) {
 		`iifname "cfnv*" oifname != "ens18" drop`,
 		`oifname "cfnv*" drop`,
 		`iifname "cfnv*" oifname "ens18" masquerade`,
-		"140.113.60.189/32",
+		"158.101.60.189/32",
 	} {
 		if !strings.Contains(host, want) {
 			t.Errorf("host rules lack %q", want)
@@ -124,7 +124,7 @@ func TestRulesKeepTheirGuards(t *testing.T) {
 		`iifname "tap0" tcp dport 25 drop`,
 		`type filter hook output priority filter; policy drop;`,
 		`oifname "eth0" ip saddr != 10.251.0.0/16 drop`,
-		"140.113.60.189/32",
+		"158.101.60.189/32",
 	} {
 		if !strings.Contains(inside, want) {
 			t.Errorf("namespace rules lack %q", want)

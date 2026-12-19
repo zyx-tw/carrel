@@ -59,14 +59,14 @@ func (p *Platform) Nodes() []nodeRef {
 
 // starSiteRefusals say why a machine on a star site that is not active
 // takes no call, by whether its owner placed the site (a private site, not
-// a lab zone) and the site's state.
+// a remote lab site) and the site's state.
 var starSiteRefusals = map[[2]any]string{
 	{true, siteRevoked}:  "The private site of this machine is revoked; its machine records are kept (machines_kept)",
 	{true, sitePending}:  "The private site of this machine is not active yet",
 	{true, siteHeld}:     "The private site of this machine is held after a control plane restore; an administrator lifts the hold",
-	{false, siteRevoked}: "The lab zone of this machine is revoked; its machine records are kept (machines_kept)",
-	{false, sitePending}: "The lab zone of this machine is not active yet",
-	{false, siteHeld}:    "The lab zone of this machine is held after a control plane restore; an administrator lifts the hold",
+	{false, siteRevoked}: "The remote lab site of this machine is revoked; its machine records are kept (machines_kept)",
+	{false, sitePending}: "The remote lab site of this machine is not active yet",
+	{false, siteHeld}:    "The remote lab site of this machine is held after a control plane restore; an administrator lifts the hold",
 }
 
 // nodeOf returns the node that holds a machine.

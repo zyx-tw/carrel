@@ -123,7 +123,7 @@ const settings = [
 // answer that has no plain list, and needs is a mark on the page's body for a
 // tool that works on some sites only.
 const used = (u = {}) => [u.machines && t(u.machines === 1 ? "{n} machine" : "{n} machines", { n: u.machines }), u.vcpu && `${u.vcpu} vCPU`, u.memory_mb && t("{n} GiB memory", { n: +(u.memory_mb / 1024).toFixed(1) }), u.disk_gb && t("{n} GiB disk", { n: u.disk_gb })].filter(Boolean).join(", ") || t("nothing in use");
-const asked = (r) => (r.kind === "quota" ? `${t(label(r.dimension))} ${r.amount}` : r.kind === "lab_zone" ? t("Lab zone {zone}", { zone: r.lab_zone }) : [capital(r.kind), r.name || r.public_port || r.port].filter(Boolean).join(" "));
+const asked = (r) => (r.kind === "quota" ? `${t(label(r.dimension))} ${r.amount}` : r.kind === "lab_zone" ? t("Remote lab site {zone}", { zone: r.lab_zone }) : [capital(r.kind), r.name || r.public_port || r.port].filter(Boolean).join(" "));
 const waiting = { when: (r) => r.status === "pending" };
 const adminGroups = [
   { title: "Admin", pages: [
@@ -176,6 +176,9 @@ const adminGroups = [
     { path: "/admin/upgrades", title: "Upgrades", list: action("upgrade_get"), rows: (u) => (u.host ? [u] : []), arg: "", field: "", none: "This site has no host that upgrades itself.",
       row: (u) => [`Carrel ${u.running?.version || ""}`, [t(u.auto ? "Automatic upgrades on" : "Automatic upgrades off"), u.window, u.last && t("last run {what}", { what: [u.last.result, u.last.to].filter(Boolean).join(" ").replaceAll("_", " ") })].filter(Boolean).join(", ")],
       actions: [action("upgrade_update", "Change", { show: ["auto", "window"], quiet: true })] },
+    { path: "/admin/plugins", title: "Plugins", list: action("plugin_list"), rows: (r) => r.plugins || [], arg: "name", field: "name",
+      row: (p) => [p.name, [p.installed ? t("version {version}", { version: p.installed }) : p.description, p.state === "update_available" && t("{version} is out", { version: p.version }), p.last?.result === "failed" && p.last.detail].filter(Boolean).join(", "), p.state.replaceAll("_", " ")],
+      actions: [action("plugin_create", "Install", { preview: true, show: ["settings"], note: "The preview lists the Proxmox VE rights its token gets. The host downloads it, checks its checksum and installs it on every node.", when: (p) => p.in_registry !== false && !["installed", "installing", "removing"].includes(p.state) }), action("plugin_delete", "Remove", { preview: true, danger: true, note: "Its tools go; the data it keeps stays.", when: (p) => p.installed && p.state !== "removing" })] },
   ] },
   { title: "Records", pages: [
     { path: "/admin/incidents", title: "Incidents", list: action("status_get"), rows: (r) => r.incidents || [], arg: "incident_id", field: "id",

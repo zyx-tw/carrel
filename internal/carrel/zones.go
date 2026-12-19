@@ -17,7 +17,7 @@ import (
 // Zones (PLAN 6.10): the DNS zones special domains can live in. The site's
 // own zone, winlab.tw, comes from the configuration and is open to every
 // tenant. Admins add others with zone_create: the zone's Cloudflare token is a
-// server secret, kept in a 0600 file under zone_dir and never in the
+// server secret, kept in a 0600 file under /var/lib/carrel/zones and never in the
 // database, the audit log or a result. A zone is open to every tenant or to
 // the tenants it names.
 
@@ -270,13 +270,13 @@ func (e *Execution) zoneTenants(a, old D) []int {
 // zoneToken reads the token of zone_create from its argument or its file.
 func (e *Execution) zoneToken(a D, name string) (token string, fromFile bool) {
 	// The token comes as an argument, or, so that it never passes through
-	// a client, from zone_dir/<zone>.token placed by an admin over SSH
+	// a client, from /var/lib/carrel/zones/<zone>.token placed by an admin over SSH
 	// (issue #161).
 	token = strings.TrimSpace(str(a["token"]))
 	if token == "" {
 		b, err := readSmall(e.zoneTokenPath(name), 4096)
 		if err != nil {
-			failSaying("invalid", "", "Give token, or first place it on the control plane as {name}.token in the zone directory (zone_dir, /var/lib/carrel/zones by default)", D{"name": name}, D{"recovery": "resolve_prerequisite"})
+			failSaying("invalid", "", "Give token, or first place it on the control plane as {name}.token in /var/lib/carrel/zones", D{"name": name}, D{"recovery": "resolve_prerequisite"})
 		}
 		token, fromFile = strings.TrimSpace(string(b)), true
 	}

@@ -36,7 +36,7 @@ TENANT_V6_IFACES = ", ".join(
 def site_ipv6(site):
     """The site's IPv6 block (issue #142), checked, or None when the site has none.
 
-    {"prefix": "2a14:7581:880::/44", "tenants": "2a14:7581:880::/48", "peer":
+    {"prefix": "2a0b:4d17:880::/44", "tenants": "2a0b:4d17:880::/48", "peer":
     {"endpoint": "198.51.100.7:51820", "public_key": "..."}, "mtu": 1420}. The
     routed site block is a /32 to a /48; the tenant pool ("tenants", by default
     the block's first /48) gives each tenant a block 12 bits longer.
@@ -188,7 +188,7 @@ PRIVATE_NODE_INPUT = [
 
 
 # A Carrel site inside a machine of another Carrel site (#1936). The outer
-# site's jump host (10.200.0.4) and lab entry (10.200.0.5, lab zone ports)
+# site's jump host (10.200.0.4) and lab entry (10.200.0.5, remote lab site ports)
 # sit in the same 10.200.0.0/16 as this site's platform, and reach the node on
 # its underlay address. Their connections carry this mark, and their replies
 # leave through OUTER_TABLE, the underlay's default route, instead of

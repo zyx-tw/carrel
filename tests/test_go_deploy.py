@@ -43,7 +43,7 @@ def test_deploy_stages_the_release_and_runs_the_installer_on_the_host(tmp_path, 
         ),
     )
     monkeypatch.setattr(
-        sys, "argv", ["deploy-go.py", "--host", "root@192.168.19.101", "--artifacts", str(tmp_path)]
+        sys, "argv", ["deploy-go.py", "--host", "root@192.168.57.101", "--artifacts", str(tmp_path)]
     )
     deploy.main()
     copied = next(c for c in calls if c[0] == "scp")
@@ -66,11 +66,16 @@ def test_deploy_stages_the_release_and_runs_the_installer_on_the_host(tmp_path, 
         "bootstrap-platform.py",
         # Root's carrel command for the host (#1568).
         "carrel-cli.py",
+        # The token scripts carrel plugin apply runs (#1995).
+        "configure-plugin-token.py",
+        "configure-snapshot-plugin.py",
+        "configure-backup-plugin.py",
+        "configure-freeze-plugin.py",
         "hashes.json",
     } == names
-    assert copied[-1].startswith("root@192.168.19.101:/var/lib/carrel/go-upgrade-")
+    assert copied[-1].startswith("root@192.168.57.101:/var/lib/carrel/go-upgrade-")
     command = next(c for c in calls if c[0] == "ssh" and "install-control.py host" in c[2])
-    assert command[:2] == ["ssh", "root@192.168.19.101"] and "install-control.py host --stage" in command[2]
+    assert command[:2] == ["ssh", "root@192.168.57.101"] and "install-control.py host --stage" in command[2]
     report = json.loads((tmp_path / "deploy-go.json").read_text())
     assert f"--version {report['version']}" in command[2]
     hashes = json.loads((tmp_path / "hashes.json").read_text())
@@ -1100,9 +1105,9 @@ def test_a_deploy_fails_loudly_when_the_node_firewall_is_behind(tmp_path, monkey
 def drift_site():
     return {
         "underlay_interface": "vmbr0",
-        "nodes": [{"name": "n1", "address": "192.168.19.101"}, {"name": "n2", "address": "192.168.19.102"}],
+        "nodes": [{"name": "n1", "address": "192.168.57.101"}, {"name": "n2", "address": "192.168.57.102"}],
         "exit_nodes": ["n1"],
-        "public": {"address": "140.113.60.184/27", "vlan": 60, "gateway": "140.113.60.158"},
+        "public": {"address": "158.101.60.184/27", "vlan": 60, "gateway": "158.101.60.158"},
         "ssh_jump": True,
     }
 

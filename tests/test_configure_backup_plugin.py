@@ -40,7 +40,7 @@ def node(monkeypatch, tmp_path):
     monkeypatch.setattr(m, "CA", tmp_path / "plugins" / "backup-ca.pem")
     monkeypatch.setattr(os, "geteuid", lambda: 0)
     monkeypatch.setattr(
-        m, "pvesh_storages", lambda: {"pbs", "pbs-qct-7", "pbs-old", "pbs-new", "local", "rs822rp1"}
+        m, "pvesh_storages", lambda: {"pbs", "pbs-main", "pbs-old", "pbs-new", "local", "shared1"}
     )
     state = {"tokens": [], "roles": {}, "acl": [], "calls": [], "secrets": 0, "privsep": {}, "expire": {}}
 
@@ -100,7 +100,7 @@ SDN = {
 
 def test_the_token_holds_what_the_probe_checks(node, monkeypatch, capsys):
     m, state, tmp = node
-    run(m, monkeypatch, "--backup-storage", "pbs-qct-7", "--guest-storage", "rs822rp1")
+    run(m, monkeypatch, "--backup-storage", "pbs-main", "--guest-storage", "shared1")
     out = json.loads(capsys.readouterr().out)
     assert out["backup_token"] == "created" and out["node"] == "pve"
     assert "secret" not in json.dumps(out)
@@ -114,8 +114,8 @@ def test_the_token_holds_what_the_probe_checks(node, monkeypatch, capsys):
     assert paths(state) == {
         **SDN,
         "/vms": "CarrelBackupVM",
-        "/storage/pbs-qct-7": "CarrelBackupBackup",
-        "/storage/rs822rp1": "CarrelBackupGuest",
+        "/storage/pbs-main": "CarrelBackupBackup",
+        "/storage/shared1": "CarrelBackupGuest",
     }
     assert all(a["ugid"] == "root@pam!carrel-backup" for a in state["acl"])
     env = tmp / "plugins" / "backup.env"
@@ -123,7 +123,7 @@ def test_the_token_holds_what_the_probe_checks(node, monkeypatch, capsys):
     text = env.read_text()
     assert 'CARREL_PVE_NODE="pve"' in text
     assert 'CARREL_PVE_TOKEN="PVEAPIToken=root@pam!carrel-backup=secret-1"' in text
-    assert 'CARREL_BACKUP_STORAGE="pbs-qct-7"' in text and 'CARREL_GUEST_STORAGE="rs822rp1"' in text
+    assert 'CARREL_BACKUP_STORAGE="pbs-main"' in text and 'CARREL_GUEST_STORAGE="shared1"' in text
     assert 'CARREL_SITE="b09"' in text and "CARREL_TENANT_POOL" not in text
     assert f'CARREL_PVE_CA="{tmp / "plugins" / "backup-ca.pem"}"' in text
     ca = tmp / "plugins" / "backup-ca.pem"
@@ -145,11 +145,11 @@ def test_a_rerun_keeps_what_some_node_needs_and_drops_any_other(node, monkeypatc
     m, state, _ = node
     run(m, monkeypatch, "--backup-storage", "pbs-old", "--guest-storage", "local")
     nodes = json.loads(m.NODES.read_text())
-    nodes["carrel02"] = {"backup": "pbs-old", "guest": "rs822rp1"}
+    nodes["carrel02"] = {"backup": "pbs-old", "guest": "shared1"}
     m.NODES.write_text(json.dumps(nodes))
     token = "root@pam!carrel-backup"
     state["acl"] += [
-        {"path": "/storage/rs822rp1", "ugid": token, "roleid": "CarrelBackupGuest"},
+        {"path": "/storage/shared1", "ugid": token, "roleid": "CarrelBackupGuest"},
         {"path": "/", "ugid": token, "roleid": "PVEAdmin"},
         {"path": "/storage", "ugid": token, "roleid": "CarrelBackupBackup"},
         {"path": "/vms", "ugid": token, "roleid": "PVEAdmin"},
@@ -160,7 +160,7 @@ def test_a_rerun_keeps_what_some_node_needs_and_drops_any_other(node, monkeypatc
     run(m, monkeypatch, "--backup-storage", "pbs", "--guest-storage", "local")
     held = {(a["path"], a["roleid"]) for a in state["acl"]}
     assert {
-        ("/storage/rs822rp1", "CarrelBackupGuest"),
+        ("/storage/shared1", "CarrelBackupGuest"),
         ("/vms/100", "NoAccess"),
     } <= held
     assert ("/storage/pbs-old", "CarrelBackupBackup") in held  # carrel02 still backs up there
@@ -176,8 +176,8 @@ def test_a_rerun_keeps_what_some_node_needs_and_drops_any_other(node, monkeypatc
 
 def test_a_storage_no_node_uses_loses_its_acl(node, monkeypatch, capsys):
     m, state, _ = node
-    run(m, monkeypatch, "--backup-storage", "pbs-old", "--guest-storage", "rs822rp1")
-    run(m, monkeypatch, "--backup-storage", "pbs-new", "--guest-storage", "rs822rp1")
+    run(m, monkeypatch, "--backup-storage", "pbs-old", "--guest-storage", "shared1")
+    run(m, monkeypatch, "--backup-storage", "pbs-new", "--guest-storage", "shared1")
     assert "/storage/pbs-old" not in paths(state) and paths(state)["/storage/pbs-new"] == "CarrelBackupBackup"
 
 
@@ -341,11 +341,11 @@ def test_the_site_file_names_the_storages_once(node, monkeypatch, capsys):
     # #1999: content_storage "backup" and storage stand in for the flags.
     m, _, tmp = node
     (tmp / "site.json").write_text(
-        '{"site": "b09", "storage": "rs822rp1", "content_storage": {"backup": "pbs-qct-7"}}'
+        '{"site": "b09", "storage": "shared1", "content_storage": {"backup": "pbs-main"}}'
     )
     run(m, monkeypatch)
     text = (tmp / "plugins" / "backup.env").read_text()
-    assert 'CARREL_BACKUP_STORAGE="pbs-qct-7"' in text and 'CARREL_GUEST_STORAGE="rs822rp1"' in text
+    assert 'CARREL_BACKUP_STORAGE="pbs-main"' in text and 'CARREL_GUEST_STORAGE="shared1"' in text
     # A flag still wins.
     run(m, monkeypatch, "--backup-storage", "pbs-old")
     assert 'CARREL_BACKUP_STORAGE="pbs-old"' in (tmp / "plugins" / "backup.env").read_text()

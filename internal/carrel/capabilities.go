@@ -28,7 +28,7 @@ type feature struct {
 var features = []feature{
 	// Guest storage is a ZFS pool or an LVM thin pool (node-agent.py), and
 	// both take snapshots, but the snapshot plugin takes them (#663): a site
-	// whose nodes run none, such as a lab zone, has none (#1924).
+	// whose nodes run none, such as a remote lab site, has none (#1924).
 	{"snapshot", []string{"snapshot_create", "snapshot_list", "snapshot_delete", "snapshot_rollback"}, func(p *Platform, s site) string { return p.pluginProblem(s, "snapshot") }, true, ""},
 	// Freezing runs in the freeze plugin (#720): its Probe says why a node
 	// cannot, such as no backup storage or a token that lacks a privilege.
@@ -50,7 +50,7 @@ var features = []feature{
 		return ""
 	}, false, "Image import"},
 	// Every published name is served by the HTTPS gateway, a name in an
-	// added zone too. Listing and removing stay open. A lab zone's names
+	// added zone too. Listing and removing stay open. A remote lab site's names
 	// are the home site's gateway's (#1851).
 	{"domains", []string{"domain_create", "domain_request", "domain_transfer", "domain_update", "zone_create"}, func(p *Platform, s site) string {
 		if s.onStar() && s.nameEntry() {
@@ -106,7 +106,7 @@ var features = []feature{
 	}, false, "Client VPN"},
 	// Ports and public addresses forward from the public address (#1252).
 	// Listing and closing stay open.
-	// A lab zone's ports forward from the home site's address (#1648).
+	// A remote lab site's ports forward from the home site's address (#1648).
 	{"public_entry", []string{"port_create", "port_request", "public_ip_request", "public_ip_attach"}, func(p *Platform, s site) string {
 		if p.entryAddress(s) == "" {
 			return noPublicAddress

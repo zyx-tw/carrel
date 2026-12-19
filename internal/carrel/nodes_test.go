@@ -54,18 +54,18 @@ func TestValidateNodes(t *testing.T) {
 		{[]NodeConfig{{Name: "../x", Target: "a"}}, false},
 		{[]NodeConfig{{Name: "carrel01", Target: ""}}, false},
 	} {
-		c := Config{Nodes: tc.nodes, PublicAddress: "140.113.60.184", Origin: "https://carrel.winlab.tw", Domain: defaultDomain, Database: "x.db"}
+		c := Config{Nodes: tc.nodes, PublicAddress: "158.101.60.184", Origin: "https://carrel.winlab.tw", Domain: defaultDomain, Database: "x.db"}
 		if err := c.Validate(); (err == nil) != tc.ok {
 			t.Fatalf("%v: %v", tc.nodes, err)
 		}
 	}
 	// A list that is not a list, or an unknown key, is refused at load.
-	for _, text := range []string{`{"nodes": "carrel01"}`, `{"origin": "https://c.test", "domain": "test", "issuer": "https://sso.test/realms/x", "oidc": {"admin_groups": ["a"], "member_groups": ["m"]}, "database": "x.db", "public_address": "140.113.60.184", "nodes": [{"name": "a", "target": "b"}], "cloudflare_tokne": "x"}`} {
+	for _, text := range []string{`{"nodes": "carrel01"}`, `{"origin": "https://c.test", "domain": "test", "issuer": "https://sso.test/realms/x", "oidc": {"admin_groups": ["a"], "member_groups": ["m"]}, "database": "x.db", "public_address": "158.101.60.184", "nodes": [{"name": "a", "target": "b"}], "cloudflare_tokne": "x"}`} {
 		if _, err := LoadConfig([]byte(text)); err == nil {
 			t.Fatalf("accepted %s", text)
 		}
 	}
-	if c, err := LoadConfig([]byte(`{"origin": "https://carrel.winlab.tw", "domain": "winlab.tw", "issuer": "https://sso.test/realms/x", "oidc": {"admin_groups": ["a"], "member_groups": ["m"]}, "database": "x.db", "public_address": "140.113.60.184", "nodes": [{"name": "a", "target": "b"}]}`)); err != nil || c.ZoneDir != defaultZoneDir || c.GuestReadyTimeout != defaultGuestReady {
+	if c, err := LoadConfig([]byte(`{"origin": "https://carrel.winlab.tw", "domain": "winlab.tw", "issuer": "https://sso.test/realms/x", "oidc": {"admin_groups": ["a"], "member_groups": ["m"]}, "database": "x.db", "public_address": "158.101.60.184", "nodes": [{"name": "a", "target": "b"}]}`)); err != nil || c.ZoneDir != defaultZoneDir || c.GuestReadyTimeout != defaultGuestReady {
 		t.Fatalf("defaults: %+v %v", c, err)
 	}
 }
@@ -294,7 +294,7 @@ func TestReconcileContinuesPastAnUnreachableNode(t *testing.T) {
 // carrel.<domain>; a public address that is set must be IPv4.
 func TestValidateNodesChecksTheSiteAddressAndOrigin(t *testing.T) {
 	nodes := []NodeConfig{{Name: "carrel01", Target: "carrel-node"}}
-	if err := (Config{Nodes: nodes, PublicAddress: "140.113.60.184", Origin: "https://carrel.winlab.tw", Domain: defaultDomain, Database: "x.db"}).Validate(); err != nil {
+	if err := (Config{Nodes: nodes, PublicAddress: "158.101.60.184", Origin: "https://carrel.winlab.tw", Domain: defaultDomain, Database: "x.db"}).Validate(); err != nil {
 		t.Fatal(err)
 	}
 	if err := (Config{Nodes: nodes, Origin: "https://carrel.winlab.tw", Domain: defaultDomain, Database: "x.db", SSHJump: true}).Validate(); err != nil {
@@ -306,7 +306,7 @@ func TestValidateNodesChecksTheSiteAddressAndOrigin(t *testing.T) {
 	if c := (Config{Nodes: nodes, Domain: defaultDomain, Database: "x.db", SSHJump: true}).WithDefaults(); c.Origin != "https://carrel."+defaultDomain || c.Validate() != nil {
 		t.Fatalf("no origin: %q %v", c.Origin, c.Validate())
 	}
-	for _, c := range []Config{{Nodes: nodes, PublicAddress: "fe80::1", Origin: "https://carrel.winlab.tw", Database: "x.db"}, {Nodes: nodes, PublicAddress: "x", Origin: "https://carrel.winlab.tw", Database: "x.db"}, {Nodes: nodes, PublicAddress: "140.113.60.184", Database: "x.db"}, {Nodes: nodes, PublicAddress: "140.113.60.184", Origin: "https://carrel.winlab.tw"}} {
+	for _, c := range []Config{{Nodes: nodes, PublicAddress: "fe80::1", Origin: "https://carrel.winlab.tw", Database: "x.db"}, {Nodes: nodes, PublicAddress: "x", Origin: "https://carrel.winlab.tw", Database: "x.db"}, {Nodes: nodes, PublicAddress: "158.101.60.184", Database: "x.db"}, {Nodes: nodes, PublicAddress: "158.101.60.184", Origin: "https://carrel.winlab.tw"}} {
 		if err := c.Validate(); err == nil {
 			t.Fatalf("accepted %+v", c)
 		}
@@ -638,7 +638,7 @@ func TestEmptySiteHasNoNodes(t *testing.T) {
 // already under the new name wins. Serving still refuses the old name.
 func TestCheckConfigReadsUpgradedKeys(t *testing.T) {
 	const key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
-	text := `{"origin": "https://carrel.winlab.tw", "domain": "winlab.tw", "issuer": "https://sso.test/realms/x", "oidc": {"admin_groups": ["a"], "member_groups": ["m"]}, "database": "x.db", "public_address": "140.113.60.184", "nodes": [{"name": "a", "target": "b"}], "function_env_key": "` + key + `"}`
+	text := `{"origin": "https://carrel.winlab.tw", "domain": "winlab.tw", "issuer": "https://sso.test/realms/x", "oidc": {"admin_groups": ["a"], "member_groups": ["m"]}, "database": "x.db", "public_address": "158.101.60.184", "nodes": [{"name": "a", "target": "b"}], "function_env_key": "` + key + `"}`
 	if _, err := LoadConfig([]byte(text)); err == nil || !strings.Contains(err.Error(), "function_env_key") {
 		t.Fatalf("serving took the old key: %v", err)
 	}

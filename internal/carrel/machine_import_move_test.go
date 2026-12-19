@@ -387,8 +387,8 @@ func TestMachineImportPlacesOnSiteOfTargetNode(t *testing.T) {
 	}
 	p.Config.Nodes = nil
 	p.Config.Sites = []SiteConfig{
-		{Name: "b09", PublicAddress: "140.113.60.184", Nodes: []NodeConfig{{Name: "carrel01", Target: "node-01"}}},
-		{Name: "gpu", PublicAddress: "140.113.1.1", Nodes: []NodeConfig{{Name: "carrel02", Target: "node-02"}}},
+		{Name: "b09", PublicAddress: "158.101.60.184", Nodes: []NodeConfig{{Name: "carrel01", Target: "node-01"}}},
+		{Name: "gpu", PublicAddress: "158.101.1.1", Nodes: []NodeConfig{{Name: "carrel02", Target: "node-02"}}},
 	}
 	plan := func() D {
 		return p.Execute(context.Background(), "machine_import", D{"tenant": "alice", "source": "old-lab", "guest": 107, "dry_run": true}, admin)

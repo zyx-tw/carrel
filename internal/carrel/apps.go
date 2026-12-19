@@ -369,7 +369,7 @@ func (e *Execution) storedBytes(n int) float64 {
 
 // reserveUpload holds space for one upload before any byte is written: one
 // upload per app, the tenant's images_gb including uploads in flight, and
-// free disk under apps_dir after every reservation.
+// free disk under the apps directory after every reservation.
 func (p *Platform) reserveUpload(e *Execution, app D, size int64) func() {
 	n, id := integer(app["tenant_n"]), str(app["id"])
 	p.uploadMu.Lock()

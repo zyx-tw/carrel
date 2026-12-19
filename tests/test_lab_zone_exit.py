@@ -1,4 +1,4 @@
-"""The exit node's lab zone peers (zyx-tw/carrel#1648)."""
+"""The exit node's remote lab site peers (zyx-tw/carrel#1648)."""
 
 import copy
 
@@ -116,8 +116,8 @@ def test_a_zone_port_enters_its_tenant_slice_from_the_entry_address(star):  # no
     # of the zone and no other.
     module, _, files, _, _ = star
     state = {**with_zone(), "ports": [ZONE_PORT]}
-    nft = module.ports_nft(state, "140.113.60.184")
-    assert "ip daddr 140.113.60.184 tcp dport 20070 dnat to 10.5.7.10:22" in nft
+    nft = module.ports_nft(state, "158.101.60.184")
+    assert "ip daddr 158.101.60.184 tcp dport 20070 dnat to 10.5.7.10:22" in nft
     assert "ct status dnat ip daddr { 10.5.7.0/24 } snat to 10.200.0.5" in nft
     module.sites(state)
     rules = files["/etc/carrel/sites.nft"]
@@ -142,7 +142,7 @@ def test_a_zone_port_enters_its_tenant_slice_from_the_entry_address(star):  # no
 def test_a_bad_zone_port_is_refused(star, change):  # noqa: F811
     module, *_ = star
     with pytest.raises(ValueError):
-        module.ports_nft({**with_zone(), "ports": [{**ZONE_PORT, **change}]}, "140.113.60.184")
+        module.ports_nft({**with_zone(), "ports": [{**ZONE_PORT, **change}]}, "158.101.60.184")
 
 
 def test_a_refused_zone_list_closes_its_ports_and_keeps_the_rest(star):  # noqa: F811
@@ -150,7 +150,7 @@ def test_a_refused_zone_list_closes_its_ports_and_keeps_the_rest(star):  # noqa:
     from test_site_star import ENTRY
 
     state = {**with_zone(public_key=KEY_A), "ports": [ZONE_PORT, ENTRY]}
-    nft = module.ports_nft(state, "140.113.60.184")
+    nft = module.ports_nft(state, "158.101.60.184")
     assert "10.5.7.10" not in nft
     assert "dnat to 10.1.3.10:22" in nft
     out = module.sites(state)

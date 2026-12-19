@@ -30,7 +30,7 @@ type siteAccess struct {
 }
 
 // siteAccessOf reads the rule of a site. A missing row, or a row with no
-// known mode, is open, except on a lab zone: a stored site its access rule
+// known mode, is open, except on a remote lab site: a stored site its access rule
 // opens is closed until an admin names who may use it (#1648), so the
 // config sites, B09's, keep their open default.
 func (e *Execution) siteAccessOf(site string) siteAccess {
