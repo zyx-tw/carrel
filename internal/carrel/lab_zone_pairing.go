@@ -98,7 +98,7 @@ func (e *Execution) approveLabZone(dry bool, w, r D) D {
 	if err != nil || !secureEqual(key, str(r["key_sha256"])) {
 		fail("conflict", "The request's certificate request does not match its key; reject it", D{"recovery": "revise_request"})
 	}
-	nodes, err := pairedNodes(siteKindPrivate, name, []NodeConfig{{Name: str(r["node"])}})
+	nodes, err := starNodes(name, []NodeConfig{{Name: str(r["node"])}})
 	if err != nil {
 		fail("conflict", "The request names no usable node; reject it", D{"recovery": "revise_request"})
 	}
