@@ -27,7 +27,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/zyx-tw/carrel-plugins/sdk/pluginpb"
-	"github.com/zyx-tw/carrel/internal/carrel"
+	"github.com/zyx-tw/carrel/internal/pluginreport"
 )
 
 const (
@@ -124,8 +124,8 @@ func dialPlugin(dir, name string) (*grpc.ClientConn, pluginpb.PluginClient, erro
 }
 
 func contracts() string {
-	s := make([]string, len(carrel.PluginContracts))
-	for i, c := range carrel.PluginContracts {
+	s := make([]string, len(pluginreport.Contracts))
+	for i, c := range pluginreport.Contracts {
 		s[i] = fmt.Sprint(c)
 	}
 	return strings.Join(s, ", ")
@@ -133,26 +133,26 @@ func contracts() string {
 
 // output is how the operation's result reads as a table, or nil when the
 // plugin does not say or says too much.
-func output(op *pluginpb.OperationType) *carrel.ActionOutput {
-	if op.OutputList == "" || len(op.OutputColumns) == 0 || len(op.OutputColumns) > carrel.MaxOutputColumns {
+func output(op *pluginpb.OperationType) *pluginreport.ActionOutput {
+	if op.OutputList == "" || len(op.OutputColumns) == 0 || len(op.OutputColumns) > pluginreport.MaxOutputColumns {
 		return nil
 	}
-	out := &carrel.ActionOutput{List: clip(op.OutputList)}
+	out := &pluginreport.ActionOutput{List: clip(op.OutputList)}
 	for _, c := range op.OutputColumns {
 		out.Columns = append(out.Columns, clip(c))
 	}
 	return out
 }
 
-// clip cuts s to MaxPluginText as JSON carries it, on a rune boundary.
+// clip cuts s to pluginreport.MaxText as JSON carries it, on a rune boundary.
 func clip(s string) string {
-	if carrel.WireLen(s) <= carrel.MaxPluginText {
+	if pluginreport.WireLen(s) <= pluginreport.MaxText {
 		return s
 	}
 	n := 0
 	for i, r := range s {
-		w := carrel.WireLen(string(r))
-		if n+w > carrel.MaxPluginText {
+		w := pluginreport.WireLen(string(r))
+		if n+w > pluginreport.MaxText {
 			return s[:i]
 		}
 		n += w
@@ -161,19 +161,19 @@ func clip(s string) string {
 }
 
 // describe asks one plugin what it is and whether this node can run it.
-// Whatever the plugin answers, the result passes CheckPlugins: a bad plugin
+// Whatever the plugin answers, the result passes pluginreport.Check: a bad plugin
 // is reported by name and reason alone.
-func describe(ctx context.Context, dir, name string) carrel.PluginInfo {
+func describe(ctx context.Context, dir, name string) pluginreport.Info {
 	info := describeRaw(ctx, dir, name)
 	info.Version, info.Reason = clip(info.Version), clip(info.Reason)
-	if msg := carrel.CheckPlugins([]carrel.PluginInfo{info}); msg != "" {
-		return carrel.PluginInfo{Name: name, Contract: info.Contract, Reason: clip(msg)}
+	if msg := pluginreport.Check([]pluginreport.Info{info}); msg != "" {
+		return pluginreport.Info{Name: name, Contract: info.Contract, Reason: clip(msg)}
 	}
 	return info
 }
 
-func describeRaw(ctx context.Context, dir, name string) carrel.PluginInfo {
-	info := carrel.PluginInfo{Name: name}
+func describeRaw(ctx context.Context, dir, name string) pluginreport.Info {
+	info := pluginreport.Info{Name: name}
 	conn, c, err := dialPlugin(dir, name)
 	if err != nil {
 		info.Reason = err.Error()
@@ -192,26 +192,26 @@ func describeRaw(ctx context.Context, dir, name string) carrel.PluginInfo {
 		info.Reason = fmt.Sprintf("the plugin on %s.sock calls itself %q", name, clip(d.Name))
 		return info
 	}
-	if !slices.Contains(carrel.PluginContracts, d.Contract) {
+	if !slices.Contains(pluginreport.Contracts, d.Contract) {
 		info.Reason = fmt.Sprintf("plugin %s %s speaks contract %d; this agent serves contracts %s: install a plugin release built for one of them",
 			name, clip(d.Version), d.Contract, contracts())
 		return info
 	}
 	for _, op := range d.Operations {
-		info.Operations = append(info.Operations, carrel.PluginOperation{Name: op.Name, Description: op.Description,
+		info.Operations = append(info.Operations, pluginreport.Operation{Name: op.Name, Description: op.Description,
 			Params: json.RawMessage(op.ParamsSchema), Member: op.Member, ReadOnly: op.ReadOnly,
 			Destructive: op.Destructive, Idempotent: op.Idempotent, Toolset: clip(op.Toolset), DryRun: op.DryRun,
 			ObjectKind: clip(op.ObjectKind), ObjectEffect: clip(op.ObjectEffect), ObjectParam: clip(op.ObjectParam),
 			Stopped: op.Stopped, Rewinds: op.Rewinds, Confirm: op.Confirm, Output: output(op)})
 	}
 	for _, q := range d.Quota {
-		info.Quota = append(info.Quota, carrel.PluginQuota{Name: clip(q.Name), DefaultLimit: q.DefaultLimit, Unit: clip(q.Unit), Measured: q.Measured,
-			Period: clip(q.Period), PeriodTimeZone: clip(q.PeriodTimeZone), Title: carrel.CheckQuotaTitle(q.Title)})
+		info.Quota = append(info.Quota, pluginreport.Quota{Name: clip(q.Name), DefaultLimit: q.DefaultLimit, Unit: clip(q.Unit), Measured: q.Measured,
+			Period: clip(q.Period), PeriodTimeZone: clip(q.PeriodTimeZone), Title: pluginreport.CheckQuotaTitle(q.Title)})
 	}
 	for _, k := range d.Objects {
-		kind := carrel.PluginObjectKind{Name: clip(k.Name), Disk: k.Disk, Gone: k.Gone}
+		kind := pluginreport.ObjectKind{Name: clip(k.Name), Disk: k.Disk, Gone: k.Gone}
 		for _, c := range k.Charges {
-			kind.Charges = append(kind.Charges, carrel.PluginCharge{Dimension: clip(c.Dimension), Amount: c.Amount, Per: clip(c.Per)})
+			kind.Charges = append(kind.Charges, pluginreport.Charge{Dimension: clip(c.Dimension), Amount: c.Amount, Per: clip(c.Per)})
 		}
 		for _, h := range k.Holds {
 			kind.Holds = append(kind.Holds, clip(h))
@@ -251,7 +251,7 @@ func checkPlugin(ctx context.Context, dir, name, version string) error {
 	if version != "" && d.Version != version {
 		return fmt.Errorf("plugin %s reports version %q, expected %q", name, clip(d.Version), version)
 	}
-	if !slices.Contains(carrel.PluginContracts, d.Contract) {
+	if !slices.Contains(pluginreport.Contracts, d.Contract) {
 		return fmt.Errorf("plugin %s speaks contract %d; this agent serves contracts %s", name, d.Contract, contracts())
 	}
 	if _, err := c.Probe(ctx, &pluginpb.ProbeRequest{}); err != nil {
@@ -281,24 +281,24 @@ func waitPlugin(ctx context.Context, dir, name, version string, deadline time.Du
 
 // discover reports every plugin socket in dir, sorted by name. Plugins are
 // asked at once, each within pluginTimeout, so a hung one costs no more.
-// A report past MaxPluginReport keeps the first plugins whole and the rest
+// A report past pluginreport.MaxReport keeps the first plugins whole and the rest
 // by name and reason.
-func discover(ctx context.Context, dir string) []carrel.PluginInfo {
+func discover(ctx context.Context, dir string) []pluginreport.Info {
 	if _, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	if err := checkPluginDir(dir); err != nil {
-		return []carrel.PluginInfo{{Name: "plugin-dir", Reason: clip(err.Error())}}
+		return []pluginreport.Info{{Name: "plugin-dir", Reason: clip(err.Error())}}
 	}
 	sockets, _ := filepath.Glob(filepath.Join(dir, "*.sock"))
 	sort.Strings(sockets)
 	var names []string
 	for _, s := range sockets {
-		if name := strings.TrimSuffix(filepath.Base(s), ".sock"); carrel.PluginName(name) && len(names) < carrel.MaxPlugins {
+		if name := strings.TrimSuffix(filepath.Base(s), ".sock"); pluginreport.Name(name) && len(names) < pluginreport.MaxPlugins {
 			names = append(names, name)
 		}
 	}
-	out := make([]carrel.PluginInfo, len(names))
+	out := make([]pluginreport.Info, len(names))
 	var wg sync.WaitGroup
 	for i, name := range names {
 		wg.Add(1)
@@ -311,8 +311,8 @@ func discover(ctx context.Context, dir string) []carrel.PluginInfo {
 	size := 0
 	for i := range out {
 		b, _ := json.Marshal(out[i])
-		if size+len(b) > carrel.MaxPluginReport-carrel.MaxPlugins*2*carrel.MaxPluginText {
-			out[i] = carrel.PluginInfo{Name: out[i].Name, Contract: out[i].Contract, Reason: "left out: the plugin report is full"}
+		if size+len(b) > pluginreport.MaxReport-pluginreport.MaxPlugins*2*pluginreport.MaxText {
+			out[i] = pluginreport.Info{Name: out[i].Name, Contract: out[i].Contract, Reason: "left out: the plugin report is full"}
 			b, _ = json.Marshal(out[i])
 		}
 		size += len(b)
@@ -322,7 +322,7 @@ func discover(ctx context.Context, dir string) []carrel.PluginInfo {
 
 // pluginReport is the latest report, never waited for: refreshPlugins makes
 // it in the background, so a slow plugin cannot hold up a claim.
-func (a *agent) pluginReport() []carrel.PluginInfo {
+func (a *agent) pluginReport() []pluginreport.Info {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.plugins
@@ -358,14 +358,14 @@ type pluginJob struct {
 	// operation (#663).
 	Reservation string `json:"reservation"`
 	// OperationSpec is what the control plane did around the operation by
-	// its report (carrel.PluginOperationSpec), and Machine the facts of the
+	// its report (pluginreport.OperationSpec), and Machine the facts of the
 	// operation's machine.
 	OperationSpec string          `json:"operation_spec"`
 	Machine       json.RawMessage `json:"machine"`
 	// Caller is the member who started the operation (StartRequest.caller).
 	Caller string `json:"caller"`
 	// Objects are what a usage call asks about (#1698).
-	Objects []carrel.UsageQuery `json:"objects"`
+	Objects []pluginreport.UsageQuery `json:"objects"`
 }
 
 func reply(v any) ([]byte, bool) {
@@ -382,7 +382,7 @@ func refuse(code, message string) ([]byte, bool) {
 // with a result, or an error_code. plugin_unavailable means ask again.
 func (a *agent) pluginCall(ctx context.Context, request []byte) ([]byte, bool) {
 	var j pluginJob
-	if json.Unmarshal(request, &j) != nil || !carrel.PluginName(j.Plugin) || (j.IdempotencyKey == "" && j.Call != "usage") {
+	if json.Unmarshal(request, &j) != nil || !pluginreport.Name(j.Plugin) || (j.IdempotencyKey == "" && j.Call != "usage") {
 		return refuse("invalid", "a plugin job needs plugin, call and idempotency_key")
 	}
 	// The contract is checked on every call: the socket may now hold a
@@ -391,7 +391,7 @@ func (a *agent) pluginCall(ctx context.Context, request []byte) ([]byte, bool) {
 	if info.Version == "" && info.Contract == 0 {
 		return refuse("plugin_unavailable", fmt.Sprintf("plugin %s: %s", j.Plugin, info.Reason))
 	}
-	if !slices.Contains(carrel.PluginContracts, info.Contract) {
+	if !slices.Contains(pluginreport.Contracts, info.Contract) {
 		return refuse("plugin_refused", info.Reason)
 	}
 	conn, c, err := dialPlugin(a.cfg.PluginDir, j.Plugin)
@@ -410,7 +410,7 @@ func (a *agent) pluginCall(ctx context.Context, request []byte) ([]byte, bool) {
 		// The report the control plane sent this on may be older than the
 		// plugin now on the socket: a dry run goes only to an operation that
 		// says, now, that it honours one. Any other would run for real.
-		if j.DryRun && !slices.ContainsFunc(info.Operations, func(op carrel.PluginOperation) bool { return op.Name == j.Operation && op.DryRun }) {
+		if j.DryRun && !slices.ContainsFunc(info.Operations, func(op pluginreport.Operation) bool { return op.Name == j.Operation && op.DryRun }) {
 			return refuse("plugin_refused", fmt.Sprintf("plugin %s operation %s does not take a dry run", j.Plugin, j.Operation))
 		}
 		// An object operation runs only on the record the control plane
@@ -420,7 +420,7 @@ func (a *agent) pluginCall(ctx context.Context, request []byte) ([]byte, bool) {
 		spec, object := "", false
 		for _, op := range info.Operations {
 			if op.Name == j.Operation {
-				spec, object = carrel.PluginOperationSpec(info, op), op.ObjectKind != "" && op.ObjectEffect != "list"
+				spec, object = pluginreport.OperationSpec(info, op), op.ObjectKind != "" && op.ObjectEffect != "list"
 			}
 		}
 		if !j.DryRun && (spec != j.OperationSpec || object != (j.Reservation != "")) {
@@ -461,7 +461,7 @@ func (a *agent) pluginCall(ctx context.Context, request []byte) ([]byte, bool) {
 	// Details that are not a small JSON object are dropped, not refused:
 	// the operation failed either way.
 	var details map[string]any
-	if len(op.ErrorDetails) > carrel.MaxPluginText || json.Unmarshal([]byte(op.ErrorDetails), &details) != nil {
+	if len(op.ErrorDetails) > pluginreport.MaxText || json.Unmarshal([]byte(op.ErrorDetails), &details) != nil {
 		details = nil
 	}
 	return reply(map[string]any{"ok": true, "result": map[string]any{"idempotency_key": op.IdempotencyKey,
@@ -473,15 +473,15 @@ func (a *agent) pluginCall(ctx context.Context, request []byte) ([]byte, bool) {
 // The answer keeps only the objects asked about, each once, with finite
 // amounts of 0 or more under dimension names carrel accepts; the control
 // plane checks each against its records again.
-func pluginUsage(ctx context.Context, c pluginpb.PluginClient, info carrel.PluginInfo, j pluginJob) ([]byte, bool) {
-	if info.Contract < carrel.PluginUsageContract {
+func pluginUsage(ctx context.Context, c pluginpb.PluginClient, info pluginreport.Info, j pluginJob) ([]byte, bool) {
+	if info.Contract < pluginreport.UsageContract {
 		return refuse("unsupported", fmt.Sprintf("plugin %s speaks contract %d, which reports no usage", j.Plugin, info.Contract))
 	}
-	if len(j.Objects) > carrel.MaxUsageQueries {
-		return refuse("invalid", fmt.Sprintf("a usage call asks about at most %d objects", carrel.MaxUsageQueries))
+	if len(j.Objects) > pluginreport.MaxUsageQueries {
+		return refuse("invalid", fmt.Sprintf("a usage call asks about at most %d objects", pluginreport.MaxUsageQueries))
 	}
 	req := &pluginpb.UsageRequest{}
-	asked := map[carrel.UsageQuery]bool{}
+	asked := map[pluginreport.UsageQuery]bool{}
 	for _, q := range j.Objects {
 		asked[q] = true
 		req.Objects = append(req.Objects, &pluginpb.UsageQuery{Reservation: q.Reservation, IdempotencyKey: q.IdempotencyKey})
@@ -495,15 +495,15 @@ func pluginUsage(ctx context.Context, c pluginpb.PluginClient, info carrel.Plugi
 		}
 		return refuse(code, fmt.Sprintf("plugin %s: %s", j.Plugin, s.Message()))
 	}
-	out := []carrel.ObjectUsage{}
+	out := []pluginreport.ObjectUsage{}
 	for _, u := range r.Objects {
-		q := carrel.UsageQuery{Reservation: u.Reservation, IdempotencyKey: u.IdempotencyKey}
+		q := pluginreport.UsageQuery{Reservation: u.Reservation, IdempotencyKey: u.IdempotencyKey}
 		if !asked[q] {
 			continue
 		}
 		delete(asked, q)
-		if usage, ok := carrel.CheckObjectUsage(q, u.Amount, u.Final, u.Outcome); ok {
-			usage.Fields = carrel.CheckObjectFields(u.Fields)
+		if usage, ok := pluginreport.CheckObjectUsage(q, u.Amount, u.Final, u.Outcome); ok {
+			usage.Fields = pluginreport.CheckObjectFields(u.Fields)
 			out = append(out, usage)
 		}
 	}

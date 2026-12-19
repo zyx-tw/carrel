@@ -169,7 +169,7 @@ func (p *Platform) pluginRegistryOf(nodes []NodeConfig) (map[string]*pluginTool,
 					left[name] = fmt.Sprintf("toolset %s is not one of the tool contract", op.Toolset)
 				} else {
 					delete(left, name)
-					kind, _ := pl.kind(op.ObjectKind)
+					kind, _ := pl.Kind(op.ObjectKind)
 					tools[name] = &pluginTool{Dims: pluginKindDims(kind), MaxRun: pluginRunLimit(op), Name: name, Plugin: pl.Name, Operation: op.Name, Description: op.Description,
 						Schema: op.Params, Member: op.Member, ReadOnly: op.ReadOnly, Destructive: op.Destructive,
 						Idempotent: op.Idempotent, Output: op.Output, Toolset: op.Toolset, ObjectKind: op.ObjectKind, ObjectEffect: op.ObjectEffect,
@@ -522,7 +522,7 @@ func (e *Execution) pluginInline(pt *pluginTool, a, w, t D) D {
 		if pluginObjectProblem(pl, op) != "" || m == nil {
 			failSaying("unsupported", "", "Node {node} no longer reports plugin {plugin} with operation {operation} as it was listed", D{"node": node, "plugin": pt.Plugin, "operation": pt.Operation}, D{"recovery": "retry_infrastructure"})
 		}
-		k, _ := pl.kind(op.ObjectKind)
+		k, _ := pl.Kind(op.ObjectKind)
 		n := integer(t["n"])
 		if op.ObjectEffect == "list" {
 			views := []D{}

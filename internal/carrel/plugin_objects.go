@@ -24,6 +24,9 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/zyx-tw/carrel-plugins/sdk/contract"
+	"github.com/zyx-tw/carrel/internal/pluginreport"
 )
 
 // pluginObjectRows is the store kind of plugin object records.
@@ -35,10 +38,10 @@ const pluginObjectRows = "plugin_objects"
 const pluginQuotaRows = "plugin_quota"
 
 var (
-	pluginHolds   = []string{"freeze", "migrate", "backfill", "delete", "resize"}
-	pluginEffects = []string{"create", "delete", "use", "list"}
+	pluginHolds   = pluginreport.Holds
+	pluginEffects = contract.Effects
 	// pluginPer are the machine facts a charge may be counted per.
-	pluginPer = []string{"", "cpu", "memory_mb", "disk_gb"}
+	pluginPer = contract.Per
 )
 
 // MaxPluginObjectName bounds the name a caller gives an object.
@@ -196,22 +199,13 @@ func pluginObjectView(o pluginObject) D {
 // one of carrel's own cannot be declared.
 func pluginResultKeys(kind string) []string { return []string{kind, kind + "s", kind + "_storage"} }
 
-func (pl PluginInfo) kind(name string) (PluginObjectKind, bool) {
-	for _, k := range pl.Objects {
-		if k.Name == name {
-			return k, true
-		}
-	}
-	return PluginObjectKind{}, false
-}
-
 // pluginObjectProblem says why an operation's object declaration cannot be
 // a tool, or "".
 func pluginObjectProblem(pl PluginInfo, op PluginOperation) string {
 	if op.ObjectKind == "" && op.ObjectEffect == "" && op.ObjectParam == "" {
 		return ""
 	}
-	k, ok := pl.kind(op.ObjectKind)
+	k, ok := pl.Kind(op.ObjectKind)
 	if !ok {
 		return fmt.Sprintf("object kind %q is not one the plugin declares", op.ObjectKind)
 	}
@@ -289,12 +283,7 @@ func pluginObjectSpec(pl PluginInfo, op PluginOperation) string { return PluginO
 // The control plane sends the one it acted by with the start, and the agent
 // starts only a plugin that declares the same now.
 func PluginOperationSpec(pl PluginInfo, op PluginOperation) string {
-	if op.ObjectKind == "" && op.ObjectEffect == "" && op.ObjectParam == "" && !op.Stopped && !op.Rewinds {
-		return ""
-	}
-	k, _ := pl.kind(op.ObjectKind)
-	return digest(string(encoded(D{"op": []string{op.ObjectKind, op.ObjectEffect, op.ObjectParam}, "kind": k, "quota": pl.Quota,
-		"stopped": op.Stopped, "rewinds": op.Rewinds})))
+	return pluginreport.OperationSpec(pl, op)
 }
 
 // pluginPowerProblem says why an operation's power declaration cannot be a
@@ -343,7 +332,7 @@ func (e *Execution) pluginDims() map[string]PluginQuota {
 				continue
 			}
 			for _, q := range pl.Quota {
-				if _, core := DefaultQuota[q.Name]; !core && pluginDimension.MatchString(q.Name) {
+				if _, core := DefaultQuota[q.Name]; !core && pluginreport.Dimension(q.Name) {
 					out[q.Name] = q
 				}
 			}
@@ -400,7 +389,7 @@ func (e *Execution) planPluginObject(pl PluginInfo, op PluginOperation, a, t, m 
 	if name == "" || WireLen(name) > MaxPluginObjectName {
 		failSaying("invalid", "", "{arg} must name the {kind} in at most {max} bytes", D{"arg": op.ObjectParam, "kind": op.ObjectKind, "max": MaxPluginObjectName})
 	}
-	k, _ := pl.kind(op.ObjectKind)
+	k, _ := pl.Kind(op.ObjectKind)
 	if m["resize_from"] != nil && (k.Disk && op.ObjectEffect == "create" || op.Rewinds) {
 		failSaying("conflict", "", "Finish the pending machine_update before {kind} operations", D{"kind": op.ObjectKind}, D{"recovery": "resolve_prerequisite"})
 	}
@@ -469,7 +458,7 @@ func (e *Execution) reservePluginObject(pl PluginInfo, op PluginOperation, a, t,
 	plug["object"], plug["object_effect"], plug["object_kind"], plug["object_name"] = id, op.ObjectEffect, op.ObjectKind, a[op.ObjectParam]
 	plug["operation_spec"] = PluginOperationSpec(pl, op)
 	n := integer(t["n"])
-	k, _ := pl.kind(op.ObjectKind)
+	k, _ := pl.Kind(op.ObjectKind)
 	plug["object_dims"] = pluginKindDims(k)
 	if plug["quota_before"] == nil {
 		// The quota before the first run changed anything: the result's
