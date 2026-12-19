@@ -100,9 +100,11 @@ func askCapacity(ctx context.Context, client *http.Client, origin string) D {
 	}
 	defer res.Body.Close()
 	var body struct {
-		Allocated map[string]map[string]any
+		Allocated        map[string]map[string]any
+		UnavailableNodes int `json:"unavailable_nodes"`
 	}
-	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&body) != nil {
+	// Sums missing a node give nil too: the last whole ones stay.
+	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&body) != nil || body.UnavailableNodes > 0 {
 		return nil
 	}
 	out := D{}
@@ -403,7 +405,7 @@ func orgDetail(h D, at float64) string {
 	var b strings.Builder
 	b.WriteString(`<dl class="usage">`)
 	if c := obj(h["capacity"]); len(c) > 0 {
-		for _, k := range []struct{ key, label, unit string }{{"vcpu", "vCPU", ""}, {"memory_gib", "Memory", " GB"}, {"disk_gib", "Disk", " GB"}} {
+		for _, k := range []struct{ key, label, unit string }{{"vcpu", "vCPU", ""}, {"memory_gib", "Memory", " GiB"}, {"disk_gib", "Disk", " GiB"}} {
 			d := obj(c[k.key])
 			if d == nil || num(d["total"]) <= 0 {
 				continue
