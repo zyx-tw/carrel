@@ -1,119 +1,139 @@
 ---
 title: Write a plugin
-description: Add tools of your own to Carrel with a small program that runs on each node, and try it on a test site.
+description: Write your first Carrel plugin in Go with the public SDK, test it on your computer, and install it on a test site.
 type: task
-audience: site admins
+audience: plugin authors
 verified: v0.73.0, 2026-12-16
 ---
 
-A plugin is a small gRPC program. Carrel lists its operations as tools, checks who may call them, counts them
-against the quota, and passes each call to the plugin on the machine's node. You change nothing in Carrel itself.
+A plugin is a small gRPC program on each node. Carrel lists its operations as tools, checks who may call them
+and counts their quota. You change nothing in Carrel itself.
 
-This page takes the example plugin `tag` from its source to a tool that a member can call. Then you change it into
-your own. [The plugin contract](contract.md) has every rule.
+This page builds `notes`: a member keeps one short note on each of their machines. It takes about 10
+minutes. [The plugin contract](contract.md) has every rule, and
+[the SDK reference](https://pkg.go.dev/github.com/zyx-tw/carrel-plugins/sdk) has every function.
 
 ## Before you begin
 
-- Go, and a checkout of [the repository](https://github.com/zyx-tw/carrel).
-- A test site whose nodes [use the agent](../operate/connect-nodes.md). Never try a new plugin on the site that
-  people use.
-- An https address where your workstation can download the finished archive.
+- Go 1.26 or newer.
+- For the last steps: a test site whose nodes [use the agent](../operate/connect-nodes.md), and an admin
+  account on it. Never try a new plugin on the site that people use.
 
 ## Steps
 
-1. Read the example in `plugins/tag`. It lets members put a Proxmox VE tag on a machine:
+1. Start a module, and add the SDK:
 
-   | File | What it has |
+   ```sh
+   mkdir notes && cd notes
+   go mod init example.org/notes
+   go get github.com/zyx-tw/carrel-plugins/sdk@v0.1.0
+   ```
+
+2. Copy [`notes.go`](https://github.com/zyx-tw/carrel-plugins/blob/main/examples/notes/notes.go) and
+   [`main.go`](https://github.com/zyx-tw/carrel-plugins/blob/main/examples/notes/main.go) from the example.
+   The parts that every plugin has:
+
+   | Part | What it does |
    | --- | --- |
-   | `tag.go` | `Describe`, which names the tools, and what each tool does |
-   | `state.go` | The runs on disk, so that a restart loses nothing |
-   | `pve.go` | A client for the Proxmox VE API |
-   | `cmd/plugin/main.go` | The program: it answers on the socket that systemd gives it |
-   | `tag_test.go` | A fake Proxmox VE, and the cases that every plugin has to pass |
+   | `Describe` | Names the plugin and its operations. `notes_set` and `notes_get` come from it |
+   | `Probe` | Says whether this node can run it, and if not, why |
+   | `StartOperation` | Does the work, once for each idempotency key, and keeps the answer on disk |
+   | `GetOperation` | Answers a key again, after a restart too. `NOT_FOUND` only for a key it never had |
+   | `main` | `serve.Listener` takes the socket that systemd passes, and `serve.Serve` answers on it |
 
-   To start your own, copy the directory and change the names in `Describe`.
+   A member's operation requires a `machine` parameter. Carrel checks that the member owns that machine.
 
-2. Run the tests. The second command asks Carrel itself whether it accepts what `Describe` says:
+3. Test it. `plugintest` checks the rules that Carrel checks, with no site:
 
-   ```sh
-   go test -race ./plugins/tag/
-   go test -run TagPlugin ./internal/carrel/
-   ```
-
-3. Build the archive. It is a `.tar.gz` with one program named `plugin` at its top:
-
-   ```sh
-   CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=0.1.0" -o plugin ./plugins/tag/cmd/plugin
-   tar -czf tag.tar.gz plugin
-   sha256sum tag.tar.gz
-   ```
-
-4. Try it without a site. Start the plugin, and ask the agent's program whether it answers:
-
-   ```sh
-   mkdir -m 700 ~/plug-run ~/plug-state
-   STATE_DIRECTORY=~/plug-state ./plugin -socket ~/plug-run/tag.sock &
-   go run ./cmd/carrel-agent -check-plugin tag -plugin-dir ~/plug-run
-   ```
-
-   The last command prints nothing when the plugin answers. The plugin itself warns that it has no token yet.
-
-5. On each node of the test site, give the plugin its token. For `tag`, copy
-   `scripts/configure-snapshot-plugin.py` to `configure-tag-plugin.py`, and change the names and the rights in it:
-   `VM.Audit` and `VM.Config.Options`. Then run it as root:
-
-   ```sh
-   python3 configure-tag-plugin.py
-   ```
-
-   It writes `/etc/carrel/plugins/tag.env`, which only root can read.
-
-6. Put the archive at its address, and add the plugin to `plugins` in the site file:
-
-   ```json
-   {
-     "name": "tag", "version": "0.1.0", "network": true, "env_file": true,
-     "url": "https://files.example.org/tag.tar.gz",
-     "sha256": "<the checksum from step 3>"
+   ```go
+   func TestTheProtocol(t *testing.T) {
+   	dir := t.TempDir()
+   	fresh := func() pluginpb.PluginServer { return newServer(dir) }
+   	plugintest.Describe(t, fresh())
+   	plugintest.UnknownKey(t, fresh())
+   	plugintest.SameKey(t, fresh(), set("k1", "hello"))
+   	plugintest.Restart(t, fresh, set("k2", "after a restart"))
    }
    ```
 
-   `network` lets it call the Proxmox VE API. Without it, the plugin has no network at all.
+   ```sh
+   go test -race ./...
+   ```
 
-7. [Apply the site file](../operate/turn-a-feature-on.md#steps).
+4. Build the archive: one Linux program named `plugin`, alone in a `.tar.gz`. Then check it the way a node
+   does:
+
+   ```sh
+   CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-X main.version=0.1.0" -o plugin .
+   tar -czf notes.tar.gz plugin
+   go run github.com/zyx-tw/carrel-plugins/sdk/cmd/carrel-plugin-check@v0.1.0 \
+     -archive notes.tar.gz -name notes -version 0.1.0
+   ```
+
+   The check starts the plugin, asks `Describe` and `Probe`, and prints the tools, the archive's SHA-256 and
+   an empty `problems` list.
+
+5. Put the archive at an https address, such as a GitHub release of your repository.
+
+6. Write a registry with your plugin in it, and put it at an https address too. Copy
+   [`registry.schema.json`](https://github.com/zyx-tw/carrel-plugins/blob/main/registry/registry.schema.json)
+   beside it:
+
+   ```json
+   {
+     "plugins": [
+       {
+         "name": "notes", "description": "Members keep a short note on each machine.", "version": "0.1.0",
+         "url": "https://github.com/you/notes/releases/download/v0.1.0/notes.tar.gz",
+         "sha256": "<the sha256 from step 4>",
+         "network": false, "env_file": false, "pve": [], "settings": []
+       }
+     ]
+   }
+   ```
+
+   `pve` lists the Proxmox VE privileges of the plugin's token; `notes` needs none.
+
+7. On the test site, set `"plugin_registry"` in `/etc/carrel/site.json` on the first exit node to your
+   registry's address. Then ask your agent:
+
+   > Install the notes plugin on Carrel.
 
 ## Verify
 
-Connect your agent again, so that it reads the new list of tools. Then call one:
+`plugin_list` shows `notes` as `installed`. Connect your agent again, so that it reads the new tools, and call
+one:
 
-> Put the tag web on my machine demo on Carrel.
+> Put the note "backups on Friday" on my machine demo, and read it back.
 
-`tag_add` answers with `"delta": {"tags": 1}`, the machine has the tag in Proxmox VE, and `quota_get` counts it.
+`notes_get` answers `{"note": "backups on Friday"}`.
 
 ## Roll back
 
-Take the plugin out of the site file and apply it. The tools are gone. On each node,
-`python3 configure-tag-plugin.py --remove` deletes the token.
+Ask for `plugin_delete` of `notes`. Its tools go. Take `plugin_registry` out of the site file to read the
+public registry again.
 
 ## If it fails
 
 | What you see | Do this |
 | --- | --- |
-| `does not match its sha256 in the site file` | The archive at the address is another one. Nothing changed on the site |
+| `plugin_list` shows `failed`, `does not match the registry's sha256` | The archive at the url is another one. Nothing changed on the site |
+| `plugin_list` shows `registry_error` | The registry breaks its schema, or the node cannot read it. The error names the field |
 | The tools are missing | `catalog_get` with `"detail": "full"` has the reason under `left_out` |
-| The deploy says that the plugin does not answer | `journalctl -u carrel-plugin-tag` on the node has its output |
+| The plugin does not answer | `journalctl -u carrel-plugin-notes` on the node has its output |
 
-## Before you publish it
+## Publish it
 
-- `Describe` uses no network and no files.
-- `Probe` names each right that the token lacks, and the script that gives it.
-- A key that the plugin knows gets the same answer again, before any other check.
-- The run is on disk before the plugin changes anything.
-- The token has only the rights that the operations need, and never `VM.PowerMgmt`.
-- The tests restart the plugin in the middle of its work, and lose an answer of Proxmox VE.
+To let every Carrel site install it, open a pull request that adds your entry to
+[`registry/registry.json`](https://github.com/zyx-tw/carrel-plugins/blob/main/registry/registry.json):
+
+- The check downloads the archive, compares its SHA-256 and runs `carrel-plugin-check` on it.
+- A maintainer reads the `pve` privileges and `network`. The check refuses `VM.PowerMgmt` and privileges
+  that change users or permissions.
+- A version, once listed, never changes its archive. Publish a fix as a new version.
 
 ## Related
 
 - [The plugin contract](contract.md)
 - [Install plugins](../operate/install-plugins.md)
-- [`plugin.proto`](https://github.com/zyx-tw/carrel-plugins/blob/main/spec/v1/plugin.proto)
+- [The protocol spec](https://github.com/zyx-tw/carrel-plugins/blob/main/spec/README.md)

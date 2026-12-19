@@ -1,6 +1,6 @@
 ---
 title: Install plugins
-description: Give members snapshots, daily backups and frozen machines with the three plugins of each release.
+description: Give members snapshots, daily backups and frozen machines: ask your agent to install a plugin from the registry.
 type: task
 audience: site admins
 verified: v0.73.0, 2026-12-16
@@ -21,79 +21,74 @@ most sites want:
   be shared. `pvesm status --content backup` lists yours.
 - On a Proxmox Backup Server: turn on **Verify New Snapshots** for the datastore, and give the account that
   Proxmox VE signs in with the role `DatastorePowerUser`.
-- A workstation that can [apply the site file](turn-a-feature-on.md).
+- `agent_nodes` in the site file names every node. Plugins run on agent nodes only.
+- The first exit node reaches `raw.githubusercontent.com` and `github.com` over HTTPS.
 
 ## Steps
 
-1. Find the newest version of each plugin on the
-   [releases page](https://github.com/zyx-tw/carrel-dist/releases): `snapshot-v...`, `backup-v...` and
-   `freeze-v...`. Get the SHA-256 of each archive:
+1. Ask your agent, signed in as an admin:
 
-   ```sh
-   curl -fsSL https://github.com/zyx-tw/carrel-dist/releases/download/snapshot-v0.4.0/SHA256SUMS
-   ```
+   > Install the backup plugin on Carrel. Back up to pbs, and restore to local-lvm.
 
-2. On the first exit node, add them to `/etc/carrel/site.json`. `agent_nodes` names every node:
+   The agent calls `plugin_list`, then `plugin_create` with `dry_run`. The dry run shows the version, the
+   Proxmox VE privileges that the plugin's token gets, and whether the plugin reaches the network.
 
-   ```json
-   "agent_nodes": ["pve1"],
-   "plugins": [
-     {
-       "name": "snapshot", "version": "0.4.0", "network": true, "env_file": true,
-       "url": "https://github.com/zyx-tw/carrel-dist/releases/download/snapshot-v0.4.0/snapshot.tar.gz",
-       "sha256": "4c3b4f96b677bfb4e21031196636b6814d5bc47d112a0a9b09a9dcf264127c24"
-     }
-   ]
-   ```
-
-   Add `backup` and `freeze` in the same way.
-
-3. On every node, give each plugin its Proxmox VE token. Run these in the `scripts` directory of the
-   release:
-
-   ```sh
-   python3 configure-snapshot-plugin.py
-   python3 configure-backup-plugin.py --backup-storage backups --guest-storage local-lvm
-   python3 configure-freeze-plugin.py --backup-storage backups --guest-storage local-lvm
-   ```
-
-   Each makes a token with only the rights that the plugin needs. To name the storages once for every
-   node, put them in the site file instead, and run both scripts without flags:
+2. Read the privileges, and tell the agent to go on. It calls `plugin_create` again with
+   `"confirm": "backup"`:
 
    ```json
-   "content_storage": {"backup": "backups", "frozen": "backups"}
+   {"plugin": "backup", "settings": {"backup_storage": "pbs", "guest_storage": "local-lvm"}, "confirm": "backup"}
    ```
 
-   The machines' disks go to the site's `storage`. A flag still overrides the site file.
+   On the admin page the same is **Plugins**, then **Install** on the plugin's row.
 
-4. [Apply the site file](turn-a-feature-on.md#steps). The nodes need no internet access: your workstation
-   downloads each archive and checks it.
+3. Wait a minute or two. The first exit node downloads the archive, checks it against the registry's
+   SHA-256, gives the token on every agent node, adds the plugin to `/etc/carrel/site.json` and starts it.
 
-## On a lab zone
-
-A lab zone's node takes nothing from your workstation, so it downloads the plugins itself:
-
-1. Add the same `plugins` list to the zone's site file, the one you gave `install.sh`. `snapshot` needs
-   nothing else.
-2. On the zone's node, run step 3 for each plugin, in the `scripts` directory of the release.
-3. Run `install.sh` with the same site file, `--agent-archive` and `--agent-sha256` again. It downloads each
-   archive, checks it and installs the plugin. The node needs outbound HTTPS.
+Install `snapshot` and `freeze` the same way. `snapshot` takes no settings.
 
 ## Verify
 
-`catalog_get` with `"detail": "full"` lists the tools under `plugins`, and `machine_freeze` is available.
-Take a [snapshot](../use/snapshots-and-backups.md) of a machine of your own.
+`plugin_list` shows the plugin as `installed`, with the version that the nodes run under `running`.
+`catalog_get` with `"detail": "full"` lists its tools under `plugins`. Take a
+[snapshot](../use/snapshots-and-backups.md) of a machine of your own.
 
 ## Upgrade a plugin
 
-Change `version`, `url` and `sha256`, and apply the file. If the new version does not answer, the old one
-comes back and the deploy fails.
+When `plugin_list` shows `update_available`, call `plugin_create` again with the same settings. If the new
+version does not answer, the old one keeps running, and `last` says why.
 
 ## Roll back
 
-Take the plugin out of `plugins` and apply the file. Its tools disappear, and its data stays: add it again
-to get both back. First thaw the frozen machines and turn backups off, because nobody can do it
-without the plugin.
+Ask for `plugin_delete` with `"confirm"` set to the plugin's name. Its tools disappear, its token goes, and
+its data stays: install it again to get both back. First thaw the frozen machines and turn backups off,
+because nobody can do it without the plugin.
+
+## Without the registry
+
+A plugin that the registry does not list, or a site with no access to GitHub, still uses the site file:
+
+1. Add the plugin to `plugins` in `/etc/carrel/site.json` on the first exit node:
+
+   ```json
+   {
+     "name": "snapshot", "version": "0.4.0", "network": true, "env_file": true,
+     "url": "https://github.com/zyx-tw/carrel-dist/releases/download/snapshot-v0.4.0/snapshot.tar.gz",
+     "sha256": "4c3b4f96b677bfb4e21031196636b6814d5bc47d112a0a9b09a9dcf264127c24"
+   }
+   ```
+
+2. On every node, run the plugin's token script in the `scripts` directory of the release, such as
+   `python3 configure-backup-plugin.py --backup-storage pbs --guest-storage local-lvm`.
+   To name the storages once for every node, put `"content_storage": {"backup": "pbs", "frozen": "pbs"}` in
+   the site file and run the scripts without flags. The machines disks go to the sites `storage`.
+3. [Apply the site file](turn-a-feature-on.md#steps).
+
+To read another registry, set `"plugin_registry"` in the site file to the https address of its
+`registry.json`. Its `registry.schema.json` must sit beside it.
+
+On a lab zone, add the same `plugins` list to the zone's site file, run step 2 on the zone's node, and run
+`install.sh` again. The node downloads each archive itself.
 
 ## Limits
 
@@ -107,13 +102,15 @@ without the plugin.
 | What you see | Do this |
 | --- | --- |
 | `No node reports the backup plugin now` | The plugin is not installed, or it does not run: `systemctl status carrel-plugin-backup` on the node |
+| `plugin_list` shows `failed` | `last.detail` says why. `journalctl -u carrel-plugins` on the first exit node has the whole run |
+| `does not match the registry's sha256: nothing changed` | The archive at the url is not the one the registry lists. Nothing changed on the site |
 | The tools are under `left_out` in `catalog_get` | The reason is beside them, such as a missing storage or a right that the token lacks |
 
 ## Other plugins
 
 | Plugin | What it adds |
 | --- | --- |
-| [`hpc`](https://github.com/zyx-tw/carrel/blob/main/plugins/hpc/README.md) | Jobs on a GPU cluster with Slurm, and the results in S3 storage |
+| [`hpc`](https://github.com/zyx-tw/carrel/blob/main/plugins/hpc/README.md) | Jobs on a GPU cluster with Slurm, and the results in S3 storage. In the registry; write its `/etc/carrel/plugins/hpc.env` on every node first, as its README says |
 
 `tag` and `meter` are examples for plugin authors, not plugins to install: they have no release.
 Machine labels come from `machine_labels_update`. See [Write a plugin](../plugins/write-a-plugin.md).
