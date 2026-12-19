@@ -52,7 +52,14 @@ func (e *Execution) preparePluginStop(op PluginOperation, m D) {
 	if state != "running" && state != "stopped" {
 		failSaying("conflict", "", "The machine's power state is {state}", D{"state": state}, D{"recovery": "retry_infrastructure"})
 	}
-	pw := D{"running": state == "running", "boot_id": e.S.guestReport(m["vmid"]).BootID}
+	report := e.S.guestReport(m["vmid"])
+	pw := D{"running": state == "running", "boot_id": report.BootID}
+	if state == "running" && waitsForReport(m) && (report.ReportedAt == nil || !fresh(*report.ReportedAt)) {
+		// A guest that does not report now, such as one whose OS was
+		// replaced, is not waited for once it runs again (#2050). This is
+		// read before the stop: after a long run every report is stale.
+		pw["silent"], pw["state"] = true, m["state"]
+	}
 	if state == "stopped" && boolean(plug["power_owed"]) {
 		// An earlier run stopped it and could not start it again.
 		pw["running"], pw["stopping"], pw["stopped"] = true, true, true
@@ -202,6 +209,11 @@ func (e *Execution) restorePluginPower() {
 	m = e.S.Get("machines", str(m["vmid"]))
 	if m != nil {
 		m["state"], m["power_state"], m["ssh_ready"], m["onboot"] = bootState(m), "running", false, true
+		if boolean(pw["silent"]) {
+			// Not waited for: the machine keeps the state it had, so it is
+			// not left initializing with nothing to settle it.
+			m["state"] = fallback(pw, "state", m["state"])
+		}
 		if boolean(plug["rewinds"]) || m["ca_sync"] == "push" && !equal(m["ca_applied"], caPrincipals(m)) {
 			e.caRestored(m, true)
 		}
@@ -212,10 +224,17 @@ func (e *Execution) restorePluginPower() {
 	e.P.invalidateInventory()
 	e.P.Operations.Save(e.Op)
 	e.P.writer.Unlock()
-	if m != nil && contains([]string{"initializing", "provisioning", "needs_owner_fix"}, m["state"]) {
+	if m != nil && !boolean(pw["silent"]) && contains([]string{"initializing", "provisioning", "needs_owner_fix"}, m["state"]) {
 		e.WaitReady(m, str(pw["boot_id"]))
 	}
 	finish()
+}
+
+// waitsForReport is true of a machine whose start waits for a guest report:
+// a managed VM without service ports. A container and a machine with ports
+// are waited for by their probes.
+func waitsForReport(m D) bool {
+	return m["kind"] != "ct" && !unmanaged(m) && len(servicePortsOf(m)) == 0
 }
 
 // restoreAfterFailure brings the guest back when a run failed, if the run is
@@ -255,6 +274,11 @@ func (e *Execution) pluginPowerResult(r D) {
 		state = "running"
 	}
 	r["power_state"], r["power_state_restored"] = state, true
+	if boolean(obj(plug["power"])["silent"]) {
+		// The guest did not report before the stop, so carrel started it
+		// again without waiting for a report (#2050).
+		r["guest_wait"] = "skipped_not_reporting"
+	}
 	if m != nil {
 		r["machine"] = e.PublicMachine(m, e.ports(integer(e.Op["tenant_n"])))
 	}

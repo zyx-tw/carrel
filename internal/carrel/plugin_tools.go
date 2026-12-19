@@ -429,7 +429,7 @@ func pluginRefusal(err any, name, node string) {
 // never sets: a result cannot claim a failure, or an error code, of carrel's.
 var pluginReserved = []string{"ok", "error", "operation", "dry_run", "reserved", "resource_changes", "state",
 	"plugin", "node", "task", "suggestions", "next_action", "object", "quota_after", "machine", "power_state",
-	"power_state_restored", "downtime_expected"}
+	"power_state_restored", "guest_wait", "downtime_expected"}
 
 // pluginCarrelKeys are the keys carrel's quota accounting adds to an object
 // operation's answer, as to a core action's.
