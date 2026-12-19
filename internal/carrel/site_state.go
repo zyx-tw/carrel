@@ -132,7 +132,7 @@ func ownsSource(source string, owner int, st site) bool {
 	if err != nil {
 		return false
 	}
-	for _, own := range []string{fmt.Sprintf("10.200.%d.0/24", owner), privateTenantPrefix(st.Prefix, owner)} {
+	for _, own := range []string{tenantPrefix(owner), privateTenantPrefix(st.Prefix, owner)} {
 		if n, err := netip.ParsePrefix(own); err == nil && n.Bits() <= p.Bits() && n.Contains(p.Addr()) {
 			return true
 		}

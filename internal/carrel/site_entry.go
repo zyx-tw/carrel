@@ -20,10 +20,6 @@ import (
 // holds it; it lives in the exit node's conntrack only.
 const siteEntryAddress = "10.200.0.5"
 
-// siteGatewayAddress is the platform gateway's, which proxies a name to a
-// private site's machine (#1102); the guest sees it, not the client.
-const siteGatewayAddress = "10.200.0.2"
-
 // liveSiteMachines maps each machine of an active star site whose agent
 // reported its tunnel key to that site: only those can be reached. A
 // private site's while its owner is active; a lab zone's, every tenant's
