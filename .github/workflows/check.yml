@@ -150,10 +150,9 @@ jobs:
           version: "0.11.28"
           python-version: "3.13"
       - run: uv sync --locked
-      - run: uv run ruff check tests
+      - run: uv run ruff check tests scripts
       - run: uv run ruff format --check tests
       - run: uv run pytest -q
-      - run: uv run ruff check scripts
       - run: python -m compileall -q scripts
       - run: python3 scripts/check-skills.py
         if: github.event_name != 'pull_request'
