@@ -168,6 +168,9 @@ var configGroups = []configGroup{
 		{"report_to", "The main site this site reports its health to: an https origin, or `off`. Left out, it is the main site when `issuer` is the main site's own.", "v0.56.0"},
 		{"report_claim", "The claim code from the main site that names the organization in those reports.", "v0.64.0"},
 		{"orgs", "On a main site, an empty object turns on the register of organizations.", "v0.49.0"},
+		{"operator_webhook", "Where carrel posts each member request that waits for an admin, once, signed as Standard Webhooks. See [Request notifications](../operate/request-notifications.md).", "v0.84.0"},
+		{"operator_webhook.url", "An http or https address with no user.", "v0.84.0"},
+		{"operator_webhook.secret", "The signing secret: `whsec_` and at least 24 bytes in base64.", "v0.84.0"},
 	}},
 	{"Private sites", []configKey{
 		{"pairing_listen", "The public listener where the agent of a private site redeems its pairing code. Set all 5 `pairing_` keys or none.", "v0.24.0"},

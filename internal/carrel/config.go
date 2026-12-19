@@ -235,6 +235,9 @@ type Config struct {
 	// of the private and reserved ones: the site's public pool and IPv6
 	// prefix, for services that trust the lab's own addresses.
 	WebhookBlockedRanges []string `json:"webhook_blocked_ranges,omitempty"`
+	// OperatorWebhook is where the site tells its operator about each
+	// request an admin decides (#2060). Empty: nobody is told.
+	OperatorWebhook *OperatorWebhook `json:"operator_webhook,omitempty"`
 
 	VMEnvironment D `json:"vm_environment,omitempty"`
 	NetBox        D `json:"netbox,omitempty"`
@@ -700,6 +703,11 @@ func (c Config) Validate() error {
 	if c.ServiceEnvKey != "" {
 		if key, err := base64.StdEncoding.DecodeString(c.ServiceEnvKey); err != nil || len(key) != 32 {
 			return fmt.Errorf("service_env_key must be 32 bytes in standard base64")
+		}
+	}
+	if c.OperatorWebhook != nil {
+		if err := c.OperatorWebhook.check(); err != nil {
+			return err
 		}
 	}
 	for _, r := range c.WebhookBlockedRanges {

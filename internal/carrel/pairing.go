@@ -246,6 +246,7 @@ func (p *Platform) redeemPairing(ctx context.Context, token, csr, keySHA256, nod
 			r["lab_zone"] = c.LabZone
 		}
 		tx.Put("requests", r["id"], c.TenantN, r)
+		tx.tellOperator(r, D{"sub": c.By})
 		tx.S.Log(c.By, c.TenantN, "site_pair_redeem", D{"request": r["id"], "node": node, "from": from.String()}, "ok")
 		out = redeemAnswer(r, t)
 	})

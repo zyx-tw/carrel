@@ -1,7 +1,6 @@
 package carrel
 
 import (
-	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -205,28 +204,8 @@ func (p *Platform) webhookSecrets(h D) []string {
 
 // send posts one event to an endpoint and returns the HTTP status.
 func (p *Platform) send(ctx context.Context, h D, event D) (int, error) {
-	body := encoded(D{"type": event["type"], "timestamp": event["timestamp"], "data": merge(obj(event["data"]), D{"tenant": event["tenant"]})})
-	id, ts := str(event["id"]), time.Now().Unix()
-	signatures := []string{}
-	for _, secret := range p.webhookSecrets(h) {
-		signatures = append(signatures, webhookSignature(secret, id, ts, body))
-	}
-	req, err := http.NewRequestWithContext(ctx, "POST", str(h["url"]), bytes.NewReader(body))
-	if err != nil {
-		return 0, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "carrel-webhooks")
-	req.Header.Set("webhook-id", id)
-	req.Header.Set("webhook-timestamp", strconv.FormatInt(ts, 10))
-	req.Header.Set("webhook-signature", strings.Join(signatures, " "))
-	resp, err := webhookClient.Do(req)
-	if err != nil {
-		return 0, err
-	}
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
-	resp.Body.Close()
-	return resp.StatusCode, nil
+	event = merge(event, D{"data": merge(obj(event["data"]), D{"tenant": event["tenant"]})})
+	return post(ctx, webhookClient, str(h["url"]), p.webhookSecrets(h), event)
 }
 
 func publicWebhook(h D) D {
@@ -331,6 +310,9 @@ func (p *Platform) deliverWebhooks(ctx context.Context) {
 	for ctx.Err() == nil {
 		wake := p.events.changed()
 		_ = attempt(func() { p.deliverPass(ctx) })
+		if err := attempt(func() { p.deliverOperator(ctx) }); err != nil {
+			slog.Warn("operator_webhook_delivery_failed", "error", describe(err))
+		}
 		select {
 		case <-ctx.Done():
 		case <-wake:
@@ -448,6 +430,11 @@ func (a *App) eventStream(origin string) http.HandlerFunc {
 			return
 		}
 		n := integer(t["n"])
+		if t == nil || n == operatorLog {
+			// The site's own log (tenant 0) is the operator's, never a stream's.
+			jsonResponse(w, 404, D{"ok": false, "error": D{"code": "not_found", "message": "Tenant not found"}})
+			return
+		}
 		after := p.Store.lastEvent(n)
 		for _, v := range []string{r.Header.Get("Last-Event-ID"), r.URL.Query().Get("after")} {
 			if v == "" {
