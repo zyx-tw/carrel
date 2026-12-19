@@ -74,6 +74,18 @@ development VM and runs `scripts/deploy-go.py` from a workstation that reaches t
 `/healthz` for the new version and restores the previous binaries if the check fails. It never
 restores the database.
 
+## Core, driver or service
+
+Before a new feature, decide where it lives with the three questions in
+`docs/site/plugins/core-or-plugin.md`, in order:
+
+1. It allocates or isolates something tenants share: core.
+2. It connects a core interface to hardware or an outside system: driver.
+3. A member names it and it uses only core interfaces: service.
+
+Our own drivers and services use the public plugin SDK only. Shipping with a release gives no
+privilege. When the SDK lacks a capability, add it to the SDK; do not move the feature into core.
+
 ## The tool contract
 
 `internal/carrel/contract.json` is the live MCP contract: tool names, schemas, toolsets. A new or
