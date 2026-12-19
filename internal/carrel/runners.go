@@ -136,7 +136,7 @@ func (e *Execution) RunnerTool(tool string, a, t D) D {
 		e.Put("runners", runner["id"], n, runner)
 		install := e.runnerScript(runner, "")
 		r["install"] = install
-		r["token_command"] = runnerTokenCommand(runner, "registration-token", str(m["name"]), install)
+		r["token_command"] = runnerTokenCommand(runner, "registration-token", e.sshAlias(n, str(m["name"])), install)
 		r["next_steps"] = []string{
 			"Run token_command from the client. It asks " + map[string]string{forgeGitHub: "GitHub", forgeGitLab: "GitLab"}[provider] + " for a runner token and pipes it into install on the machine over SSH, so the token appears in no tool call, no output and no command line. install needs sudo.",
 			"Jobs pick the runner with runs-on: [self-hosted" + labelSuffix(labels) + "] on GitHub, or tags on GitLab when the runner was created with tags.",
@@ -156,7 +156,7 @@ func (e *Execution) RunnerTool(tool string, a, t D) D {
 		}
 		uninstall := e.runnerScript(runner, "--remove")
 		out := D{"dry_run": dry, "removed": publicRunner(runner), "uninstall": uninstall}
-		out["token_command"] = runnerTokenCommand(runner, "remove-token", str(runner["machine"]), uninstall)
+		out["token_command"] = runnerTokenCommand(runner, "remove-token", e.sshAlias(n, str(runner["machine"])), uninstall)
 		out["next_action"] = "Run token_command from the client: it stops the runner on the machine and deletes it from " + map[string]string{forgeGitHub: "GitHub", forgeGitLab: "GitLab"}[str(runner["provider"])] + "."
 		return out
 	}
@@ -196,8 +196,14 @@ func (e *Execution) runnerScript(runner D, extra string) string {
 	return fmt.Sprintf("f=$(mktemp) && curl -fsSL %s/apps/v1/runner.sh -o \"$f\" && sudo sh \"$f\" %s; rm -f \"$f\"", e.P.appOrigin(), args)
 }
 
+// sshAlias is the Host the machine's ssh_config names, as in ssh_short.
+func (e *Execution) sshAlias(n int, machine string) string {
+	return machine + "." + str(e.S.TenantN(n)["slug"])
+}
+
 // runnerTokenCommand asks the forge for a token with the member's own gh or
-// glab login and pipes it into the script on the machine.
+// glab login and pipes it into the script on the machine, reached by the
+// alias in ssh_short.
 func runnerTokenCommand(runner D, kind, machine, script string) string {
 	target := str(runner["url"])
 	ssh := " | ssh " + machine + " " + shellQuote(script)
