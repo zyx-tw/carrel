@@ -800,8 +800,7 @@ func (e *Execution) PublicMachine(m D, ports []portGrant) D {
 	if m["kind"] == "ct" {
 		user = "root"
 	}
-	t := e.S.TenantN(integer(m["tenant_n"]))
-	alias := str(m["name"]) + "." + str(t["slug"])
+	alias := e.sshAlias(integer(m["tenant_n"]), str(m["name"]))
 	if ssh != nil {
 		safe["ssh"] = fmt.Sprintf("ssh -p %d %s@%s", ssh.PublicPort, user, publicHost)
 		safe["ssh_short"] = "ssh " + alias

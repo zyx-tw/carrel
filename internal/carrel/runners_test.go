@@ -35,7 +35,7 @@ func TestRunnerAddKeepsTheTokenOffCarrel(t *testing.T) {
 			t.Fatalf("install lacks %q: %s", want, install)
 		}
 	}
-	if !strings.HasPrefix(command, "gh api -X POST repos/alice/site/actions/runners/registration-token --jq .token | ssh web ") {
+	if !strings.HasPrefix(command, "gh api -X POST repos/alice/site/actions/runners/registration-token --jq .token | ssh web.alice ") {
 		t.Fatalf("token command: %s", command)
 	}
 	assertCode(t, call("runner_create", D{"machine": "web", "provider": "github", "url": "https://github.com/alice/site"}), "conflict")
@@ -53,7 +53,7 @@ func TestRunnerAddKeepsTheTokenOffCarrel(t *testing.T) {
 
 	gl := call("runner_create", D{"machine": "web", "name": "gl", "provider": "gitlab", "url": "https://gitlab.winlab.tw/Group/Sub/Docs"})
 	assertOK(t, gl)
-	if c := str(gl["token_command"]); !strings.Contains(c, "GITLAB_HOST=gitlab.winlab.tw glab api projects/group%2Fsub%2Fdocs") || !strings.Contains(c, "user/runners") {
+	if c := str(gl["token_command"]); !strings.Contains(c, "GITLAB_HOST=gitlab.winlab.tw glab api projects/group%2Fsub%2Fdocs") || !strings.Contains(c, "user/runners") || !strings.Contains(c, " | ssh web.alice ") {
 		t.Fatalf("gitlab token command: %s", c)
 	}
 	for _, bad := range []D{
@@ -72,10 +72,10 @@ func TestRunnerAddKeepsTheTokenOffCarrel(t *testing.T) {
 	}
 	assertCode(t, call("runner_delete", D{"runner": "web", "confirm": "nope"}), "invalid")
 	removed := call("runner_delete", D{"runner": "web", "confirm": "web"})
-	if !strings.Contains(str(removed["uninstall"]), "--remove") || !strings.HasPrefix(str(removed["token_command"]), "gh api -X POST repos/alice/site/actions/runners/remove-token") {
+	if !strings.Contains(str(removed["uninstall"]), "--remove") || !strings.HasPrefix(str(removed["token_command"]), "gh api -X POST repos/alice/site/actions/runners/remove-token --jq .token | ssh web.alice ") {
 		t.Fatalf("remove: %s", encoded(removed))
 	}
-	if r := call("runner_delete", D{"runner": "gl", "confirm": "gl"}); !strings.Contains(str(r["token_command"]), "glab api -X DELETE runners/$id") || !strings.Contains(str(r["uninstall"]), "--provider gitlab") {
+	if r := call("runner_delete", D{"runner": "gl", "confirm": "gl"}); !strings.HasPrefix(str(r["token_command"]), "ssh web.alice ") || !strings.Contains(str(r["token_command"]), "glab api -X DELETE runners/$id") || !strings.Contains(str(r["uninstall"]), "--provider gitlab") {
 		t.Fatalf("gitlab remove: %s", encoded(r))
 	}
 	assertCode(t, call("runner_delete", D{"runner": "web", "confirm": "web"}), "not_found")
