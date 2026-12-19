@@ -3,6 +3,8 @@ package carrel
 import (
 	"sort"
 	"time"
+
+	"github.com/zyx-tw/carrel/internal/pluginreport"
 )
 
 // pluginToolRows keeps, in the site table, every plugin tool a node has
@@ -79,7 +81,7 @@ func (p *Platform) reportedQuota(now time.Time) []D {
 				continue
 			}
 			for _, q := range pl.Quota {
-				if _, core := DefaultQuota[q.Name]; !core && pluginDimension.MatchString(q.Name) && seen[q.Name] == nil {
+				if _, core := DefaultQuota[q.Name]; !core && pluginreport.Dimension(q.Name) && seen[q.Name] == nil {
 					seen[q.Name] = quotaRow(q, pl.Name)
 				}
 			}

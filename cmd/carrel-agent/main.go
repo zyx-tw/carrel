@@ -31,7 +31,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/zyx-tw/carrel/internal/carrel"
+	"github.com/zyx-tw/carrel/internal/pluginreport"
 	"github.com/zyx-tw/carrel/internal/stdlog"
 )
 
@@ -116,7 +116,7 @@ type agent struct {
 	// enrolled.
 	cert atomic.Pointer[tls.Certificate]
 	// plugins is the latest plugin report, made at pluginsAt.
-	plugins   []carrel.PluginInfo
+	plugins   []pluginreport.Info
 	pluginsAt time.Time
 	// siteFile and fetchConf are where fetchReady looks; empty is the
 	// default, set only by tests.
