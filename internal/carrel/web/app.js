@@ -199,10 +199,42 @@ const section = (title, action, ...children) => h("section", h("h2.section-title
 // click on the backdrop close it; so does anything that replaces slot.
 function modal(slot, title, form) {
   const dialog = h("dialog.modal", h("h2.title", title), form);
+  // While what it runs is under way (aria-busy), it stays open.
+  const held = () => dialog.getAttribute("aria-busy") === "true";
   dialog.addEventListener("close", () => { if (dialog.isConnected) slot.replaceChildren(); });
-  dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
+  dialog.addEventListener("cancel", (e) => { if (held()) e.preventDefault(); });
+  dialog.addEventListener("click", (e) => { if (e.target === dialog && !held()) dialog.close(); });
   slot.replaceChildren(dialog);
   dialog.showModal();
+  return dialog;
+}
+
+// ask asks before an action that cannot be undone (ui.zyx.tw confirm-dialog):
+// the question, Cancel and the verb. Both lock while run works, so a second
+// click cannot fire it twice; it closes when run ends and stays open with the
+// reason when run fails.
+function ask(slot, question, verb, pending, run) {
+  const status = h("span.sub.status.error", { role: "status" });
+  const cancel = h("button.btn.outline", { type: "button", onclick: () => dialog.close() }, "Cancel");
+  const go = h("button.btn.destructive", { type: "button" }, verb);
+  const dialog = modal(slot, question, h("div.confirm", status, h("div.actions", cancel, go)));
+  dialog.dataset.slot = "confirm-dialog";
+  go.addEventListener("click", async () => {
+    dialog.setAttribute("aria-busy", "true");
+    cancel.disabled = go.disabled = true;
+    go.textContent = t(pending);
+    status.textContent = "";
+    try {
+      await run();
+      dialog.removeAttribute("aria-busy");
+      dialog.close();
+    } catch (e) {
+      tell(status, e);
+      dialog.removeAttribute("aria-busy");
+      cancel.disabled = go.disabled = false;
+      go.textContent = t(verb);
+    }
+  });
   return dialog;
 }
 
@@ -216,7 +248,7 @@ function later(promise, render, lines = 3, title = "") {
   const slot = h("div", title ? section(title, null, skeleton(lines)) : skeleton(lines));
   promise.then(
     (v) => slot.replaceChildren(render(v)),
-    (e) => slot.replaceChildren(title ? section(title, null, h("div.rows", h("div.row", h("div.grow.error", e.message, idLine(e.id))))) : h("div.rows", h("div.row", h("div.grow.error", e.message, idLine(e.id))))),
+    (e) => slot.replaceChildren(title ? section(title, null, failed(e)) : failed(e)),
   );
   return slot;
 }
@@ -239,14 +271,40 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") for (const d of document.querySelectorAll("details.menu[open]")) d.open = false;
 });
 
-const empty = (text) => h("div.empty", text);
+// empty is a list with no rows (ui.zyx.tw empty-state): the sentence, then
+// the action that adds the first one, if any.
+const empty = (...children) => h("div.empty", { "data-slot": "empty-state" }, ...children);
+
+// dot is a state as a colored dot (ui.zyx.tw status-dot): kind is "" (running
+// or done), "busy", "off" or "bad". The word goes beside it where it matters;
+// a screen reader hears it from the dot.
+const dot = (kind, word) => h(kind ? `span.dot.${kind}` : "span.dot", { "data-slot": "status-dot", role: "img", "aria-label": word || { busy: "Working", off: "Stopped", bad: "Failed" }[kind] || "Ready" });
+
+// copyButton copies text (ui.zyx.tw copy-button): it says Copied for 2
+// seconds, and says so when the browser refused.
+function copyButton(text, cls = "btn.ghost") {
+  const said = h("span.sr-only", { "aria-live": "polite" });
+  const shown = h("span", "Copy");
+  let timer;
+  const el = h(`button.${cls}`, { type: "button", "data-slot": "copy-button" }, shown, said);
+  el.addEventListener("click", () => {
+    const write = navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error("no clipboard"));
+    write.then(() => t("Copied"), () => t("Could not copy")).then((word) => {
+      shown.textContent = said.textContent = word;
+      el.dataset.copied = "";
+      clearTimeout(timer);
+      timer = setTimeout(() => { shown.textContent = t("Copy"); said.textContent = ""; delete el.dataset.copied; }, 2000);
+    });
+  });
+  return el;
+}
 
 // A machine's state as a word and a dot.
 function state(m) {
   const s = m.power_state === "running" && m.state === "ready" ? "running" : m.state || m.power_state || "unknown";
   const word = { ready: "Running", running: "Running", stopped: "Stopped", paused: "Paused", frozen: "Frozen", deleted: "Deleted" }[s] || capital(s);
-  const dot = ["ready", "running"].includes(s) ? "dot" : ["stopped", "frozen", "deleted"].includes(s) ? "dot off" : "dot busy";
-  return { word, dot };
+  const kind = ["ready", "running"].includes(s) ? "" : ["stopped", "frozen", "deleted"].includes(s) ? "off" : "busy";
+  return { word, kind };
 }
 
 // What an unfinished operation is doing, in words.
@@ -260,9 +318,12 @@ function doing(op) {
   return `${t(verbs[op.tool] || capital(op.tool))} ${target}`.trim();
 }
 
-function failed(message, retry) {
-  if (message instanceof Problem) message = [message.message, idLine(message.id)];
-  return h("div.rows", h("div.row", h("div.grow.error", message), h("button.btn.outline", { onclick: retry }, "Try again")));
+// failed is a load that did not work (ui.zyx.tw error-state): the reason
+// with its error id, which a person quotes to an admin, and the way out:
+// Try again when retry is given, else action.
+function failed(message, retry, action) {
+  if (message instanceof Error) message = [message.message, idLine(message.id)];
+  return h("div.rows", { "data-slot": "error-state", role: "alert" }, h("div.row", h("div.grow.error", message), retry ? h("button.btn.outline", { onclick: retry }, "Try again") : action || null));
 }
 
 // activity is the address of one operation on the Activity page.
@@ -277,9 +338,9 @@ function activity(id) {
 // to its end and gives it back; a row that did not succeed stays, with the
 // error.
 function progress(op) {
-  const dot = h("span.dot.busy");
+  let mark = dot("busy");
   const said = h("div.sub");
-  const el = h("div.banner", { role: "status" }, dot, h("div.grow", h("div.name", doing(op)), said), h("a.btn.ghost", { href: activity(op.id) }, "Activity"));
+  const el = h("div.banner", { role: "status" }, mark, h("div.grow", h("div.name", doing(op)), said), h("a.btn.ghost", { href: activity(op.id) }, "Activity"));
   // From when the site took it; a site clock ahead of this one reads 0.
   const took = (end = Date.now() / 1000) => {
     const s = Math.max(0, Math.round(end - (op.created_at || end)));
@@ -297,7 +358,8 @@ function progress(op) {
     clearInterval(tick);
     if (op.state === "succeeded") said.textContent = t("Done in {time}", { time: took(op.updated_at) });
     else {
-      dot.className = op.state === "cancelled" ? "dot off" : "dot bad";
+      const was = mark;
+      was.replaceWith(mark = dot(op.state === "cancelled" ? "off" : "bad", t(capital(op.state))));
       said.replaceChildren(`${t(capital(op.state))}: ${why(op.error || { message: "It did not finish" })}`, idLine(op.error?.error_id || op.id));
     }
     return op;
@@ -337,12 +399,12 @@ async function overview() {
   }));
   const rows = machines.machines || [];
   const named = new Set(rows.map((m) => m.name));
-  const row = (name, dot, details, word, labels = []) => h("a.row", { href: to(`/m/${encodeURIComponent(name)}`), ...pages?.sortable(name, details, word, labels) }, h(`span.${dot.replace(" ", ".")}`), h("div.grow", h("div.name", name), h("div.sub", details)), h("span.sub", word));
+  const row = (name, kind, details, word, labels = []) => h("a.row", { href: to(`/m/${encodeURIComponent(name)}`), ...pages?.sortable(name, details, word, labels) }, dot(kind, word), h("div.grow", h("div.name", name), h("div.sub", details)), h("span.sub", word));
   list.replaceChildren(rows.length || made.length
-    ? (pages?.filterable || ((x) => x))(h("div.rows", made.filter((op) => !named.has(op.target)).map((op) => row(op.target, "dot busy", "", "Creating")), rows.map((m) => {
+    ? (pages?.filterable || ((x) => x))(h("div.rows", made.filter((op) => !named.has(op.target)).map((op) => row(op.target, "busy", "", "Creating")), rows.map((m) => {
         const s = state(m);
         const labels = Object.entries(m.labels || {}).map(([k, v]) => `${k}=${v}`);
-        return row(m.name, s.dot, [size(m), ...labels].join(", "), made.some((op) => op.target === m.name) ? "Creating" : s.word, labels);
+        return row(m.name, s.kind, [size(m), ...labels].join(", "), made.some((op) => op.target === m.name) ? "Creating" : s.word, labels);
       })))
     : firstSteps());
   side.replaceChildren(quota(own));
@@ -353,7 +415,7 @@ async function overview() {
 // a bare "none". A dry run asks whether a creation would need a key (none
 // saved, none on a portal); while it would, adding one is the first step.
 function firstSteps() {
-  const box = h("div.empty", h("p", "No machines yet."));
+  const box = empty(h("p", "No machines yet."));
   tools.ready.then(async () => {
     const button = (path, tool) => {
       const a = tools.all.has(tool) && pages.page(path)?.head?.find((x) => x.tool === tool);
@@ -387,10 +449,10 @@ function pluginObjects(objects, tenant) {
   return h("div.stack", kinds.map((kind) => section(capital(kind), null, h("div.rows", objects.filter((o) => o.kind === kind).map((o) => {
     const word = o.outcome ? capital(o.outcome) : capital(o.fields?.status || o.state);
     // Work that has not ended (a reported status, no outcome yet) is busy.
-    const dot = o.outcome === "failed" ? "dot.bad" : o.outcome ? "dot" : o.state === "ready" && !o.fields?.status ? "dot" : "dot.busy";
+    const kind = o.outcome === "failed" ? "bad" : o.outcome ? "" : o.state === "ready" && !o.fields?.status ? "" : "busy";
     const used = Object.entries(o.usage || {}).map(([d, v]) => `${num(v)} ${units[d] ? t(units[d]) : capital(d)}`).join(", ");
     const facts = Object.entries(o.fields || {}).filter(([k]) => k !== "status").map(([k, v]) => `${capital(k)} ${k.endsWith("_start") || k.endsWith("_at") ? day(v) : v}`);
-    return h("div.row", h(`span.${dot}`),
+    return h("div.row", dot(kind, word),
       h("div.grow", h("div.name", o.name), h("div.sub", [o.machine, day(o.created_at)].filter(Boolean).join(", ")), facts.length ? h("div.sub", facts.join(", ")) : null),
       h("div.end", h("span.sub", word), used ? h("span.sub.num", used) : null));
   })))));
@@ -398,13 +460,16 @@ function pluginObjects(objects, tenant) {
 
 const dimensions = [["vcpu", "vCPU", 1], ["memory_mb", "Memory", 1024], ["disk_gb", "Disk", 1]];
 
-// meter is a used-of-limit line; the bar turns amber past 75% and red past 90%.
+// bar is a share as a bar (ui.zyx.tw progress), a native <progress>; it
+// turns amber past 75% and red past 90%.
+const bar = (pct, label) => h(pct > 90 ? "progress.bar.high" : pct > 75 ? "progress.bar.mid" : "progress.bar", { "data-slot": "progress", max: 100, value: Math.min(100, Math.max(0, Math.round(pct))), "aria-label": label });
+
+// meter is a used-of-limit line with its bar.
 function meter(label, used, limit, unit = "") {
   const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
-  const level = pct > 90 ? "div.bar.high" : pct > 75 ? "div.bar.mid" : "div.bar";
   return h("div.meter",
     h("div.line", h("span", label), h("span.num.muted", t("{used} of {limit}{unit}", { used: num(used), limit: num(limit), unit }))),
-    h(level, { role: "meter", "aria-label": label, "aria-valuenow": Math.round(used), "aria-valuemax": Math.round(limit) }, h("i", { style: { width: `${pct}%` } })));
+    bar(pct, label));
 }
 
 function quota(tenant) {
@@ -563,9 +628,9 @@ const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seco
 async function creating(name, op) {
   const reload = () => machinePage(name);
   const word = h("span.name", "Creating");
-  const dot = h("span.dot.busy");
+  let mark = dot("busy", t("Creating"));
   const total = h("span.muted");
-  app.replaceChildren(h("div.hero", h("h1.headline.phone-only", name), h("div.head", h("div.actions", dot, word, total))));
+  app.replaceChildren(h("div.hero", h("h1.headline.phone-only", name), h("div.head", h("div.actions", mark, word, total))));
   const list = h("div.rows.steps");
   const problem = h("div");
   app.append(h("div.grid", h("div.stack", section("Progress", null, list, problem))));
@@ -582,8 +647,8 @@ async function creating(name, op) {
     total.textContent = clock(Math.max(0, now - current.created_at));
     list.replaceChildren(...stages.map((label, i) => {
       const took = i < at && seen[i] && seen[i + 1] ? clock(seen[i + 1] - seen[i]) : i === at && !bad && seen[i] ? clock(now - seen[i]) : "";
-      const d = i < at ? "dot" : i > at ? "dot.off" : bad ? "dot.bad" : "dot.busy";
-      return h("div.row", h(`span.${d}`), h("div.grow", label), h("span.sub", took));
+      const kind = i < at ? "" : i > at ? "off" : bad ? "bad" : "busy";
+      return h("div.row", dot(kind, t({ "": "Done", off: "Waiting", bad: "Failed", busy: "Working" }[kind])), h("div.grow", label), h("span.sub", took));
     }));
   };
   const tick = setInterval(draw, 1000);
@@ -599,10 +664,10 @@ async function creating(name, op) {
   }
   clearInterval(tick);
   if (current.state === "succeeded") return reload();
-  dot.className = "dot bad";
+  mark.replaceWith(mark = dot("bad", t("Failed")));
   word.textContent = t("Failed");
   const message = [why(current.error || { message: "The machine was not created" }), idLine(current.error?.error_id || current.id)];
-  problem.replaceChildren(h("div.rows", h("div.row", h("div.grow.error", message), h("a.btn.outline", { href: to("/") }, "Back to machines"))));
+  problem.replaceChildren(failed(message, null, h("a.btn.outline", { href: to("/") }, "Back to machines")));
 }
 
 async function machinePage(name) {
@@ -620,7 +685,7 @@ async function machinePage(name) {
   if (made && !made.done) return creating(name, made);
   const usage = Promise.all([call("machine_metrics_get", { machine: name, detail: "full" }), import(`/web/chart.js${new URL(import.meta.url).search}`)])
     .then(([r, { charts }]) => ((r.metrics || []).some((s) => s.maxmem) ? h("div.charts", charts(h, r.metrics)) : empty("No numbers in the last hour.")));
-  const snaps = call("snapshot_list", { machine: name }).catch((e) => ({ error: e.message }));
+  const snaps = call("snapshot_list", { machine: name }).catch((e) => ({ error: e }));
   usage.catch(() => {}); // a page that fails below never shows it
   let m, domains, ports, apps;
   try {
@@ -659,10 +724,10 @@ async function machinePage(name) {
       location.href = to("/");
     }, true)), true],
   ]);
-  head.replaceChildren(h("h1.headline.phone-only", name), h("div.head", h("div.actions", h(`span.${s.dot.replace(" ", ".")}`), h("span.name", s.word), h("span.muted", size(m))), h("div.actions", status, power, more)));
+  head.replaceChildren(h("h1.headline.phone-only", name), h("div.head", h("div.actions", dot(s.kind, t(s.word)), h("span.name", s.word), h("span.muted", size(m))), h("div.actions", status, power, more)));
 
   const command = m.ssh || m.ssh_short || "";
-  const copy = h("button.btn.outline", { onclick: () => navigator.clipboard?.writeText(command).then(() => (copy.textContent = t("Copied"))) }, "Copy");
+  const copy = copyButton(command, "btn.outline");
   const consoleStatus = h("span.sub");
   const open = h("button.btn.ghost", {}, "Open console");
   open.addEventListener("click", async () => {
@@ -713,7 +778,7 @@ async function machinePage(name) {
     p.done.then((o) => o.state === "succeeded" && reload());
   }, false, `snap-${now.slice(0, 8)}-${now.slice(8, 14)}`)));
   right.replaceChildren(section("Snapshots", take, snapSlot, snapBusy, later(snaps, (sn) => {
-    if (sn.error) return h("div.rows", h("div.row", h("div.grow.error", sn.error)));
+    if (sn.error) return failed(sn.error);
     const list = (sn.snapshots || []).map((n) => {
       const label = typeof n === "string" ? n : n.name;
       // How big: what it holds when its plugin measured it, else the disk
@@ -721,12 +786,15 @@ async function machinePage(name) {
       const big = n.usage === "reported" && n.charge?.snapshot_gb != null ? `${num(n.charge.snapshot_gb)} GiB` : n.disk_gb ? t("{n} GiB disk", { n: n.disk_gb }) : "";
       const about = [n.created_at && day(n.created_at), big].filter(Boolean).join(", ");
       const b = h("button.btn.ghost", {}, "Restore");
-      const st = h("span.sub.status");
-      b.addEventListener("click", () => {
-        if (!confirm(t("Restore {name}? Changes made after it are lost, and the machine restarts.", { name: label }))) return;
-        act(b, st, () => call("snapshot_rollback", { machine: name, name: label, confirm: label, wait_seconds: 0 }), reload, snapBusy)();
-      });
-      return h("div.row", h("div.grow", h("div.name", label), about && h("div.sub", about)), st, b);
+      b.addEventListener("click", () => ask(snapSlot, t("Restore {name}? Changes made after it are lost, and the machine restarts.", { name: label }), "Restore", "Restoring…", async () => {
+        const r = await call("snapshot_rollback", { machine: name, name: label, confirm: label, wait_seconds: 0 });
+        const op = r.operation || r.operations?.[0];
+        if (!op || op.done) return reload();
+        const p = progress(op);
+        snapBusy.replaceChildren(p.el);
+        p.done.then((o) => o.state === "succeeded" && reload());
+      }));
+      return h("div.row", h("div.grow", h("div.name", label), about && h("div.sub", about)), b);
     });
     return list.length ? h("div.rows", list) : empty("No snapshots yet.");
   }, 2)));
@@ -786,7 +854,7 @@ let pages;
 const route = location.pathname.match(/^\/m\/([^/]+)$/);
 if (!noSidebar()) {
   const { default: build } = await import(`/web/console.js${new URL(import.meta.url).search}`);
-  pages = build({ h, call, modal, menu, empty, failed, section, skeleton, later, tools, to, app, progress, problem, tell, idLine, requestForm });
+  pages = build({ h, call, modal, ask, menu, empty, dot, bar, copyButton, failed, section, skeleton, later, tools, to, app, progress, problem, tell, idLine, requestForm });
   const path = route ? "/" : location.pathname;
   const draw = () => document.querySelector("main > .side").replaceChildren(...pages.sidebar(path));
   if (tools.all.size) draw();

@@ -201,10 +201,14 @@ a.row:hover { color: var(--muted-foreground); }
 .meter { padding-block: .75rem; border-bottom: 1px solid var(--border); }
 .meter .line { display: flex; justify-content: space-between; gap: 1rem; }
 .meter .line .num { white-space: nowrap; }
-.bar { height: .375rem; border-radius: 9999px; background: var(--muted); margin-top: .5rem; overflow: hidden; }
-.bar i { display: block; height: 100%; border-radius: 9999px; background: var(--foreground); }
-.bar.mid i { background: var(--data-mid); }
-.bar.high i { background: var(--data-high); }
+/* A share as a bar (ui.zyx.tw progress): a native <progress>, styled through
+   its parts; the fill takes the data hue past 75% and 90%. */
+progress.bar { display: block; width: 100%; height: .375rem; margin-top: .5rem; appearance: none; border: 0; border-radius: 9999px; overflow: hidden; background: var(--muted); color: var(--foreground); }
+progress.bar::-webkit-progress-bar { background: var(--muted); }
+progress.bar::-webkit-progress-value { border-radius: 9999px; background: currentColor; transition: width .2s var(--ease); }
+progress.bar::-moz-progress-bar { border-radius: 9999px; background: currentColor; }
+progress.bar.mid { color: var(--data-mid); }
+progress.bar.high { color: var(--data-high); }
 .banner { display: flex; align-items: center; gap: 1rem; padding-block: .75rem; border-bottom: 1px solid var(--border); }
 .banner .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .table { width: 100%; overflow-x: auto; }
@@ -359,7 +363,9 @@ main.docs { max-width: 88rem; padding-top: 6rem; display: grid; grid-template-co
 /* ---- Dialogs: every "New ..." form opens in one ---- */
 dialog.modal { margin: auto; width: min(28rem, calc(100vw - 2rem)); padding: 1.5rem; border: 1px solid var(--border); border-radius: var(--radius-surface); background: var(--overlay); backdrop-filter: var(--overlay-filter); color: var(--foreground); box-shadow: var(--shadow-window); }
 dialog.modal::backdrop { background: var(--backdrop); backdrop-filter: var(--backdrop-filter); }
-dialog.modal .title { margin-bottom: 1.5rem; }
+dialog.modal .title { margin-bottom: 1.5rem; overflow-wrap: anywhere; }
+dialog.modal .confirm { display: flex; flex-direction: column; gap: .75rem; }
+dialog.modal .confirm .actions { justify-content: flex-end; }
 dialog.modal form.inline { flex-direction: column; align-items: stretch; flex-wrap: nowrap; padding: 0; border: 0; }
 dialog.modal form.inline .field.grow, dialog.modal form.inline .field.narrow { width: 100%; min-width: 0; flex: none; }
 dialog.modal form.inline .btn { width: 100%; }

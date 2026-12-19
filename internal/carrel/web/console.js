@@ -243,7 +243,7 @@ const titled = (name, v) => (typeof v === "number" ? label(name).replace(/ \([GM
 const amount = (name, v) => `${+v.toFixed(2) || +v.toPrecision(1)}${/_gb$/.test(name) ? " GiB" : /_mb$/.test(name) ? " MiB" : ""}`;
 const when = (at) => new Date(typeof at === "number" ? at * 1000 : at).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
 
-export default function ({ h, call, modal, menu, empty, failed, section, skeleton, later, tools, to, app, progress, problem, tell, idLine, requestForm }) {
+export default function ({ h, call, modal, ask, menu, empty, dot, bar, copyButton, failed, section, skeleton, later, tools, to, app, progress, problem, tell, idLine, requestForm }) {
   // A network or a port holds no data, so its tool is not marked destructive.
   const risky = (a) => a.danger || dangerous(a.tool);
   const dangerous = (name) => /[_-](delete|remove)$/.test(name) || !!tools.all.get(name).annotations?.destructiveHint;
@@ -317,7 +317,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
   const value = (name, v) => (/^https?:\/\/\S+$/.test(v) ? h("a.link", { href: v, target: "_blank", rel: "noopener" }, v) : said(name, v));
 
   function long(name, text) {
-    const copy = h("button.btn.ghost", { type: "button", onclick: () => navigator.clipboard?.writeText(text).then(() => (copy.textContent = t("Copied"))) }, "Copy");
+    const copy = copyButton(text);
     return h("div.fact-long", h("div.line", h("span.sub", name), copy), h("pre.block", text));
   }
 
@@ -717,7 +717,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
 
   // ---- Pages ----
 
-  const dot = (word) => (["failed", "error", "conflict", "expired", "rejected", "revoked", "offline", "denied"].includes(word) ? "span.dot.bad" : !word || ["ready", "active", "assigned", "attached", "approved", "deleted", "verified", "succeeded", "ok", "done", "claimed", "resolved"].includes(String(word).toLowerCase()) ? "span.dot" : ["cancelled", "stopped", "suspended"].includes(word) ? "span.dot.off" : "span.dot.busy");
+  const kindOf = (word) => (["failed", "error", "conflict", "expired", "rejected", "revoked", "offline", "denied"].includes(word) ? "bad" : !word || ["ready", "active", "assigned", "attached", "approved", "deleted", "verified", "succeeded", "ok", "done", "claimed", "resolved"].includes(String(word).toLowerCase()) ? "" : ["cancelled", "stopped", "suspended"].includes(word) ? "off" : "busy");
 
   // act makes the buttons of a list of actions: the first by itself, or all
   // of them in a menu.
@@ -792,7 +792,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
       const keys = sortable(title, details, state);
       // The id is not shown, but a link to one thing finds it (#1868).
       if (p.field === "id" && x.id) keys["data-text"] += ` ${String(x.id).toLowerCase()}`;
-      return h("div.row", keys, h(dot(state)), h("div.grow", h("div.name", title), details && h("div.sub", details)), state && h("span.sub", capital(state)),
+      return h("div.row", keys, dot(kindOf(state), state ? capital(state) : ""), h("div.grow", h("div.name", title), details && h("div.sub", details)), state && h("span.sub", capital(state)),
         mine.length ? rowMenu(title, entries(mine, args, named, after, x)) : null);
     });
   }
@@ -824,7 +824,8 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     let by = /^-?(name|state)$/.test(asked.get("sort")) ? asked.get("sort") : "";
     const heads = !sort ? [] : [["name", "Name"], items.some((x) => x.dataset.state) && ["state", "State"]].filter(Boolean).map(([key, text]) =>
       h("button.sort", { type: "button", "data-key": key, "data-text": text, onclick: () => { by = by === key ? `-${key}` : by === `-${key}` ? "" : key; keep("sort", by); draw(); } }, text));
-    const none = h("div.empty", { hidden: true }, "Nothing matches.");
+    const none = empty("Nothing matches.");
+    none.hidden = true;
     function draw() {
       const words = box.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
       let shown = 0;
@@ -865,7 +866,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     const n = (x) => String(+x.toFixed(1));
     const body = h("tbody", rows.map((r) => h("tr", sortable(r.slug), h("td", r.slug), r.cells.map((c, i) => {
       const part = c.limit ? c.used / c.limit : 0;
-      return h(i > 1 ? "td.num.hide-phone" : "td.num", t("{used} of {limit}{unit}", { used: n(c.used), limit: n(c.limit), unit: c.unit }), h(part > 0.9 ? "div.bar.high" : part > 0.75 ? "div.bar.mid" : "div.bar", h("i", { style: { width: `${Math.min(100, part * 100)}%` } })));
+      return h(i > 1 ? "td.num.hide-phone" : "td.num", t("{used} of {limit}{unit}", { used: n(c.used), limit: n(c.limit), unit: c.unit }), bar(part * 100, `${r.slug} ${p.bars[i][0]}`));
     }))));
     return filterable(body, { sort: false, content: h("div.table.usage", h("table", h("thead", h("tr", h("th", "Tenant"), p.bars.map(([name], i) => h(i > 1 ? "th.hide-phone" : "th", name)))), body)) });
   }

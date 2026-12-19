@@ -226,7 +226,7 @@ func TestTheStatusPageShowsTheSiteResources(t *testing.T) {
 	p, b := fixture(t)
 	b.call = func(D, string) (any, error) { return baseInventory(), nil }
 	page := statusPageAs(t, p, person("alice", false), "text/html").Body.String()
-	for _, want := range []string{"Resources", "Free to create", ">vCPU<", ">Memory<", ">Storage<", `role="meter"`, "data-pct="} {
+	for _, want := range []string{"Resources", "Free to create", ">vCPU<", ">Memory<", ">Storage<", `<progress class="bar"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("no %q on the status page", want)
 		}
@@ -273,7 +273,7 @@ func TestAPluginFaultMarksOnlyItsOwnSite(t *testing.T) {
 // the detail of a check in the page's language (#1923).
 func TestTheStatusPageSaysWhatIsFreeInWholeUnits(t *testing.T) {
 	row := meterHTML(langZH, "Memory", D{"committed": 349.0, "limit": 480.62, "remaining": 131.62}, " GiB")
-	for _, want := range []string{"可用 132 GiB", "已用 349 / 481 GiB", `data-pct="73"`} {
+	for _, want := range []string{"可用 132 GiB", "已用 349 / 481 GiB", `value="73"`} {
 		if !strings.Contains(row, want) {
 			t.Errorf("no %q in %s", want, row)
 		}
