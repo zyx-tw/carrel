@@ -23,8 +23,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/zyx-tw/carrel-plugins/sdk/pluginpb"
 	"github.com/zyx-tw/carrel/internal/carrel"
-	"github.com/zyx-tw/carrel/internal/pluginpb"
 )
 
 // fakePlugin keeps its operations in ops, which outlives a restart of the

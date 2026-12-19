@@ -4,7 +4,7 @@ A carrel plugin that lets members label their own machines with Proxmox VE tags.
 object carrel records and charges to the tenant's quota.
 
 It follows the [plugin guide](../../docs/site/plugins/write-a-plugin.md) and the contract in
-[`proto/plugin/v1/plugin.proto`](../../proto/plugin/v1/plugin.proto).
+[`spec/v1/plugin.proto`](https://github.com/zyx-tw/carrel-plugins/blob/main/spec/v1/plugin.proto).
 
 ## Tools
 

@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/zyx-tw/carrel/internal/durable"
+	"github.com/zyx-tw/carrel-plugins/sdk/durable"
 )
 
 // Apps deploy on push (PLAN 7.9). GitHub Actions or GitLab CI uploads a

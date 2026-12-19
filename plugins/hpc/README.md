@@ -5,7 +5,7 @@ The member describes the job; they never see the cluster's scheduler or the stor
 files. The first backend is Slurm, as on the NYCU HPC.
 
 It follows the [plugin guide](../../docs/site/plugins/write-a-plugin.md) and plugin contract 2 in
-[`proto/plugin/v1/plugin.proto`](../../proto/plugin/v1/plugin.proto).
+[`spec/v1/plugin.proto`](https://github.com/zyx-tw/carrel-plugins/blob/main/spec/v1/plugin.proto).
 
 ## How a job goes
 

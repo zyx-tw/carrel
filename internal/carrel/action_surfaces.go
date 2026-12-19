@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/zyx-tw/carrel/internal/pluginpb"
+	"github.com/zyx-tw/carrel-plugins/sdk/pluginpb"
 )
 
 // Every action against the 4 ways in: the pages, the API, MCP and the

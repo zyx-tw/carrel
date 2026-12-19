@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zyx-tw/carrel/internal/pluginpb"
+	"github.com/zyx-tw/carrel-plugins/sdk/pluginpb"
 )
 
 func surfaces(t *testing.T) map[string]ActionSurfaces {

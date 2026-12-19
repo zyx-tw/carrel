@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/zyx-tw/carrel-plugins/sdk/pluginpb"
 	"github.com/zyx-tw/carrel/internal/carrel"
-	"github.com/zyx-tw/carrel/internal/pluginpb"
 )
 
 // The declaration passes the agent's checks, and a job reports what it used

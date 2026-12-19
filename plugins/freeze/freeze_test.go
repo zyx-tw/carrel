@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zyx-tw/carrel/internal/pluginpb"
+	"github.com/zyx-tw/carrel-plugins/sdk/pluginpb"
 )
 
 const token = "PVEAPIToken=root@pam!carrel-freeze=secret"

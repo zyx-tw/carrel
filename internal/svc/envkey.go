@@ -14,7 +14,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/zyx-tw/carrel/internal/durable"
+	"github.com/zyx-tw/carrel-plugins/sdk/durable"
 )
 
 // A service host's own key (#639): the control plane seals each

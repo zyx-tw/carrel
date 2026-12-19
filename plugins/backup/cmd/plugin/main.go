@@ -8,7 +8,7 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/zyx-tw/carrel/internal/pluginpb"
+	"github.com/zyx-tw/carrel-plugins/sdk/serve"
 	"github.com/zyx-tw/carrel/plugins/backup"
 )
 
@@ -21,7 +21,7 @@ func main() {
 	if version != "" {
 		backup.Version = version
 	}
-	l, err := pluginpb.Listen("backup", *socket)
+	l, err := serve.Listener("backup", *socket)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -30,7 +30,7 @@ func main() {
 	if problem := backup.Problem(s); problem != "" {
 		slog.Warn("backup_plugin_unsupported", "reason", problem)
 	}
-	if err := pluginpb.Serve(l, s); err != nil {
+	if err := serve.Serve(l, s); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

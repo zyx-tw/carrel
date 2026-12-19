@@ -116,4 +116,4 @@ Take the plugin out of the site file and apply it. The tools are gone. On each n
 
 - [The plugin contract](contract.md)
 - [Install plugins](../operate/install-plugins.md)
-- [`plugin.proto`](https://github.com/zyx-tw/carrel/blob/main/proto/plugin/v1/plugin.proto)
+- [`plugin.proto`](https://github.com/zyx-tw/carrel-plugins/blob/main/spec/v1/plugin.proto)

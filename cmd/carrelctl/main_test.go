@@ -19,8 +19,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/zyx-tw/carrel-plugins/sdk/pluginpb"
 	"github.com/zyx-tw/carrel/internal/carrel"
-	"github.com/zyx-tw/carrel/internal/pluginpb"
 	"github.com/zyx-tw/carrel/plugins/backup"
 	"github.com/zyx-tw/carrel/plugins/hpc"
 	"github.com/zyx-tw/carrel/plugins/snapshot"

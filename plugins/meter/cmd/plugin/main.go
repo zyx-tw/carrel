@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/zyx-tw/carrel/internal/pluginpb"
+	"github.com/zyx-tw/carrel-plugins/sdk/serve"
 	"github.com/zyx-tw/carrel/plugins/meter"
 )
 
@@ -21,13 +21,13 @@ func main() {
 	if version != "" {
 		meter.Version = version
 	}
-	l, err := pluginpb.Listen("meter", *socket)
+	l, err := serve.Listener("meter", *socket)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 	s := meter.NewServer(*zone)
-	if err := pluginpb.Serve(l, s); err != nil {
+	if err := serve.Serve(l, s); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
