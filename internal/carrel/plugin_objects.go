@@ -194,6 +194,45 @@ func pluginObjectView(o pluginObject) D {
 	return v
 }
 
+// MaxScheduleHours bounds a schedule's interval.
+const MaxScheduleHours = 720
+
+// pluginScheduleProblem says why kind k's schedule cannot run, or "". carrel
+// starts the operation with the machine and the object's name only, so it
+// has to be a member's use of an object of k that needs nothing more, and a
+// plugin has one clock per machine: one kind with a schedule.
+func pluginScheduleProblem(pl PluginInfo, k PluginObjectKind) string {
+	sc := k.Schedule
+	if sc == nil {
+		return ""
+	}
+	for _, other := range pl.Objects {
+		if other.Name != k.Name && other.Schedule != nil {
+			return "more than one object kind has a schedule"
+		}
+	}
+	if sc.IntervalHours < 1 || sc.IntervalHours > MaxScheduleHours {
+		return fmt.Sprintf("interval_hours must be 1 to %d", MaxScheduleHours)
+	}
+	i := slices.IndexFunc(pl.Operations, func(op PluginOperation) bool { return op.Name == sc.Operation })
+	if i < 0 {
+		return fmt.Sprintf("operation %q is not one the plugin declares", sc.Operation)
+	}
+	op := pl.Operations[i]
+	if op.ObjectKind != k.Name || op.ObjectEffect != "use" || !op.Member || op.Confirm {
+		return fmt.Sprintf("operation %s must be a member operation that uses an object of kind %s, with no confirm", op.Name, k.Name)
+	}
+	var s map[string]any
+	_ = json.Unmarshal(op.Params, &s)
+	required, _ := s["required"].([]any)
+	for _, r := range required {
+		if r != "machine" && r != op.ObjectParam {
+			return fmt.Sprintf("operation %s requires %v, which a scheduled run does not give", op.Name, r)
+		}
+	}
+	return ""
+}
+
 // pluginResultKeys are the keys carrel adds to an object operation's result
 // for kind: the record, the list and the storage. A kind whose keys would be
 // one of carrel's own cannot be declared.
@@ -244,6 +283,9 @@ func pluginObjectProblem(pl PluginInfo, op PluginOperation) string {
 		if !slices.Contains(pluginHolds, h) {
 			return fmt.Sprintf("object kind %s holds %q, not one of freeze, migrate, backfill and delete", k.Name, h)
 		}
+	}
+	if msg := pluginScheduleProblem(pl, k); msg != "" {
+		return fmt.Sprintf("object kind %s schedule: %s", k.Name, msg)
 	}
 	declared := map[string]bool{}
 	for _, q := range pl.Quota {
@@ -326,6 +368,7 @@ func (e *Execution) pluginDims() map[string]PluginQuota {
 		out[str(r["name"])] = quotaOfRow(r)
 	}
 	now := time.Now()
+	reported := map[string]bool{}
 	for _, n := range e.P.nodeConfigs() {
 		for _, pl := range e.P.Hub.Plugins(n.Name, now) {
 			if !pl.Supported {
@@ -333,7 +376,10 @@ func (e *Execution) pluginDims() map[string]PluginQuota {
 			}
 			for _, q := range pl.Quota {
 				if _, core := DefaultQuota[q.Name]; !core && pluginreport.Dimension(q.Name) {
-					out[q.Name] = q
+					// An agent older than #2041 drops per_site: one node that
+					// reports it is enough.
+					q.PerSite = q.PerSite || reported[q.Name] && out[q.Name].PerSite
+					out[q.Name], reported[q.Name] = q, true
 				}
 			}
 		}
@@ -671,12 +717,16 @@ func (e *Execution) pluginUsage(n int, site string, used D) {
 	// A periodic dimension counts its period rows, not the live records.
 	periodic := e.periodic()
 	holders := map[string]bool{}
+	perSite := map[string]bool{}
+	if site != "" {
+		perSite = e.siteDimensions()
+	}
 	for _, o := range rowsOf[pluginObject](e.S, pluginObjectRows, n) {
 		for d, v := range o.Charge {
 			if _, ok := periodic[d]; ok {
 				continue
 			}
-			if site != "" && SiteQuotaDimensions[d] && !sameQuotaSite(e.P.privateNamed, recordSite(o, e.P.home().Name), site) {
+			if site != "" && perSite[d] && !sameQuotaSite(e.P.privateNamed, recordSite(o, e.P.home().Name), site) {
 				continue
 			}
 			if measured[d] {
@@ -864,12 +914,13 @@ func (e *Execution) quotaSites(t D, out D) D {
 		return out
 	}
 	per := D{}
+	dims := e.siteDimensions()
 	for _, s := range sites {
 		q := e.Quota(t, s.Name)
 		keep := func(m D) D {
 			r := D{}
 			for k, v := range m {
-				if SiteQuotaDimensions[k] {
+				if dims[k] {
 					r[k] = v
 				}
 			}
@@ -877,7 +928,7 @@ func (e *Execution) quotaSites(t D, out D) D {
 		}
 		over := []string{}
 		for _, k := range arr(q["over_limit"]) {
-			if SiteQuotaDimensions[str(k)] {
+			if dims[str(k)] {
 				over = append(over, str(k))
 			}
 		}

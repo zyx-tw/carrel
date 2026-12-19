@@ -1,7 +1,8 @@
 // Package backup is the backup plugin: scheduled backups of carrel machines
 // to the site's backup storage, kept to the newest few, and restored on
 // request (#572). carrel keeps a schedule record per machine, charges the
-// tenant's backups_gb for it and runs backup_run once a day; the plugin
+// tenant's backups_gb for it on its site and runs backup_run once a day, as
+// the schedule this plugin declares says; the plugin
 // starts the PVE tasks and follows them.
 //
 // Every backup carries the note "carrel-backup <site> <allocation id> <run
@@ -98,9 +99,11 @@ func Describe() *pluginpb.DescribeResponse {
 		return `{"type":"object","properties":{` + props + `},"required":` + string(req) + `,"additionalProperties":false}`
 	}
 	return &pluginpb.DescribeResponse{Name: "backup", Version: Version, Contract: 1,
-		Quota: []*pluginpb.QuotaDimension{{Name: "backups_gb", DefaultLimit: 200, Unit: "GiB", Title: "Backups"}},
+		Quota: []*pluginpb.QuotaDimension{{Name: "backups_gb", DefaultLimit: 200, Unit: "GiB", Title: "Backups", PerSite: true}},
 		Objects: []*pluginpb.ObjectKind{{Name: "schedule", Holds: []string{"freeze", "delete", "migrate", "resize"},
-			Charges: []*pluginpb.Charge{{Dimension: "backups_gb", Amount: Keep, Per: "disk_gb"}}}},
+			Charges: []*pluginpb.Charge{{Dimension: "backups_gb", Amount: Keep, Per: "disk_gb"}},
+			// carrel runs backup_run on each schedule once a day (#2041).
+			Schedule: &pluginpb.Schedule{Operation: "run", IntervalHours: 24}}},
 		Operations: []*pluginpb.OperationType{
 			object(&pluginpb.OperationType{Name: "enable", DryRun: true,
 				Description: "Back up a machine every day to the site's backup storage and keep the newest 7. " +

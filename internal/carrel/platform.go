@@ -81,9 +81,12 @@ type Platform struct {
 	writer    sync.Mutex
 	// remembered is the digest of the plugin tools last written to the
 	// site table (rememberPluginTools).
-	rememberMu  sync.Mutex
-	remembered  string
-	originRetry backoff
+	rememberMu sync.Mutex
+	remembered string
+	// scheduleWarned is when schedule_lost was last logged, per plugin.
+	scheduleWarnMu sync.Mutex
+	scheduleWarned map[string]time.Time
+	originRetry    backoff
 	// renewals holds a backoff per certificate lineage (#1435).
 	renewals   map[string]*backoff
 	renewalsMu sync.Mutex
@@ -400,7 +403,7 @@ func (e *Execution) RequireActive(n int) {
 	}
 }
 
-// Usage is what tenant t holds. The per-site dimensions (SiteQuotaDimensions)
+// Usage is what tenant t holds. The per-site dimensions (siteDimensions)
 // count only what is on site; the per-tenant ones count every site. The empty
 // site is the tenant totals.
 func (e *Execution) Usage(t D, site string) D {
@@ -425,7 +428,7 @@ func (e *Execution) Usage(t D, site string) D {
 	for _, m := range e.S.Objects("machines", n) {
 		on := here(e.P.siteOf(m).Name)
 		for k, v := range (D{"vcpu": m["cpu"], "memory_mb": m["memory_mb"], "disk_gb": diskGB(m), "machines": 1, "ips": 1}) {
-			if SiteQuotaDimensions[k] && !on {
+			if CoreSiteDimensions[k] && !on {
 				continue
 			}
 			used[k] = num(used[k]) + num(v)
@@ -447,7 +450,7 @@ func (e *Execution) Usage(t D, site string) D {
 		// committed or the frozen row is deleted.
 		if boolean(f["thaw_reserved"]) {
 			for k, v := range (D{"vcpu": f["cpu"], "memory_mb": f["memory_mb"], "disk_gb": diskGB(f), "machines": 1}) {
-				if SiteQuotaDimensions[k] && !on {
+				if CoreSiteDimensions[k] && !on {
 					continue
 				}
 				used[k] = num(used[k]) + num(v)

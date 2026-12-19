@@ -81,8 +81,13 @@ func (p *Platform) reportedQuota(now time.Time) []D {
 				continue
 			}
 			for _, q := range pl.Quota {
-				if _, core := DefaultQuota[q.Name]; !core && pluginreport.Dimension(q.Name) && seen[q.Name] == nil {
-					seen[q.Name] = quotaRow(q, pl.Name)
+				if _, core := DefaultQuota[q.Name]; !core && pluginreport.Dimension(q.Name) {
+					if seen[q.Name] == nil {
+						seen[q.Name] = quotaRow(q, pl.Name)
+					} else if q.PerSite {
+						// An agent older than #2041 drops per_site.
+						seen[q.Name]["per_site"] = true
+					}
 				}
 			}
 		}

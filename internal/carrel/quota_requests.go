@@ -31,7 +31,7 @@ func (e *Execution) quotaSite(t D, dim string, a D) string {
 	if !private && len(e.P.Sites()) > 1 {
 		fail("invalid", "The lab sites share one quota per tenant; omit site", D{"site": name, "recovery": "revise_request", "field": "site"})
 	}
-	if !SiteQuotaDimensions[dim] {
+	if !e.siteDimensions()[dim] {
 		failSaying("invalid", "site", "Quota dimension {dimension} counts once per tenant, over all sites; omit site", D{"dimension": dim}, D{"dimension": dim, "recovery": "revise_request"})
 	}
 	return name

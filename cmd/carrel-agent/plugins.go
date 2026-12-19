@@ -206,10 +206,13 @@ func describeRaw(ctx context.Context, dir, name string) pluginreport.Info {
 	}
 	for _, q := range d.Quota {
 		info.Quota = append(info.Quota, pluginreport.Quota{Name: clip(q.Name), DefaultLimit: q.DefaultLimit, Unit: clip(q.Unit), Measured: q.Measured,
-			Period: clip(q.Period), PeriodTimeZone: clip(q.PeriodTimeZone), Title: pluginreport.CheckQuotaTitle(q.Title)})
+			Period: clip(q.Period), PeriodTimeZone: clip(q.PeriodTimeZone), Title: pluginreport.CheckQuotaTitle(q.Title), PerSite: q.PerSite})
 	}
 	for _, k := range d.Objects {
 		kind := pluginreport.ObjectKind{Name: clip(k.Name), Disk: k.Disk, Gone: k.Gone}
+		if sc := k.Schedule; sc != nil {
+			kind.Schedule = &pluginreport.Schedule{Operation: clip(sc.Operation), IntervalHours: sc.IntervalHours}
+		}
 		for _, c := range k.Charges {
 			kind.Charges = append(kind.Charges, pluginreport.Charge{Dimension: clip(c.Dimension), Amount: c.Amount, Per: clip(c.Per)})
 		}

@@ -50,9 +50,8 @@ naming a plugin or its quota dimensions: core reads the plugin's own report inst
 
 - The driver class exists only where core has an interface for it. Compute, storage and network are still
   inside the node agent, so they are core until their interface exists.
-- The SDK cannot yet own a machine, act inside a guest, keep an object with no machine, hold site-wide
-  state, run on a schedule or count quota per site. Services that need these stay in core until the SDK
-  has them.
+- The SDK cannot yet own a machine, act inside a guest, keep an object with no machine or hold site-wide
+  state. Services that need these stay in core until the SDK has them.
 
 ## Related
 

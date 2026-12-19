@@ -27,10 +27,13 @@ func pluginInfoOf(d *pluginpb.DescribeResponse) PluginInfo {
 	}
 	for _, q := range d.Quota {
 		pl.Quota = append(pl.Quota, PluginQuota{Name: q.Name, DefaultLimit: q.DefaultLimit, Unit: q.Unit, Measured: q.Measured,
-			Period: q.Period, PeriodTimeZone: q.PeriodTimeZone, Title: CheckQuotaTitle(q.Title)})
+			Period: q.Period, PeriodTimeZone: q.PeriodTimeZone, Title: CheckQuotaTitle(q.Title), PerSite: q.PerSite})
 	}
 	for _, k := range d.Objects {
 		kind := PluginObjectKind{Name: k.Name, Disk: k.Disk, Holds: k.Holds, Gone: k.Gone}
+		if sc := k.Schedule; sc != nil {
+			kind.Schedule = &PluginSchedule{Operation: sc.Operation, IntervalHours: sc.IntervalHours}
+		}
 		for _, c := range k.Charges {
 			kind.Charges = append(kind.Charges, PluginCharge{Dimension: c.Dimension, Amount: c.Amount, Per: c.Per})
 		}
@@ -117,6 +120,29 @@ func TestTheSDKContractCheckAgreesWithCarrel(t *testing.T) {
 			if sdk != core {
 				t.Errorf("%s with %s: the SDK accepts %v (%v), carrel accepts %v (%s)", d.Name, name, sdk, contract.Check(b), core, why)
 			}
+		}
+	}
+}
+
+// The schedule rules (#2041) agree too: the backup plugin with its schedule
+// broken in each way is refused by both.
+func TestTheSDKAndCarrelAgreeOnSchedules(t *testing.T) {
+	broken := map[string]func(*pluginpb.DescribeResponse){
+		"no interval":       func(d *pluginpb.DescribeResponse) { d.Objects[0].Schedule.IntervalHours = 0 },
+		"too long":          func(d *pluginpb.DescribeResponse) { d.Objects[0].Schedule.IntervalHours = 721 },
+		"unknown operation": func(d *pluginpb.DescribeResponse) { d.Objects[0].Schedule.Operation = "poke" },
+		"a delete":          func(d *pluginpb.DescribeResponse) { d.Objects[0].Schedule.Operation = "disable" },
+		"two kinds": func(d *pluginpb.DescribeResponse) {
+			d.Objects = append(d.Objects, &pluginpb.ObjectKind{Name: "copy", Schedule: &pluginpb.Schedule{Operation: "run", IntervalHours: 1}})
+		},
+	}
+	for name, breakIt := range broken {
+		b := backup.Describe()
+		breakIt(b)
+		sdk := len(contract.Check(b)) == 0
+		core, why := carrelAccepts(t, b)
+		if sdk || core {
+			t.Errorf("%s: the SDK accepts %v, carrel accepts %v (%s)", name, sdk, core, why)
 		}
 	}
 }
