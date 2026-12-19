@@ -25,18 +25,8 @@ jobs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
       version: ${{ steps.release.outputs.version }}
-      backup_created: ${{ steps.release.outputs['plugins/backup--release_created'] }}
-      backup_tag: ${{ steps.release.outputs['plugins/backup--tag_name'] }}
-      backup_version: ${{ steps.release.outputs['plugins/backup--version'] }}
-      snapshot_created: ${{ steps.release.outputs['plugins/snapshot--release_created'] }}
-      snapshot_tag: ${{ steps.release.outputs['plugins/snapshot--tag_name'] }}
-      snapshot_version: ${{ steps.release.outputs['plugins/snapshot--version'] }}
-      freeze_created: ${{ steps.release.outputs['plugins/freeze--release_created'] }}
-      freeze_tag: ${{ steps.release.outputs['plugins/freeze--tag_name'] }}
-      freeze_version: ${{ steps.release.outputs['plugins/freeze--version'] }}
-      hpc_created: ${{ steps.release.outputs['plugins/hpc--release_created'] }}
-      hpc_tag: ${{ steps.release.outputs['plugins/hpc--tag_name'] }}
-      hpc_version: ${{ steps.release.outputs['plugins/hpc--version'] }}
+      # The plugins released by this run: [{name, tag, version}].
+      plugins: ${{ steps.plugins.outputs.list }}
     steps:
       # Release Please tags a merged release pull request from its body, not
       # from the code it merged. A body rewritten after the merge once tagged
@@ -56,6 +46,22 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+      - name: List the plugins released
+        id: plugins
+        env:
+          OUTPUTS: ${{ toJSON(steps.release.outputs) }}
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'EOF'
+          import json, os
+          out = json.loads(os.environ["OUTPUTS"])
+          released = [
+              {"name": key.split("/")[1].split("--")[0], "tag": out[key[: -len("release_created")] + "tag_name"],
+               "version": out[key[: -len("release_created")] + "version"]}
+              for key, value in sorted(out.items())
+              if key.startswith("plugins/") and key.endswith("--release_created") and value == "true"
+          ]
+          print("list=" + json.dumps(released))
+          EOF
 
       # A pull request opened by GITHUB_TOKEN starts no workflow, so the release
       # pull request would carry no checks and the release commit would ship
@@ -252,141 +258,40 @@ jobs:
           artifact: ${{ runner.temp }}/docs.tar.gz
           url: https://land.zyx.tw
 
-  # The snapshot plugin has its own release (snapshot-v<version>). Its
-  # artifact is what a site file lists: a .tar.gz with the executable
-  # "plugin" at its top (docs/site/plugins/contract.md).
-  build-snapshot:
+  # Each plugin has its own release (<name>-v<version>). Its artifact is
+  # what a site file lists: a .tar.gz with the executable "plugin" at its top
+  # (docs/site/plugins/contract.md).
+  build-plugin:
     needs: release-please
-    if: needs.release-please.outputs.snapshot_created == 'true'
+    if: needs.release-please.outputs.plugins != '' && needs.release-please.outputs.plugins != '[]'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    strategy:
+      matrix:
+        plugin: ${{ fromJSON(needs.release-please.outputs.plugins) }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.release-please.outputs.snapshot_tag }}
+          ref: ${{ matrix.plugin.tag }}
       - uses: actions/setup-go@v6
         with:
           go-version-file: .go-version
       - name: Build and upload the plugin artifact
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release-please.outputs.snapshot_tag }}
-          VERSION: ${{ needs.release-please.outputs.snapshot_version }}
+          NAME: ${{ matrix.plugin.name }}
+          TAG: ${{ matrix.plugin.tag }}
+          VERSION: ${{ matrix.plugin.version }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$(git rev-parse "$TAG^{commit}")"
           mkdir artifact
           CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=$VERSION" \
-            -o artifact/plugin ./plugins/snapshot/cmd/plugin
-          tar -czf snapshot.tar.gz -C artifact plugin
-          sha256sum snapshot.tar.gz > SHA256SUMS
-          gh release upload "$TAG" snapshot.tar.gz SHA256SUMS --clobber
-          # A plugin release is never the latest: the newest carrel release is.
-          latest=$(gh release list --limit 100 --json tagName --jq '[.[].tagName | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))] | first')
-          test -n "$latest"
-          gh release edit "$latest" --latest
-
-  # The freeze plugin has its own release (freeze-v<version>). Its
-  # artifact is what a site file lists: a .tar.gz with the executable
-  # "plugin" at its top (docs/site/plugins/contract.md).
-  build-freeze:
-    needs: release-please
-    if: needs.release-please.outputs.freeze_created == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.release-please.outputs.freeze_tag }}
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: .go-version
-      - name: Build and upload the plugin artifact
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release-please.outputs.freeze_tag }}
-          VERSION: ${{ needs.release-please.outputs.freeze_version }}
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$(git rev-parse "$TAG^{commit}")"
-          mkdir artifact
-          CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=$VERSION" \
-            -o artifact/plugin ./plugins/freeze/cmd/freeze
-          tar -czf freeze.tar.gz -C artifact plugin
-          sha256sum freeze.tar.gz > SHA256SUMS
-          gh release upload "$TAG" freeze.tar.gz SHA256SUMS --clobber
-          # A plugin release is never the latest: the newest carrel release is.
-          latest=$(gh release list --limit 100 --json tagName --jq '[.[].tagName | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))] | first')
-          test -n "$latest"
-          gh release edit "$latest" --latest
-
-  # The backup plugin has its own release (backup-v<version>). Its
-  # artifact is what a site file lists: a .tar.gz with the executable
-  # "plugin" at its top (docs/site/plugins/contract.md).
-  build-backup:
-    needs: release-please
-    if: needs.release-please.outputs.backup_created == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.release-please.outputs.backup_tag }}
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: .go-version
-      - name: Build and upload the plugin artifact
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release-please.outputs.backup_tag }}
-          VERSION: ${{ needs.release-please.outputs.backup_version }}
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$(git rev-parse "$TAG^{commit}")"
-          mkdir artifact
-          CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=$VERSION" \
-            -o artifact/plugin ./plugins/backup/cmd/plugin
-          tar -czf backup.tar.gz -C artifact plugin
-          sha256sum backup.tar.gz > SHA256SUMS
-          gh release upload "$TAG" backup.tar.gz SHA256SUMS --clobber
-          # A plugin release is never the latest: the newest carrel release is.
-          latest=$(gh release list --limit 100 --json tagName --jq '[.[].tagName | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))] | first')
-          test -n "$latest"
-          gh release edit "$latest" --latest
-
-  # The hpc plugin has its own release (hpc-v<version>). Its
-  # artifact is what a site file lists: a .tar.gz with the executable
-  # "plugin" at its top (docs/site/plugins/contract.md).
-  build-hpc:
-    needs: release-please
-    if: needs.release-please.outputs.hpc_created == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.release-please.outputs.hpc_tag }}
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: .go-version
-      - name: Build and upload the plugin artifact
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release-please.outputs.hpc_tag }}
-          VERSION: ${{ needs.release-please.outputs.hpc_version }}
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$(git rev-parse "$TAG^{commit}")"
-          mkdir artifact
-          CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=$VERSION" \
-            -o artifact/plugin ./plugins/hpc/cmd/plugin
-          tar -czf hpc.tar.gz -C artifact plugin
-          sha256sum hpc.tar.gz > SHA256SUMS
-          gh release upload "$TAG" hpc.tar.gz SHA256SUMS --clobber
+            -o artifact/plugin "./plugins/$NAME/cmd/$(ls "plugins/$NAME/cmd")"
+          tar -czf "$NAME.tar.gz" -C artifact plugin
+          sha256sum "$NAME.tar.gz" > SHA256SUMS
+          gh release upload "$TAG" "$NAME.tar.gz" SHA256SUMS --clobber
           # A plugin release is never the latest: the newest carrel release is.
           latest=$(gh release list --limit 100 --json tagName --jq '[.[].tagName | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))] | first')
           test -n "$latest"
