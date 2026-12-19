@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.86.0](https://github.com/zyx-tw/carrel/compare/v0.85.0...v0.86.0) (2026-12-19)
+
+
+### Features
+
+* let an admin set and clear a plugin quota limit ([#2087](https://github.com/zyx-tw/carrel/issues/2087)) ([443dfd2](https://github.com/zyx-tw/carrel/commit/443dfd2764f8fca8fc38ffd26773ab3c93120359))
+* schedules and per-site quota dimensions from the plugin's declaration ([#2090](https://github.com/zyx-tw/carrel/issues/2090)) ([b78860f](https://github.com/zyx-tw/carrel/commit/b78860fd6e3641a0b4f3b9546a03dce27d9e9330))
+
+
+### Bug fixes
+
+* name the app, not the service, in sleeping app errors ([#2094](https://github.com/zyx-tw/carrel/issues/2094)) ([89d2e71](https://github.com/zyx-tw/carrel/commit/89d2e715ca743f4c1768caf9e021a083dfaf9085))
+* rollback puts the listed plugins into the older stage or stops before it changes anything ([#2092](https://github.com/zyx-tw/carrel/issues/2092)) ([f84a994](https://github.com/zyx-tw/carrel/commit/f84a9944923e1621574e4b296a69bd9bd2962548))
+
 ## [0.85.0](https://github.com/zyx-tw/carrel/compare/v0.84.0...v0.85.0) (2026-12-19)
 
 
