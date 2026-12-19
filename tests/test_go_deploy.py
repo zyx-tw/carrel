@@ -859,7 +859,12 @@ OLD_PLUGIN_LIST = "def plugin_list(site):\n    return site['plugins']\n"
 def plugin_site(tmp_path, monkeypatch, module):
     """The site file lists snap 2.0.0, installed with plugin_create after the older stage was made (#2089)."""
     archive = b"snap 2.0.0"
-    plugin = {"name": "snap", "version": "2.0.0", "url": "https://x/s", "sha256": hashlib.sha256(archive).hexdigest()}
+    plugin = {
+        "name": "snap",
+        "version": "2.0.0",
+        "url": "https://x/s",
+        "sha256": hashlib.sha256(archive).hexdigest(),
+    }
     (tmp_path / "site.json").write_text(json.dumps({"plugins": [plugin]}))
     kept = tmp_path / "plugin-artifacts"
     kept.mkdir()
@@ -896,10 +901,14 @@ def test_rollback_without_a_listed_plugin_archive_stops_before_anything_changes(
     assert not (older / "plugin-snap-2.0.0.tar.gz").exists()
 
 
-def test_rollback_stops_before_anything_changes_when_the_older_release_refuses_the_plugins(tmp_path, monkeypatch):
+def test_rollback_stops_before_anything_changes_when_the_older_release_refuses_the_plugins(
+    tmp_path, monkeypatch
+):
     module = load("install-control.py")
     node, _ = rolled(tmp_path, module, monkeypatch, {"current": 2, "before": 2})
-    older_stage(tmp_path, script="def plugin_list(site):\n    raise SystemExit('a plugin has name, version')\n")
+    older_stage(
+        tmp_path, script="def plugin_list(site):\n    raise SystemExit('a plugin has name, version')\n"
+    )
     plugin_site(tmp_path, monkeypatch, module)
     with pytest.raises(SystemExit, match="refuses the site file's plugins .a plugin has name, version"):
         module.rollback(database=False)
