@@ -481,7 +481,8 @@ function requestForm(slot, tenant, after, close) {
     // Image storage is counted apart from the quota (images_gb).
     if (r.images_gb?.limit_gib !== undefined) Object.assign(q.limit, { images_gb: r.images_gb.limit_gib }), Object.assign(q.used, { images_gb: r.images_gb.used_gib || 0 });
     // carrel's own dimensions, then the plugins' with their titles (#2082).
-    const plugins = r.plugin_dimensions || [];
+    // A plugin may also declare one of carrel's own (snapshots): listed once.
+    const plugins = (r.plugin_dimensions || []).filter((d) => !quotaNames[d]);
     units = Object.fromEntries(plugins.map((d) => [d, r.quota?.units?.[d] || ""]));
     const dims = [...Object.keys(quotaNames), ...plugins].filter((d) => q.limit[d] !== undefined);
     const name = (d) => quotaNames[d] || r.titles?.[d] || capital(d).replace(/ (gb|mb)$/, "");
