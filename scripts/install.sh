@@ -273,7 +273,7 @@ if [[ -n $private && -n $agent_archive ]]; then
 		run install -m 755 "$unpacked/scripts/$program" "$lib/$program"
 	done
 	# The digests let node_list see the programs are intact (#555); without
-	# them every private site and lab zone reads as stale.
+	# them every private site and remote lab site reads as stale.
 	run python3 -c 'import hashlib, json, os, sys; lib, version = sys.argv[1:3]; names = ("node-agent.py", "guest-report.py", "guest-access.py", "carrel-agent") + (("carrel-entry",) if os.path.exists(lib + "/carrel-entry") else ()); open(lib + "/release.json", "w").write(json.dumps({"version": version, "sha256": {n: hashlib.sha256(open(lib + "/" + n, "rb").read()).hexdigest() for n in names}}) + "\n")' "$lib" "$agent_version"
 	# node-agent reads the PVE API with the reader token. On a lab site
 	# deploy-go.py makes it; a private site has no deploy, so it is made here.
@@ -301,14 +301,14 @@ UNIT
 	if [[ -e $agent_config ]]; then
 		run systemctl restart carrel-agent.service
 	fi
-	# The plugins the site file lists, such as a lab zone's snapshot plugin
+	# The plugins the site file lists, such as a remote lab site's snapshot plugin
 	# (#1941): downloaded and checked here, as a lab site's deploy does.
 	# After the agent, as on a lab site: a plugin that does not answer fails
 	# the install at its end, never before the agent and the steps below.
 	if ! run python3 "$unpacked/scripts/configure-nodes.py" --plugins-here; then
 		plugins_failed=1
 	fi
-	# A lab zone's image fetcher (#1941), when the site file sets fetch: CT
+	# A remote lab site's image fetcher (#1941), when the site file sets fetch: CT
 	# 103 on the first node, in the fetch network the node makes on its
 	# reconcile, with the release's carrel-fetch. Like a plugin, a fetcher
 	# that is not ready yet fails the install at its end.

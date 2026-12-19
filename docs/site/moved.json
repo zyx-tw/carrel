@@ -69,7 +69,7 @@
   "operator-handbook#restore-a-site-that-has-private-sites": "operate/pair-sites#restore-the-control-plane",
   "operator-handbook#install-a-private-site": "install/private-site",
   "operator-handbook#serve-from-the-sites-own-address": "install/private-site#your-own-address",
-  "operator-handbook#add-a-lab-zone": "install/lab-zone",
+  "operator-handbook#add-a-lab-zone": "install/remote-lab-site",
   "operator-handbook#upgrade-the-rest-of-the-site": "operate/upgrade#limits",
   "operator-handbook#node-agent": "operate/connect-nodes",
   "operator-handbook#pairing-listener": "operate/pair-sites",

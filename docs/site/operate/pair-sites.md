@@ -6,7 +6,7 @@ audience: site admins
 verified: v0.73.0, 2026-12-17
 ---
 
-Private sites and lab zones connect to one public port of your site. It is off until you turn it on. Each host that
+Private sites and remote lab sites connect to one public port of your site. It is off until you turn it on. Each host that
 pairs waits for an admin.
 
 ## Before you begin
@@ -65,7 +65,7 @@ on the host, and Carrel keeps their records. To come back, the person pairs agai
 ## Restore the control plane
 
 An old archive can say that a site is active, although you ended it later. After a [restore](back-up-the-control-plane.md#restore),
-Carrel therefore holds every private site and lab zone, and the log has `private_sites_held`. Add these steps:
+Carrel therefore holds every private site and remote lab site, and the log has `private_sites_held`. Add these steps:
 
 1. When you put the files back, keep the `site-marks.json` that is in `/var/lib/carrel`. It has the numbers that are in use.
    On a new container 100, take `/var/lib/carrel-backups/site-marks.json` from the backup host.
@@ -103,4 +103,4 @@ reach Carrel then, so end them first.
 ## Related
 
 - [Connect your own Proxmox host](../install/private-site.md)
-- [Add a zone at another place](../install/lab-zone.md)
+- [Add a remote lab site](../install/remote-lab-site.md)

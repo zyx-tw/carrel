@@ -76,7 +76,7 @@ func (e *Execution) PublicStatus() D {
 
 // labCapacity sums every lab site, home first (#1979). The home failing
 // fails the status, as before; another site that does not answer counts
-// its nodes as unavailable, so a lab zone that is down never takes the
+// its nodes as unavailable, so a remote lab site that is down never takes the
 // home's numbers with it.
 func (e *Execution) labCapacity() D {
 	nodes, unavailable := []D{}, 0

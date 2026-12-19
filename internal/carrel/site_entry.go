@@ -22,7 +22,7 @@ const siteEntryAddress = "10.200.0.5"
 
 // liveSiteMachines maps each machine of an active star site whose agent
 // reported its tunnel key to that site: only those can be reached. A
-// private site's while its owner is active; a lab zone's, every tenant's
+// private site's while its owner is active; a remote lab site's, every tenant's
 // on its nodes (#1648).
 func (e *Execution) liveSiteMachines() map[int]site {
 	out := map[int]site{}
@@ -75,7 +75,7 @@ func (e *Execution) labPorts(ports []D) []D {
 
 // siteEntries reports whether a port, and a domain, leads to a machine on
 // st: its tunnel then carries siteEntryAddress, and the gateway's address.
-// On a private site those are its owner's; on a lab zone, any tenant's.
+// On a private site those are its owner's; on a remote lab site, any tenant's.
 func (e *Execution) siteEntries(st site) (port, name bool) {
 	vmids := map[int]bool{}
 	for _, m := range e.S.Objects("machines") {

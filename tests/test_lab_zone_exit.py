@@ -1,4 +1,4 @@
-"""The exit node's lab zone peers (zyx-tw/carrel#1648)."""
+"""The exit node's remote lab site peers (zyx-tw/carrel#1648)."""
 
 import copy
 

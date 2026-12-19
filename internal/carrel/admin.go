@@ -510,7 +510,7 @@ func (e *Execution) suspendTenant(t D) {
 			continue
 		}
 		stop := func() { e.Call(D{"op": "action", "machine": m, "action": "stop"}) }
-		// A star site's host, a private site's or a lab zone's, may be off
+		// A star site's host, a private site's or a remote lab site's, may be off
 		// or revoked: the suspension stands, and the site loses its tunnel
 		// and entries (#1651). A copied
 		// branch may still be the untagged clone, which the node refuses

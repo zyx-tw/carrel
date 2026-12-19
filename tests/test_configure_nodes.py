@@ -1818,7 +1818,7 @@ def test_the_jump_access_token_is_made_once_in_ct_100_and_the_config_names_it(mo
 
 
 def test_plugins_here_downloads_checks_and_installs_on_this_host(tmp_path, monkeypatch):
-    # #1941: a lab zone's node installs the site file's plugins itself.
+    # #1941: a remote lab site's node installs the site file's plugins itself.
     module = load("configure-nodes.py")
     snap, blob = plugin()
     site = tmp_path / "site.json"

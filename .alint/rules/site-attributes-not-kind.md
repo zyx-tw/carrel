@@ -7,7 +7,7 @@ pattern: "\bsiteKind(Lab|Private)\b"
 source: "zyx-tw/carrel#1648, #1651 (2026-12-09)"
 ---
 
-Code asks a site its attributes (`ownerPlaced()`, `onStar()`, `untrusted()`, `autoEntry()`), never its stored kind. The kind is a column of the store: only the store, the attribute mapping and the pairing that writes a row name it. A new shape (lab zone, GPU zone) is a new combination of attributes, not a new branch on a kind.
+Code asks a site its attributes (`ownerPlaced()`, `onStar()`, `untrusted()`, `autoEntry()`), never its stored kind. The kind is a column of the store: only the store, the attribute mapping and the pairing that writes a row name it. A new shape (remote lab site, GPU zone) is a new combination of attributes, not a new branch on a kind.
 
 ## Bad
 

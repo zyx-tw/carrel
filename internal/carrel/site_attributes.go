@@ -9,17 +9,17 @@ import (
 
 // Site attributes (#1648): what a site is, as independent properties. Code
 // asks a site one of the questions below, never which kind it is: a private
-// site, a lab zone and a GPU zone are combinations of the same attributes.
+// site, a remote lab site and a GPU zone are combinations of the same attributes.
 //
 //	shape          placement  link  trust      role
 //	B09            access     evpn  trusted    home
 //	private site   owner      star  untrusted  member
-//	lab zone       access     star  trusted    member
+//	remote lab site       access     star  trusted    member
 //
 // A stored row keeps its kind ("lab" or "private"). Its attributes column
 // (schema 8) is NULL for a row whose kind says it all (siteAttributesOf),
 // or holds the attributes of another shape, checked by
-// storedSiteAttributes. A lab zone is kind private with attributes.
+// storedSiteAttributes. A remote lab site is kind private with attributes.
 
 // Who may place machines on a site.
 const (
@@ -120,12 +120,12 @@ func (s site) untrusted() bool { return s.Trust == trustUntrusted }
 // autoEntry is whether a machine on the site may take every kind of
 // public entry without an approval: ports, names, virtual and public
 // addresses, and other tenants' peers. A site on the cluster's own EVPN;
-// a lab zone takes ports and names only (portEntry, nameEntry, #1851).
+// a remote lab site takes ports and names only (portEntry, nameEntry, #1851).
 func (s site) autoEntry() bool { return !s.untrusted() && !s.onStar() }
 
 // portEntry is whether a machine on the site gets its public SSH port and
 // opens ports on the home site's address without an approval: every
-// trusted site. A lab zone's ports reach it through the exit node and its
+// trusted site. A remote lab site's ports reach it through the exit node and its
 // tunnel (#1648).
 func (s site) portEntry() bool { return !s.untrusted() }
 
@@ -136,7 +136,7 @@ func (s site) portEntry() bool { return !s.untrusted() }
 func (s site) nameEntry() bool { return !s.untrusted() }
 
 // entryAddress is the public address a site's machines are reached on: its
-// own for a site on the EVPN, the home site's for a lab zone, whose ports
+// own for a site on the EVPN, the home site's for a remote lab site, whose ports
 // the home site's exit node forwards over the star. A private site has none
 // here (its own address is PLAN 8.4.1).
 func (p *Platform) entryAddress(s site) string {

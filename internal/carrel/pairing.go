@@ -33,7 +33,7 @@ type pairingCode struct {
 	By        string  `json:"by"`
 	CreatedAt float64 `json:"created_at"`
 	ExpiresAt float64 `json:"expires_at"`
-	// LabZone names the lab zone an admin pairs (#1648), set at mint and
+	// LabZone names the remote lab site an admin pairs (#1648), set at mint and
 	// never by the agent; "" for a member's private site.
 	LabZone string `json:"lab_zone,omitempty"`
 	SHA256  string `json:"sha256"`
@@ -76,7 +76,7 @@ func (s *Store) dropExpiredCodes() {
 }
 
 // dropCodesOf removes tenant n's codes for one target, its private site
-// ("") or a lab zone, and says how many there were: a zone's code and a
+// ("") or a remote lab site, and says how many there were: a zone's code and a
 // private site's never replace each other.
 func (s *Store) dropCodesOf(n int, zone string) int {
 	dropped := 0
@@ -122,9 +122,9 @@ func (s *Store) takePairingCode(token string) (pairingCode, bool) {
 // tenant pairs, and a member has 1 private site (PLAN 8.4, decided
 // 2026-11-30); minting again replaces the code not yet redeemed.
 func (e *Execution) SitePair(tool string, a, w, t D) D {
-	dry, n, zone := boolean(a["dry_run"]), integer(t["n"]), str(a["lab_zone"])
+	dry, n, zone := boolean(a["dry_run"]), integer(t["n"]), str(a["remote_lab_site"])
 	if zone != "" && !boolean(w["admin"]) {
-		fail("forbidden", "Only an admin pairs a lab zone", D{"recovery": "revise_request"})
+		fail("forbidden", "Only an admin pairs a remote lab site", D{"recovery": "revise_request"})
 	}
 	if !strings.HasPrefix(str(t["subject"]), "user:") {
 		fail("forbidden", "A private site pairs with your personal tenant only", D{"recovery": "revise_request"})

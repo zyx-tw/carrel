@@ -24,7 +24,7 @@ var privateMachineDrops = []string{"ssh_keys", "runcmd", "user_data", "readiness
 // (PLAN 8.4, #1119, #1120, #1651): their tenant entries, their machines on
 // that site's nodes, and their networks, ports, peers, domains, virtual
 // addresses, public addresses and VPN clients, with the site's prefix and
-// its peer at the exit node. A private site serves its owner; a lab zone
+// its peer at the exit node. A private site serves its owner; a remote lab site
 // every tenant with a machine on it. It never gets the fetch network,
 // certificates, domain grants or delegated names, and an untrusted site
 // never gets a machine's credentials.
@@ -58,7 +58,7 @@ func (e *Execution) siteState(lab D, st site) D {
 	out["machines"] = machines
 	// A peer admits another tenant's address into a served tenant's
 	// network: that address would point the site at the other tenant, so it
-	// stays off. On a lab zone a peer between 2 tenants it serves goes, as
+	// stays off. On a remote lab site a peer between 2 tenants it serves goes, as
 	// on a lab site: the zone is trusted and holds both tenants' machines.
 	peers := []D{}
 	for _, g := range dicts(out["peers"]) {
@@ -90,7 +90,7 @@ func (e *Execution) siteState(lab D, st site) D {
 }
 
 // siteTenants are the tenants a star site serves, in order: a private
-// site's owner, or each tenant with a machine on a lab zone's nodes.
+// site's owner, or each tenant with a machine on a remote lab site's nodes.
 func (e *Execution) siteTenants(st site) []int {
 	if st.ownerPlaced() {
 		return []int{st.Owner}

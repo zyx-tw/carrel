@@ -119,7 +119,7 @@ const settings = [
 // answer that has no plain list, and needs is a mark on the page's body for a
 // tool that works on some sites only.
 const used = (u = {}) => [u.machines && t(u.machines === 1 ? "{n} machine" : "{n} machines", { n: u.machines }), u.vcpu && `${u.vcpu} vCPU`, u.memory_mb && t("{n} GiB memory", { n: +(u.memory_mb / 1024).toFixed(1) }), u.disk_gb && t("{n} GiB disk", { n: u.disk_gb })].filter(Boolean).join(", ") || t("nothing in use");
-const asked = (r) => (r.kind === "quota" ? `${t(label(r.dimension))} ${r.amount}` : r.kind === "lab_zone" ? t("Lab zone {zone}", { zone: r.lab_zone }) : [capital(r.kind), r.name || r.public_port || r.port].filter(Boolean).join(" "));
+const asked = (r) => (r.kind === "quota" ? `${t(label(r.dimension))} ${r.amount}` : r.kind === "lab_zone" ? t("Remote lab site {zone}", { zone: r.lab_zone }) : [capital(r.kind), r.name || r.public_port || r.port].filter(Boolean).join(" "));
 const waiting = { when: (r) => r.status === "pending" };
 const adminGroups = [
   { title: "Admin", pages: [

@@ -35,10 +35,10 @@ func TestSiteShapesAnswerByAttribute(t *testing.T) {
 			}
 		}
 	}
-	// A lab zone (#1648) is placed by its access rule, on the star, trusted:
+	// A remote lab site (#1648) is placed by its access rule, on the star, trusted:
 	// no lab-wide feature is refused, and entry waits for the exit node.
 	zone := site{siteAttributes: siteAttributes{Placement: placementAccess, Link: linkStar, Trust: trustTrusted, Role: roleMember}}
 	if zone.ownerPlaced() || !zone.onStar() || zone.untrusted() || zone.autoEntry() {
-		t.Fatal("a lab zone answers like another shape", zone.siteAttributes)
+		t.Fatal("a remote lab site answers like another shape", zone.siteAttributes)
 	}
 }

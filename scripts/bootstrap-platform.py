@@ -529,7 +529,7 @@ SERVICE_HOST
   # The gateway to the targets of the names an admin approved for private sites' machines (#1102):
   # TCP only; carrel_site on the tunnel admits the approved address and port alone.
   iifname "vmbr98" ip saddr 10.200.0.2 ip daddr { 10.1.0.0/16, 10.2.0.0/15, 10.4.0.0/14, 10.8.0.0/15, 10.11.0.0/16, 10.12.0.0/14, 10.16.0.0/12, 10.32.0.0/11, 10.64.0.0/11, 10.96.0.0/14 } meta l4proto tcp accept
-  # A granted port of a private site's or lab zone's machine, which an infra CT (the
+  # A granted port of a private site's or remote lab site's machine, which an infra CT (the
   # reachability check in CT 100) reaches through the public address (#1847): only
   # carrel_ports DNATs there, and carrel_site on the tunnel admits the granted address
   # and port alone, from the source postrouting gives it.
@@ -612,7 +612,7 @@ def fetch_container(storage, template, ip, gateway, nameserver, key=None):
 
 
 def zone_fetch(config):
-    """A lab zone's fetch container (#1941), on its first node: N = 255 in the
+    """A remote lab site's fetch container (#1941), on its first node: N = 255 in the
     zone's own range, 10.O.255.10, resolved by the zone's resolver at .1.
     Its traffic leaves through the zone's own uplink, as its machines' does.
     The control plane sends the zone its range when it pairs, and the node
@@ -639,13 +639,13 @@ def main():
     p.add_argument("--firewall", action="store_true",
                    help="Only rewrite the infra firewalls, for example after a node joins the site (issue #48)")
     p.add_argument("--zone-fetch", action="store_true",
-                   help="On a lab zone's first node: make the fetch container when the site file sets fetch (#1941)")
+                   help="On a remote lab site's first node: make the fetch container when the site file sets fetch (#1941)")
     a = p.parse_args()
     assert os.geteuid() == 0
     config = json.loads(SITE.read_text())
     if a.zone_fetch:
         if config.get("private") is not True:
-            raise SystemExit("--zone-fetch is for a lab zone; a lab site makes CT 103 with --admin-key")
+            raise SystemExit("--zone-fetch is for a remote lab site; a lab site makes CT 103 with --admin-key")
         print(json.dumps(zone_fetch(config) if config.get("fetch") is True else {"fetch": "off"}))
         return
     host = run("hostname", "-s", capture=True)

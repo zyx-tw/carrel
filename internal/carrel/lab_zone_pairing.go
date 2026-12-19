@@ -5,30 +5,30 @@ import (
 	"slices"
 )
 
-// A lab zone pairs as a private site does (#1648): an admin mints a code
+// A remote lab site pairs as a private site does (#1648): an admin mints a code
 // with site_pair lab_zone, carrel-agent -pair redeems it, and an admin
 // approves the request. The zone and its name come from the admin's code,
 // never from the agent, and a leaked token alone files a request, nothing
 // more: approval is a separate step that shows the agent's key.
 //
-// A lab zone is trusted and serves every tenant its access rule opens, so
+// A remote lab site is trusted and serves every tenant its access rule opens, so
 // its row differs from a private site's in 3 ways: its attributes say so,
 // its octet is below 10.64, where no tenant's default networks are, and
 // it starts closed (site_access limited, nobody named).
 
-// labZoneAttributes is the attributes column of a lab zone.
+// labZoneAttributes is the attributes column of a remote lab site.
 const labZoneAttributes = `{"placement":"access","link":"star","trust":"trusted"}`
 
-// lastZoneOctet is the last octet a lab zone takes: 10.64.0.0/10 holds the
+// lastZoneOctet is the last octet a remote lab site takes: 10.64.0.0/10 holds the
 // tenants' default networks (defaultNetworks), and a zone serves them all.
 const lastZoneOctet = 63
 
-// labZoneNameFree fails unless name can be a new lab zone's: a site name
+// labZoneNameFree fails unless name can be a new remote lab site's: a site name
 // no config site and no stored row, in any state, has.
 func (e *Execution) labZoneNameFree(name string, _ string) {
 	// A letter first, as site_revoke and site_access_update take it.
 	if !sitePattern.MatchString(name) || name[0] < 'a' || name[0] > 'z' {
-		fail("invalid", "A lab zone's name starts with a letter, then lowercase letters, digits and hyphens, at most 32", D{"recovery": "revise_request"})
+		fail("invalid", "A remote lab site's name starts with a letter, then lowercase letters, digits and hyphens, at most 32", D{"recovery": "revise_request"})
 	}
 	for _, s := range e.P.configSites() {
 		if s.Name == name {
@@ -42,7 +42,7 @@ func (e *Execution) labZoneNameFree(name string, _ string) {
 	}
 }
 
-// peekZoneOctet is the octet the next lab zone takes, read only. It must
+// peekZoneOctet is the octet the next remote lab site takes, read only. It must
 // overlap no tenant's managed network: every tenant may come to use the
 // zone.
 func (s *Store) peekZoneOctet(rows []site, m siteMarks) int {
@@ -57,7 +57,7 @@ func (s *Store) peekZoneOctet(rows []site, m siteMarks) int {
 		return slices.ContainsFunc(taken, p.Overlaps)
 	})
 	if next > lastZoneOctet {
-		fail("capacity_exhausted", "No address pool below 10.64 is left for a lab zone", D{"pool": "lab_zone_octets",
+		fail("capacity_exhausted", "No address pool below 10.64 is left for a remote lab site", D{"pool": "lab_zone_octets",
 			"limit": lastZoneOctet, "recovery": "contact_administrator"})
 	}
 	return next
@@ -88,7 +88,7 @@ func (e *Execution) carrelNodeTaken(rows []site, carrel string) {
 	}
 }
 
-// approveLabZone approves or previews a lab zone request. The zone does
+// approveLabZone approves or previews a remote lab site request. The zone does
 // not depend on the tenant of the admin who paired it, so that tenant's
 // state is not checked; its name and key are checked again here.
 func (e *Execution) approveLabZone(dry bool, w, r D) D {
