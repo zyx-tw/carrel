@@ -17,9 +17,6 @@ import (
 // PRAGMA user_version (#565). A migration that changes what the JSON in
 // objects.data means is a schema change too, and gets an entry. Never edit
 // or reorder an entry once released; append a new one.
-//
-// MigrateSnapshots is not an entry: it must also run after a release before
-// #663 wrote core snapshot rows again, whatever the version says.
 var schemaMigrations = []func(*sql.Tx) error{
 	// 0 to 1: the tables every release before #565 made at each start.
 	func(tx *sql.Tx) error {

@@ -188,18 +188,10 @@ func snapshotScenario(g *goldenRun, fb *flakyBackend, b *fakeBackend) {
 	put(fmt.Sprintf("%d-emptynics", dbID), 1, D{"id": fmt.Sprintf("%d-emptynics", dbID), "vmid": dbID, "name": "emptynics", "disk_gb": 20, "configuration": merge(pick(db, "cpu", "memory_mb", "disk_gb"), D{"nics": []any{}}), "state": "ready"})
 	put(fmt.Sprintf("%d-plain", dbID), 1, D{"id": fmt.Sprintf("%d-plain", dbID), "vmid": dbID, "name": "plain", "disk_gb": 20, "configuration": pick(db, "cpu", "memory_mb", "disk_gb", "nics"), "state": "ready"})
 	put("10999-orphan", 1, D{"id": "10999-orphan", "vmid": 10999, "name": "orphan", "disk_gb": 15, "state": "ready", "operation_id": "dead"})
-	// The switch moves such rows into the plugin ledger (#663). A row
-	// without its configuration stops the move, and carrel does not start;
-	// without those rows the move goes through.
-	migrate := func(step string) {
-		g.p.Store.SiteRemove("migration", snapshotMigration)
-		result, err := MigrateSnapshots(g.p.Store, "")
-		g.lines = append(g.lines, fmt.Sprintf("%s migrate %s %v", step, normalize(encoded(result)), err))
-	}
-	migrate("l")
+	// Such rows live in the plugin ledger since #663.
 	g.p.Store.Remove("snapshots", fmt.Sprintf("%d-bare", webID))
 	g.p.Store.Remove("snapshots", "10999-orphan")
-	migrate("l")
+	ledger(g.p.Store)
 	rows("l")
 	call("l", "snapshot_list", D{"machine": "web"}, alice)
 	call("l", "snapshot_list", D{"machine": "db"}, alice)
@@ -339,4 +331,32 @@ func goldenSnapshotPlugin(t *testing.T, p *Platform) {
 		p.Hub.Hello(n.Name, "golden", AgentProtocol, "golden", []PluginInfo{snapshotPluginInfo()})
 		p.Hub.Heartbeat(n.Name, "golden", uint64(time.Now().UnixNano()), nil)
 	}
+}
+
+// snapshotRecord is a snapshot row as releases before #663 wrote it.
+type snapshotRecord struct {
+	Configuration D      `json:"configuration,omitempty"`
+	DiskGB        int    `json:"disk_gb"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	OperationID   string `json:"operation_id,omitempty"`
+	State         string `json:"state,omitempty"`
+	VMID          int    `json:"vmid"`
+}
+
+// ledger turns such rows into the snapshot plugin's records, as v0.18.0 to
+// v0.81.1 did at start.
+func ledger(s *Store) {
+	s.Transaction(func(tx *Store) {
+		for _, r := range tx.Rows("SELECT id, tenant, data FROM objects WHERE kind='snapshots' ORDER BY id") {
+			var snap snapshotRecord
+			must(json.Unmarshal([]byte(str(r["data"])), &snap))
+			id := pluginObjectID("snapshot", "snapshot", snap.VMID, snap.Name)
+			rec := pluginObject{ID: id, Plugin: "snapshot", Kind: "snapshot", Name: snap.Name, VMID: snap.VMID, State: "ready",
+				Charge: map[string]float64{"snapshots": 1, "snapshot_gb": float64(snap.DiskGB)}, Holds: []string{"freeze", "migrate", "backfill"},
+				DiskGB: snap.DiskGB, OperationID: snap.OperationID, Configuration: snap.Configuration}
+			tx.Put(pluginObjectRows, id, integer(r["tenant"]), decode(string(encoded(rec))))
+			tx.Remove("snapshots", r["id"])
+		}
+	})
 }

@@ -30,8 +30,6 @@ func main() {
 	version := flag.Bool("version", false, "Print version")
 	backup := flag.Bool("backup", false, "Create a consistent backup and send it to the backup target")
 	reseal := flag.Bool("reseal-service-values", false, "Seal stored service values again with service_env_key and print how many each key opened")
-	moveBack := flag.Bool("move-snapshots-back", false, "Move the snapshot plugin's records back to core rows, for a rollback to a release before #663; run with carrel stopped")
-	moveFrozenBack := flag.Bool("move-frozen-back", false, "Move the frozen machine records back to core rows, for a rollback to a release before #720; run with carrel stopped")
 	trustHost := flag.String("trust-service-host-key", "", "Accept the new key a service host registered, as host=SHA256:fingerprint (#639)")
 	dryRun := flag.Bool("dry-run", false, "With -reseal-service-values: only count, change nothing")
 	invite := flag.String("invite-account", "", "On a site with no issuer: print a one-time link that sets up a passkey for this Carrel account, creating it if new; the way to the first admin")
@@ -116,40 +114,6 @@ func main() {
 		slog.Info("schema_migrated", "schema", store.Schema)
 	}
 	defer store.DB.Close()
-	// The move-back modes need the database alone (#1268): before the
-	// checks of a full configuration, which a rollback may not pass.
-	if *moveFrozenBack {
-		state, _ := exec.Command("systemctl", "is-active", "carrel").Output()
-		if s := strings.TrimSpace(string(state)); s != "inactive" && s != "failed" {
-			slog.Error("frozen_move_back_refused", "carrel_service", s, "reason", "stop carrel.service first")
-			fatal()
-		}
-		result, err := carrel.MoveFrozenBack(store)
-		if err != nil {
-			slog.Error("frozen_move_back_failed", "error", err)
-			fatal()
-		}
-		_ = json.NewEncoder(os.Stdout).Encode(result)
-		telemetry.Close()
-		return
-	}
-	if *moveBack {
-		// The lock above already keeps a running service out; systemd's
-		// view also catches one that is starting or set to restart.
-		state, _ := exec.Command("systemctl", "is-active", "carrel").Output()
-		if s := strings.TrimSpace(string(state)); s != "inactive" && s != "failed" {
-			slog.Error("snapshot_move_back_refused", "carrel_service", s, "reason", "stop carrel.service first")
-			fatal()
-		}
-		result, err := carrel.MoveSnapshotsBack(store)
-		if err != nil {
-			slog.Error("snapshot_move_back_failed", "error", err)
-			fatal()
-		}
-		_ = json.NewEncoder(os.Stdout).Encode(result)
-		telemetry.Close()
-		return
-	}
 	if *invite != "" {
 		result, err := carrel.InviteAccount(store, cfg, *invite, *inviteAdmin)
 		if err != nil {
@@ -254,21 +218,11 @@ func main() {
 	} else if joined {
 		slog.Info("root_tenant_migration", "tenant", "root")
 	}
-	// Before any operation is recovered: the snapshot tools are the
-	// snapshot plugin's from this release on (#663).
-	if migrated, err := carrel.MigrateSnapshots(store, cfg.HomeSite()); err != nil {
-		slog.Error("snapshot_migration_failed", "error", err)
+	// Before any operation is recovered: no core snapshot or frozen rows
+	// are left, and the snapshot plugin's rows are written once (#663).
+	if err := carrel.PrepareStore(store); err != nil {
+		slog.Error("prepare_store_failed", "error", err)
 		fatal()
-	} else if migrated["moved"] != 0 || migrated["dropped"] != nil {
-		slog.Info("snapshot_migration", "result", migrated)
-	}
-	// Frozen machines are the freeze plugin's records from this release on
-	// (#719, #720).
-	if migrated, err := carrel.MigrateFrozen(store); err != nil {
-		slog.Error("frozen_migration_failed", "error", err)
-		fatal()
-	} else if migrated["moved"] != 0 || migrated["dropped"] != nil {
-		slog.Info("frozen_migration", "result", migrated)
 	}
 	platform.UseAgents()
 	app := carrel.NewApp(platform, nil)

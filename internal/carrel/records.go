@@ -289,19 +289,6 @@ func domainNamed(domains []domainRecord, name string) (domainRecord, bool) {
 	return domainRecord{}, false
 }
 
-// snapshotRecord is a core snapshot row as releases before #663 wrote it;
-// MigrateSnapshots reads it. It is a disk snapshot and the configuration it was
-// taken with; a rollback needs that configuration unchanged.
-type snapshotRecord struct {
-	Configuration D      `json:"configuration,omitempty"`
-	DiskGB        int    `json:"disk_gb"`
-	ID            string `json:"id"`
-	Name          string `json:"name"`
-	OperationID   string `json:"operation_id,omitempty"`
-	State         string `json:"state,omitempty"`
-	VMID          int    `json:"vmid"`
-}
-
 // cloudInitRecord keeps the exact cloud-init files of a VM (issue #93).
 // Proxmox makes the instance id the SHA-1 of these bytes, so the copy a node
 // gets back must be these bytes; regenerating them reruns cloud-init.
