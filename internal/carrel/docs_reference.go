@@ -148,6 +148,9 @@ var configGroups = []configGroup{
 		{"portal_keys_token_file", "A file with the read key of that service.", ""},
 		{"database_ca_cert_file", "The CA that signs the certificates of database machines and their clients.", "v0.28.0"},
 		{"database_ca_key_file", "The key of that CA.", "v0.28.0"},
+		{"shared_database", "The database machine that holds members' shared databases (`database_create`): an object with `tenant` and `machine`, a machine made with `machine_create` `database` in that tenant. Left out, `database_create` answers unsupported.", "v0.83.0"},
+		{"shared_database.tenant", "The tenant of the shared database machine, such as the admin's own.", "v0.83.0"},
+		{"shared_database.machine", "The name of the shared database machine.", "v0.83.0"},
 	}},
 	{"Apps and services", []configKey{
 		{"gitlab_issuers", "The GitLab instances whose CI tokens can deploy an app, as lower-case https origins with no trailing slash. An empty list turns GitLab off.", ""},

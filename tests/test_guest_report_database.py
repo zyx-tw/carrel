@@ -2,6 +2,7 @@
 
 import importlib.util
 import os
+import re
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -309,3 +310,94 @@ def test_a_new_ca_asks_for_new_certificates(guest, tmp_path):
     module.apply_database({"database_ca": rotated, "database": server, "database_clients": [entry]})
     asked = module.database_requests()
     assert "server" in asked and "db/shop" in asked["clients"]
+
+
+def test_a_shared_host_keeps_its_databases(guest, tmp_path, monkeypatch):
+    # #1999: databases and roles of the tenants, their rules after the
+    # host's own, NOLOGIN over the limit, a daily dump, a restore once and
+    # a drop that reports back.
+    module, etc, _, calls = guest
+    dumps = tmp_path / "dumps"
+    monkeypatch.setattr(module, "SHARED_DUMPS", dumps)
+    monkeypatch.setattr(module.shutil, "chown", lambda *a: None)
+    pg = {"roles": {}, "dbs": set()}
+
+    real = subprocess.run
+
+    def run(args, **kwargs):
+        if args[0] in ("openssl", "sh"):
+            return real(args, **kwargs)
+        calls.append(args)
+        out = ""
+        if "psql" in args:
+            sql = args[-1]
+            name = re.search(r"'(t[0-9]+_[a-z0-9_]*)'", sql) or re.search(r'"(t[0-9]+_[a-z0-9_]*)"', sql)
+            name = name and name[1]
+            if sql.startswith("select 1 from pg_roles"):
+                out = "1" if name in pg["roles"] else ""
+            elif sql.startswith("select 1 from pg_database"):
+                out = "1" if name in pg["dbs"] else ""
+            elif sql.startswith("select rolcanlogin"):
+                out = "t" if pg["roles"].get(name) else "f"
+            elif sql.startswith("create role"):
+                pg["roles"][name] = True
+            elif sql.startswith("create database"):
+                pg["dbs"].add(name)
+            elif sql.startswith("alter role"):
+                pg["roles"][name] = sql.endswith(" login")
+            elif sql.startswith("drop database"):
+                pg["dbs"].discard(name)
+            elif sql.startswith("drop role"):
+                pg["roles"].pop(name, None)
+            elif "pg_database_size" in sql:
+                out = "\n".join(f"{n} 4096" for n in sorted(pg["dbs"]))
+        if "pg_dump" in args:
+            Path(args[args.index("-f") + 1]).write_text("dump")
+        return SimpleNamespace(returncode=0, stdout=out, stderr="")
+
+    monkeypatch.setattr(module.subprocess, "run", run)
+    authority = ca(tmp_path)
+    own = {"name": "shared", "rules": []}
+    shared = {
+        "databases": [
+            {"name": "t1_shop", "login": True, "ips": ["10.200.1.10"]},
+            {"name": "bad name", "ips": ["1.2.3.4"]},
+        ],
+        "drop": [],
+    }
+    module.apply_database({"database_ca": authority, "database": own, "database_shared": shared})
+    assert (etc / "carrel" / "hba.conf").read_text() == (
+        "hostssl t1_shop t1_shop 10.200.1.10/32 cert\nhostnossl t1_shop t1_shop 10.200.1.10/32 reject\n"
+        "host all all 0.0.0.0/0 reject\nhost all all ::/0 reject\n"
+    )
+    assert pg["roles"] == {"t1_shop": True} and pg["dbs"] == {"t1_shop"}
+    assert any("revoke connect" in " ".join(c) for c in calls)
+    [dump] = list((dumps / "t1_shop").glob("*.dump"))
+    report = module.shared_report()
+    assert report["sizes"] == {"t1_shop": 4096} and report["dumps"]["t1_shop"][0]["name"] == dump.stem
+    # A second run the same day dumps nothing more.
+    module.apply_database({"database_ca": authority, "database": own, "database_shared": shared})
+    assert len(list((dumps / "t1_shop").glob("*.dump"))) == 1
+
+    # Over the limit: NOLOGIN, no rule.
+    shared["databases"][0]["login"] = False
+    module.apply_database({"database_ca": authority, "database": own, "database_shared": shared})
+    assert pg["roles"]["t1_shop"] is False and "t1_shop" not in (etc / "carrel" / "hba.conf").read_text()
+
+    # A restore runs once, then reports done.
+    restore = {"id": "0123456789abcdef", "database": "t1_shop", "dump": dump.stem}
+    shared["databases"][0]["login"] = True
+    for _ in range(2):
+        module.apply_database(
+            {"database_ca": authority, "database": own, "database_shared": {**shared, "restore": restore}}
+        )
+    assert sum("pg_restore" in c for c in calls) == 1
+    assert module.shared_report()["restored"] == {"id": "0123456789abcdef", "error": None}
+    assert pg["roles"]["t1_shop"] is True
+
+    # A drop: gone from Postgres and from the dumps, and reported.
+    module.apply_database(
+        {"database_ca": authority, "database": own, "database_shared": {"databases": [], "drop": ["t1_shop"]}}
+    )
+    assert pg["dbs"] == set() and not (dumps / "t1_shop").exists()
+    assert module.shared_report()["dropped"] == ["t1_shop"]

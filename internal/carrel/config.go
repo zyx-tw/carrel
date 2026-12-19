@@ -214,6 +214,9 @@ type Config struct {
 	// certificates database machines and their clients use (#644).
 	DatabaseCACertFile string `json:"database_ca_cert_file,omitempty"`
 	DatabaseCAKeyFile  string `json:"database_ca_key_file,omitempty"`
+	// SharedDatabase names the database machine that holds the tenants'
+	// shared databases (#1999); without it database_create is unsupported.
+	SharedDatabase *SharedDatabaseConfig `json:"shared_database,omitempty"`
 	// SiteMarksFile keeps the next private site id and octet outside the
 	// store, so a restore of an older store never hands them out again
 	// (#1155). It defaults to site-marks.json next to the database.

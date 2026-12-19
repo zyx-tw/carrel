@@ -1085,7 +1085,7 @@
     },
     {
       "name": "database_access_update",
-      "description": "Which of your VMs may log in to a database machine (machine_create database) with a client certificate instead of a password, and as which role. grant and revoke take {machine, role}, or {app, role} to also give that app DATABASE_URL; with neither, it shows the list. A VM let in gets a 24-hour certificate from the database CA, renewed on its own, and ~/database-<database machine>-<role>.env with a DATABASE_URL that uses it (sslmode=verify-full); Postgres refuses an expired certificate. The role is created on the database with no privileges of its own unless it is the database's user: grant it what it needs in SQL. A revoke takes effect on the database within 15 seconds. The VM must reach port 5432 (same tenant network, or deployment_apply connections when restricted). A VM holds at most 40 grants over all databases. Machines created before this tool do not take certificates.",
+      "description": "Which of your VMs may log in to a database machine (machine_create database), or a shared one (database) with a client certificate instead of a password, and as which role. grant and revoke take {machine, role}, or {app, role} to also give that app DATABASE_URL; with neither, it shows the list. A VM let in gets a 24-hour certificate from the database CA, renewed on its own, and ~/database-<database machine>-<role>.env with a DATABASE_URL that uses it (sslmode=verify-full); Postgres refuses an expired certificate. The role is created on the database with no privileges of its own unless it is the database's user: grant it what it needs in SQL. A revoke takes effect on the database within 15 seconds. The VM must reach port 5432 (same tenant network, or deployment_apply connections when restricted). A VM holds at most 40 grants over all databases (none on older machines).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1094,6 +1094,9 @@
             "minLength": 1,
             "maxLength": 32,
             "description": "The database machine."
+          },
+          "database": {
+            "type": "string"
           },
           "grant": {
             "type": "array",
@@ -1153,14 +1156,189 @@
             "description": "Preview only: no resource writes or reservations (audit is recorded)."
           }
         },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "database_create",
+      "description": "Create a Postgres database on the site's shared database machine, instead of a database machine of your own. gb (1 to 20, default 1) is its size limit and counts toward disk_gb; over it, its role cannot log in until it is under again. Once a day the host keeps a dump (the last 7). Then database_access_update with database lets machines and apps in.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          },
+          "gb": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "default": 1
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false
+          },
+          "tenant": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          }
+        },
         "required": [
-          "machine"
+          "name"
         ],
         "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "database_list",
+      "description": "Your shared databases: size used and its limit, the machines let in, the daily dumps and the last restore.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "output": {
+        "list": "databases",
+        "columns": [
+          "name",
+          "state",
+          "used_mb",
+          "gb",
+          "machines"
+        ]
+      }
+    },
+    {
+      "name": "database_update",
+      "description": "Change a shared database's size limit, gb (1 to 20), which counts toward disk_gb. Over its limit a database's role cannot log in: raise gb to get back in, delete data, then lower it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "database": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          },
+          "gb": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false
+          },
+          "tenant": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          }
+        },
+        "required": [
+          "database",
+          "gb"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "database_delete",
+      "description": "Delete a shared database, with its data and dumps.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "database": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          },
+          "confirm": {
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false
+          },
+          "tenant": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          }
+        },
+        "required": [
+          "database",
+          "confirm"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "database_rollback",
+      "description": "Replace a shared database's data with one of its daily dumps (database_list). Its sessions end first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "database": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          },
+          "dump": {
+            "type": "string",
+            "maxLength": 16
+          },
+          "confirm": {
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false
+          },
+          "tenant": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          }
+        },
+        "required": [
+          "database",
+          "dump",
+          "confirm"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
         "openWorldHint": false
       }
     },
@@ -8580,7 +8758,11 @@
     "group_machines_power",
     "group_machines_delete",
     "plugin_create",
-    "plugin_delete"
+    "plugin_delete",
+    "database_create",
+    "database_delete",
+    "database_rollback",
+    "database_update"
   ],
   "async_tools": [
     "deployment_apply",
@@ -8830,7 +9012,12 @@
       "service_rollback",
       "service_schedule_create",
       "service_schedule_delete",
-      "service_delete"
+      "service_delete",
+      "database_create",
+      "database_list",
+      "database_update",
+      "database_delete",
+      "database_rollback"
     ],
     "admin": [
       "domain_update",

@@ -6,8 +6,10 @@ import json
 import os
 import pwd
 import re
+import shutil
 import socket
 import subprocess
+import time
 import urllib.request
 from pathlib import Path
 
@@ -202,7 +204,7 @@ def client_requests():
     return clients
 
 
-def apply_database_server(ca, server):
+def apply_database_server(ca, server, shared_lines=()):
     name, rules = server.get("name"), server.get("rules")
     if not isinstance(name, str) or not DB_NAME.fullmatch(name) or not isinstance(rules, list) or len(rules) > 50:
         return
@@ -219,12 +221,14 @@ def apply_database_server(ca, server):
         # No fallback to the password line without TLS (#1347): the server's
         # general "host all all ... scram-sha-256" rule would otherwise accept it.
         lines.append(f"hostnossl {name} {role} {ip}/32 reject\n")
+    # The shared databases this host holds (#1999), after its own.
+    lines += list(shared_lines)
     PG_CARREL.mkdir(mode=0o755, exist_ok=True)
     changed = put(PG_CARREL / "ca.pem", ca)
     if is_certificate(server.get("cert")):
         changed |= put(PG_CARREL / "server.crt", server["cert"])
     changed |= put(PG_CARREL / "hba.conf", "".join(lines))
-    for role in sorted({line.split()[2] for line in lines}):
+    for role in sorted({line.split()[2] for line in lines if line.split()[1] == name}):
         exists = subprocess.run(
             ["runuser", "-u", "postgres", "--", "psql", "-tAc", f"select 1 from pg_roles where rolname = '{role}'"],
             capture_output=True, text=True, check=False, timeout=30,
@@ -253,7 +257,8 @@ def apply_database_server(ca, server):
         if done.returncode == 0:
             pending.unlink()
     if not pending.exists():
-        end_revoked_sessions(name, lines)
+        for db in sorted({line.split()[1] for line in lines} | {name}):
+            end_revoked_sessions(db, [line for line in lines if line.split()[1] == db])
 
 
 def end_revoked_sessions(name, lines):
@@ -329,12 +334,166 @@ def apply_database_clients(ca, clients):
     return True
 
 
+def psql(sql, database="postgres", timeout=60):
+    """Run SQL as postgres; the output, or None when it failed."""
+    done = subprocess.run(
+        ["runuser", "-u", "postgres", "--", "psql", "-d", database, "-v", "ON_ERROR_STOP=1", "-tAc", sql],
+        capture_output=True, text=True, check=False, timeout=timeout,
+    )
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+SHARED_DUMPS = Path("/var/lib/postgresql/carrel-dumps")
+SHARED_KEEP = 7
+DUMP_NAME = re.compile(r"[0-9]{8}T[0-9]{6}Z")
+
+
+def end_sessions(database):
+    psql(f"select count(pg_terminate_backend(pid)) from pg_stat_activity where datname = '{database}'"
+         " and pid <> pg_backend_pid()")
+
+
+def apply_database_shared(shared):
+    """The shared databases of this host (#1999): one database and one role
+    of the same name each. It makes the missing ones, drops the deleted
+    ones, keeps a role over its limit from logging in, dumps each database
+    once a day and restores a dump when asked. It returns the certificate
+    rules of the databases, for hba.conf."""
+    PG_CARREL.mkdir(mode=0o755, exist_ok=True)
+    lines, names = [], []
+    for d in shared.get("databases", [])[:200] if isinstance(shared.get("databases"), list) else []:
+        name = d.get("name") if isinstance(d, dict) else None
+        if not isinstance(name, str) or not DB_NAME.fullmatch(name) or name.startswith("pg_") or name == "postgres":
+            continue
+        names.append(name)
+        if psql(f"select 1 from pg_roles where rolname = '{name}'") == "":
+            psql(f'create role "{name}" login')
+        if psql(f"select 1 from pg_database where datname = '{name}'") == "":
+            psql(f'create database "{name}" owner "{name}"')
+            psql(f'revoke connect, temporary on database "{name}" from public')
+        login = d.get("login") is not False
+        if psql(f"select rolcanlogin from pg_roles where rolname = '{name}'") == ("f" if login else "t"):
+            psql(f'alter role "{name}" {"login" if login else "nologin"}')
+            if not login:
+                end_sessions(name)
+        for ip in d.get("ips", [])[:20] if login and isinstance(d.get("ips"), list) else []:
+            try:
+                ip = str(ipaddress.IPv4Address(ip))
+            except (ipaddress.AddressValueError, TypeError):
+                continue
+            lines.append(f"hostssl {name} {name} {ip}/32 cert\n")
+            lines.append(f"hostnossl {name} {name} {ip}/32 reject\n")
+    dropped = []
+    for name in shared.get("drop", [])[:200] if isinstance(shared.get("drop"), list) else []:
+        if not isinstance(name, str) or not DB_NAME.fullmatch(name) or not re.fullmatch(r"t[0-9]+_.*", name):
+            continue
+        psql(f'alter role "{name}" nologin')
+        end_sessions(name)
+        psql(f'drop database if exists "{name}"')
+        psql(f'drop role if exists "{name}"')
+        if psql(f"select 1 from pg_database where datname = '{name}'") == "":
+            shutil.rmtree(SHARED_DUMPS / name, ignore_errors=True)
+            dropped.append(name)
+    # Every tenant with a shared database reaches this host: no password
+    # login over the network, so none can guess one. Local sockets stay.
+    lines += ["host all all 0.0.0.0/0 reject\n", "host all all ::/0 reject\n"]
+    put(PG_CARREL / "shared.json", json.dumps({"names": names, "dropped": dropped}))
+    restore = shared.get("restore")
+    if isinstance(restore, dict):
+        shared_restore(restore, names)
+    for name in names:
+        shared_dump(name)
+    return lines
+
+
+def shared_dump(name):
+    """A dump of the database once a day; the last SHARED_KEEP stay."""
+    folder = SHARED_DUMPS / name
+    dumps = sorted(p for p in folder.glob("*.dump") if DUMP_NAME.fullmatch(p.stem)) if folder.is_dir() else []
+    if dumps and time.time() - dumps[-1].stat().st_mtime < 23 * 3600:
+        return
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    shutil.chown(SHARED_DUMPS, "postgres", "postgres")
+    shutil.chown(folder, "postgres", "postgres")
+    path = folder / (time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()) + ".dump")
+    part = path.with_suffix(".part")
+    done = subprocess.run(["runuser", "-u", "postgres", "--", "pg_dump", "-Fc", "-f", str(part), name],
+                          capture_output=True, check=False, timeout=3600)
+    if done.returncode != 0:
+        part.unlink(missing_ok=True)
+        return
+    part.rename(path)
+    for old in sorted(p for p in folder.glob("*.dump") if DUMP_NAME.fullmatch(p.stem))[:-SHARED_KEEP]:
+        old.unlink()
+
+
+def shared_restore(restore, names):
+    """Replace a database's data with one of its dumps, once per request."""
+    rid, name, dump = restore.get("id"), restore.get("database"), restore.get("dump")
+    if not (isinstance(rid, str) and re.fullmatch(r"[0-9a-f]{16}", rid) and name in names
+            and isinstance(dump, str) and DUMP_NAME.fullmatch(dump)):
+        return
+    try:
+        if json.loads((PG_CARREL / "restored.json").read_text()).get("id") == rid:
+            return
+    except (OSError, ValueError, AttributeError):
+        pass
+    path = SHARED_DUMPS / name / (dump + ".dump")
+    error = None
+    if not path.is_file():
+        error = "the dump is gone"
+    else:
+        login = psql(f"select rolcanlogin from pg_roles where rolname = '{name}'")
+        psql(f'alter role "{name}" nologin')
+        end_sessions(name)
+        done = subprocess.run(
+            ["runuser", "-u", "postgres", "--", "pg_restore", "--clean", "--if-exists", "--no-owner",
+             "--role", name, "--single-transaction", "-d", name, str(path)],
+            capture_output=True, text=True, check=False, timeout=3600,
+        )
+        if login == "t":
+            psql(f'alter role "{name}" login')
+        if done.returncode != 0:
+            error = (done.stderr.strip().splitlines() or ["pg_restore failed"])[-1][:300]
+    put(PG_CARREL / "restored.json", json.dumps({"id": rid, "error": error}))
+
+
+def shared_report():
+    """What the host tells carrel of its shared databases: sizes, dumps,
+    the ones dropped and the last restore."""
+    try:
+        state = json.loads((PG_CARREL / "shared.json").read_text())
+    except (OSError, ValueError):
+        return None
+    names = [n for n in state.get("names", []) if isinstance(n, str) and DB_NAME.fullmatch(n)]
+    sizes, dumps = {}, {}
+    if names:
+        out = psql("select datname || ' ' || pg_database_size(datname) from pg_database where datname in ("
+                   + ", ".join(f"'{n}'" for n in names) + ")") or ""
+        for line in out.splitlines():
+            name, _, size = line.partition(" ")
+            if name in names and size.isdigit():
+                sizes[name] = int(size)
+        for name in names:
+            folder = SHARED_DUMPS / name
+            found = sorted((p for p in folder.glob("*.dump") if DUMP_NAME.fullmatch(p.stem)), reverse=True) if folder.is_dir() else []
+            dumps[name] = [{"name": p.stem, "bytes": p.stat().st_size} for p in found[:14]]
+    report = {"sizes": sizes, "dumps": dumps, "dropped": state.get("dropped", [])}
+    try:
+        report["restored"] = json.loads((PG_CARREL / "restored.json").read_text())
+    except (OSError, ValueError):
+        pass
+    return report
+
+
 def apply_database(answer):
     ca = answer.get("database_ca")
     if not is_certificate(ca):
         ca = None
     if ca and isinstance(answer.get("database"), dict):
-        apply_database_server(ca, answer["database"])
+        shared = answer.get("database_shared")
+        lines = apply_database_shared(shared) if isinstance(shared, dict) else ()
+        apply_database_server(ca, answer["database"], lines)
     # An answer without clients, or without the CA, removes the ones kept.
     if (CLIENT_DIR / "index.json").exists() or (ca and answer.get("database_clients")):
         as_user("user", apply_database_clients, ca, answer.get("database_clients", []) if ca else [])
@@ -350,6 +509,12 @@ def main():
         asked = database_requests()
         if asked:
             report["database_csrs"] = asked
+    except (OSError, KeyError, ValueError, subprocess.SubprocessError):
+        pass
+    try:
+        shared = shared_report()
+        if shared is not None:
+            report["database_shared"] = shared
     except (OSError, KeyError, ValueError, subprocess.SubprocessError):
         pass
     request = urllib.request.Request(
