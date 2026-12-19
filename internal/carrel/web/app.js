@@ -418,10 +418,16 @@ function quota(tenant) {
     box.append(...(r.plugin_dimensions || []).map((d) => {
       const period = r.periods?.[d];
       const name = r.titles?.[d] || capital(d);
-      // The row keeps one line: the day it starts again shows on hover, not
-      // in the label (#2060).
+      // The row keeps one line: the day it starts again shows on hover or a
+      // tap, not in the label (#2060).
       const row = meter(t(name), r.quota?.used?.[d] || 0, r.quota?.limit?.[d] || 0, units[d] ? ` ${t(units[d])}` : "");
-      if (period) row.title = t("Resets {date}", { date: new Date(period.resets_at).toLocaleDateString(locale, { dateStyle: "medium", timeZone: period.time_zone }) });
+      if (period) {
+        // A tap shows it in place of the name, so a phone sees it too.
+        const resets = t("Resets {date}", { date: new Date(period.resets_at).toLocaleDateString(locale, { dateStyle: "medium", timeZone: period.time_zone }) });
+        const label = row.querySelector(".line span");
+        row.title = resets;
+        label.onclick = () => (label.textContent = label.textContent === resets ? t(name) : resets);
+      }
       return row;
     }));
   }, () => {});
