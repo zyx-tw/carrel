@@ -12,7 +12,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -60,22 +59,11 @@ func main() {
 		os.Exit(toolCommand(content, flag.Args()[1:]))
 	}
 	cfg, err := carrel.LoadConfig(content)
-	if err != nil && (*moveBack || *moveFrozenBack) {
-		// A rollback reads only the database (#1268): a configuration the
-		// running binary refuses must not block moving the records back.
-		var only struct {
-			Database string `json:"database"`
-		}
-		if json.Unmarshal(content, &only) == nil && only.Database != "" {
-			slog.Warn("configuration_refused_database_only", "error", err)
-			cfg, err = carrel.Config{Database: only.Database}, nil
-		}
-	}
 	if err != nil {
 		slog.Error("invalid configuration", "error", err)
 		os.Exit(1)
 	}
-	if len(cfg.Sites) > 1 && !*moveBack && !*moveFrozenBack {
+	if len(cfg.Sites) > 1 {
 		slog.Error("invalid configuration", "error", "sites lists more than 1 site: per-site desired state and exit nodes come in step 3 of #1036")
 		os.Exit(1)
 	}
