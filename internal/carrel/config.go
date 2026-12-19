@@ -154,6 +154,10 @@ type Config struct {
 
 	FreezeRelease []string `json:"freeze_release,omitempty"` // nil: the default list
 	FrozenTotalGB float64  `json:"frozen_total_gb,omitempty"`
+	// InfrastructureSubnets are the site's own networks that no managed
+	// private network may overlap, besides carrel's 10.200.0.0/16. Left out:
+	// defaultInfrastructureSubnets, B09's.
+	InfrastructureSubnets []string `json:"infrastructure_subnets,omitempty"`
 
 	GuestReadyTimeout         int     `json:"guest_ready_timeout,omitempty"`
 	ApplicationReadyTimeout   int     `json:"application_ready_timeout,omitempty"`
@@ -285,6 +289,19 @@ const (
 	defaultAlumniGrace       = 30
 	defaultCertificateBudget = 30
 )
+
+// defaultInfrastructureSubnets are B09's management, uplink and VPN networks.
+var defaultInfrastructureSubnets = []string{"10.254.0.0/16", "192.168.13.0/24", "172.31.255.0/24"}
+
+// reservedSubnets are the networks no managed private network may overlap:
+// carrel's own and the site's infrastructure_subnets.
+func (c Config) reservedSubnets() []string {
+	site := c.InfrastructureSubnets
+	if site == nil {
+		site = defaultInfrastructureSubnets
+	}
+	return append([]string{"10.200.0.0/16"}, site...)
+}
 
 // LoadConfig decodes and validates a configuration file.
 func LoadConfig(content []byte) (Config, error) {
@@ -463,6 +480,11 @@ var CheckingConfig bool
 var sitePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 
 func (c Config) Validate() error {
+	for _, subnet := range c.InfrastructureSubnets {
+		if p, err := netip.ParsePrefix(subnet); err != nil || p != p.Masked() {
+			return fmt.Errorf("infrastructure_subnets: %q is not a network such as 10.254.0.0/16", subnet)
+		}
+	}
 	if len(c.Sites) > 0 {
 		if c.NoMachines {
 			return errors.New("no_machines takes the flat config, not sites")
