@@ -27,6 +27,8 @@ type guest struct {
 	oldAgent bool
 	// silent: the guest never reports, as one whose OS was replaced.
 	silent bool
+	// failing: the guest reports that its initialization failed.
+	failing bool
 }
 
 func (g *guest) seen() []string {
@@ -83,9 +85,13 @@ func withRewindPlugin(t *testing.T, power string) (*Platform, *fakePlugins, *gue
 				if g.silent {
 					break
 				}
+				init := "complete"
+				if g.failing {
+					init = "failed"
+				}
 				go func() {
 					time.Sleep(200 * time.Millisecond)
-					p.Store.Put("guest_reports", 10100, 1, D{"vmid": 10100, "boot_id": boot, "reported_at": now(), "initialization_status": "complete", "application_status": "not_checked"})
+					p.Store.Put("guest_reports", 10100, 1, D{"vmid": 10100, "boot_id": boot, "reported_at": now(), "initialization_status": init, "application_status": "not_checked"})
 					p.notifyReport(10100)
 				}()
 			}
@@ -426,5 +432,83 @@ func TestAStoppingRunDoesNotWaitForAGuestThatWasNotReporting(t *testing.T) {
 	r = member(p2, "disks_rewind", D{"machine": "web", "wait_seconds": 10})
 	if failure(r)["code"] != "guest_not_ready" {
 		t.Fatalf("reporting guest: %s", encoded(r))
+	}
+}
+
+// A machine that needs its owner to fix it can be rolled back, since that is
+// one way to fix it. The run succeeds whether or not the rollback repaired
+// it, and the machine's state says which. Any other stopping operation is
+// refused with what the owner must do (#2056).
+func TestARollbackRunsOnAMachineThatNeedsItsOwnerToFixIt(t *testing.T) {
+	broken := func(p *Platform) {
+		m := p.Store.Get("machines", "10100")
+		m["state"], m["reason"] = "needs_owner_fix", "Guest initialization or an application check failed"
+		p.Store.Put("machines", 10100, 1, m)
+		p.Store.Put("guest_reports", 10100, 1, D{"vmid": 10100, "boot_id": "old", "reported_at": now(), "initialization_status": "failed", "application_status": "not_checked"})
+	}
+
+	// A rollback to a good snapshot leaves the machine ready.
+	p, _, g := withRewindPlugin(t, "running")
+	broken(p)
+	r := member(p, "disks_rewind", D{"machine": "web", "wait_seconds": 10})
+	op := obj(r["operation"])
+	result := obj(op["result"])
+	if op["state"] != "succeeded" || result["guest_wait"] != nil || obj(result["machine"])["state"] != "ready" {
+		t.Fatalf("repaired: %s", encoded(r))
+	}
+	if want := []string{"status", "shutdown", "plugin:stopped", "firewall", "start"}; !equal(g.seen(), want) {
+		t.Fatalf("calls %v, want %v", g.seen(), want)
+	}
+
+	// A rollback that did not repair it still succeeds, and says so.
+	p2, _, g2 := withRewindPlugin(t, "running")
+	broken(p2)
+	g2.failing = true
+	r = member(p2, "disks_rewind", D{"machine": "web", "wait_seconds": 10})
+	op = obj(r["operation"])
+	result = obj(op["result"])
+	if op["state"] != "succeeded" || result["guest_wait"] != "not_ready" || result["power_state"] != "running" {
+		t.Fatalf("not repaired: %s", encoded(r))
+	}
+	if m := p2.Store.Get("machines", "10100"); m["state"] != "needs_owner_fix" || m["plugin_fence"] != nil {
+		t.Fatalf("machine %s", encoded(m))
+	}
+
+	// A guest whose OS was replaced does not report: it is started again
+	// without a wait and keeps its state.
+	p4, _, g4 := withRewindPlugin(t, "running")
+	broken(p4)
+	g4.silent = true
+	p4.Store.Put("guest_reports", 10100, 1, D{"vmid": 10100, "boot_id": "old", "reported_at": now() - 86400})
+	r = member(p4, "disks_rewind", D{"machine": "web", "wait_seconds": 10})
+	op = obj(r["operation"])
+	if op["state"] != "succeeded" || obj(op["result"])["guest_wait"] != "skipped_not_reporting" || p4.Store.Get("machines", "10100")["state"] != "needs_owner_fix" {
+		t.Fatalf("silent: %s", encoded(r))
+	}
+
+	// A machine without a guest agent, whose import verification failed,
+	// is not waited for and stays as it was until SSH answers (#920).
+	p5, _, g5 := withRewindPlugin(t, "running")
+	broken(p5)
+	g5.silent = true
+	m := p5.Store.Get("machines", "10100")
+	m["guest_management"] = 0
+	p5.Store.Put("machines", 10100, 1, m)
+	p5.sshProbe = func(context.Context, D) bool { return false }
+	r = member(p5, "disks_rewind", D{"machine": "web", "wait_seconds": 10})
+	if op := obj(r["operation"]); op["state"] != "succeeded" || p5.Store.Get("machines", "10100")["state"] != "needs_owner_fix" {
+		t.Fatalf("unmanaged: %s, machine %s", encoded(r), encoded(p5.Store.Get("machines", "10100")))
+	}
+
+	// A stopping operation that does not rewind is refused before anything
+	// changes, with what to do instead.
+	p3, _, g3 := withRewindPlugin(t, "running")
+	reportPlugins(p3, append(rewindPlugin(), PluginInfo{Name: "disks2", Version: "1.0.0", Contract: 1, Supported: true, Operations: []PluginOperation{
+		{Name: "copy", Member: true, Stopped: true, Params: json.RawMessage(`{"type":"object","properties":{"machine":{"type":"string"}},"required":["machine"]}`)},
+	}}))
+	broken(p3)
+	r = member(p3, "disks2_copy", D{"machine": "web", "wait_seconds": 10})
+	if e := failure(r); e["code"] != "conflict" || e["message"] != "The machine needs its owner to fix it; fix it on the console or roll it back to a snapshot, then run this" || len(g3.seen()) != 0 {
+		t.Fatalf("copy: %s, calls %v", encoded(r), g3.seen())
 	}
 }

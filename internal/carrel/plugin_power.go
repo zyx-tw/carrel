@@ -28,7 +28,7 @@ func pluginMachineFacts(m D) D {
 }
 
 // stopBlocked are the machine states a stopping operation does not run in,
-// as a freeze does not.
+// as a freeze does not. A rewinding one runs in needs_owner_fix (#2056).
 var stopBlocked = []string{"provisioning", "deleting", "migrating", "needs_owner_fix"}
 
 // preparePluginStop records, under the writer and before anything changes,
@@ -38,7 +38,11 @@ func (e *Execution) preparePluginStop(op PluginOperation, m D) {
 	if !op.Stopped || plug["power"] != nil {
 		return
 	}
-	if state := str(m["state"]); contains(stopBlocked, state) || m["resize_from"] != nil {
+	if m["state"] == "needs_owner_fix" && !op.Rewinds {
+		// Rolling back is one way an owner repairs such a machine (#2056).
+		fail("conflict", "The machine needs its owner to fix it; fix it on the console or roll it back to a snapshot, then run this", D{"recovery": "resolve_prerequisite"})
+	}
+	if state := str(m["state"]); contains(stopBlocked, state) && state != "needs_owner_fix" || m["resize_from"] != nil {
 		failSaying("conflict", "", "The machine is {state}; run this once that has finished", D{"state": fallback(m, "state", "resizing")}, D{"recovery": "resolve_prerequisite"})
 	}
 	status := obj(e.Call(D{"op": "status", "machine": m}))
@@ -54,6 +58,12 @@ func (e *Execution) preparePluginStop(op PluginOperation, m D) {
 	}
 	report := e.S.guestReport(m["vmid"])
 	pw := D{"running": state == "running", "boot_id": report.BootID}
+	if m["state"] == "needs_owner_fix" {
+		// A rollback may or may not repair it: the run succeeds either way
+		// and the machine's state says which (#2056). Kept on the run, not
+		// the power record, since a retry reads the state after the stop.
+		plug["owner_fix"] = true
+	}
 	if state == "running" && waitsForReport(m) && (report.ReportedAt == nil || !fresh(*report.ReportedAt)) {
 		// A guest that does not report now, such as one whose OS was
 		// replaced, is not waited for once it runs again (#2050). This is
@@ -206,6 +216,7 @@ func (e *Execution) restorePluginPower() {
 		fail("conflict", "The machine was not started again", D{"expected": "running", "observed": state, "recovery": "retry"})
 	}
 	e.P.writer.Lock()
+	kept := false
 	m = e.S.Get("machines", str(m["vmid"]))
 	if m != nil {
 		m["state"], m["power_state"], m["ssh_ready"], m["onboot"] = bootState(m), "running", false, true
@@ -213,6 +224,11 @@ func (e *Execution) restorePluginPower() {
 			// Not waited for: the machine keeps the state it had, so it is
 			// not left initializing with nothing to settle it.
 			m["state"] = fallback(pw, "state", m["state"])
+		}
+		if boolean(plug["owner_fix"]) && !contains([]string{"initializing", "provisioning"}, m["state"]) {
+			// Nothing settles it by a wait, such as a machine imported
+			// without a guest agent: it stays as it was until SSH answers.
+			m["state"], kept = "needs_owner_fix", true
 		}
 		if boolean(plug["rewinds"]) || m["ca_sync"] == "push" && !equal(m["ca_applied"], caPrincipals(m)) {
 			e.caRestored(m, true)
@@ -224,8 +240,17 @@ func (e *Execution) restorePluginPower() {
 	e.P.invalidateInventory()
 	e.P.Operations.Save(e.Op)
 	e.P.writer.Unlock()
-	if m != nil && !boolean(pw["silent"]) && contains([]string{"initializing", "provisioning", "needs_owner_fix"}, m["state"]) {
-		e.WaitReady(m, str(pw["boot_id"]))
+	if m != nil && !boolean(pw["silent"]) && !kept && contains([]string{"initializing", "provisioning", "needs_owner_fix"}, m["state"]) {
+		if problem := attempt(func() { e.WaitReady(m, str(pw["boot_id"])) }); problem != nil {
+			if !boolean(plug["owner_fix"]) || obj(failureResult(problem)["error"])["code"] != "guest_not_ready" {
+				panic(problem)
+			}
+			// WaitReady left the machine needs_owner_fix again.
+			e.P.writer.Lock()
+			pw["guest_not_ready"] = true
+			e.P.Operations.Save(e.Op)
+			e.P.writer.Unlock()
+		}
 	}
 	finish()
 }
@@ -278,6 +303,10 @@ func (e *Execution) pluginPowerResult(r D) {
 		// The guest did not report before the stop, so carrel started it
 		// again without waiting for a report (#2050).
 		r["guest_wait"] = "skipped_not_reporting"
+	}
+	if boolean(obj(plug["power"])["guest_not_ready"]) {
+		// The machine still needs its owner to fix it after the run.
+		r["guest_wait"] = "not_ready"
 	}
 	if m != nil {
 		r["machine"] = e.PublicMachine(m, e.ports(integer(e.Op["tenant_n"])))

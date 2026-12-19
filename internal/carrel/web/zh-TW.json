@@ -1215,6 +1215,7 @@
  "The machine is {state}; reset its access once that has finished": "機器目前{state}，請等它完成再重設存取。",
  "The machine is {state}; resume it or shut it down first": "機器目前{state}，請先恢復或關機。",
  "The machine is {state}; run this once that has finished": "機器目前{state}，請等它完成再執行。",
+ "The machine needs its owner to fix it; fix it on the console or roll it back to a snapshot, then run this": "機器需要擁有者修復：請在主控台修好，或還原到快照後再執行。",
  "The machine list changed since the dry run: run it again": "試跑之後機器清單變了，請再跑一次。",
  "The machine of this request is gone": "這個申請的機器已經不在了。",
  "The machine still exists; delete the object through its plugin": "機器還在，請透過它的外掛刪除物件。",
