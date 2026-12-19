@@ -34,7 +34,7 @@ instead, and their groups decide who is a member and who is an admin.
    | Claim `groups` in the access token | The person's groups |
 
    For Keycloak,
-   [`keycloak-client.json`](https://github.com/zyx-tw/carrel/blob/main/sites/b09/keycloak-client.json) has all of
+   [`keycloak-client.json`](https://github.com/zyx-tw/carrel/blob/main/sites/example/keycloak-client.json) has all of
    this. Change its two addresses, then import it.
 
 2. Add the provider to [`config.json`](change-the-configuration.md), check the file and restart Carrel:

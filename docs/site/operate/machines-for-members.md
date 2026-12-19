@@ -38,12 +38,12 @@ as the actor and the whole spec, in the member's tenant, so the member sees it i
 
 1. Open **Groups** in the admin pages, pick the group and choose **Give each member a machine**, or ask your agent:
 
-   > Give every member of the group yuanta a small Debian machine named lab.
+   > Give every member of the group workshop a small Debian machine named lab.
 
    The agent calls `group_machines_create`:
 
    ```json
-   { "group": "yuanta", "spec": { "name": "lab", "size": "small" } }
+   { "group": "workshop", "spec": { "name": "lab", "size": "small" } }
    ```
 
    `spec` takes the arguments of `machine_create` that shape the machine: `name`, `kind`, `image`, `size`, `cpu`,
@@ -79,7 +79,7 @@ Tell the people to sign in and save a key, then run the same call again. It make
 Call `group_machines_power` with `"action": "shutdown"`, or choose **Shut down their machines**:
 
 ```json
-{ "group": "yuanta", "machine": "lab", "action": "shutdown" }
+{ "group": "workshop", "machine": "lab", "action": "shutdown" }
 ```
 
 Every disk is kept. The member sees **Stopped by an admin** on the machine page and can start it again.
@@ -89,12 +89,12 @@ Nothing is deleted.
 
 1. Call `group_machines_delete` with `"dry_run": true`, or choose **Remove their machines** and then
    **Preview**. The answer lists every machine with its owner, disks, snapshots and backups, and the
-   `confirm` the call needs, such as `"yuanta 78"`.
+   `confirm` the call needs, such as `"workshop 78"`.
 
 2. Run it with that `confirm` and, if you like, `grace_days` (7 by default, 1 to 30):
 
    ```json
-   { "group": "yuanta", "machine": "lab", "confirm": "yuanta 78", "grace_days": 14 }
+   { "group": "workshop", "machine": "lab", "confirm": "workshop 78", "grace_days": 14 }
    ```
 
 3. Each machine shuts down now. It is deleted when `grace_days` have passed.

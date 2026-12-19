@@ -62,7 +62,7 @@ func TestSelectorArgumentsAreNamedAfterTheThing(t *testing.T) {
 // keeps them: the changelog, past evaluations and the schema migrations.
 func TestNoRenamedToolNameIsLeft(t *testing.T) {
 	history := []string{
-		"CHANGELOG.md", "docs/evaluations/", "docs/b09-rollout-record.md", "skills/rescue/evals/results/",
+		"CHANGELOG.md", "docs/evaluations/", "skills/rescue/evals/results/",
 		"internal/carrel/tool_names.go", "internal/carrel/store_schema.go", "internal/carrel/store_schema_names.go", "internal/carrel/store_schema_test.go",
 	}
 	old := make([]string, 0, len(renamedTools))

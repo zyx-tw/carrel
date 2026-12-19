@@ -103,7 +103,7 @@ func TestThemesPageExampleOnASite(t *testing.T) {
 	example, _, _ = strings.Cut(example, "```")
 	file := filepath.Join(t.TempDir(), "theme.json")
 	must(os.WriteFile(file, []byte(example), 0600))
-	must(os.WriteFile(filepath.Join(filepath.Dir(file), "wiselab.svg"), []byte(testLogo), 0600))
+	must(os.WriteFile(filepath.Join(filepath.Dir(file), "lab.svg"), []byte(testLogo), 0600))
 	if _, err := loadTheme(raw(file)); err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestThemesPageExampleOnASite(t *testing.T) {
 		t.Fatal(logo.Code, logo.Header())
 	}
 	page := requestApp(app, "GET", "/nothing-here", "", map[string]string{"Accept": "text/html"}).Body.String()
-	if !strings.Contains(page, `src="/web/logo?v=`) || !strings.Contains(page, ">WiseLab</a>") || strings.Contains(page, zyxMark) {
+	if !strings.Contains(page, `src="/web/logo?v=`) || !strings.Contains(page, ">Example Lab</a>") || strings.Contains(page, zyxMark) {
 		t.Fatal(page)
 	}
 }

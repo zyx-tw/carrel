@@ -7,8 +7,8 @@
   "standardFlowEnabled": true,
   "directAccessGrantsEnabled": false,
   "serviceAccountsEnabled": false,
-  "redirectUris": ["https://carrel.winlab.tw/oauth/callback"],
-  "webOrigins": ["https://carrel.winlab.tw"],
+  "redirectUris": ["https://carrel.example.org/oauth/callback"],
+  "webOrigins": ["https://carrel.example.org"],
   "attributes": {"pkce.code.challenge.method": "S256"},
   "protocolMappers": [
     {

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-SITE = json.loads((ROOT / "sites/b09/cluster.json").read_text())
+SITE = json.loads((ROOT / "tests/fixtures/site.json").read_text())
 # These tests describe a site whose tenant network rides the underlay. B09 splits it onto
 # bond0.202 (#1643), so drop those keys here; _split_site adds them back where a test needs them.
 SITE.pop("tenant_interface", None)
@@ -23,12 +23,10 @@ def load(name):
 
 
 def test_underlay_accepts_only_peers_on_the_underlay_to_this_node():
-    rules = load("install-network.py").underlay_rules(
-        "vmbr0", "192.168.19.102", ["192.168.19.101", "192.168.19.103"]
-    )
+    rules = load("install-network.py").underlay_rules("vmbr0", "10.0.19.102", ["10.0.19.101", "10.0.19.103"])
     assert rules[:2] == [
-        'iifname "vmbr0" ip saddr { 192.168.19.101, 192.168.19.103 } ip daddr 192.168.19.102 udp dport 4789 accept',
-        'iifname "vmbr0" ip saddr { 192.168.19.101, 192.168.19.103 } ip daddr 192.168.19.102 tcp dport 179 accept',
+        'iifname "vmbr0" ip saddr { 10.0.19.101, 10.0.19.103 } ip daddr 10.0.19.102 udp dport 4789 accept',
+        'iifname "vmbr0" ip saddr { 10.0.19.101, 10.0.19.103 } ip daddr 10.0.19.102 tcp dport 179 accept',
     ]
     assert rules[2:] == ["udp dport 4789 counter drop", "tcp dport 179 counter drop"]
 
@@ -47,21 +45,19 @@ def test_single_node_table_drops_vxlan_and_bgp_everywhere():
 
 def test_b09_layout_peers_every_other_node_and_protects_the_public_address():
     layout = load("install-network.py").site_layout("carrel02", SITE)
-    assert layout["address"] == "192.168.19.102"
-    assert layout["peers"] == ["192.168.19.101", "192.168.19.103", "192.168.19.104"]
-    assert layout["all"] == ["192.168.19.101", "192.168.19.102", "192.168.19.103", "192.168.19.104"]
+    assert layout["address"] == "10.0.19.102"
+    assert layout["peers"] == ["10.0.19.101", "10.0.19.103", "10.0.19.104"]
+    assert layout["all"] == ["10.0.19.101", "10.0.19.102", "10.0.19.103", "10.0.19.104"]
     assert layout["exit_nodes"] == ["carrel01"]
-    assert "140.113.60.184/32" in layout["protected"] and "192.168.19.104/32" in layout["protected"]
-    assert "140.113.60.189/32" in layout["protected"]
+    assert "203.0.113.184/32" in layout["protected"] and "10.0.19.104/32" in layout["protected"]
+    assert "203.0.113.189/32" in layout["protected"]
     assert layout["entries"] == [
-        {"address": "140.113.60.184/32", "port": 443},
-        {"address": "140.113.194.229/32", "port": 443},
+        {"address": "203.0.113.184/32", "port": 443},
+        {"address": "192.88.99.229/32", "port": 443},
     ]
 
 
-@pytest.mark.parametrize(
-    "address", ["140.113.194.0/24", "140.113.1.1/32", "10.0.0.1/32", "192.168.19.101/32"]
-)
+@pytest.mark.parametrize("address", ["192.88.99.0/24", "192.0.2.1/32", "10.0.0.1/32", "10.0.19.101/32"])
 def test_a_site_public_entry_must_be_a_protected_host(address):
     site = {**SITE, "public_entries": [{"address": address, "port": 443}]}
     with pytest.raises(SystemExit):
@@ -86,7 +82,7 @@ def test_a_site_public_address_in_a_private_range_is_refused(address):
         load("install-network.py").site_layout("carrel01", site)
 
 
-@pytest.mark.parametrize("address", ["198.18.61.10/24", "140.113.194.229/24"])
+@pytest.mark.parametrize("address", ["198.18.61.10/24", "192.88.99.229/24"])
 def test_a_site_public_address_may_be_global_or_staging(address):
     site = {**SITE, "public": {**SITE["public"], "address": address}}
     assert (
@@ -103,7 +99,7 @@ def test_a_node_outside_the_site_file_is_refused():
 def test_bootstrap_infra_firewall_uses_the_same_underlay_rule():
     module = load("bootstrap-platform.py")
     expected = load("install-network.py").underlay_rules(
-        "vmbr0", "192.168.19.101", ["192.168.19.102", "192.168.19.103", "192.168.19.104"]
+        "vmbr0", "10.0.19.101", ["10.0.19.102", "10.0.19.103", "10.0.19.104"]
     )
     assert module.underlay(SITE, "carrel01") == expected
 
@@ -192,7 +188,7 @@ def test_the_jump_host_reaches_dns_and_tenant_tcp_only(monkeypatch):
         module, "write", lambda path, data, mode=0o644: written.__setitem__(path, data) or True
     )
     monkeypatch.setattr(module, "run", lambda *a, **k: None)
-    config = {"nodes": [{"name": "carrel01", "address": "192.168.19.101"}], "underlay_interface": "vmbr0"}
+    config = {"nodes": [{"name": "carrel01", "address": "10.0.19.101"}], "underlay_interface": "vmbr0"}
     module.infra_firewall(config, "carrel01")
     rules = [line.strip() for line in written["/etc/carrel/infra.nft"].splitlines()]
     dns = rules.index(
@@ -215,7 +211,7 @@ def test_the_jump_host_reaches_dns_and_tenant_tcp_only(monkeypatch):
 
 @pytest.mark.parametrize("port", [True, 443.9, "443", 0, 65536])
 def test_a_site_public_entry_port_must_be_an_integer_port(port):
-    site = {**SITE, "public_entries": [{"address": "140.113.194.229/32", "port": port}]}
+    site = {**SITE, "public_entries": [{"address": "192.88.99.229/32", "port": port}]}
     with pytest.raises(SystemExit):
         load("install-network.py").site_layout("carrel02", site)
 
@@ -243,7 +239,7 @@ def test_a_site_with_several_nodes_keeps_imports_on_shared_storage():
         fetch_storages({"fetch": True, "nodes": two, "content_storage": {"iso": "nfs"}})
     shared = {"fetch": True, "nodes": two, "content_storage": {"iso": "nfs", "import": "nfs"}}
     assert fetch_storages(shared) == ["nfs"]
-    assert fetch_storages(SITE) == ["rs822rp1"]
+    assert fetch_storages(SITE) == ["shared1"]
 
 
 def _site_with_mac(mac):
@@ -254,7 +250,7 @@ def _site_with_mac(mac):
 
 def test_a_node_mac_reaches_the_layout_as_a_peer_map():
     layout = load("install-network.py").site_layout("carrel02", _site_with_mac("aa:bb:cc:dd:ee:ff"))
-    assert layout["peer_macs"] == {"192.168.19.101": "aa:bb:cc:dd:ee:ff"}
+    assert layout["peer_macs"] == {"10.0.19.101": "aa:bb:cc:dd:ee:ff"}
     own = load("install-network.py").site_layout("carrel01", _site_with_mac("aa:bb:cc:dd:ee:ff"))
     assert own["peer_macs"] == {}
 
@@ -270,7 +266,7 @@ def test_an_invalid_node_mac_is_refused(mac):
 def test_a_site_without_macs_is_unchanged():
     layout = load("install-network.py").site_layout("carrel02", SITE)
     assert layout["peer_macs"] == {}
-    assert layout["peers"] == ["192.168.19.101", "192.168.19.103", "192.168.19.104"]
+    assert layout["peers"] == ["10.0.19.101", "10.0.19.103", "10.0.19.104"]
 
 
 def _all_macs_site():
@@ -283,15 +279,15 @@ def _all_macs_site():
 def test_every_peer_mac_gives_one_accept_rule_per_peer_and_drops_stay_last():
     rules = load("install-network.py").underlay_rules(
         "vmbr0",
-        "192.168.19.102",
-        ["192.168.19.101", "192.168.19.103"],
-        {"192.168.19.101": "aa:bb:cc:dd:ee:01", "192.168.19.103": "aa:bb:cc:dd:ee:03"},
+        "10.0.19.102",
+        ["10.0.19.101", "10.0.19.103"],
+        {"10.0.19.101": "aa:bb:cc:dd:ee:01", "10.0.19.103": "aa:bb:cc:dd:ee:03"},
     )
     assert rules[:4] == [
-        'iifname "vmbr0" ether saddr aa:bb:cc:dd:ee:01 ip saddr 192.168.19.101 ip daddr 192.168.19.102 udp dport 4789 accept',
-        'iifname "vmbr0" ether saddr aa:bb:cc:dd:ee:03 ip saddr 192.168.19.103 ip daddr 192.168.19.102 udp dport 4789 accept',
-        'iifname "vmbr0" ether saddr aa:bb:cc:dd:ee:01 ip saddr 192.168.19.101 ip daddr 192.168.19.102 tcp dport 179 accept',
-        'iifname "vmbr0" ether saddr aa:bb:cc:dd:ee:03 ip saddr 192.168.19.103 ip daddr 192.168.19.102 tcp dport 179 accept',
+        'iifname "vmbr0" ether saddr aa:bb:cc:dd:ee:01 ip saddr 10.0.19.101 ip daddr 10.0.19.102 udp dport 4789 accept',
+        'iifname "vmbr0" ether saddr aa:bb:cc:dd:ee:03 ip saddr 10.0.19.103 ip daddr 10.0.19.102 udp dport 4789 accept',
+        'iifname "vmbr0" ether saddr aa:bb:cc:dd:ee:01 ip saddr 10.0.19.101 ip daddr 10.0.19.102 tcp dport 179 accept',
+        'iifname "vmbr0" ether saddr aa:bb:cc:dd:ee:03 ip saddr 10.0.19.103 ip daddr 10.0.19.102 tcp dport 179 accept',
     ]
     assert rules[4:] == ["udp dport 4789 counter drop", "tcp dport 179 counter drop"]
     assert not any("saddr {" in r for r in rules)
@@ -299,9 +295,9 @@ def test_every_peer_mac_gives_one_accept_rule_per_peer_and_drops_stay_last():
 
 def test_a_missing_peer_mac_keeps_todays_rule_and_warns(capsys):
     n = load("install-network.py")
-    peers = ["192.168.19.101", "192.168.19.103"]
-    rules = n.underlay_rules("vmbr0", "192.168.19.102", peers, {"192.168.19.101": "aa:bb:cc:dd:ee:01"})
-    assert rules == n.underlay_rules("vmbr0", "192.168.19.102", peers)
+    peers = ["10.0.19.101", "10.0.19.103"]
+    rules = n.underlay_rules("vmbr0", "10.0.19.102", peers, {"10.0.19.101": "aa:bb:cc:dd:ee:01"})
+    assert rules == n.underlay_rules("vmbr0", "10.0.19.102", peers)
     assert "warning" in capsys.readouterr().err
 
 
@@ -335,7 +331,7 @@ def _split_site():
     site = json.loads(json.dumps(SITE))
     site["tenant_interface"] = "bond0.202"
     for i, n in enumerate(site["nodes"], start=1):
-        n["tenant_address"] = f"172.16.62.{10 + i}"
+        n["tenant_address"] = f"10.0.62.{10 + i}"
     return site
 
 
@@ -351,18 +347,18 @@ def test_a_split_site_moves_only_the_tenant_network():
     module = load("install-network.py")
     layout = module.site_layout("carrel02", _split_site())
     # Management, SSH, agents and the public VLAN stay where they were.
-    assert layout["interface"] == "vmbr0" and layout["address"] == "192.168.19.102"
-    assert layout["peers"] == ["192.168.19.101", "192.168.19.103", "192.168.19.104"]
+    assert layout["interface"] == "vmbr0" and layout["address"] == "10.0.19.102"
+    assert layout["peers"] == ["10.0.19.101", "10.0.19.103", "10.0.19.104"]
     # EVPN peers, VTEPs and the VXLAN and BGP rules move.
-    assert layout["tenant_interface"] == "bond0.202" and layout["tenant_address"] == "172.16.62.12"
-    assert layout["tenant_all"] == ["172.16.62.11", "172.16.62.12", "172.16.62.13", "172.16.62.14"]
+    assert layout["tenant_interface"] == "bond0.202" and layout["tenant_address"] == "10.0.62.12"
+    assert layout["tenant_all"] == ["10.0.62.11", "10.0.62.12", "10.0.62.13", "10.0.62.14"]
     nft = module.rendered_tenant_host(layout)
-    assert 'iifname "bond0.202" ip saddr { 172.16.62.11, 172.16.62.13, 172.16.62.14 }' in nft
-    assert "ip daddr 172.16.62.12 udp dport 4789 accept" in nft
+    assert 'iifname "bond0.202" ip saddr { 10.0.62.11, 10.0.62.13, 10.0.62.14 }' in nft
+    assert "ip daddr 10.0.62.12 udp dport 4789 accept" in nft
     # The underlay peers' rules left vmbr0; only the outer site's (#1936) stay.
-    assert '"vmbr0" ip saddr { 192.168.19.' not in nft
+    assert '"vmbr0" ip saddr { 10.0.19.' not in nft
     # Tenants are kept off both sets of node addresses.
-    assert "192.168.19.104/32" in layout["protected"] and "172.16.62.14/32" in layout["protected"]
+    assert "10.0.19.104/32" in layout["protected"] and "10.0.62.14/32" in layout["protected"]
 
 
 def test_bootstrap_underlay_follows_the_tenant_network():
@@ -381,8 +377,8 @@ def test_bootstrap_underlay_follows_the_tenant_network():
         (lambda s: s.pop("tenant_interface"), "tenant_address needs tenant_interface"),
         (lambda s: s.update(tenant_interface="bond0; drop"), "tenant_interface must be an interface name"),
         (lambda s: s.update(tenant_interface="vmbr0"), "must differ from underlay_interface"),
-        (lambda s: s["nodes"][1].update(tenant_address="172.16.62.11"), "must be unique"),
-        (lambda s: s["nodes"][1].update(tenant_address="192.168.19.101"), "must be unique"),
+        (lambda s: s["nodes"][1].update(tenant_address="10.0.62.11"), "must be unique"),
+        (lambda s: s["nodes"][1].update(tenant_address="10.0.19.101"), "must be unique"),
         (lambda s: s["nodes"][1].update(mac="aa:bb:cc:dd:ee:ff"), "mac cannot be used with tenant_interface"),
     ],
 )
@@ -395,8 +391,8 @@ def test_an_invalid_tenant_network_is_refused(change, message):
 
 def test_check_underlay_accepts_a_vlan_device(monkeypatch):
     module = load("install-network.py")
-    found = [{"ifname": "bond0.202", "addr_info": [{"local": "172.16.62.12", "prefixlen": 24}]}]
+    found = [{"ifname": "bond0.202", "addr_info": [{"local": "10.0.62.12", "prefixlen": 24}]}]
     monkeypatch.setattr(module, "run", lambda *args: json.dumps(found))
-    module.check_underlay("bond0.202", "172.16.62.12", "carrel02")
+    module.check_underlay("bond0.202", "10.0.62.12", "carrel02")
     with pytest.raises(SystemExit, match="not on bond0.202"):
-        module.check_underlay("bond0.202", "172.16.62.13", "carrel02")
+        module.check_underlay("bond0.202", "10.0.62.13", "carrel02")

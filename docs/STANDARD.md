@@ -43,8 +43,8 @@ verified: v0.69.0, 2026-12-16
 3. Run the rollback.
 4. Write the release and the day in `verified`.
 
-`scripts/test-site/anvil.sh` makes the nested test site. `scripts/test-site/dns.py` gives it a DNS
-provider, for the pages that need names and certificates.
+Run the steps on a nested test site: a Carrel install inside a machine with `nested_virt`. Pages that
+need names and certificates also need a DNS provider for that site.
 
 A page whose steps did not run has no `verified`, and the tests refuse it.
 

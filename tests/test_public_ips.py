@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-SITE = json.loads((ROOT / "sites/b09/cluster.json").read_text())
+SITE = json.loads((ROOT / "tests/fixtures/site.json").read_text())
 MACHINE = {
     "tenant_n": 3,
     "vmid": 10301,
@@ -47,25 +47,25 @@ def state(*bindings, status="active"):
     }
 
 
-BOUND = {"address": "140.113.60.163", "tenant_n": 3, "vmid": 10301, "ports": ["tcp/22", "udp/27015"]}
+BOUND = {"address": "203.0.113.163", "tenant_n": 3, "vmid": 10301, "ports": ["tcp/22", "udp/27015"]}
 
 
 def test_a_bound_address_is_natted_one_to_one():
     module = load()
     bindings = module.public_bindings(state(BOUND))
-    nft = module.ports_nft(state(BOUND), "140.113.60.184", bindings)
+    nft = module.ports_nft(state(BOUND), "203.0.113.184", bindings)
     prerouting = nft.split("chain prerouting")[1].split("\n }")[0]
     # Only from the uplink: no hairpin from other machines.
-    assert 'iifname "vmbr0.60" ip daddr 140.113.60.163 dnat to 10.200.3.11' in prerouting
+    assert 'iifname "vmbr0.60" ip daddr 203.0.113.163 dnat to 10.200.3.11' in prerouting
     postrouting = nft.split("chain postrouting")[1].split("\n }")[0]
-    assert 'oifname "vmbr0.60" ip saddr 10.200.3.11 snat to 140.113.60.163' in postrouting
+    assert 'oifname "vmbr0.60" ip saddr 10.200.3.11 snat to 203.0.113.163' in postrouting
     assert "10.200.3.12" not in nft
 
 
 def test_no_binding_leaves_the_rules_as_they_were():
     module = load()
-    assert module.ports_nft(state(), "140.113.60.184", module.public_bindings(state())) == module.ports_nft(
-        state(), "140.113.60.184"
+    assert module.ports_nft(state(), "203.0.113.184", module.public_bindings(state())) == module.ports_nft(
+        state(), "203.0.113.184"
     )
 
 
@@ -90,7 +90,7 @@ def test_a_bad_binding_is_refused(change):
     s = state({**BOUND, **change})
     s["tenants"].append({"n": 4, "slug": "bob", "status": "active"})
     with pytest.raises(ValueError):
-        module.public_bindings(s, ["140.113.60.170/32"])
+        module.public_bindings(s, ["203.0.113.170/32"])
 
 
 def test_two_bindings_of_one_address_or_one_machine_are_refused():
@@ -98,7 +98,7 @@ def test_two_bindings_of_one_address_or_one_machine_are_refused():
     with pytest.raises(ValueError):
         module.public_bindings(state(BOUND, {**BOUND, "vmid": 10302}))
     with pytest.raises(ValueError):
-        module.public_bindings(state(BOUND, {**BOUND, "address": "140.113.60.164"}))
+        module.public_bindings(state(BOUND, {**BOUND, "address": "203.0.113.164"}))
 
 
 def test_the_firewall_admits_the_internet_on_the_chosen_ports_only():
@@ -141,12 +141,12 @@ def test_addresses_are_held_deprecated_and_only_its_own_removed(tmp_path, monkey
     monkeypatch.setattr(module, "run", run)
     monkeypatch.setattr(module, "conntrack_flush", flushed.append)
     monkeypatch.setattr(module, "PUBLIC_IPS", tmp_path / "public-ips.json")
-    module.public_addresses({"140.113.60.163": "10.200.3.11", "140.113.60.164": "10.200.3.12"})
+    module.public_addresses({"203.0.113.163": "10.200.3.11", "203.0.113.164": "10.200.3.12"})
     assert (
         "ip",
         "address",
         "replace",
-        "140.113.60.163/32",
+        "203.0.113.163/32",
         "dev",
         "vmbr0.60",
         "preferred_lft",
@@ -157,11 +157,11 @@ def test_addresses_are_held_deprecated_and_only_its_own_removed(tmp_path, monkey
     assert flushed == []
     calls.clear()
     # .163 leaves, .164 moves to another machine: both lose their connections.
-    module.public_addresses({"140.113.60.164": "10.200.3.13"})
-    assert ("ip", "address", "del", "140.113.60.163/32", "dev", "vmbr0.60") in calls
+    module.public_addresses({"203.0.113.164": "10.200.3.13"})
+    assert ("ip", "address", "del", "203.0.113.163/32", "dev", "vmbr0.60") in calls
     assert not [c for c in calls if c[:3] == ("ip", "address", "del") and "164" in c[3]]
-    assert flushed == ["140.113.60.163", "140.113.60.164"]
-    assert json.loads((tmp_path / "public-ips.json").read_text()) == {"140.113.60.164": "10.200.3.13"}
+    assert flushed == ["203.0.113.163", "203.0.113.164"]
+    assert json.loads((tmp_path / "public-ips.json").read_text()) == {"203.0.113.164": "10.200.3.13"}
 
 
 def test_a_failed_removal_keeps_the_address_tracked(tmp_path, monkeypatch):
@@ -171,34 +171,34 @@ def test_a_failed_removal_keeps_the_address_tracked(tmp_path, monkeypatch):
         if a[:3] == ("ip", "address", "del"):
             raise module.CommandFailure("busy")
         if a[:3] == ("ip", "-4", "-j"):
-            return json.dumps([{"addr_info": [{"local": "140.113.60.163"}]}])
+            return json.dumps([{"addr_info": [{"local": "203.0.113.163"}]}])
         return ""
 
     monkeypatch.setattr(module, "run", run)
     monkeypatch.setattr(module, "conntrack_flush", lambda a: None)
     monkeypatch.setattr(module, "PUBLIC_IPS", tmp_path / "public-ips.json")
-    (tmp_path / "public-ips.json").write_text(json.dumps({"140.113.60.163": "10.200.3.11"}))
+    (tmp_path / "public-ips.json").write_text(json.dumps({"203.0.113.163": "10.200.3.11"}))
     with pytest.raises(module.CommandFailure):
         module.public_addresses({})
-    assert "140.113.60.163" in json.loads((tmp_path / "public-ips.json").read_text())
+    assert "203.0.113.163" in json.loads((tmp_path / "public-ips.json").read_text())
 
 
 @pytest.mark.parametrize(
-    "address", ["140.113.60.184", "140.113.60.190", "140.113.60.191", "140.113.61.10", "140.113.60.170"]
+    "address", ["203.0.113.184", "203.0.113.190", "203.0.113.191", "192.0.2.10", "203.0.113.170"]
 )
 def test_an_unusable_address_is_skipped_not_fatal(address):
     # The shared address, the gateway, broadcast, outside the network, protected.
     module = load()
     s = state({**BOUND, "address": address})
-    assert module.public_bindings(s, ["140.113.60.170/32"]) == []
+    assert module.public_bindings(s, ["203.0.113.170/32"]) == []
     # Every machine's firewall still builds.
-    module.guest_firewall(OTHER, s, {"protected_addresses": ["140.113.60.170/32"]})
+    module.guest_firewall(OTHER, s, {"protected_addresses": ["203.0.113.170/32"]})
 
 
 def test_a_node_that_is_no_longer_the_first_exit_node_drops_its_addresses(tmp_path, monkeypatch):
     module = load()
     calls = []
-    held = {"140.113.60.163", "140.113.60.164"}
+    held = {"203.0.113.163", "203.0.113.164"}
 
     def run(*a, **k):
         calls.append(a)
@@ -215,12 +215,12 @@ def test_a_node_that_is_no_longer_the_first_exit_node_drops_its_addresses(tmp_pa
     monkeypatch.setattr(module.Path, "exists", lambda self: True)
     monkeypatch.setattr(module, "PUBLIC_IPS", tmp_path / "public-ips.json")
     (tmp_path / "public-ips.json").write_text(
-        json.dumps({"140.113.60.163": "10.200.3.11", "140.113.60.164": "10.200.3.12"})
+        json.dumps({"203.0.113.163": "10.200.3.11", "203.0.113.164": "10.200.3.12"})
     )
     module.public_addresses_release()
-    assert ("ip", "address", "del", "140.113.60.163/32", "dev", "vmbr0.60") in calls
-    assert ("ip", "address", "del", "140.113.60.164/32", "dev", "vmbr0.60") in calls
-    assert flushed == ["140.113.60.163", "140.113.60.164"]
+    assert ("ip", "address", "del", "203.0.113.163/32", "dev", "vmbr0.60") in calls
+    assert ("ip", "address", "del", "203.0.113.164/32", "dev", "vmbr0.60") in calls
+    assert flushed == ["203.0.113.163", "203.0.113.164"]
     assert json.loads((tmp_path / "public-ips.json").read_text()) == {}
     # Nothing recorded: nothing to do, and no command is run.
     calls.clear()
