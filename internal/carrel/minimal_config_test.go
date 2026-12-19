@@ -127,3 +127,23 @@ func TestAlumniLeavesProjectsAloneWithoutAPrefix(t *testing.T) {
 		t.Fatalf("%d tenants started a grace period", n)
 	}
 }
+
+// A file that still sets a retired key loads; any other unknown key is
+// still refused.
+func TestRetiredConfigKeysLoad(t *testing.T) {
+	var c map[string]any
+	must(json.Unmarshal(exampleConfig(t, t.TempDir()), &c))
+	c["backup_storage"], c["freeze_verify_wait"] = "pbs", 1800
+	content, _ := json.Marshal(c)
+	if _, err := LoadConfig(content); err != nil {
+		t.Fatalf("retired keys refused: %v", err)
+	}
+	if _, dropped := dropRetiredKeys(content); len(dropped) != 2 {
+		t.Fatalf("dropped %v", dropped)
+	}
+	c["no_such_key"] = true
+	content, _ = json.Marshal(c)
+	if _, err := LoadConfig(content); err == nil {
+		t.Fatal("unknown key accepted")
+	}
+}
