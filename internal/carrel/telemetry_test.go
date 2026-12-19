@@ -563,7 +563,7 @@ func TestStartTelemetryReportsCapacityAtOnce(t *testing.T) {
 	}
 }
 
-// A skill_get span names the skill and its version, and usage_get counts
+// A skill_get span names the skill and its version, and tenant_list counts
 // reads per version and the errors that follow in the next 20 calls.
 func TestSkillGetSpanAndUsageReport(t *testing.T) {
 	p, _ := fixture(t)
@@ -577,7 +577,7 @@ func TestSkillGetSpanAndUsageReport(t *testing.T) {
 	assertCode(t, app.Call(ctx, "machine_get", D{"machine": "missing"}, alice), "not_found")
 	assertOK(t, app.Call(ctx, "skill_get", D{"skill": "rescue"}, alice))
 	assertCode(t, app.Call(ctx, "skill_get", D{"skill": "missing"}, alice), "not_found")
-	report := app.Call(ctx, "usage_get", D{}, root)
+	report := app.Call(ctx, "tenant_list", D{"detail": "full"}, root)
 	assertOK(t, report)
 	tel.Close()
 

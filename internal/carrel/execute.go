@@ -89,7 +89,7 @@ func (p *Platform) Execute(ctx context.Context, tool string, a, w D) (result D) 
 	r, n := e.Dispatch(tool, a, w)
 	logged := a
 	if tool == "skill_get" {
-		// The version read is kept, so usage_get can tell versions apart.
+		// The version read is kept, so tenant_list can tell versions apart.
 		logged = merge(a, D{"skill_version": obj(r["skill"])["version"]})
 	}
 	// The upgrade timer reads its setting every hour: that read would bury

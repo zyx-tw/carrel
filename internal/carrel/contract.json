@@ -3876,7 +3876,7 @@
     },
     {
       "name": "tenant_list",
-      "description": "Admin: list tenant registrations with what each uses. The limit is default_limit except for what own_limit names. detail=full adds the subject, the whole quota and images_gb of each.",
+      "description": "Admin: list tenant registrations with what each uses. The limit is default_limit except for what own_limit names. detail=full adds the subject, the whole quota and images_gb of each, and skills: reads per skill and version.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3944,40 +3944,6 @@
           "drained",
           "version",
           "remaining"
-        ]
-      }
-    },
-    {
-      "name": "usage_get",
-      "description": "Admin: allocations of all tenants, and skill reads. The limit is default_limit except for what own_limit names. detail=full gives the whole quota of each.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "detail": {
-            "type": "string",
-            "enum": [
-              "summary",
-              "full"
-            ],
-            "default": "summary",
-            "description": "summary (default) or full."
-          }
-        },
-        "required": [],
-        "additionalProperties": false
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "openWorldHint": false
-      },
-      "output": {
-        "list": "tenants",
-        "columns": [
-          "slug",
-          "used",
-          "own_limit",
-          "over_limit"
         ]
       }
     },
@@ -8609,7 +8575,6 @@
     "tenant_suspend",
     "tenant_resume",
     "tenant_transfer",
-    "usage_get",
     "error_get",
     "error_list",
     "incident_create",
@@ -9038,7 +9003,6 @@
       "tenant_suspend",
       "tenant_resume",
       "tenant_transfer",
-      "usage_get",
       "error_get",
       "error_list",
       "incident_create",

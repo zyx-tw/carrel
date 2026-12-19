@@ -143,7 +143,6 @@ admin mcp {"error":{"code":"not_found","message":"No special domain grant has th
 admin mcp {"default_limit":{"disk_gb":200,"domains":10,"frozen_gb":200,"ips":8,"machines":8,"memory_mb":32768,"networks":4,"public_ports":10,"service_gb":20,"services":20,"snapshot_gb":200,"snapshots":4,"vcpu":16},"ok":true,"tenants":[{"kind":"personal","n":1,"slug":"alice","status":"active","used":{"disk_gb":20,"ips":2,"machines":2,"memory_mb":2048,"public_ports":2,"vcpu":3}},{"kind":"personal","n":2,"slug":"bob","status":"active","used":{}},{"kind":"project","n":3,"slug":"shared","status":"active","used":{}}]}
 admin mcp {"control_plane":{"modified":false,"release":false,"revision":"unknown","version":"<version>"},"degraded_nodes":[],"drained":false,"inventory":{"node":"carrel01"},"lagging_nodes":["carrel01"],"name":"carrel01","ok":true,"remaining":{"disk_gib":2210,"memory_gib":163.6,"vcpu":125},"stale_nodes":["carrel01"]}
 admin adapter carrel-node {"op":"inventory"}
-admin mcp {"default_limit":{"disk_gb":200,"domains":10,"frozen_gb":200,"ips":8,"machines":8,"memory_mb":32768,"networks":4,"public_ports":10,"service_gb":20,"services":20,"snapshot_gb":200,"snapshots":4,"vcpu":16},"ok":true,"skills":[{"errors_after":6,"name":"rescue","reads":1,"version":"1.0.3"}],"tenants":[{"slug":"alice","used":{"disk_gb":20,"ips":2,"machines":2,"memory_mb":2048,"public_ports":2,"vcpu":3}},{"slug":"bob","used":{}},{"slug":"shared","used":{}}]}
 admin mcp {"delta":{},"dry_run":true,"limit_delta":{"domains":2},"ok":true,"quota_after":{"limit":{"domains":12},"remaining":{"domains":12},"used":{"domains":0}},"ready_to_apply":true,"requirements":[],"reserved":false,"resource_changes":false,"state":"planned"}
 admin mcp {"dry_run":false,"limit_delta":{"domains":2},"ok":true,"quota_after":{"limit":{"domains":12},"remaining":{"domains":12},"used":{"domains":0}}}
 admin mcp {"dry_run":true,"ok":true,"reserved":false,"resource_changes":false,"result":{"domains":0,"machines":2,"networks":0,"peers":0,"ports":2,"tenants":3},"state":"planned"}
@@ -574,7 +573,6 @@ db audit id=<id> at=<at> actor=root tenant=null tool=domain_update args={"domain
 db audit id=<id> at=<at> actor=root tenant=null tool=domain_transfer args={"domain":"lab.winlab.tw","dry_run":true,"tenant":"alice"} outcome=not_found
 db audit id=<id> at=<at> actor=root tenant=null tool=tenant_list args={} outcome=ok
 db audit id=<id> at=<at> actor=root tenant=null tool=node_list args={} outcome=ok
-db audit id=<id> at=<at> actor=root tenant=null tool=usage_get args={} outcome=ok
 db audit id=<id> at=<at> actor=root tenant=1 tool=quota_update args={"amount":12,"dimension":"domains","dry_run":true,"tenant":"alice"} outcome=ok
 db audit id=<id> at=<at> actor=root tenant=1 tool=quota_update args={"amount":12,"dimension":"domains","tenant":"alice"} outcome=ok
 db audit id=<id> at=<at> actor=root tenant=null tool=reconcile_run args={"dry_run":true} outcome=ok

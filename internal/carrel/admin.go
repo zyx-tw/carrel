@@ -16,26 +16,19 @@ func (e *Execution) Admin(tool string, a, w D) D {
 		return e.errorGet(str(a["error_id"]))
 	case "error_list":
 		return e.errorList(!boolean(a["all"]))
-	case "tenant_list", "usage_get":
+	case "tenant_list":
 		out := []D{}
 		grace := map[int]D{}
-		if tool == "tenant_list" {
-			for _, r := range e.S.Rows("SELECT n,grace_started_at,grace_reason FROM tenants") {
-				grace[integer(r["n"])] = r
-			}
+		for _, r := range e.S.Rows("SELECT n,grace_started_at,grace_reason FROM tenants") {
+			grace[integer(r["n"])] = r
 		}
 		for _, t := range e.S.Tenants() {
-			if tool == "tenant_list" {
-				// images_gb is outside Quota: the admin form shows its limit too.
-				out = append(out, merge(t, D{"quota": e.Quota(t, ""), "images_gb": e.imageUsage(t)}, e.graceFields(grace[integer(t["n"])])))
-			} else {
-				out = append(out, D{"slug": t["slug"], "quota": e.Quota(t, "")})
-			}
+			// images_gb is outside Quota: the admin form shows its limit too.
+			out = append(out, merge(t, D{"quota": e.Quota(t, ""), "images_gb": e.imageUsage(t)}, e.graceFields(grace[integer(t["n"])])))
 		}
-		if tool == "usage_get" {
-			return D{"default_limit": e.defaultLimit(), "tenants": out, "skills": e.skillUsage()}
-		}
-		return D{"default_limit": e.defaultLimit(), "tenants": out}
+		// skillUsage reads the whole audit log: 20 ms for 15,600 rows (#2009).
+		// The summary leaves skills out; detail=full shows them.
+		return D{"default_limit": e.defaultLimit(), "tenants": out, "skills": e.skillUsage()}
 	case "node_list":
 		nodes := []D{}
 		// Every node's inventory is asked for at once: one at a time, the

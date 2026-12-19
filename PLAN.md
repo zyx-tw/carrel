@@ -392,7 +392,7 @@ name does not resolve yet), or `not_checked` for UDP and wildcard names (#1600).
 ### 4.4 Admin tools
 
 Callable only by `winlab-admin`: `quota_update`, `request_approve`, `request_reject`, `tenant_list`,
-`tenant_suspend`, `tenant_resume`, `usage_get`, `error_get`, `error_list`, `incident_create`, `incident_update`, `incident_delete`, `node_list`, `node_drain`, `node_undrain`, `machine_migrate`, `reconcile_run`, `platform_power` (section 7.5), `image_build`,
+`tenant_suspend`, `tenant_resume`, `error_get`, `error_list`, `incident_create`, `incident_update`, `incident_delete`, `node_list`, `node_drain`, `node_undrain`, `machine_migrate`, `reconcile_run`, `platform_power` (section 7.5), `image_build`,
 `issue_triage` (label, merge a duplicate), `issue_resolve` (`id`, `fixed_in`, `note`),
 `machine_import` and `source_create` (section 10.6), `zone_create` and `zone_list` (section 6.10), `site_access_update` (`site`, `mode`, `tenants`; a non-empty `groups` is refused until group rules are enforced; #1409).
 
@@ -482,7 +482,7 @@ and it has zero safety violations. A changed skill ships only if it does not sco
 previous version. Transcripts are masked before they are stored, because agents write secret
 values into tool arguments.
 
-**Production signal**: every `skill_get` is a span. `usage_get` shows, per skill and version,
+**Production signal**: every `skill_get` is a span. `tenant_list` shows, per skill and version,
 how often it was read and how the session went after it: whether the machine reached ready, and
 how many error results followed, and how many issues name it (section 4.6). A skill that is read
 often and still followed by errors or issues is the next one to fix.
@@ -557,7 +557,7 @@ that folds several calls into one, comes with evidence from the audit log: one s
 made for at least 3 tenants, at least 10 times in 30 days. Both numbers are first guesses. The
 pull request names the sequence and its counts.
 
-`usage_get` will report these sequences (section 9.5). Until it does, an admin reads them from the
+`tenant_list` will report these sequences (section 9.5). Until it does, an admin reads them from the
 audit table, by tool name and count only.
 
 The rule covers tools that save calls. It does not cover a tool that closes a safety or isolation
@@ -2516,7 +2516,7 @@ are usable.
 | Machines | `machine_create`, `_list`, `_get`, `_delete`, `_power`, `_resize`, `_rename`, `_access`, `_metrics`, `_media`, `_console_url`, `_nic_attach`, `_nic_detach` | core | Proxmox and guest storage |
 | Images | `image_list`, `_delete` and the platform images | core | storage for images |
 | Tenant networks and isolation | `network_create`, `_list`, `_delete`, `peer_*`, `vip_*`, `deployment_plan`, `deployment_apply`, machine egress and the tenant DNS resolver | core | the tenant network of the site's kind (section 8.4) and an uplink |
-| Tenants and quota | `whoami`, `quota_get`, `quota_request`, `quota_update`, `request_*`, `tenant_*`, `ssh_key_*`, `audit_list`, `usage_get`, sign-in through an OIDC provider | core | nothing |
+| Tenants and quota | `whoami`, `quota_get`, `quota_request`, `quota_update`, `request_*`, `tenant_*`, `ssh_key_*`, `audit_list`, sign-in through an OIDC provider | core | nothing |
 | Operations | `catalog_get`, `capacity_get`, `operation_get`, `operation_list`, `operation_retry`, `reconcile_run`, `node_list`, `platform_power`, the site agent | core | nothing |
 | SSH into a machine | the SSH line of `machine_get` | core as an outcome | a public port where the site has a public address, else a jump host or the lab site's |
 | Migrate and drain | `machine_migrate`, `node_drain`, `node_undrain` | core, on when the site can | 2 or more nodes |
@@ -2804,11 +2804,11 @@ the state of its tenant and of the platform. The table was checked against the c
 
 | Order | Reader | Gap | Today | To build |
 |---|---|---|---|---|
-| 1 | Admin | Calls are not grouped into a task | One span and one audit row per call, each span on a trace of its own. The audit log has no session id, so `usage_get` lets the caller stand for the session (4.5.3). Neither record names the agent: the token names only carrel's own client at the identity provider | A session id on every audit row and span, and the client's name and version beside it. Never the token or a value derived from it |
+| 1 | Admin | Calls are not grouped into a task | One span and one audit row per call, each span on a trace of its own. The audit log has no session id, so `tenant_list` lets the caller stand for the session (4.5.3). Neither record names the agent: the token names only carrel's own client at the identity provider | A session id on every audit row and span, and the client's name and version beside it. Never the token or a value derived from it |
 | 2 | Member's agent | Events need HTTP outside MCP | `GET /v1/events` streams a tenant's events and replays from an event id, and webhooks push them. An agent that speaks only MCP reaches neither | `event_list`: `tenant`, `after` (an event id), `types`; up to 100 events and the id to continue from |
 | 3 | Both | No time per phase | An operation carries `phase`, `current_resource`, `progress`, `message` and `waiting_for`, and the times it was created and last changed. A slow `machine_create` does not say whether the copy, the boot or the certificate took the time. The span covers the tool call, which ends after 55 seconds at most, not the operation | The operation records when each phase started. `operation_get` returns `phases` with seconds each. A finished operation sends one span with a child span per phase |
-| 4 | Admin | Refusals are not summed | Every span and audit row carries the outcome code. A failure the member can fix is logged at INFO, which is not sent (9.1), so its message stays on the node. No tool counts refusals | `usage_get` reports, per tool and error code, the counts of the last 7 and 30 days, from the audit table. No arguments |
-| 5 | Admin | Repeated sequences are not counted | Nothing reads the audit log for them, so section 4.8 has no data | `usage_get` reports the most frequent sequences of 2 to 5 tools inside one session. Needs order 1 |
+| 4 | Admin | Refusals are not summed | Every span and audit row carries the outcome code. A failure the member can fix is logged at INFO, which is not sent (9.1), so its message stays on the node. No tool counts refusals | `tenant_list` reports, per tool and error code, the counts of the last 7 and 30 days, from the audit table. No arguments |
+| 5 | Admin | Repeated sequences are not counted | Nothing reads the audit log for them, so section 4.8 has no data | `tenant_list` reports the most frequent sequences of 2 to 5 tools inside one session. Needs order 1 |
 | 6 | Member's agent | The platform's state shows only as an error | `capacity_get` returns the headroom of the whole platform and a count of nodes that do not answer. It does not say that a node is drained or that a site's agent is disconnected | `capacity_get` lists each site the tenant can use, whether it takes new machines now, and the reason when it does not. No node names |
 | 7 | Member's agent | Nothing answers "why can I not reach it" | The agent reads `machine_get`, `port_list`, `peer_list` and `domain_list` and works it out | A candidate under section 4.8. It is built when order 5 shows the sequence |
 
@@ -3009,7 +3009,7 @@ old host.
 | M4 Quotas and requests | A project tenant runs out of quota, files `quota_request`, an admin approves it, and the retry succeeds; a temporary grant expires on its date; the project requests a name that already exists, such as a throwaway record seeded in the test site's own zone, an admin approves it with `adopt: true`, and the site answers over HTTPS on that name |
 | M5 Private networks | Two host VMs on two private networks reach each other only through a router VM, a machine of another tenant on the same node captures no frame from those networks, a frame sent from outside with a guessed VNI never arrives, and 1450 byte packets pass end to end |
 | M6 Custom images | A tenant imports a cloud image by URL and checksum and gets a managed machine with an SSH line; another installs Debian from an ISO through `machine_console_create`, enters its reserved address in the installer, and both files show in `quota_get`; an import URL that points at an internal address such as `10.0.0.0/8` is refused, and so is a qcow2 image with a backing file; a second import by the same tenant waits in `queued` until the first ends |
-| M7 Skills | Every skill in 4.5.1 has evaluation cases, passes the release gate of 4.5.3 on staging for both Claude Code and Codex, `usage_get` shows reads per skill version, and an agent that hits a known problem finds its issue with `issue_search` instead of filing a duplicate |
+| M7 Skills | Every skill in 4.5.1 has evaluation cases, passes the release gate of 4.5.3 on staging for both Claude Code and Codex, `tenant_list` shows reads per skill version, and an agent that hits a known problem finds its issue with `issue_search` instead of filing a duplicate |
 | M8 Operations | Killing the metric pipeline raises the freshness alert, a restore from Proxmox Backup Server brings back a deleted infra machine, and an alumni member's machines stop on schedule (built in 10.3; the archive step is deferred) |
 | M9 Import (production only) | Every guest chosen under section 10.7 runs on the new site under its owner, its names answer from outside the campus, every check of 10.7 that applies to it passes, and its source stays stopped on the old host for 14 days |
 | M10 Second node | `install.sh --join` adds a node, `node_drain` empties the first one with no tenant noticing (a machine with an ISO attached included), and machines land on both nodes; with real peers now, a VXLAN or BGP packet carrying a forged node address on the public interface and a frame with a guessed VNI never arrive (the cases of M1 and M5); a machine created on the new node from an image imported on the site's shared storage starts, and a site with more than one node and imports on `local` is refused (7.8: carrel never copies an image between nodes) |

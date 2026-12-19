@@ -50,7 +50,7 @@ var renamedTools = map[string]string{
 	"public_ip_bind":       "public_ip_attach",
 	"public_ip_release":    "public_ip_delete",
 	"audit_log":            "audit_list",
-	"usage_report":         "usage_get",
+	"usage_report":         "tenant_list",
 	"quota_set":            "quota_update",
 	"site_access_set":      "site_access_update",
 	"plugin_record_forget": "plugin_record_delete",
@@ -73,6 +73,8 @@ var renamedTools = map[string]string{
 	"service_registry":     "service_update with registry",
 	"service_link":         "service_update with link",
 	"service_schedule":     "service_schedule_create or service_schedule_delete",
+	// Folded into another tool (#2009).
+	"usage_get": "tenant_list",
 }
 
 // unknownTool is the refusal for a name no tool has.

@@ -118,7 +118,7 @@ func TestDefaultResultsAreShort(t *testing.T) {
 	if len(rows) != 1+finishedOperationsShown || ops["more"] == nil || rows[0]["target"] != "db" || obj(rows[0]["error"])["code"] != "backend_unavailable" || rows[0]["next_action"] != "operation_retry" || rows[1]["result"] != nil || rows[1]["target"] != "web" {
 		t.Errorf("operation_list: %s", encoded(ops))
 	}
-	for _, tool := range []string{"whoami", "quota_get", "tenant_list", "usage_get", "audit_list", "operation_list"} {
+	for _, tool := range []string{"whoami", "quota_get", "tenant_list", "audit_list", "operation_list"} {
 		short, full := encoded(call(tool, D{})), encoded(call(tool, D{"detail": "full"}))
 		if len(short) >= len(full) || len(short) > 5000 {
 			t.Errorf("%s: %d characters, %d with detail=full", tool, len(short), len(full))

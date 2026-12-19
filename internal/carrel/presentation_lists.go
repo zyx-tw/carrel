@@ -172,7 +172,7 @@ func tenantQuota(q, defaults D) D {
 	return r
 }
 
-// tenantsSummary is whoami, tenant_list and usage_get: default_limit once, and
+// tenantsSummary is whoami and tenant_list: default_limit once, and
 // per tenant what it uses and the limits that differ.
 func tenantsSummary(tool string, r D) D {
 	defaults := obj(r["default_limit"])
@@ -186,6 +186,9 @@ func tenantsSummary(tool string, r D) D {
 		}
 		return row
 	})
+	if tool == "tenant_list" {
+		r = without(r, "skills")
+	}
 	if tool == "whoami" {
 		r = present(without(r, "capabilities"))
 		r["service"] = pick(obj(r["service"]), "name", "version")
