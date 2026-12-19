@@ -31,7 +31,7 @@ names the script to run again when that alone is not enough.
 | `nodes[].mac` | The node's MAC address on the underlay, such as `aa:bb:cc:dd:ee:ff`. With one for every node, the firewall also checks it on traffic between nodes |
 | `exit_nodes` | Required. The nodes that send the traffic of machines out. The first one holds the control plane |
 | `storage` | The Proxmox VE storage for disks, the same ID on every node: a ZFS pool or an LVM thin pool |
-| `content_storage` | Where templates (`vztmpl`), ISOs (`iso`) and imports (`import`) go. Each is `local` unless you name another |
+| `content_storage` | Where templates (`vztmpl`), ISOs (`iso`) and imports (`import`) go. Each is `local` unless you name another. `backup` and `frozen` name where the backup and freeze plugins keep their copies, so their setup scripts need no flags |
 | `private` | `true` on a [private site](../install/private-site.md) |
 
 ## The network

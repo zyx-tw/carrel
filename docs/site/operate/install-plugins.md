@@ -57,7 +57,14 @@ most sites want:
    python3 configure-freeze-plugin.py --backup-storage backups --guest-storage local-lvm
    ```
 
-   Each makes a token with only the rights that the plugin needs.
+   Each makes a token with only the rights that the plugin needs. To name the storages once for every
+   node, put them in the site file instead, and run both scripts without flags:
+
+   ```json
+   "content_storage": {"backup": "backups", "frozen": "backups"}
+   ```
+
+   The machines' disks go to the site's `storage`. A flag still overrides the site file.
 
 4. [Apply the site file](turn-a-feature-on.md#steps). The nodes need no internet access: your workstation
    downloads each archive and checks it.
