@@ -49,11 +49,25 @@ func (e *Execution) pluginObjectList(n int) []D {
 
 // quotaPlugins names, in a quota_get answer, the dimensions plugins declare,
 // and the titles they give them, so a page can show them without a list of
-// its own.
-func (e *Execution) quotaPlugins(out D) D {
+// its own. defaults are the plugins' default limits, and following_default
+// the dimensions where the tenant has no limit of its own (#2084).
+func (e *Execution) quotaPlugins(t, out D) D {
 	all := e.pluginDims()
 	if dims := slices.Sorted(maps.Keys(all)); len(dims) > 0 {
 		out["plugin_dimensions"] = dims
+	}
+	defaults, following := D{}, []string{}
+	for _, d := range slices.Sorted(maps.Keys(all)) {
+		if _, core := DefaultQuota[d]; core {
+			continue
+		}
+		defaults[d] = all[d].DefaultLimit
+		if obj(t["quota"])[d] == nil {
+			following = append(following, d)
+		}
+	}
+	if len(defaults) > 0 {
+		out["defaults"], out["following_default"] = defaults, following
 	}
 	titles := D{}
 	for d, q := range all {

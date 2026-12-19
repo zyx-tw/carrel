@@ -177,7 +177,7 @@ func tenantQuota(q, defaults D) D {
 func tenantsSummary(tool string, r D) D {
 	defaults := obj(r["default_limit"])
 	r["tenants"] = each(r["tenants"], func(t D) D {
-		row := merge(present(without(t, "quota", "subject", "images_gb")), tenantQuota(obj(t["quota"]), defaults))
+		row := merge(present(without(t, "quota", "subject", "images_gb", "following_default")), tenantQuota(obj(t["quota"]), defaults))
 		if subject := str(t["subject"]); subject != "" {
 			row["kind"] = "project"
 			if strings.HasPrefix(subject, "user:") {
@@ -187,7 +187,7 @@ func tenantsSummary(tool string, r D) D {
 		return row
 	})
 	if tool == "tenant_list" {
-		r = without(r, "skills")
+		r = without(r, "skills", "titles", "plugin_dimensions", "defaults")
 	}
 	if tool == "whoami" {
 		r = present(without(r, "capabilities"))
@@ -208,7 +208,7 @@ func quotaSummary(r D) D {
 	if len(arr(quota["over_limit"])) > 0 {
 		short["over_limit"] = quota["over_limit"]
 	}
-	out := merge(without(r, "titles", "plugin_dimensions"), D{"quota": short})
+	out := merge(without(r, "titles", "plugin_dimensions", "defaults", "following_default"), D{"quota": short})
 	for k := range out {
 		if strings.HasSuffix(k, "_storage") {
 			delete(out, k)

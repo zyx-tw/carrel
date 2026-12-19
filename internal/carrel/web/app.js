@@ -861,7 +861,7 @@ let pages;
 const route = location.pathname.match(/^\/m\/([^/]+)$/);
 if (!noSidebar()) {
   const { default: build } = await import(`/web/console.js${new URL(import.meta.url).search}`);
-  pages = build({ h, call, modal, ask, menu, empty, dot, bar, copyButton, failed, section, skeleton, later, tools, to, app, progress, problem, tell, idLine, requestForm });
+  pages = build({ h, call, modal, ask, menu, empty, dot, bar, copyButton, failed, section, skeleton, later, tools, to, app, progress, problem, tell, idLine, requestForm, quotaNames });
   const path = route ? "/" : location.pathname;
   const draw = () => document.querySelector("main > .side").replaceChildren(...pages.sidebar(path));
   if (tools.all.size) draw();

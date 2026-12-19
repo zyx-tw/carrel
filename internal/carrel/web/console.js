@@ -243,7 +243,7 @@ const titled = (name, v) => (typeof v === "number" ? label(name).replace(/ \([GM
 const amount = (name, v) => `${+v.toFixed(2) || +v.toPrecision(1)}${/_gb$/.test(name) ? " GiB" : /_mb$/.test(name) ? " MiB" : ""}`;
 const when = (at) => new Date(typeof at === "number" ? at * 1000 : at).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
 
-export default function ({ h, call, modal, ask, menu, empty, dot, bar, copyButton, failed, section, skeleton, later, tools, to, app, progress, problem, tell, idLine, requestForm }) {
+export default function ({ h, call, modal, ask, menu, empty, dot, bar, copyButton, failed, section, skeleton, later, tools, to, app, progress, problem, tell, idLine, requestForm, quotaNames }) {
   // A network or a port holds no data, so its tool is not marked destructive.
   const risky = (a) => a.danger || dangerous(a.tool);
   const dangerous = (name) => /[_-](delete|remove)$/.test(name) || !!tools.all.get(name).annotations?.destructiveHint;
@@ -567,30 +567,45 @@ export default function ({ h, call, modal, ask, menu, empty, dot, bar, copyButto
   // used of it, each one to change. Only the changed ones are sent, one call
   // each, and every one is tried first, so a refused one changes nothing.
   // With a site chosen, only the limits a site has of its own are shown.
+  // A plugin's dimension (GPU hours) shows its default: blank follows it (#2084).
   async function limits(a, given, subject, after) {
     const slot = h("div");
     document.body.append(slot);
     const close = () => slot.remove();
+    // tenant_list is the admin's: it holds any tenant, one the admin is not a member of too.
     const [list, catalog] = await Promise.all([call("tenant_list", { detail: "full" }), call("catalog_get", {}).catch(() => ({}))]);
     const one = (list.tenants || []).find((x) => x.slug === given.tenant) || {};
     const q = one.quota || {};
     const limit = { ...q.limit, images_gb: one.images_gb?.limit_gib };
     const used = { ...q.used, images_gb: one.images_gb?.used_gib };
     const perSite = "vcpu memory_mb disk_gb frozen_gb snapshots snapshot_gb backups_gb".split(" "); // as quota_update says of site
-    const dims = tools.all.get(a.tool).inputSchema.properties.dimension.enum.filter((d) => limit[d] !== undefined);
+    // carrel's own dimensions, then the plugins' (a plugin that declares one
+    // of carrel's own, such as snapshots, has no default of its own).
+    const defaults = list.defaults || {};
+    const following = new Set(one.following_default || []);
+    const unit = (d) => (q.units?.[d] ? ` ${t(q.units[d])}` : "");
+    const name = (d) => (list.titles?.[d] ? t(list.titles[d]) : label(d));
+    const dims = [...Object.keys(quotaNames), ...Object.keys(defaults).filter((d) => !quotaNames[d])].filter((d) => limit[d] !== undefined);
     const rows = dims.map((d) => {
-      const field = h("input", { name: d, type: "number", min: 0, step: 1, required: true, "aria-label": label(d), autocomplete: "off" });
-      field.value = field.dataset.was = String(limit[d] ?? "");
-      return { d, field, el: h("label.row", h("div.grow", h("div.name", label(d)), h("div.sub", t("{n} used", { n: +(+used[d] || 0).toFixed(1) }))), h("span.field", field)) };
+      const plugin = d in defaults;
+      const field = h("input", { name: d, type: "number", min: 0, step: 1, required: !plugin, "aria-label": name(d), autocomplete: "off" });
+      const shown = plugin && following.has(d) ? "" : String(limit[d] ?? "");
+      const hint = plugin ? String(defaults[d]) : "";
+      field.value = field.dataset.was = shown;
+      field.placeholder = hint;
+      const usedText = t("{n} used", { n: +(+used[d] || 0).toFixed(1) });
+      const sub = plugin ? t("{used}, default {limit}{unit}", { used: usedText, limit: +(+defaults[d]).toFixed(1), unit: unit(d) }) : usedText;
+      return { d, plugin, field, shown, hint, el: h("label.row", h("div.grow", h("div.name", name(d)), h("div.sub", sub)), h("span.field", field)) };
     });
     const sites = (catalog.sites || []).map((x) => x.name);
     const site = sites.length > 1 && h("select", { "aria-label": "Site", onchange: () => {
       for (const r of rows) {
         r.el.hidden = !!site.value && !perSite.includes(r.d);
-        r.field.required = !site.value;
+        if (!perSite.includes(r.d)) continue; // counts once per tenant, hidden
+        r.field.required = !site.value && !r.plugin;
         // A site's own limit is not known here: blank, the total as its hint.
-        r.field.value = r.field.dataset.was = site.value ? "" : String(limit[r.d] ?? "");
-        r.field.placeholder = site.value ? String(limit[r.d] ?? "") : "";
+        r.field.value = r.field.dataset.was = site.value ? "" : r.shown;
+        r.field.placeholder = site.value ? String(limit[r.d] ?? "") : r.hint;
       }
     } }, h("option", { value: "" }, "All sites"), sites.map((n) => h("option", { value: n }, n)));
     const status = h("span.sub.status.error", { role: "status" });
@@ -599,18 +614,20 @@ export default function ({ h, call, modal, ask, menu, empty, dot, bar, copyButto
       status.textContent = "";
       const changed = rows.filter((r) => !r.el.hidden && r.field.value.trim() !== r.field.dataset.was);
       if (!changed.length) return close();
-      const args = (r) => ({ tenant: given.tenant, dimension: r.d, amount: Number(r.field.value), ...(site?.value ? { site: site.value } : {}) });
+      // A blank plugin limit is null: the tenant follows the plugin's default.
+      const amount = (r) => (r.plugin && !site?.value && r.field.value.trim() === "" ? null : Number(r.field.value));
+      const args = (r) => ({ tenant: given.tenant, dimension: r.d, amount: amount(r), ...(site?.value ? { site: site.value } : {}) });
       submit.disabled = true;
       submit.textContent = t("Working…");
       const done = [];
       let r;
       try {
         for (r of changed) await call(a.tool, { ...args(r), dry_run: true });
-        for (r of changed) await call(a.tool, args(r)), done.push(label(r.d));
+        for (r of changed) await call(a.tool, args(r)), done.push(name(r.d));
         after();
         return close();
       } catch (err) {
-        status.replaceChildren(`${t(label(r.d))}: ${err.message.replace(/\.?$/, ".")} ${done.length ? t("{names} changed.", { names: done.map((x) => t(x)).join(", ") }) : t("Nothing changed.")}`, idLine(err.id));
+        status.replaceChildren(`${t(name(r.d))}: ${err.message.replace(/\.?$/, ".")} ${done.length ? t("{names} changed.", { names: done.map((x) => t(x)).join(", ") }) : t("Nothing changed.")}`, idLine(err.id));
         if (done.length) after();
       }
       submit.disabled = false;

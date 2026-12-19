@@ -24,11 +24,19 @@ func (e *Execution) Admin(tool string, a, w D) D {
 		}
 		for _, t := range e.S.Tenants() {
 			// images_gb is outside Quota: the admin form shows its limit too.
-			out = append(out, merge(t, D{"quota": e.Quota(t, ""), "images_gb": e.imageUsage(t)}, e.graceFields(grace[integer(t["n"])])))
+			// following_default: the plugin dimensions it has no limit of its
+			// own for (#2084), so the admin form can show them blank.
+			row := merge(t, D{"quota": e.Quota(t, ""), "images_gb": e.imageUsage(t)}, e.graceFields(grace[integer(t["n"])]))
+			if f, ok := e.quotaPlugins(t, D{})["following_default"]; ok {
+				row["following_default"] = f
+			}
+			out = append(out, row)
 		}
 		// skillUsage reads the whole audit log: 20 ms for 15,600 rows (#2009).
-		// The summary leaves skills out; detail=full shows them.
-		return D{"default_limit": e.defaultLimit(), "tenants": out, "skills": e.skillUsage()}
+		// The summary leaves skills out; detail=full shows them. The plugins'
+		// dimensions, defaults and titles are named once, as quota_get names them.
+		plugins := without(e.quotaPlugins(D{}, D{}), "following_default")
+		return merge(plugins, D{"default_limit": e.defaultLimit(), "tenants": out, "skills": e.skillUsage()})
 	case "node_list":
 		nodes := []D{}
 		// Every node's inventory is asked for at once: one at a time, the
@@ -352,7 +360,24 @@ func (e *Execution) Admin(tool string, a, w D) D {
 	case "quota_update":
 		dim := str(a["dimension"])
 		site := e.quotaSite(t, dim, a)
-		e.validateQuotaLimit(t, dim, a["amount"], false, site)
+		// A null amount clears a plugin dimension's limit: the tenant follows
+		// the plugin's default again (#2084). carrel's own dimensions always
+		// hold a number.
+		q, plugin := e.pluginDims()[dim]
+		if _, core := DefaultQuota[dim]; core {
+			plugin = false
+		}
+		clear := a["amount"] == nil
+		if clear && site != "" {
+			fail("invalid", "Give the site's limit as an amount", D{"field": "amount", "rule": "required", "recovery": "revise_request"})
+		}
+		if clear && !plugin {
+			e.validateQuotaLimit(t, dim, 0, false, site)
+			failSaying("invalid", "amount", "Quota dimension {dimension} has no default to go back to; give an amount", D{"dimension": dim}, D{"dimension": dim, "rule": "required", "recovery": "revise_request"})
+		}
+		if !clear {
+			e.validateQuotaLimit(t, dim, a["amount"], false, site)
+		}
 		// A grant carrel approved by itself gives way to an admin's limit:
 		// it ends now and does not restore anything later (PLAN 5.3).
 		auto := e.autoQuotaGrant(t, dim, site)
@@ -366,10 +391,15 @@ func (e *Execution) Admin(tool string, a, w D) D {
 			}
 		}
 		limits := merge(obj(t["quota"]), D{dim: a["amount"]})
+		effective := a["amount"]
+		if clear {
+			delete(limits, dim)
+			effective = q.DefaultLimit
+		}
 		if num(limits["public_ports"]) > 10 || num(limits["networks"]) > 99 || num(limits["machines"]) > 100 {
 			fail("invalid", "Quota exceeds address plan")
 		}
-		if num(limits[dim]) < num(e.Usage(t, site)[dim]) {
+		if num(effective) < num(e.Usage(t, site)[dim]) {
 			fail("conflict", "New limit is below existing allocations")
 		}
 		if site != "" {
@@ -395,6 +425,9 @@ func (e *Execution) Admin(tool string, a, w D) D {
 			})
 		}
 		t["quota"] = limits
+		if plugin {
+			return D{"dry_run": dry, "quota_after": e.Quota(t, ""), "default_limit": q.DefaultLimit}
+		}
 	case "tenant_suspend":
 		if !dry {
 			e.suspendTenant(t)
