@@ -443,18 +443,32 @@ def shared_restore(restore, names):
     if not path.is_file():
         error = "the dump is gone"
     else:
+        # Into a new, empty database: pg_restore --clean drops only what the
+        # dump holds, so tables made after the dump would stay. The old
+        # database comes back if the restore fails.
+        old = name + "__before_restore"
         login = psql(f"select rolcanlogin from pg_roles where rolname = '{name}'")
         psql(f'alter role "{name}" nologin')
         end_sessions(name)
-        done = subprocess.run(
-            ["runuser", "-u", "postgres", "--", "pg_restore", "--clean", "--if-exists", "--no-owner",
-             "--role", name, "--single-transaction", "-d", name, str(path)],
-            capture_output=True, text=True, check=False, timeout=3600,
-        )
+        psql(f'drop database if exists "{old}"')
+        if psql(f'alter database "{name}" rename to "{old}"') is None:
+            error = "the database is in use"
+        else:
+            psql(f'create database "{name}" owner "{name}"')
+            psql(f'revoke connect, temporary on database "{name}" from public')
+            done = subprocess.run(
+                ["runuser", "-u", "postgres", "--", "pg_restore", "--no-owner", "--role", name,
+                 "--single-transaction", "-d", name, str(path)],
+                capture_output=True, text=True, check=False, timeout=3600,
+            )
+            if done.returncode == 0:
+                psql(f'drop database "{old}"')
+            else:
+                error = (done.stderr.strip().splitlines() or ["pg_restore failed"])[-1][:300]
+                psql(f'drop database if exists "{name}"')
+                psql(f'alter database "{old}" rename to "{name}"')
         if login == "t":
             psql(f'alter role "{name}" login')
-        if done.returncode != 0:
-            error = (done.stderr.strip().splitlines() or ["pg_restore failed"])[-1][:300]
     put(PG_CARREL / "restored.json", json.dumps({"id": rid, "error": error}))
 
 

@@ -394,6 +394,34 @@ def test_a_shared_host_keeps_its_databases(guest, tmp_path, monkeypatch):
     assert sum("pg_restore" in c for c in calls) == 1
     assert module.shared_report()["restored"] == {"id": "0123456789abcdef", "error": None}
     assert pg["roles"]["t1_shop"] is True
+    # Into a new database, so tables made after the dump do not stay.
+    sql = [c[-1] for c in calls if "psql" in c]
+    assert 'alter database "t1_shop" rename to "t1_shop__before_restore"' in sql
+    assert 'drop database "t1_shop__before_restore"' in sql
+    assert not any("--clean" in c for c in calls if "pg_restore" in c)
+
+    # A restore that fails puts the old database back.
+    failing = run
+
+    def run_failing(args, **kwargs):
+        if "pg_restore" in args:
+            calls.append(args)
+            return SimpleNamespace(returncode=1, stdout="", stderr="pg_restore: error: bad dump")
+        return failing(args, **kwargs)
+
+    monkeypatch.setattr(module.subprocess, "run", run_failing)
+    restore = {**restore, "id": "fedcba9876543210"}
+    module.apply_database(
+        {"database_ca": authority, "database": own, "database_shared": {**shared, "restore": restore}}
+    )
+    assert module.shared_report()["restored"] == {
+        "id": "fedcba9876543210",
+        "error": "pg_restore: error: bad dump",
+    }
+    sql = [c[-1] for c in calls if "psql" in c]
+    back = sql.index('alter database "t1_shop__before_restore" rename to "t1_shop"')
+    assert sql[back - 1] == 'drop database if exists "t1_shop"'
+    monkeypatch.setattr(module.subprocess, "run", run)
 
     # A drop: gone from Postgres and from the dumps, and reported.
     module.apply_database(
