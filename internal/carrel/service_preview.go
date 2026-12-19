@@ -51,7 +51,7 @@ func (e *Execution) authorizePreview(f D, c CIClaims) {
 		fail("forbidden", "Token repository does not match the linked repository")
 	}
 	if !boolean(f["previews"]) {
-		fail("forbidden", "Previews are off for this service; call app_update with link and previews true")
+		fail("forbidden", "Previews are off for this app; call app_update with link and previews true")
 	}
 	if pinned := str(f["repo_id"]); pinned == "" || pinned != c.RepositoryID {
 		fail("forbidden", "Deploy the linked branch once before previews, so the repository id is pinned")

@@ -303,7 +303,7 @@ func (e *Execution) ServiceTool(tool string, a, t D) D {
 			delta["services"] = 1
 			f = D{"id": serviceID(n, name), "name": name, "tenant_n": n, "host": e.P.serviceHost().Name, "seq": 0, "created_at": now()}
 		} else if str(f["pending"]) != "" {
-			fail("conflict", "A build of this service is in progress; follow it with app_get and wait_seconds", D{"pending": f["pending"]})
+			fail("conflict", "A build of this app is in progress; follow it with app_get and wait_seconds", D{"pending": f["pending"]})
 		}
 		// A deploy keeps the environment of the live version.
 		env := D{}
@@ -318,7 +318,7 @@ func (e *Execution) ServiceTool(tool string, a, t D) D {
 			fail("conflict", "No previous version to roll back to")
 		}
 		if str(f["pending"]) != "" {
-			fail("conflict", "A build of this service is in progress", D{"pending": f["pending"]})
+			fail("conflict", "A build of this app is in progress", D{"pending": f["pending"]})
 		}
 		v := e.S.Get("service_versions", serviceVersionID(str(f["id"]), target))
 		if v == nil || v["state"] != "ready" {
@@ -342,7 +342,7 @@ func (e *Execution) ServiceTool(tool string, a, t D) D {
 		// A preview's own domain goes with it; a parent's previews go with
 		// the parent.
 		if names := e.serviceDomains(f, false); len(names) > 0 && f["preview_of"] == nil {
-			fail("conflict", "Domains still point at this service; remove them with domain_delete first", D{"domains": names, "recovery": "resolve_prerequisite"})
+			fail("conflict", "Domains still point at this app; remove them with domain_delete first", D{"domains": names, "recovery": "resolve_prerequisite"})
 		}
 		previews := append([]D{f}, e.previewsOf(f)...)
 		if f["preview_of"] != nil {

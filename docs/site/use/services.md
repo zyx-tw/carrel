@@ -81,7 +81,7 @@ To delete the app, first delete its names with `domain_delete`. Then `app_delete
 | --- | --- |
 | `UNAUTHORIZED: authentication required` | The image does not exist, or it is private. `app_update` with `registry` gives Carrel a sign-in for it |
 | `service was not ready` | The program does not answer on `port`, or it stopped. `app_logs_get` with `"build": true` shows what it printed |
-| `Domains still point at this service` | Delete its names first |
+| `Domains still point at this app` | Delete its names first |
 | `No service host is configured` | The site has no services. Use [a machine](create-a-machine.md), or ask an admin to [install a service host](../operate/install-a-service-host.md) |
 
 A version that fails never goes live.
