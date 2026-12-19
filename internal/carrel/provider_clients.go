@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -104,13 +105,25 @@ func (p *authProvider) mayFetch() bool {
 	if integer(p.store.Rows("SELECT count(*) AS n FROM oauth WHERE kind=?", opMetaKind)[0]["n"]) >= maxClients {
 		return false
 	}
-	p.fetchMu.Lock()
-	defer p.fetchMu.Unlock()
-	if m := time.Now().Unix() / 60; m != p.fetchMinute {
-		p.fetchMinute, p.fetchesThisMinute = m, 0
+	return p.fetches.spend()
+}
+
+// fetchBudget counts metadata document fetches in the current minute.
+type fetchBudget struct {
+	mu     sync.Mutex
+	minute int64
+	n      int
+}
+
+// spend takes one of the minute's opMetaFetchesPerMinute fetches.
+func (b *fetchBudget) spend() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if m := time.Now().Unix() / 60; m != b.minute {
+		b.minute, b.n = m, 0
 	}
-	p.fetchesThisMinute++
-	return p.fetchesThisMinute <= opMetaFetchesPerMinute
+	b.n++
+	return b.n <= opMetaFetchesPerMinute
 }
 
 func fetchClientMetadata(ctx context.Context, id string) (D, error) {

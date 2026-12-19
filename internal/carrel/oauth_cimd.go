@@ -100,13 +100,7 @@ func (o *OAuth) mayFetch() bool {
 	if integer(o.Store.Rows("SELECT count(*) AS n FROM oauth WHERE kind=?", oauthMetaKind)[0]["n"]) >= maxClients {
 		return false
 	}
-	o.fetchMu.Lock()
-	defer o.fetchMu.Unlock()
-	if m := time.Now().Unix() / 60; m != o.fetchMinute {
-		o.fetchMinute, o.fetchesThisMinute = m, 0
-	}
-	o.fetchesThisMinute++
-	return o.fetchesThisMinute <= opMetaFetchesPerMinute
+	return o.fetches.spend()
 }
 
 // keepMetadataClient keeps a document's client that reached a token for

@@ -13,7 +13,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
@@ -68,10 +67,8 @@ type authProvider struct {
 	// beside loopback http (Config.HostedRedirects).
 	hosted []string
 	theme  *theme
-	// fetches counts metadata fetches in the current minute.
-	fetchMu           sync.Mutex
-	fetchMinute       int64
-	fetchesThisMinute int
+	// fetches are the minute's metadata document fetches.
+	fetches fetchBudget
 }
 
 func newProvider(store *Store, origin string) *authProvider {
