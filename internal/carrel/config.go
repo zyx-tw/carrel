@@ -151,13 +151,8 @@ type Config struct {
 	// it and keeps the default look.
 	Theme json.RawMessage `json:"theme,omitempty"`
 
-	// BackupStorage and FreezeVerifyWait are read and ignored since #720:
-	// the freeze plugin's environment names the storage and the wait. A
-	// config that still sets them loads, so a rollback needs no edit.
-	BackupStorage    string   `json:"backup_storage,omitempty"`
-	FreezeRelease    []string `json:"freeze_release,omitempty"` // nil: the default list
-	FreezeVerifyWait int      `json:"freeze_verify_wait,omitempty"`
-	FrozenTotalGB    float64  `json:"frozen_total_gb,omitempty"`
+	FreezeRelease []string `json:"freeze_release,omitempty"` // nil: the default list
+	FrozenTotalGB float64  `json:"frozen_total_gb,omitempty"`
 
 	GuestReadyTimeout         int     `json:"guest_ready_timeout,omitempty"`
 	ApplicationReadyTimeout   int     `json:"application_ready_timeout,omitempty"`
@@ -279,7 +274,6 @@ const (
 	defaultSourceDir         = "/var/lib/carrel/sources"
 	defaultAppsDir           = "/var/lib/carrel/apps"
 	defaultDeploydBinary     = "/usr/local/lib/carrel/carrel-deployd"
-	defaultFreezeWait        = 1800
 	defaultGuestReady        = 900
 	defaultAppReady          = 120
 	defaultGuestPoll         = 3
@@ -296,6 +290,10 @@ func LoadConfig(content []byte) (Config, error) {
 	var c Config
 	if CheckingConfig {
 		content = renameUpgradedKeys(content)
+	}
+	content, dropped := dropRetiredKeys(content)
+	if len(dropped) > 0 {
+		slog.Warn("config_keys_ignored", "keys", dropped, "reason", "the freeze plugin's environment names the storage and the wait (#720); remove them from the file")
 	}
 	dec := json.NewDecoder(bytes.NewReader(content))
 	dec.DisallowUnknownFields()
@@ -351,6 +349,35 @@ func renameUpgradedKeys(content []byte) []byte {
 	return out
 }
 
+// retiredKeys are keys carrel no longer reads. A file that still sets them
+// loads, so an old file or a rollback needs no edit.
+var retiredKeys = []string{"backup_storage", "freeze_verify_wait"}
+
+// dropRetiredKeys removes the top-level retiredKeys and names the ones it
+// found. Content that is not a JSON object comes back unchanged, for the
+// decoder to refuse.
+func dropRetiredKeys(content []byte) ([]byte, []string) {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(content, &top) != nil || top == nil {
+		return content, nil
+	}
+	var dropped []string
+	for _, key := range retiredKeys {
+		if _, ok := top[key]; ok {
+			delete(top, key)
+			dropped = append(dropped, key)
+		}
+	}
+	if dropped == nil {
+		return content, nil
+	}
+	out, err := json.Marshal(top)
+	if err != nil {
+		return content, nil
+	}
+	return out, dropped
+}
+
 // fold is the config with the site's keys in the flat fields and no list.
 func (c Config) fold(s SiteConfig) Config {
 	c.Sites, c.Site, c.PublicAddress, c.Nodes, c.Fetch, c.NoGateway, c.ServiceHosts, c.IPv6Prefix = nil, s.Name, s.PublicAddress, s.Nodes, s.Fetch, s.NoGateway, s.ServiceHosts, s.IPv6Prefix
@@ -394,7 +421,6 @@ func (c Config) WithDefaults() Config {
 	def(&c.AppsDir, defaultAppsDir)
 	def(&c.DeploydBinary, defaultDeploydBinary)
 	def(&c.ACMEDirectory, acme.LetsEncryptURL)
-	defInt(&c.FreezeVerifyWait, defaultFreezeWait)
 	defInt(&c.GuestReadyTimeout, defaultGuestReady)
 	defInt(&c.ApplicationReadyTimeout, defaultAppReady)
 	defInt(&c.GuestPollInterval, defaultGuestPoll)

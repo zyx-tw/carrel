@@ -205,8 +205,6 @@ var configGroups = []configGroup{
 	{"Other", []configKey{
 		{"vm_environment", "What `catalog_get` says about the software in the site's images.", ""},
 		{"skills_hidden", "Skills that `skill_list` and `skill_get` do not show.", "v0.19.0"},
-		{"backup_storage", "Read and ignored. The freeze plugin's own environment names the storage.", ""},
-		{"freeze_verify_wait", "Read and ignored, for the same reason.", ""},
 	}},
 }
 
