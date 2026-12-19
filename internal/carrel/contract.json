@@ -984,7 +984,7 @@
     },
     {
       "name": "database_access_update",
-      "description": "Which of your VMs may log in to a database machine (machine_create database) with a client certificate instead of a password, and as which role. grant and revoke take {machine, role}; with neither, it shows the list. A VM let in gets a 24-hour certificate from the database CA, renewed on its own, and ~/database-<database machine>-<role>.env with a DATABASE_URL that uses it (sslmode=verify-full); Postgres refuses an expired certificate. The role is created on the database with no privileges of its own unless it is the database's user: grant it what it needs in SQL. A revoke takes effect on the database within 15 seconds. The VM must reach port 5432 (same tenant network, or deployment_apply connections when restricted). A VM holds at most 40 grants over all databases. Machines created before this tool do not take certificates.",
+      "description": "Which of your VMs may log in to a database machine (machine_create database) with a client certificate instead of a password, and as which role. grant and revoke take {machine, role}, or {app, role} to also give that app DATABASE_URL; with neither, it shows the list. A VM let in gets a 24-hour certificate from the database CA, renewed on its own, and ~/database-<database machine>-<role>.env with a DATABASE_URL that uses it (sslmode=verify-full); Postgres refuses an expired certificate. The role is created on the database with no privileges of its own unless it is the database's user: grant it what it needs in SQL. A revoke takes effect on the database within 15 seconds. The VM must reach port 5432 (same tenant network, or deployment_apply connections when restricted). A VM holds at most 40 grants over all databases. Machines created before this tool do not take certificates.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1009,11 +1009,12 @@
                   "type": "string",
                   "pattern": "^[a-z][a-z0-9_]{0,31}$",
                   "description": "Database role; default the database's own user."
+                },
+                "app": {
+                  "type": "string",
+                  "maxLength": 32
                 }
               },
-              "required": [
-                "machine"
-              ],
               "additionalProperties": false
             }
           },
@@ -1032,11 +1033,12 @@
                   "type": "string",
                   "pattern": "^[a-z][a-z0-9_]{0,31}$",
                   "description": "Database role; default the database's own user."
+                },
+                "app": {
+                  "type": "string",
+                  "maxLength": 32
                 }
               },
-              "required": [
-                "machine"
-              ],
               "additionalProperties": false
             }
           },
@@ -6202,6 +6204,21 @@
                     "maxLength": 128
                   },
                   "description": "Your own labels, such as {\"hive.project\": \"dpu-research\"}: at most 16, keys lowercase, values up to 128 characters. Carrel only stores them, for machine_list to filter by; they change nothing else."
+                },
+                "database": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                    },
+                    "data_disk_gb": {
+                      "type": "integer",
+                      "minimum": 5,
+                      "maximum": 1000
+                    }
+                  }
                 }
               },
               "required": [
@@ -6596,6 +6613,21 @@
                     "maxLength": 128
                   },
                   "description": "Your own labels, such as {\"hive.project\": \"dpu-research\"}: at most 16, keys lowercase, values up to 128 characters. Carrel only stores them, for machine_list to filter by; they change nothing else."
+                },
+                "database": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                    },
+                    "data_disk_gb": {
+                      "type": "integer",
+                      "minimum": 5,
+                      "maximum": 1000
+                    }
+                  }
                 }
               },
               "required": [

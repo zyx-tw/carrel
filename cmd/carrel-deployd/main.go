@@ -85,9 +85,15 @@ type agent struct {
 	envRegistered bool
 	envRetryAt    time.Time
 	envApplied    string
-	units         string
-	reload        func(ctx context.Context) error
-	restart       func(ctx context.Context) error
+	// databaseHome is where the guest reporter writes the DATABASE_URL
+	// file of a database grant (#1999): the guest's own account, whose key
+	// files the app can read when it runs as that account, the default.
+	databaseHome string
+	// databaseMissing is that file while it is not there yet.
+	databaseMissing string
+	units           string
+	reload          func(ctx context.Context) error
+	restart         func(ctx context.Context) error
 }
 
 const (
@@ -117,7 +123,7 @@ func main() {
 	uid, _ := strconv.Atoi(u.Uid)
 	gid, _ := strconv.Atoi(u.Gid)
 	a := &agent{cfg: cfg, root: filepath.Join("/srv/apps", cfg.App), state: filepath.Join("/var/lib/carrel-deployd", cfg.App), http: &http.Client{Timeout: 10 * time.Minute}, uid: uid, gid: gid, health: 60 * time.Second, steadyFor: 3 * time.Second, every: time.Minute, wake: make(chan bool, 1), reading: make(chan struct{}, 2)}
-	a.units, a.reload, a.restart = "/etc/systemd/system", systemdReload, a.restartAndCheck
+	a.databaseHome, a.units, a.reload, a.restart = "/home/user", "/etc/systemd/system", systemdReload, a.restartAndCheck
 	if err := a.loadEnvKey(); err != nil {
 		// The app still deploys; only environment sets wait for a key.
 		slog.Error("env_key_unavailable", "error", err)
@@ -135,8 +141,10 @@ func (a *agent) loop(ctx context.Context) {
 	built := make(chan struct{})
 	go func() { a.builder(ctx); close(built) }()
 	defer func() { <-built }()
+	a.databaseFromDropIn()
 	for ctx.Err() == nil {
 		a.registerEnvKey(ctx)
+		a.databaseArrived(ctx)
 		r, pull, logs, env, status, err := a.next(ctx)
 		if env != nil {
 			a.applyEnv(ctx, *env)

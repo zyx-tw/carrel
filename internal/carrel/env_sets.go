@@ -331,6 +331,11 @@ func (p *Platform) envFor(app D) (string, []D) {
 		out = append(out, D{"set": s["name"], "version": held["version"], "box": held["box"]})
 		names = append(names, fmt.Sprintf("%s:%d", s["name"], integer(held["version"])))
 	}
+	// A database the app is bound to (#1999) is part of the revision only
+	// when there is one: an unbound app keeps the revision it had.
+	if file := p.Store.appDatabaseFile(app); file != "" {
+		names = append(names, "database:"+file)
+	}
 	if len(names) == 0 {
 		// Not "": an agent that held sets must hear that it holds none now.
 		return "none", out
@@ -349,7 +354,11 @@ func (p *Platform) pendingEnv(app D) D {
 	if revision == str(app["env_applied"]) || revision == str(app["env_failed"]) {
 		return nil
 	}
-	return D{"revision": revision, "sets": sets}
+	out := D{"revision": revision, "sets": sets}
+	if file := p.Store.appDatabaseFile(app); file != "" {
+		out["database"] = file
+	}
+	return out
 }
 
 // AgentEnvKey registers the public key an app's agent made. The first key
@@ -375,6 +384,13 @@ func (p *Platform) AgentEnvKey(ctx context.Context, token string, body D) D {
 	}
 	n := integer(app["tenant_n"])
 	state := "trusted"
+	if body["database"] == true && app["env_old_agent"] == true {
+		// The agent was updated (#1999): send the revision it could not apply again.
+		delete(app, "env_failed")
+		delete(app, "env_error")
+		delete(app, "env_old_agent")
+		p.Store.Put("apps", app["id"], n, app)
+	}
 	switch str(app["env_key"]) {
 	case public:
 	case "":
@@ -415,8 +431,17 @@ func (p *Platform) AgentEnvReport(ctx context.Context, token string, body D) D {
 		// An older revision finished after a newer one was sent: keep asking.
 		return D{}
 	}
+	if file := p.Store.appDatabaseFile(app); file != "" && str(body["database"]) != file {
+		// An agent from before #1999 applies the sets and drops the
+		// database it does not know: it must not count as applied.
+		app["env_old_agent"] = true
+		app["env_failed"], app["env_error"] = revision, "carrel-deployd on the machine predates database binding; update it there: f=$(mktemp) && curl -fsSLo \"$f\" "+p.appOrigin()+"/apps/v1/carrel-deployd && sudo install -m 0755 \"$f\" /usr/local/bin/carrel-deployd && rm -f \"$f\" && sudo systemctl restart carrel-deployd@"+str(app["name"])
+		p.Store.Put("apps", app["id"], n, app)
+		return D{}
+	}
 	app["env_applied"] = revision
 	delete(app, "env_failed")
+	delete(app, "env_old_agent")
 	delete(app, "env_error")
 	p.Store.Put("apps", app["id"], n, app)
 	read := []string{}

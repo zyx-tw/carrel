@@ -220,3 +220,63 @@ func TestARevokedSetNeverComesBack(t *testing.T) {
 		t.Fatalf("revoked value back:\n%s", b)
 	}
 }
+
+// A bound database (#1999): the agent adds the grant's file to the unit
+// before the sets at once, and restarts the app again when the file, not
+// there yet, arrives.
+func TestABoundDatabaseJoinsTheUnit(t *testing.T) {
+	a := envAgent(t)
+	a.databaseHome = t.TempDir()
+	restarts := 0
+	a.restart = func(context.Context) error { restarts++; return nil }
+	if err := os.MkdirAll(a.root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("releases/r1", filepath.Join(a.root, "current")); err != nil {
+		t.Fatal(err)
+	}
+	u := update()
+	u.Database = "database-db-shop.env"
+	if err := a.writeEnv(context.Background(), u); err != nil {
+		t.Fatal(err)
+	}
+	drop, _ := os.ReadFile(a.dropIn())
+	want := "[Service]\nEnvironmentFile=-" + filepath.Join(a.databaseHome, u.Database) + "\nEnvironmentFile=-" + a.envFile() + "\n"
+	if string(drop) != want || restarts != 1 || a.databaseMissing != u.Database {
+		t.Fatalf("drop-in %q, %d restarts, missing %q", drop, restarts, a.databaseMissing)
+	}
+	a.databaseArrived(context.Background())
+	if restarts != 1 {
+		t.Fatal("restarted before the file arrived")
+	}
+	// An agent that starts again before the file arrives still waits for it.
+	a.databaseMissing = ""
+	a.databaseFromDropIn()
+	if a.databaseMissing != u.Database {
+		t.Fatalf("after a restart: missing %q", a.databaseMissing)
+	}
+	if err := os.WriteFile(filepath.Join(a.databaseHome, u.Database), []byte("DATABASE_URL='postgresql://shop@db/shop'\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a.databaseArrived(context.Background())
+	a.databaseArrived(context.Background())
+	if restarts != 2 || a.databaseMissing != "" {
+		t.Fatalf("arrived: %d restarts", restarts)
+	}
+	// The same update again changes nothing.
+	if err := a.writeEnv(context.Background(), u); err != nil || restarts != 2 {
+		t.Fatalf("again: %v, %d restarts", err, restarts)
+	}
+	// Unbound: the file leaves the unit and the app restarts without it.
+	if err := a.writeEnv(context.Background(), update()); err != nil {
+		t.Fatal(err)
+	}
+	if drop, _ := os.ReadFile(a.dropIn()); strings.Contains(string(drop), "database-") || restarts != 3 {
+		t.Fatalf("unbound: %q, %d restarts", drop, restarts)
+	}
+	// A name the reporter never writes is refused.
+	u.Database = "../etc/shadow"
+	if err := a.writeEnv(context.Background(), u); err == nil {
+		t.Fatalf("bad name: %v", err)
+	}
+}

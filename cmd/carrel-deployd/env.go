@@ -35,8 +35,14 @@ var (
 
 var envKeyRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
 
+// databaseFileRE is the name of the file the guest reporter writes for a
+// database grant: database-<machine>-<role>.env in the app user's home.
+var databaseFileRE = regexp.MustCompile(`^database-[a-z0-9][a-z0-9-]{0,62}-[a-z][a-z0-9_]{0,31}\.env$`)
+
 type envUpdate struct {
 	Revision string `json:"revision"`
+	// Database is the file of the database the app is bound to, or "".
+	Database string `json:"database"`
 	Sets     []struct {
 		Set     string `json:"set"`
 		Version int    `json:"version"`
@@ -100,7 +106,7 @@ func (a *agent) registerEnvKey(ctx context.Context) {
 		return
 	}
 	public := a.envKey.PublicKey().Bytes()
-	resp, err := a.request(ctx, "POST", "/apps/v1/agent/key", map[string]any{"kem": envKEM.ID(), "public": base64.StdEncoding.EncodeToString(public)})
+	resp, err := a.request(ctx, "POST", "/apps/v1/agent/key", map[string]any{"kem": envKEM.ID(), "public": base64.StdEncoding.EncodeToString(public), "database": true})
 	if err != nil {
 		a.envRetryAt = time.Now().Add(time.Minute)
 		return
@@ -132,7 +138,7 @@ func (a *agent) applyEnv(ctx context.Context, u envUpdate) {
 		a.envApplied = u.Revision
 		slog.Info("env_applied", "revision", u.Revision, "sets", len(u.Sets))
 	}
-	resp, err := a.request(ctx, "POST", "/apps/v1/agent/env", map[string]string{"revision": u.Revision, "error": message})
+	resp, err := a.request(ctx, "POST", "/apps/v1/agent/env", map[string]string{"revision": u.Revision, "error": message, "database": u.Database})
 	if err != nil {
 		slog.Warn("env_report_failed", "error", err)
 		return
@@ -190,6 +196,20 @@ func (a *agent) openEnv(u envUpdate) ([]byte, error) {
 // writeEnv opens the sets, writes the file and restarts the app. If the
 // app fails its health check with the new file, the old one goes back.
 func (a *agent) writeEnv(ctx context.Context, u envUpdate) error {
+	if u.Database != "" {
+		if !databaseFileRE.MatchString(u.Database) || a.databaseHome == "" {
+			return fmt.Errorf("the database file %q is not one this agent reads", u.Database)
+		}
+	}
+	// The guest reporter writes the grant's file within a minute of the
+	// grant. Until then the unit names it as optional, and the agent
+	// restarts the app once it is there (databaseArrived).
+	a.databaseMissing = ""
+	if u.Database != "" {
+		if _, err := os.Stat(filepath.Join(a.databaseHome, u.Database)); errors.Is(err, fs.ErrNotExist) {
+			a.databaseMissing = u.Database
+		}
+	}
 	content, err := a.openEnv(u)
 	if err != nil {
 		return err
@@ -199,18 +219,22 @@ func (a *agent) writeEnv(ctx context.Context, u envUpdate) error {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if len(u.Sets) == 0 && !existed {
+	oldDropIn, _ := os.ReadFile(a.dropIn())
+	if len(u.Sets) == 0 && !existed && u.Database == "" && len(oldDropIn) == 0 {
 		// Nothing held before and nothing now.
 		return nil
 	}
-	if existed && bytes.Equal(old, content) {
-		return a.ensureDropIn(ctx)
-	}
-	if err := writePrivate(a.envFile(), content); err != nil {
+	changed, err := a.ensureDropIn(ctx, u.Database)
+	if err != nil {
 		return err
 	}
-	if err := a.ensureDropIn(ctx); err != nil {
-		return err
+	if existed && bytes.Equal(old, content) && !changed {
+		return nil
+	}
+	if !existed || !bytes.Equal(old, content) {
+		if err := writePrivate(a.envFile(), content); err != nil {
+			return err
+		}
 	}
 	if _, err := os.Lstat(filepath.Join(a.root, "current")); err != nil {
 		// No release runs yet: the first deploy starts with this file.
@@ -229,6 +253,9 @@ func (a *agent) writeEnv(ctx context.Context, u envUpdate) error {
 		} else {
 			back = os.Remove(a.envFile())
 		}
+		if back == nil && changed {
+			back = a.putDropIn(ctx, oldDropIn)
+		}
 		if back == nil {
 			if again := a.restart(ctx); again != nil {
 				return fmt.Errorf("the app failed with the new environment (%v), and again with the previous one (%v)", err, again)
@@ -240,19 +267,35 @@ func (a *agent) writeEnv(ctx context.Context, u envUpdate) error {
 	return nil
 }
 
-// ensureDropIn adds the environment file to the app's unit, after the
-// member's own file, so a set's value wins a key both name.
-func (a *agent) ensureDropIn(ctx context.Context) error {
-	want := []byte("[Service]\nEnvironmentFile=-" + a.envFile() + "\n")
-	if have, err := os.ReadFile(a.dropIn()); err == nil && bytes.Equal(have, want) {
-		return nil
+// ensureDropIn adds the environment files to the app's unit, after the
+// member's own file: the bound database's file first, then the sets, so a
+// set's value wins a key both name. It reports whether the unit changed.
+func (a *agent) ensureDropIn(ctx context.Context, database string) (bool, error) {
+	want := "[Service]\n"
+	if database != "" {
+		want += "EnvironmentFile=-" + filepath.Join(a.databaseHome, database) + "\n"
+	}
+	want += "EnvironmentFile=-" + a.envFile() + "\n"
+	if have, err := os.ReadFile(a.dropIn()); err == nil && string(have) == want {
+		return false, nil
+	}
+	return true, a.putDropIn(ctx, []byte(want))
+}
+
+// putDropIn writes the drop-in, or removes it for empty content.
+func (a *agent) putDropIn(ctx context.Context, content []byte) error {
+	if len(content) == 0 {
+		if err := os.Remove(a.dropIn()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return a.reload(ctx)
 	}
 	if err := durable.MkdirAll(filepath.Dir(a.dropIn()), 0o755); err != nil {
 		return err
 	}
 	// Durable: carrel sends an applied set once, so nothing would fill a
 	// drop-in that a power loss emptied.
-	if err := durable.Write(a.dropIn(), want, 0o644); err != nil {
+	if err := durable.Write(a.dropIn(), content, 0o644); err != nil {
 		return err
 	}
 	return a.reload(ctx)
@@ -282,4 +325,46 @@ func droppedSets(old []byte, u envUpdate) []string {
 		}
 	}
 	return dropped
+}
+
+// databaseArrived restarts the app once the file of its bound database,
+// missing when the environment was applied, is there.
+func (a *agent) databaseArrived(ctx context.Context) {
+	if a.databaseMissing == "" {
+		return
+	}
+	if _, err := os.Stat(filepath.Join(a.databaseHome, a.databaseMissing)); err != nil {
+		return
+	}
+	a.databaseMissing = ""
+	if _, err := os.Lstat(filepath.Join(a.root, "current")); err != nil {
+		return
+	}
+	a.inv.deploying.Lock()
+	defer a.inv.deploying.Unlock()
+	if err := a.restart(ctx); err != nil {
+		slog.Warn("database_restart_failed", "error", err)
+		return
+	}
+	slog.Info("database_arrived")
+}
+
+// databaseFromDropIn finds, on start, a bound database file the unit names
+// that is not there yet, so a restart of the agent still restarts the app
+// when it arrives.
+func (a *agent) databaseFromDropIn() {
+	drop, err := os.ReadFile(a.dropIn())
+	if err != nil {
+		return
+	}
+	prefix := "EnvironmentFile=-" + a.databaseHome + "/"
+	for _, line := range strings.Split(string(drop), "\n") {
+		name, ok := strings.CutPrefix(line, prefix)
+		if !ok || !databaseFileRE.MatchString(name) {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(a.databaseHome, name)); errors.Is(err, fs.ErrNotExist) {
+			a.databaseMissing = name
+		}
+	}
 }

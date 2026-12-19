@@ -397,8 +397,10 @@ func (e *Execution) databaseAccessView(n int, m D) []D {
 
 // DatabaseAccess lets machines of the tenant in to a database machine with
 // a client certificate, or takes them out (#644). grant and revoke take
-// {machine, role}; the role defaults to the database's own user. With
-// neither, it shows the list.
+// {machine, role} or {app, role}; the role defaults to the database's own
+// user. An app names the machine it runs on, and binds the app too: its
+// agent adds the machine's DATABASE_URL file to the app's environment
+// (#1999). With neither, it shows the list.
 func (e *Execution) DatabaseAccess(a, w, t D) D {
 	n := integer(t["n"])
 	dry := boolean(a["dry_run"])
@@ -413,18 +415,28 @@ func (e *Execution) DatabaseAccess(a, w, t D) D {
 	if e.P.databaseCA() == nil {
 		failSaying("unsupported", "", "This site has no database CA; connect with the password in {path}", D{"path": databaseCredentials}, D{"recovery": "resolve_prerequisite"})
 	}
-	pair := func(v any) (D, string) {
+	pair := func(v any) (D, string, D) {
 		d := obj(v)
 		role := textAt(d, "role", str(db["user"]))
 		if !databaseNameOK(role) {
 			fail("invalid", "role must match ^[a-z][a-z0-9_]{0,31}$, not start with pg_ and not be a reserved name such as all, public or postgres", D{"recovery": "revise_request"})
 		}
+		var app D
+		if (d["machine"] == nil) == (d["app"] == nil) {
+			fail("invalid", "Name a machine or an app in each entry, not both", D{"recovery": "revise_request"})
+		}
+		if d["app"] != nil {
+			app = e.App(t, d["app"])
+			d = D{"machine": e.appMachine(n, app)["name"]}
+		}
 		c := e.Machine(t, d["machine"])
 		if c["kind"] != "vm" {
 			fail("invalid", "Only a VM takes a database certificate", D{"recovery": "revise_request", "machine": c["name"]})
 		}
-		return c, role
+		return c, role, app
 	}
+	// The apps to bind or unbind, applied with the grants.
+	bind, unbind := []D{}, []D{}
 	// A grant whose machine is gone is dropped on any change: it lets
 	// nothing in, and would hold a place under the limit.
 	grants := []databaseGrant{}
@@ -434,7 +446,12 @@ func (e *Execution) DatabaseAccess(a, w, t D) D {
 		}
 	}
 	for _, v := range arr(a["revoke"]) {
-		c, role := pair(v)
+		c, role, app := pair(v)
+		if app != nil {
+			if b := obj(app["database"]); integer(b["vmid"]) == integer(m["vmid"]) && str(b["role"]) == role {
+				unbind = append(unbind, app)
+			}
+		}
 		kept := grants[:0]
 		for _, g := range grants {
 			if !(g.VMID == integer(c["vmid"]) && g.Role == role) {
@@ -448,7 +465,14 @@ func (e *Execution) DatabaseAccess(a, w, t D) D {
 		by = name
 	}
 	for _, v := range arr(a["grant"]) {
-		c, role := pair(v)
+		c, role, app := pair(v)
+		if app != nil {
+			b := obj(app["database"])
+			if len(b) > 0 && !(integer(b["vmid"]) == integer(m["vmid"]) && str(b["allocation_id"]) == str(m["allocation_id"]) && str(b["role"]) == role) {
+				failSaying("conflict", "", "The app {app} already uses another database or role; revoke it first", D{"app": app["name"]}, D{"recovery": "revise_request"})
+			}
+			bind = append(bind, merge(app, D{"database": D{"vmid": m["vmid"], "allocation_id": m["allocation_id"], "role": role}}))
+		}
 		if str(c["allocation_id"]) == "" {
 			fail("invalid", "This machine predates database certificates", D{"recovery": "revise_request", "machine": c["name"]})
 		}
@@ -503,10 +527,53 @@ func (e *Execution) DatabaseAccess(a, w, t D) D {
 		cur["database"] = obj(planned["database"])
 		tx.S.Put("machines", cur["vmid"], n, cur)
 		m = cur
+		for _, app := range unbind {
+			cur := tx.App(t, app["name"])
+			delete(cur, "database")
+			tx.S.Put("apps", cur["id"], n, cur)
+		}
+		for _, app := range bind {
+			cur := tx.App(t, app["name"])
+			cur["database"] = app["database"]
+			tx.S.Put("apps", cur["id"], n, cur)
+		}
 	})
 	e.S.Log(by, n, "database_access_update", D{"vmid": m["vmid"], "grant": a["grant"], "revoke": a["revoke"]}, "ok")
 	return D{"machine": m["name"], "access": e.databaseAccessView(n, m), "dry_run": false,
-		"connect": "A machine let in finds ~/database-" + str(m["name"]) + "-<role>.env within a minute; a revoke takes effect on the database within 15 seconds."}
+		"connect": "A machine let in finds ~/database-" + str(m["name"]) + "-<role>.env within a minute; a revoke takes effect on the database within 15 seconds. An app named in the grant gets DATABASE_URL in its environment and restarts once the file is there."}
+}
+
+// appMachine is the machine an app runs on.
+func (e *Execution) appMachine(n int, app D) D {
+	c := e.S.Get("machines", strconv.Itoa(integer(app["vmid"])))
+	if c == nil || integer(c["tenant_n"]) != n {
+		fail("not_found", "The app's machine is gone")
+	}
+	return c
+}
+
+// appDatabaseFile is the file, in the home of the app's user, that holds
+// the DATABASE_URL of the database the app is bound to, or "" when the
+// binding no longer lets it in: the database or its grant is gone.
+func (s *Store) appDatabaseFile(app D) string {
+	b := obj(app["database"])
+	if len(b) == 0 {
+		return ""
+	}
+	d := s.Get("machines", strconv.Itoa(integer(b["vmid"])))
+	if d == nil || str(d["allocation_id"]) != str(b["allocation_id"]) || d["state"] == "deleting" || integer(d["tenant_n"]) != integer(app["tenant_n"]) {
+		return ""
+	}
+	c := s.Get("machines", strconv.Itoa(integer(app["vmid"])))
+	if c == nil {
+		return ""
+	}
+	for _, g := range databaseGrants(d) {
+		if g.VMID == integer(c["vmid"]) && g.AllocationID == str(c["allocation_id"]) && g.Role == str(b["role"]) {
+			return "database-" + str(d["name"]) + "-" + g.Role + ".env"
+		}
+	}
+	return ""
 }
 
 // databaseReport is the database part of the answer to a guest's report:

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -88,6 +89,16 @@ func (e *Execution) PublicApp(app D) D {
 	out["repository_pinned"] = app["repo_id"] != nil
 	if env := publicAppEnv(app); env != nil {
 		out["env"] = env
+	}
+	if b := obj(app["database"]); len(b) > 0 {
+		v := D{"role": b["role"], "state": "bound"}
+		if d := e.S.Get("machines", strconv.Itoa(integer(b["vmid"]))); d != nil && str(d["allocation_id"]) == str(b["allocation_id"]) {
+			v["machine"] = d["name"]
+		}
+		if e.S.appDatabaseFile(app) == "" {
+			v["state"] = "not_let_in"
+		}
+		out["database"] = v
 	}
 	rs := []D{}
 	for _, r := range e.Releases(app) {
