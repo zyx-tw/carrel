@@ -151,6 +151,17 @@ def site_aliases():
     return names
 
 
+def site_storage(kind):
+    """The storage the site file names for backups (content_storage "backup"),
+    or for disks (storage) when kind is None; None when it names none."""
+    try:
+        site = json.loads(SITE.read_text())
+        value = site.get("storage") if kind is None else (site.get("content_storage") or {}).get(kind)
+    except (OSError, ValueError, AttributeError):
+        return None
+    return value if isinstance(value, str) and value else None
+
+
 def pvesh_storages():
     out = subprocess.run(["pvesh", "get", "/storage", "--output-format", "json"], text=True, capture_output=True,
                          check=True).stdout
@@ -250,8 +261,14 @@ def main():
     args = parser.parse_args()
     if os.geteuid() != 0:
         raise SystemExit("Run on a PVE node as root")
-    if not args.remove and (not args.backup_storage or not args.guest_storage):
-        raise SystemExit("--backup-storage and --guest-storage are required")
+    if not args.remove:
+        # The site file names each storage once (#1999): the flags only
+        # override it.
+        args.backup_storage = args.backup_storage or site_storage("backup")
+        args.guest_storage = args.guest_storage or site_storage(None)
+        if not args.backup_storage or not args.guest_storage:
+            raise SystemExit('--backup-storage and --guest-storage are required, unless the site file names them: '
+                             'content_storage "backup" and storage')
     with cluster_lock():
         if args.remove:
             remove()
