@@ -235,7 +235,7 @@ func changedMachine(tool string, m D) D {
 	switch tool {
 	case "machine_update":
 		r = merge(r, pick(m, "resize"))
-	case "machine_access_update", "deployment_apply":
+	case "access_update", "deployment_apply":
 		r = merge(r, pick(m, "access"))
 	}
 	return r

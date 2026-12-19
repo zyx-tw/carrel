@@ -21,7 +21,7 @@ a [database machine](databases.md) of your own.
 
    > Create a 2 GB database called shop on Carrel, and let my app site use it.
 
-   The tools are `database_create`, then `database_access_update`:
+   The tools are `database_create`, then `access_update`:
 
    ```json
    { "name": "shop", "gb": 2 }

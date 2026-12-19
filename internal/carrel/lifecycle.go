@@ -469,7 +469,7 @@ func (e *Execution) GuestReport(body D, source string) D {
 		"database_certificates": reporterFeature(body, "database_certificates") || body["database_csrs"] != nil})
 	e.P.notifyReport(integer(m["vmid"]))
 	answer := D{}
-	// The VM's principals file (machine_access_update): the reporter writes it.
+	// The VM's principals file (access_update): the reporter writes it.
 	if m["ca_sync"] == "pull" {
 		answer["principals"] = caPrincipals(m)
 	}

@@ -39,7 +39,7 @@ func TestASharedDatabaseLetsATenantMachineIn(t *testing.T) {
 	if len(peers) != 1 || peers[0].Source != tenantPrefix(1) || peers[0].Target != "10.200.2.10" || peers[0].Port != 5432 {
 		t.Fatalf("peers: %+v", peers)
 	}
-	assertOK(t, member(p, "database_access_update", D{"database": "shop", "grant": []any{D{"machine": "app"}}}))
+	assertOK(t, member(p, "access_update", D{"database": "shop", "grant": []any{D{"machine": "app"}}}))
 
 	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	app := p.Store.Get("machines", "10100")
@@ -67,7 +67,7 @@ func TestASharedDatabaseLetsATenantMachineIn(t *testing.T) {
 		t.Fatalf("host as a client: %s", encoded(out))
 	}
 	// A member's own database machine never hands out the shared role.
-	if f := failure(member(p, "database_access_update", D{"machine": "db", "grant": []any{D{"machine": "app", "role": "t1_shop"}}})); f["code"] != "invalid" {
+	if f := failure(member(p, "access_update", D{"machine": "db", "grant": []any{D{"machine": "app", "role": "t1_shop"}}})); f["code"] != "invalid" {
 		t.Fatalf("prefix: %s", encoded(f))
 	}
 }
@@ -137,7 +137,7 @@ func TestAnAppBindsToASharedDatabase(t *testing.T) {
 	p, _, _ := sharedFixture(t)
 	assertOK(t, member(p, "app_create", D{"machine": "app", "name": "web", "repo": "alice/web", "start": "x", "port": 8000}))
 	assertOK(t, member(p, "database_create", D{"name": "shop"}))
-	assertOK(t, member(p, "database_access_update", D{"database": "shop", "grant": []any{D{"app": "web"}}}))
+	assertOK(t, member(p, "access_update", D{"database": "shop", "grant": []any{D{"app": "web"}}}))
 	app := p.Store.Get("apps", appID(1, "web"))
 	if f := p.Store.appDatabaseFile(app); f != "database-pg-t1_shop.env" {
 		t.Fatalf("file %q", f)

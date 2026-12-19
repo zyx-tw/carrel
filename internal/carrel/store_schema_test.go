@@ -473,7 +473,8 @@ func TestSchemaSevenRenamesStoredOperations(t *testing.T) {
 	// that was renamed is in the tables.
 	// A tool a later release removed keeps its schema 7 name: usage_get
 	// folded into tenant_list (#2009).
-	removedLater := map[string]string{"usage_get": "tenant_list"}
+	removedLater := map[string]string{"usage_get": "tenant_list",
+		"machine_access_update": "access_update", "database_access_update": "access_update", "env_access_update": "access_update"}
 	for old, now := range schema7Tools {
 		if later, ok := removedLater[now]; ok {
 			if coreTools[now] || renamedTools[old] != later {
@@ -489,6 +490,9 @@ func TestSchemaSevenRenamesStoredOperations(t *testing.T) {
 		}
 	}
 	for tool, keys := range schema7Args {
+		if later, ok := removedLater[tool]; ok {
+			tool = later
+		}
 		properties := obj(obj(find(dicts(Contract["tools"]), func(d D) bool { return d["name"] == tool })["inputSchema"])["properties"])
 		for old, now := range keys {
 			if properties[now] == nil || properties[old] != nil {

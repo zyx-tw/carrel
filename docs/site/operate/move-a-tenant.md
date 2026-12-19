@@ -53,7 +53,7 @@ its owner changes. Nothing on the machines restarts.
    { "tenant": "hhh1715", "account": "jay", "replace_empty": true, "confirm": "hhh1715" }
    ```
 
-4. When the answer has `follow_up`, the person runs `machine_access_update` on each machine named there,
+4. When the answer has `follow_up`, the person runs `access_update` on each machine named there,
    with their own username in `grant`. Until then, they log in with their SSH key, not with a lab
    certificate.
 5. When the answer has `inherited_keys`, tell the person. They delete a saved key that is not theirs
@@ -101,4 +101,4 @@ then move it again.
 
 - [Carrel accounts](carrel-accounts.md)
 - [`tenant_transfer`](../reference/tools-admin.md#tenant-transfer)
-- [`machine_access_update`](../reference/tools-core.md#machine-access-update)
+- [`access_update`](../reference/tools-core.md#access-update)

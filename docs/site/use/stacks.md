@@ -77,7 +77,7 @@ attach GPUs yet, so the agent stops at the speech machine and says why.
         { "machine": "{name}-rag", "protocol": "https", "port": 8080, "sub": "{sub}" }] }],
     ["machine_create", { "name": "{name}-speech", "gpu": { "model": "{gpu}" },
       "labels": { "stack": "{name}" } }],
-    ["database_access_update", { "machine": "{name}-db",
+    ["access_update", { "machine": "{name}-db",
       "grant": [{ "machine": "{name}-rag", "role": "app" }] }],
     ["app_create", { "machine": "{name}-gw", "name": "{name}-gw", "mode": "pull",
       "repo": "https://github.com/zyx-tw/carrel-ai-gateway.git", "port": 4000, "start": "./start.sh" }],

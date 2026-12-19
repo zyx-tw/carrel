@@ -115,6 +115,7 @@
  "Disk (GiB)": "磁碟（GiB）",
  "Domain": "網域",
  "Domain kind": "網域種類",
+ "User": "使用者",
  "Domain, port {port}": "網域，連接埠 {port}",
  "Domains": "網域",
  "Done": "完成",
@@ -1017,7 +1018,7 @@
  "New limit is below existing allocations": "新上限低於已配置的量。",
  "No address pool below 10.64 is left for a remote lab site": "10.64 以下已經沒有位址池可以給實驗區。",
  "No free name is left for this member's private site": "這位成員的私人站點已經沒有可用的名稱。",
- "No granted app has registered its key, so nothing could be stored: grant apps with env_access_update, wait until their carrel-deployd has started, then upload again": "沒有任何已授權的應用程式登記金鑰，所以什麼都沒存。請用 env_access_update 授權應用程式，等它們的 carrel-deployd 啟動後再上傳。",
+ "No granted app has registered its key, so nothing could be stored: grant apps with access_update, wait until their carrel-deployd has started, then upload again": "沒有任何已授權的應用程式登記金鑰，所以什麼都沒存。請用 access_update 授權應用程式，等它們的 carrel-deployd 啟動後再上傳。",
  "No node of site {site} accepts new machines": "站點 {site} 沒有節點接受新機器。",
  "No node of site {site} has the image {image}; catalog_get lists the images there are": "站點 {site} 沒有節點有映像檔 {image}，catalog_get 會列出有哪些映像檔。",
  "No node reports the freeze plugin": "沒有節點回報凍結外掛。",
@@ -1558,5 +1559,10 @@
  "Change the size limit": "變更容量上限",
  "Unknown request kind {kind}": "不認得的申請種類 {kind}。",
  "A {kind} request takes no {field}": "{kind} 申請不收 {field}。",
- "A {kind} request needs {field}": "{kind} 申請要帶 {field}。"
+ "A {kind} request needs {field}": "{kind} 申請要帶 {field}。",
+ "Name one of machine, database or env": "請指定 machine、database 或 env 其中一個。",
+ "Grant people (user) or machines and apps in one call, not both": "一次只授權人(user)，或只授權機器與應用，不能同時給。",
+ "An environment set is for apps: give {\"app\": name} entries": "環境變數組只給應用：請給 {\"app\": 名稱} 項目。",
+ "A database is for machines and apps: give machine or app entries": "資料庫只給機器與應用：請給 machine 或 app 項目。",
+ "A person's entry has user alone": "人的項目只能有 user。"
 }

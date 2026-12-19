@@ -28,9 +28,9 @@ var toolVerbs = []string{
 var renamedTools = map[string]string{
 	"skills_list":          "skill_list",
 	"machine_resize":       "machine_update",
-	"machine_access":       "machine_access_update",
-	"database_access":      "database_access_update",
-	"env_access":           "env_access_update",
+	"machine_access":       "access_update",
+	"database_access":      "access_update",
+	"env_access":           "access_update",
 	"machine_reset_access": "machine_access_reset",
 	"machine_metrics":      "machine_metrics_get",
 	"machine_console_url":  "machine_console_create",
@@ -74,12 +74,15 @@ var renamedTools = map[string]string{
 	"service_link":         "service_update with link",
 	"service_schedule":     "service_schedule_create or service_schedule_delete",
 	// Folded into another tool (#2009).
-	"usage_get":         "tenant_list",
-	"quota_request":     "request_create with kind quota",
-	"domain_request":    "request_create with kind domain",
-	"port_request":      "request_create with kind port",
-	"public_ip_request": "request_create with kind public_ip",
-	"site_request":      "request_create with kind site",
+	"usage_get":              "tenant_list",
+	"quota_request":          "request_create with kind quota",
+	"domain_request":         "request_create with kind domain",
+	"port_request":           "request_create with kind port",
+	"public_ip_request":      "request_create with kind public_ip",
+	"site_request":           "request_create with kind site",
+	"machine_access_update":  "access_update with machine",
+	"database_access_update": "access_update with database or machine",
+	"env_access_update":      "access_update with env",
 }
 
 // unknownTool is the refusal for a name no tool has.

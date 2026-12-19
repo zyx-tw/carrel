@@ -3092,7 +3092,7 @@ def keys(values):
     return "\n".join(values) + "\n"
 
 
-# A line of a principals file: a username or a project group (machine_access_update).
+# A line of a principals file: a username or a project group (access_update).
 CA_PRINCIPAL = r"[a-z0-9][a-z0-9._-]{0,63}|project:[a-z0-9][a-z0-9-]{0,62}"
 
 
@@ -5083,7 +5083,7 @@ def action_locked(req):
             raise ValueError("the VM has no cloud-init files on this node")
         return files
     elif op == "principals":
-        # machine_access_update on a CT: the whole principals file for root. A VM
+        # access_update on a CT: the whole principals file for root. A VM
         # pulls its file through the guest reporter instead.
         if cmd != "pct":
             raise ValueError("only a CT takes principals from its node")

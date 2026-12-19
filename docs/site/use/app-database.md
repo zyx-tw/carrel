@@ -21,7 +21,7 @@ certificate, and the app gets `DATABASE_URL` in its environment. There is no pas
 
    > Let my app site use the database on db on Carrel.
 
-   The tool is `database_access_update`:
+   The tool is `access_update`:
 
    ```json
    { "machine": "db", "grant": [{ "app": "site" }] }
@@ -42,7 +42,7 @@ certificate, and the app gets `DATABASE_URL` in its environment. There is no pas
 
 > Stop letting the app site use the database on db on Carrel.
 
-`database_access_update` with `"revoke": [{ "app": "site" }]` takes the certificate and the variable away. The app
+`access_update` with `"revoke": [{ "app": "site" }]` takes the certificate and the variable away. The app
 restarts without them.
 
 ## Limits

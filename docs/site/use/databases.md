@@ -29,7 +29,7 @@ data without the rest of the machine.
 
    > Let my machine web use the database on db with the role reader on Carrel.
 
-   The tool is `database_access_update`. There is no password: `web` gets a certificate that lasts 24 hours and renews
+   The tool is `access_update`. There is no password: `web` gets a certificate that lasts 24 hours and renews
    itself. Within a minute, `web` has the file `~/database-db-reader.env` with a `DATABASE_URL`.
 
 3. A new role may do nothing yet. Log in to `db` and give it rights:
@@ -63,7 +63,7 @@ The copy has nothing else from `db`: no packages, no changes in `/etc/postgresql
 
 ## Roll back
 
-`database_access_update` with `revoke` closes the database to a machine within 15 seconds. The machine's
+`access_update` with `revoke` closes the database to a machine within 15 seconds. The machine's
 `database-db-reader.env` goes away.
 
 Deleting the machine deletes the database. [Turn on daily backups](snapshots-and-backups.md) first if you want the data

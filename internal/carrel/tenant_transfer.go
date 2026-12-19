@@ -71,7 +71,7 @@ func (e *Execution) tenantTransfer(a, w D) D {
 		out["replaced"] = D{"tenant": have["slug"], "status": "suspended", "subject": from}
 	}
 	if follow := caFollowUp(e.S, n, name); len(follow) > 0 {
-		out["follow_up"] = D{"machines": follow, "next_step": "As " + name + ", run machine_access_update with grant [\"" + name + "\"] on each machine: its lab certificate login still names the old owner"}
+		out["follow_up"] = D{"machines": follow, "next_step": "As " + name + ", run access_update with machine and grant [{\"user\": \"" + name + "\"}] on each machine: its lab certificate login still names the old owner"}
 	}
 	keys := inheritedKeys(e.S, n)
 	if len(keys) > 0 {
