@@ -43,7 +43,7 @@ The agent calls `machine_list` with the label: `guestbook-web` and `guestbook-db
 The agent adds the new address, checks it, then removes the old one. To change the program, push to
 its repository: the app deploys every push.
 
-## Remove it
+## Delete the stack
 
 > Remove the stack guestbook on Carrel.
 
