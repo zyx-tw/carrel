@@ -1517,5 +1517,19 @@
  "The private site of this adoption is no longer active": "這次接管的私人站點已經不是啟用中",
  "Name a machine or an app in each entry, not both": "每一筆只寫機器或應用其中一個。",
  "The app {app} already uses another database or role; revoke it first": "應用 {app} 已經在用另一個資料庫或角色，請先撤銷。",
- "The app's machine is gone": "這個應用的機器已經不在了。"
+ "The app's machine is gone": "這個應用的機器已經不在了。",
+ "Plugins": "外掛",
+ "version {version}": "版本 {version}",
+ "{version} is out": "{version} 已推出",
+ "The preview lists the Proxmox VE rights its token gets. The host downloads it, checks its checksum and installs it on every node.": "預覽會列出它的權杖拿到哪些 Proxmox VE 權限。主機會下載它、核對 SHA-256，再裝到每個節點。",
+ "Its tools go; the data it keeps stays.": "它的工具會消失，它存的資料會留著。",
+ "This site has no nodes, so it runs no plugins": "這個站點沒有節點，所以不跑外掛",
+ "The host cannot read the plugin registry: {why}": "主機讀不到外掛清單：{why}",
+ "The registry has no plugin {plugin}": "外掛清單裡沒有 {plugin}",
+ "{plugin} has no setting {setting}; it takes: {settings}": "{plugin} 沒有設定 {setting}；它收的是：{settings}",
+ "Setting {setting} is letters, digits, '.', '_' and '-', at most 63": "設定 {setting} 只能用英文字母、數字、「.」「_」「-」，最多 63 個字",
+ "{plugin} needs the setting {setting}; it takes: {settings}": "{plugin} 需要設定 {setting}；它收的是：{settings}",
+ "Set confirm to {plugin} after reading the dry run's pve and network": "看過預覽的 pve 與 network 後，把 confirm 設成 {plugin}",
+ "This site has no plugin {plugin} installed": "這個站點沒有裝 {plugin}",
+ "Set confirm to {plugin}": "把 confirm 設成 {plugin}"
 }

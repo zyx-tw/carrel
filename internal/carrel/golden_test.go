@@ -173,6 +173,10 @@ func (r *recorder) Call(ctx context.Context, req D, target string) (any, error) 
 		return []D{{"time": 1, "cpu": 0.25, "mem": 512, "maxmem": 1024}}, nil
 	case "platform_check":
 		return D{"node": "carrel01", "repaired": []any{}, "problems": []any{}}, nil
+	case "plugin_state":
+		return goldenPluginState(), nil
+	case "plugin_want":
+		return D{"wanted": D{}}, nil
 	case "reconcile":
 		// The exit node reports each tenant's VPN interface, as node-agent does.
 		vpn := D{}
@@ -616,6 +620,11 @@ func goldenScenario(g *goldenRun) {
 	call("admin", "org_list", D{}, admin)
 	call("admin", "org_claim_create", D{"org": "nycu"}, admin)
 	call("admin", "org_report_approve", D{"org": "nycu", "fingerprint": "0123456789ab"}, admin)
+	call("admin", "plugin_list", D{}, admin)
+	call("admin", "plugin_create", D{"plugin": "backup", "settings": D{"backup_storage": "pbs", "guest_storage": "local-lvm"}, "dry_run": true}, admin)
+	call("admin", "plugin_create", D{"plugin": "backup", "settings": D{"backup_storage": "pbs"}, "confirm": "backup"}, admin)
+	call("admin", "plugin_create", D{"plugin": "backup", "settings": D{"backup_storage": "pbs", "guest_storage": "local-lvm"}, "confirm": "backup"}, admin)
+	call("admin", "plugin_delete", D{"plugin": "snapshot", "confirm": "snapshot"}, admin)
 	call("admin", "upgrade_get", D{}, admin)
 	call("admin", "upgrade_update", D{"auto": true, "window": "02:00-04:00"}, admin)
 	// A site with an issuer has no Carrel accounts: each names the issuer.
@@ -983,4 +992,21 @@ func domainScenario(g *goldenRun) {
 	call("w", "domain_list", D{}, alice)
 	call("w", "domain_delete", D{"domain": "*.alice.winlab.tw", "detail": "full"}, alice)
 	call("w", "domain_delete", D{"domain": "named.alice.winlab.tw"}, alice)
+}
+
+// goldenPluginState is the host's answer to plugin_state: one plugin
+// installed, one more in the registry.
+func goldenPluginState() D {
+	return D{
+		"registry_url": "https://example.test/registry.json",
+		"registry": []any{
+			D{"name": "snapshot", "description": "Snapshots.", "version": "0.4.0", "url": "https://example.test/snapshot.tar.gz", "sha256": strings.Repeat("a", 64),
+				"network": true, "env_file": true, "pve": []any{D{"path": "/vms", "privs": []any{"VM.Audit", "VM.Snapshot"}}}, "settings": []any{}},
+			D{"name": "backup", "description": "Backups.", "version": "0.3.0", "url": "https://example.test/backup.tar.gz", "sha256": strings.Repeat("b", 64),
+				"network": true, "env_file": true, "pve": []any{D{"path": "/storage/{backup_storage}", "privs": []any{"Datastore.Audit"}}}, "settings": []any{"backup_storage", "guest_storage"}},
+		},
+		"installed": []any{D{"name": "snapshot", "version": "0.3.0"}},
+		"wanted":    D{},
+		"last":      D{},
+	}
 }

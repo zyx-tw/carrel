@@ -156,6 +156,18 @@ admin mcp {"error":{"code":"unsupported","message":"This site registers no organ
 admin mcp {"error":{"code":"unsupported","message":"This site registers no organizations: it needs an orgs block in its config","recovery":"use_another_site","site":"b09"},"ok":false}
 admin mcp {"error":{"code":"unsupported","message":"This site registers no organizations: it needs an orgs block in its config","recovery":"use_another_site","site":"b09"},"ok":false}
 admin mcp {"error":{"code":"unsupported","message":"This site registers no organizations: it needs an orgs block in its config","recovery":"use_another_site","site":"b09"},"ok":false}
+admin mcp {"ok":true,"plugins":[{"description":"Snapshots.","installed":"0.3.0","name":"snapshot","network":true,"pve":[{"path":"/vms","privs":["VM.Audit","VM.Snapshot"]}],"running":["0.0.0-dev"],"settings":[],"state":"update_available","version":"0.4.0"},{"description":"Backups.","installed":"","name":"backup","network":true,"pve":[{"path":"/storage/{backup_storage}","privs":["Datastore.Audit"]}],"settings":["backup_storage","guest_storage"],"state":"available","version":"0.3.0"}],"registry":"https://example.test/registry.json"}
+admin adapter carrel-node {"op":"plugin_state"}
+admin mcp {"dry_run":true,"ok":true,"plugin":{"description":"Backups.","env_file":true,"installed":"","name":"backup","network":true,"pve":[{"path":"/storage/pbs","privs":["Datastore.Audit"]}],"settings":{"backup_storage":"pbs","guest_storage":"local-lvm"},"version":"0.3.0"}}
+admin adapter carrel-node {"op":"plugin_state"}
+admin mcp {"error":{"code":"invalid","field":"settings","message":"backup needs the setting guest_storage; it takes: backup_storage, guest_storage","params":{"plugin":"backup","setting":"guest_storage","settings":"backup_storage, guest_storage"},"recovery":"revise_request","site":"b09","template":"{plugin} needs the setting {setting}; it takes: {settings}"},"ok":false}
+admin adapter carrel-node {"op":"plugin_state"}
+admin mcp {"next":"plugin_list shows the result in a minute or two","ok":true,"plugin":{"description":"Backups.","env_file":true,"installed":"","name":"backup","network":true,"pve":[{"path":"/storage/pbs","privs":["Datastore.Audit"]}],"settings":{"backup_storage":"pbs","guest_storage":"local-lvm"},"state":"installing","version":"0.3.0"}}
+admin adapter carrel-node {"by":"root","install":{"name":"backup","settings":{"backup_storage":"pbs","guest_storage":"local-lvm"}},"op":"plugin_want"}
+admin adapter carrel-node {"op":"plugin_state"}
+admin mcp {"next":"plugin_list shows the result in a minute or two","ok":true,"plugin":{"installed":"0.3.0","name":"snapshot","state":"removing"}}
+admin adapter carrel-node {"by":"root","op":"plugin_want","remove":"snapshot"}
+admin adapter carrel-node {"op":"plugin_state"}
 admin mcp {"auto":false,"host":true,"ok":true,"running":{"modified":false,"release":false,"revision":"unknown","version":"<version>"},"window":"03:00-05:00"}
 admin mcp {"auto":true,"changed_at":"<stamp>","changed_by":"root","host":true,"ok":true,"running":{"modified":false,"release":false,"revision":"unknown","version":"<version>"},"window":"02:00-04:00"}
 admin mcp {"error":{"code":"unsupported","issuer_admin_url":"https://issuer.test","message":"This site signs people in with its issuer; add them to its groups there","recovery":"use_issuer","site":"b09"},"ok":false}
@@ -566,6 +578,11 @@ db audit id=<id> at=<at> actor=root tenant=null tool=org_create args={"dry_run":
 db audit id=<id> at=<at> actor=root tenant=null tool=org_list args={} outcome=unsupported
 db audit id=<id> at=<at> actor=root tenant=null tool=org_claim_create args={"org":"nycu"} outcome=unsupported
 db audit id=<id> at=<at> actor=root tenant=null tool=org_report_approve args={"fingerprint":"0123456789ab","org":"nycu"} outcome=unsupported
+db audit id=<id> at=<at> actor=root tenant=null tool=plugin_list args={} outcome=ok
+db audit id=<id> at=<at> actor=root tenant=null tool=plugin_create args={"dry_run":true,"plugin":"backup","settings":{"backup_storage":"pbs","guest_storage":"local-lvm"}} outcome=ok
+db audit id=<id> at=<at> actor=root tenant=null tool=plugin_create args={"confirm":"backup","plugin":"backup","settings":{"backup_storage":"pbs"}} outcome=invalid
+db audit id=<id> at=<at> actor=root tenant=null tool=plugin_create args={"confirm":"backup","plugin":"backup","settings":{"backup_storage":"pbs","guest_storage":"local-lvm"}} outcome=ok
+db audit id=<id> at=<at> actor=root tenant=null tool=plugin_delete args={"confirm":"snapshot","plugin":"snapshot"} outcome=ok
 db audit id=<id> at=<at> actor=root tenant=null tool=upgrade_get args={} outcome=ok
 db audit id=<id> at=<at> actor=root tenant=null tool=upgrade_update args={"auto":true,"window":"02:00-04:00"} outcome=ok
 db audit id=<id> at=<at> actor=root tenant=null tool=account_list args={} outcome=unsupported

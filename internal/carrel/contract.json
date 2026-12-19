@@ -55,6 +55,107 @@
       }
     },
     {
+      "name": "plugin_list",
+      "description": "Admin: the plugins this site can install from its registry, each at its newest version, and the ones it runs. state is available, installed, update_available, installing, removing or failed; last says what the host did with the last request and why it failed. pve and settings are what plugin_create needs.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      },
+      "output": {
+        "list": "plugins",
+        "columns": [
+          "name",
+          "state",
+          "installed",
+          "version",
+          "description"
+        ]
+      }
+    },
+    {
+      "name": "plugin_create",
+      "description": "Admin: install a plugin from the registry on every agent node, or upgrade it to the registry's version. dry_run first: it shows the Proxmox VE privileges the plugin's token gets and whether it reaches the network; confirm with the name after reading them. The host downloads the archive and refuses one that does not match the registry's sha256. plugin_list shows the result in a minute or two.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "plugin": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "The plugin's name, as plugin_list shows it."
+          },
+          "settings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$"
+            },
+            "description": "A value for each name in the plugin's settings, such as {\"backup_storage\": \"pbs\"}."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "The plugin's name again; required unless dry_run."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "description": "Preview only: the version, the privileges with the settings in their paths, and network. Changes nothing."
+          }
+        },
+        "required": [
+          "plugin"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "plugin_delete",
+      "description": "Admin: remove a plugin from every node, with its token. Its tools go, and the data it keeps stays: plugin_create brings both back. Thaw frozen machines and turn backups off first, since nobody can without the plugin.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "plugin": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "The plugin's name, as plugin_list shows it."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "The plugin's name again; required unless dry_run."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false,
+            "description": "Preview only: the version that goes. Changes nothing."
+          }
+        },
+        "required": [
+          "plugin"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "plugin_object_list",
       "description": "List the objects plugins keep for your machines, such as jobs and storage, newest first: each with its plugin, kind, name, machine, state, created_at, usage per quota dimension, outcome once it ended, and fields, the facts its plugin reports (a job's status or where its results are). quota_get has the limits, and plugin_dimensions names the dimensions plugins declare.",
       "inputSchema": {
@@ -8366,7 +8467,10 @@
     "upgrade_update",
     "group_machines_create",
     "group_machines_power",
-    "group_machines_delete"
+    "group_machines_delete",
+    "plugin_list",
+    "plugin_create",
+    "plugin_delete"
   ],
   "mutations": [
     "incident_create",
@@ -8474,7 +8578,9 @@
     "upgrade_update",
     "group_machines_create",
     "group_machines_power",
-    "group_machines_delete"
+    "group_machines_delete",
+    "plugin_create",
+    "plugin_delete"
   ],
   "async_tools": [
     "deployment_apply",
@@ -8782,7 +8888,10 @@
       "upgrade_update",
       "group_machines_create",
       "group_machines_power",
-      "group_machines_delete"
+      "group_machines_delete",
+      "plugin_list",
+      "plugin_create",
+      "plugin_delete"
     ]
   }
 }

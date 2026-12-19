@@ -66,6 +66,11 @@ def test_deploy_stages_the_release_and_runs_the_installer_on_the_host(tmp_path, 
         "bootstrap-platform.py",
         # Root's carrel command for the host (#1568).
         "carrel-cli.py",
+        # The token scripts carrel plugin apply runs (#1995).
+        "configure-plugin-token.py",
+        "configure-snapshot-plugin.py",
+        "configure-backup-plugin.py",
+        "configure-freeze-plugin.py",
         "hashes.json",
     } == names
     assert copied[-1].startswith("root@192.168.19.101:/var/lib/carrel/go-upgrade-")
