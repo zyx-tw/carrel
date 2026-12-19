@@ -88,7 +88,8 @@ for tool in proxmox-auto-install-assistant xorriso openssl curl zstd cpio python
 done
 
 name=carrel-$release-linux-amd64
-base=https://github.com/zyx-tw/carrel/releases/download/$release
+# The public copy of the release files, not the source repository (#1996).
+base=https://github.com/zyx-tw/carrel-dist/releases/download/$release
 if [[ -z $archive_url ]]; then
 	archive_url=$base/$name.tar.gz
 	# Exactly the archive's line: a missing or doubled line must not pass.

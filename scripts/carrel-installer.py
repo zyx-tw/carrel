@@ -330,7 +330,7 @@ def check_answers(values, setup=None):
 HOST_CONTRACT = [
     ("virtualization", "Intel VT-x or AMD-V is on, so /dev/kvm is there"),
     ("disk", "the disk named by disk_serial is one plain disk of at least 64 GB"),
-    ("https", "outbound HTTPS reaches GitHub releases and the URLs in the config"),
+    ("https", "outbound HTTPS reaches GitHub releases (zyx-tw/carrel-dist) and the URLs in the config"),
     ("time", "the clock is within 2 minutes of the time HTTPS answers give"),
     ("proxmox", "Proxmox VE 9, or the version this image installs"),
 ]
@@ -338,7 +338,8 @@ HOST_CONTRACT = [
 MIN_DISK = 64 * 1000**3
 MAX_SKEW = 120
 PROXMOX_MAJORS = (9,)
-RELEASES = "https://github.com/zyx-tw/carrel/releases"
+# Release files come from the public copy zyx-tw/carrel-dist, not the source repository (#1996).
+RELEASES = "https://github.com/zyx-tw/carrel-dist/releases"
 
 
 def clip(text, limit=300):

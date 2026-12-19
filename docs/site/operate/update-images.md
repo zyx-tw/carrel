@@ -22,7 +22,7 @@ Each release has the image `debian-13-minimal`.
 
    ```sh
    tag={{version}}
-   base=https://github.com/zyx-tw/carrel/releases/download/$tag
+   base=https://github.com/zyx-tw/carrel-dist/releases/download/$tag
    p=/var/lib/carrel/prepared/$tag; install -d -m 700 $p
    for f in debian-13-minimal.SHA256SUMS debian-13-minimal.json debian-13-minimal.qcow2.zst; do
      curl -fsSL -o $p/$f $base/$f

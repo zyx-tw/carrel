@@ -13,7 +13,7 @@ pass its health check.
 ## Before you begin
 
 - You have a root shell on the first exit node.
-- Read the [release notes](https://github.com/zyx-tw/carrel/releases) of every release you will pass. A
+- Read the [release notes](https://github.com/zyx-tw/carrel-dist/releases) of every release you will pass. A
   release that changes the database says so, and that makes going back cost more: see
   [Roll back](#roll-back).
 - Long operations, such as a freeze or an import, are finished.

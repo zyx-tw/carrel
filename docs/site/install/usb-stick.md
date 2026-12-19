@@ -27,7 +27,7 @@ keyboard and no screen, see [Install with nobody at the machine](unattended.md).
 1. Download the image and check it:
 
    ```sh
-   base=https://github.com/zyx-tw/carrel/releases/latest/download
+   base=https://github.com/zyx-tw/carrel-dist/releases/download/{{version}}
    curl -fLO $base/carrel-installer-amd64.iso
    curl -fLO $base/carrel-installer-amd64.iso.sha256
    sha256sum -c carrel-installer-amd64.iso.sha256

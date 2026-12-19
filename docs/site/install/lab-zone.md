@@ -71,7 +71,7 @@ site file:
 
 ```sh
 tag=vX.Y.Z
-curl -fsSLO https://github.com/zyx-tw/carrel/releases/download/$tag/carrel-$tag-linux-amd64.tar.gz
+curl -fsSLO https://github.com/zyx-tw/carrel-dist/releases/download/$tag/carrel-$tag-linux-amd64.tar.gz
 tar xzf carrel-$tag-linux-amd64.tar.gz
 carrel-$tag-linux-amd64/scripts/install.sh --site site.json \
   --agent-archive carrel-$tag-linux-amd64.tar.gz --agent-sha256 <its line in the release's SHA256SUMS>

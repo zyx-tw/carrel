@@ -27,7 +27,7 @@ Run the commands as root on the host.
    ```sh
    mkdir -p /root/carrel && cd /root/carrel
    tag={{version}}
-   base=https://github.com/zyx-tw/carrel/releases/download/$tag
+   base=https://github.com/zyx-tw/carrel-dist/releases/download/$tag
    curl -fsSLO $base/carrel-$tag-linux-amd64.tar.gz
    curl -fsSLO $base/SHA256SUMS
    sha256sum -c SHA256SUMS

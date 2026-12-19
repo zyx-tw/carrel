@@ -107,7 +107,7 @@ carrel() {
   systemctl restart pvestatd pve-firewall
   mkdir -p $DIR && cd $DIR
   [ -f admin.pub ] || { echo "put the admin's public key in $DIR/admin.pub"; exit 1; }
-  base=https://github.com/zyx-tw/carrel/releases/download/$TAG
+  base=https://github.com/zyx-tw/carrel-dist/releases/download/$TAG
   [ -f carrel-$TAG-linux-amd64.tar.gz ] || curl -fsSLO $base/carrel-$TAG-linux-amd64.tar.gz
   curl -fsSLO $base/SHA256SUMS
   grep "carrel-$TAG-linux-amd64.tar.gz" SHA256SUMS | sha256sum -c -
@@ -174,7 +174,7 @@ zone() {
   pvesm status | grep -q '^local-lvm' || pvesm add lvmthin local-lvm --vgname pve --thinpool data --content images,rootdir
   systemctl restart pvestatd pve-firewall
   mkdir -p $DIR && cd $DIR
-  base=https://github.com/zyx-tw/carrel/releases/download/$TAG
+  base=https://github.com/zyx-tw/carrel-dist/releases/download/$TAG
   [ -f carrel-$TAG-linux-amd64.tar.gz ] || curl -fsSLO $base/carrel-$TAG-linux-amd64.tar.gz
   curl -fsSLO $base/SHA256SUMS
   grep "carrel-$TAG-linux-amd64.tar.gz" SHA256SUMS | sha256sum -c -

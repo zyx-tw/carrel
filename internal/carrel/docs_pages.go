@@ -22,9 +22,10 @@ import (
 // goes.
 const repoFiles = "https://github.com/zyx-tw/carrel/blob/main/"
 
-// installImage is the latest release's install image, which
-// scripts/release-install-image.sh names the same in every release.
-const installImage = "https://github.com/zyx-tw/carrel/releases/latest/download/carrel-installer-amd64.iso"
+// installImage is this release's install image, in the public copy of the
+// release files (#1996). scripts/release-install-image.sh names it the same in
+// every release.
+const installImage = "https://github.com/zyx-tw/carrel-dist/releases/download/v" + Version + "/carrel-installer-amd64.iso"
 
 type handbook struct {
 	Slug, File, Title, Description, Source string

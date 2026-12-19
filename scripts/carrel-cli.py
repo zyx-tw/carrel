@@ -43,7 +43,8 @@ import tarfile
 import urllib.request
 from pathlib import Path
 
-REPO = "zyx-tw/carrel"
+# Release files come from the public copy zyx-tw/carrel-dist, not the source repository (#1996).
+REPO = "zyx-tw/carrel-dist"
 CT = "100"
 BINARY = "/usr/local/bin/carrel"
 STAGES = Path("/var/lib/carrel")

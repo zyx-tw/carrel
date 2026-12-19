@@ -26,11 +26,11 @@ most sites want:
 ## Steps
 
 1. Find the newest version of each plugin on the
-   [releases page](https://github.com/zyx-tw/carrel/releases): `snapshot-v...`, `backup-v...` and
+   [releases page](https://github.com/zyx-tw/carrel-dist/releases): `snapshot-v...`, `backup-v...` and
    `freeze-v...`. Get the SHA-256 of each archive:
 
    ```sh
-   curl -fsSL https://github.com/zyx-tw/carrel/releases/download/snapshot-v0.4.0/snapshot.tar.gz | sha256sum
+   curl -fsSL https://github.com/zyx-tw/carrel-dist/releases/download/snapshot-v0.4.0/SHA256SUMS
    ```
 
 2. On the first exit node, add them to `/etc/carrel/site.json`. `agent_nodes` names every node:
@@ -40,7 +40,7 @@ most sites want:
    "plugins": [
      {
        "name": "snapshot", "version": "0.4.0", "network": true, "env_file": true,
-       "url": "https://github.com/zyx-tw/carrel/releases/download/snapshot-v0.4.0/snapshot.tar.gz",
+       "url": "https://github.com/zyx-tw/carrel-dist/releases/download/snapshot-v0.4.0/snapshot.tar.gz",
        "sha256": "4c3b4f96b677bfb4e21031196636b6814d5bc47d112a0a9b09a9dcf264127c24"
      }
    ]
