@@ -35,8 +35,19 @@ var (
 
 var envKeyRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
 
+// databaseFileRE is the name of the file the guest reporter writes for a
+// database grant: database-<machine>-<role>.env in the app user's home.
+var databaseFileRE = regexp.MustCompile(`^database-[a-z0-9][a-z0-9-]{0,62}-[a-z][a-z0-9_]{0,31}\.env$`)
+
+// errWaitingForDatabase: the grant's file is not there yet. The guest
+// reporter writes it within a minute of the grant; carrel sends the same
+// update again on the next poll.
+var errWaitingForDatabase = errors.New("waiting for the database certificate")
+
 type envUpdate struct {
 	Revision string `json:"revision"`
+	// Database is the file of the database the app is bound to, or "".
+	Database string `json:"database"`
 	Sets     []struct {
 		Set     string `json:"set"`
 		Version int    `json:"version"`
@@ -125,14 +136,22 @@ func (a *agent) applyEnv(ctx context.Context, u envUpdate) {
 	message := ""
 	if u.Revision != "" && u.Revision == a.envApplied {
 		// Applied before, but carrel did not hear it: report again, no restart.
-	} else if err := a.writeEnv(ctx, u); err != nil {
+	} else if err := a.writeEnv(ctx, u); errors.Is(err, errWaitingForDatabase) {
+		// No report: carrel offers the update again on the next poll.
+		slog.Info("env_waiting", "database", u.Database)
+		select {
+		case <-ctx.Done():
+		case <-time.After(5 * time.Second):
+		}
+		return
+	} else if err != nil {
 		message = err.Error()
 		slog.Warn("env_failed", "revision", u.Revision, "error", message)
 	} else {
 		a.envApplied = u.Revision
 		slog.Info("env_applied", "revision", u.Revision, "sets", len(u.Sets))
 	}
-	resp, err := a.request(ctx, "POST", "/apps/v1/agent/env", map[string]string{"revision": u.Revision, "error": message})
+	resp, err := a.request(ctx, "POST", "/apps/v1/agent/env", map[string]string{"revision": u.Revision, "error": message, "database": u.Database})
 	if err != nil {
 		slog.Warn("env_report_failed", "error", err)
 		return
@@ -190,6 +209,14 @@ func (a *agent) openEnv(u envUpdate) ([]byte, error) {
 // writeEnv opens the sets, writes the file and restarts the app. If the
 // app fails its health check with the new file, the old one goes back.
 func (a *agent) writeEnv(ctx context.Context, u envUpdate) error {
+	if u.Database != "" {
+		if !databaseFileRE.MatchString(u.Database) || a.databaseHome == "" {
+			return fmt.Errorf("the database file %q is not one this agent reads", u.Database)
+		}
+		if _, err := os.Stat(filepath.Join(a.databaseHome, u.Database)); errors.Is(err, fs.ErrNotExist) {
+			return errWaitingForDatabase
+		}
+	}
 	content, err := a.openEnv(u)
 	if err != nil {
 		return err
@@ -199,18 +226,22 @@ func (a *agent) writeEnv(ctx context.Context, u envUpdate) error {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if len(u.Sets) == 0 && !existed {
+	oldDropIn, _ := os.ReadFile(a.dropIn())
+	if len(u.Sets) == 0 && !existed && u.Database == "" && len(oldDropIn) == 0 {
 		// Nothing held before and nothing now.
 		return nil
 	}
-	if existed && bytes.Equal(old, content) {
-		return a.ensureDropIn(ctx)
-	}
-	if err := writePrivate(a.envFile(), content); err != nil {
+	changed, err := a.ensureDropIn(ctx, u.Database)
+	if err != nil {
 		return err
 	}
-	if err := a.ensureDropIn(ctx); err != nil {
-		return err
+	if existed && bytes.Equal(old, content) && !changed {
+		return nil
+	}
+	if !existed || !bytes.Equal(old, content) {
+		if err := writePrivate(a.envFile(), content); err != nil {
+			return err
+		}
 	}
 	if _, err := os.Lstat(filepath.Join(a.root, "current")); err != nil {
 		// No release runs yet: the first deploy starts with this file.
@@ -229,6 +260,9 @@ func (a *agent) writeEnv(ctx context.Context, u envUpdate) error {
 		} else {
 			back = os.Remove(a.envFile())
 		}
+		if back == nil && changed {
+			back = a.putDropIn(ctx, oldDropIn)
+		}
 		if back == nil {
 			if again := a.restart(ctx); again != nil {
 				return fmt.Errorf("the app failed with the new environment (%v), and again with the previous one (%v)", err, again)
@@ -240,19 +274,35 @@ func (a *agent) writeEnv(ctx context.Context, u envUpdate) error {
 	return nil
 }
 
-// ensureDropIn adds the environment file to the app's unit, after the
-// member's own file, so a set's value wins a key both name.
-func (a *agent) ensureDropIn(ctx context.Context) error {
-	want := []byte("[Service]\nEnvironmentFile=-" + a.envFile() + "\n")
-	if have, err := os.ReadFile(a.dropIn()); err == nil && bytes.Equal(have, want) {
-		return nil
+// ensureDropIn adds the environment files to the app's unit, after the
+// member's own file: the bound database's file first, then the sets, so a
+// set's value wins a key both name. It reports whether the unit changed.
+func (a *agent) ensureDropIn(ctx context.Context, database string) (bool, error) {
+	want := "[Service]\n"
+	if database != "" {
+		want += "EnvironmentFile=-" + filepath.Join(a.databaseHome, database) + "\n"
+	}
+	want += "EnvironmentFile=-" + a.envFile() + "\n"
+	if have, err := os.ReadFile(a.dropIn()); err == nil && string(have) == want {
+		return false, nil
+	}
+	return true, a.putDropIn(ctx, []byte(want))
+}
+
+// putDropIn writes the drop-in, or removes it for empty content.
+func (a *agent) putDropIn(ctx context.Context, content []byte) error {
+	if len(content) == 0 {
+		if err := os.Remove(a.dropIn()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return a.reload(ctx)
 	}
 	if err := durable.MkdirAll(filepath.Dir(a.dropIn()), 0o755); err != nil {
 		return err
 	}
 	// Durable: carrel sends an applied set once, so nothing would fill a
 	// drop-in that a power loss emptied.
-	if err := durable.Write(a.dropIn(), want, 0o644); err != nil {
+	if err := durable.Write(a.dropIn(), content, 0o644); err != nil {
 		return err
 	}
 	return a.reload(ctx)

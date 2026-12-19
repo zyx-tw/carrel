@@ -220,3 +220,50 @@ func TestARevokedSetNeverComesBack(t *testing.T) {
 		t.Fatalf("revoked value back:\n%s", b)
 	}
 }
+
+// A bound database (#1999): the agent waits for the grant's file, then adds
+// it to the unit before the sets and restarts the app once.
+func TestABoundDatabaseJoinsTheUnit(t *testing.T) {
+	a := envAgent(t)
+	a.databaseHome = t.TempDir()
+	restarts := 0
+	a.restart = func(context.Context) error { restarts++; return nil }
+	if err := os.MkdirAll(a.root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("releases/r1", filepath.Join(a.root, "current")); err != nil {
+		t.Fatal(err)
+	}
+	u := update()
+	u.Database = "database-db-shop.env"
+	if err := a.writeEnv(context.Background(), u); !errors.Is(err, errWaitingForDatabase) {
+		t.Fatalf("before the file: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(a.databaseHome, u.Database), []byte("DATABASE_URL='postgresql://shop@db/shop'\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.writeEnv(context.Background(), u); err != nil {
+		t.Fatal(err)
+	}
+	drop, _ := os.ReadFile(a.dropIn())
+	want := "[Service]\nEnvironmentFile=-" + filepath.Join(a.databaseHome, u.Database) + "\nEnvironmentFile=-" + a.envFile() + "\n"
+	if string(drop) != want || restarts != 1 {
+		t.Fatalf("drop-in %q, %d restarts", drop, restarts)
+	}
+	// The same update again changes nothing.
+	if err := a.writeEnv(context.Background(), u); err != nil || restarts != 1 {
+		t.Fatalf("again: %v, %d restarts", err, restarts)
+	}
+	// Unbound: the file leaves the unit and the app restarts without it.
+	if err := a.writeEnv(context.Background(), update()); err != nil {
+		t.Fatal(err)
+	}
+	if drop, _ := os.ReadFile(a.dropIn()); strings.Contains(string(drop), "database-") || restarts != 2 {
+		t.Fatalf("unbound: %q, %d restarts", drop, restarts)
+	}
+	// A name the reporter never writes is refused.
+	u.Database = "../etc/shadow"
+	if err := a.writeEnv(context.Background(), u); err == nil || errors.Is(err, errWaitingForDatabase) {
+		t.Fatalf("bad name: %v", err)
+	}
+}

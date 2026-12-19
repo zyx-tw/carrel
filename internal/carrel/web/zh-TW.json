@@ -1514,5 +1514,8 @@
  "No node of the private site has a virtual machine of this number": "私人站點的節點都沒有這個編號的虛擬機",
  "The node of this guest is drained": "這個客體所在的節點已清空",
  "The node of this guest has no room for it": "這個客體所在的節點沒有空間放它",
- "The private site of this adoption is no longer active": "這次接管的私人站點已經不是啟用中"
+ "The private site of this adoption is no longer active": "這次接管的私人站點已經不是啟用中",
+ "Name a machine or an app in each entry, not both": "每一筆只寫機器或應用其中一個。",
+ "The app {app} already uses another database or role; revoke it first": "應用 {app} 已經在用另一個資料庫或角色，請先撤銷。",
+ "The app's machine is gone": "這個應用的機器已經不在了。"
 }
