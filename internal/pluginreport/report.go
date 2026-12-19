@@ -305,8 +305,20 @@ func OperationSpec(pl Info, op Operation) string {
 		return ""
 	}
 	k, _ := pl.Kind(op.ObjectKind)
+	// A schedule and per_site (#2041) say when carrel starts a run and where
+	// it counts, not what the run does. Left out, the digest is the same on
+	// an agent and a control plane of which only one knows the fields.
+	k.Schedule = nil
+	quota := make([]Quota, len(pl.Quota))
+	for i, q := range pl.Quota {
+		q.PerSite = false
+		quota[i] = q
+	}
+	if pl.Quota == nil {
+		quota = nil
+	}
 	v := sha256.Sum256(value.Encoded(value.D{"op": []string{op.ObjectKind, op.ObjectEffect, op.ObjectParam}, "kind": k,
-		"quota": pl.Quota, "stopped": op.Stopped, "rewinds": op.Rewinds}))
+		"quota": quota, "stopped": op.Stopped, "rewinds": op.Rewinds}))
 	return hex.EncodeToString(v[:])
 }
 
