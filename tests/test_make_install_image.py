@@ -262,3 +262,6 @@ def test_the_licence_notice_is_at_the_root(tmp_path):
     assert notice.startswith("Carrel installer image\n")
     assert "GNU Affero General Public License v3" in notice and "https://git.proxmox.com." in notice
     assert "(the tag named on the boot screen)" in notice
+    # The source repository is private: the notice names the public copy and promises no more than it can keep (#2046).
+    assert "github.com/zyx-tw/carrel-dist/releases" in notice and "zyx-tw/carrel " not in notice
+    assert "carrel-installer-amd64.sources.txt" in notice and "mail@zyx.tw" in notice
