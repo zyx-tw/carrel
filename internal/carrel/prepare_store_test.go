@@ -20,8 +20,10 @@ func TestPrepareStore(t *testing.T) {
 	if s.SiteGet(pluginQuotaRows, "snapshots")["default_limit"] != 9.0 {
 		t.Fatal("a later start undid the plugin's report")
 	}
+	s.Exec("INSERT INTO tenants(subject, slug, quota) VALUES('user:x', 'x', '{}')")
+	n := integer(s.Rows("SELECT n FROM tenants WHERE slug='x'")[0]["n"])
 	for _, kind := range []string{"snapshots", "frozen"} {
-		s.Put(kind, "x", 0, D{"id": "x"})
+		s.Put(kind, "x", n, D{"id": "x"})
 		if err := PrepareStore(s); err == nil || !strings.Contains(err.Error(), "v0.81.1") {
 			t.Fatal(kind, err)
 		}
