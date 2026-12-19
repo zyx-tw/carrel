@@ -304,8 +304,6 @@ main.docs { max-width: 88rem; padding-top: 6rem; display: grid; grid-template-co
 .docs-next a { display: flex; flex-direction: column; gap: .25rem; }
 .docs-next a:hover .name { text-decoration: underline; text-underline-offset: 3px; }
 .docs-next .next { margin-left: auto; text-align: right; }
-.docs-links { display: flex; gap: 1.5rem; }
-.docs-links a { text-decoration: underline; text-underline-offset: 3px; }
 @media (width >= 56rem) {
   main.docs { grid-template-columns: 14rem minmax(0, 1fr); column-gap: 3.5rem; }
   .docs-side, .docs-toc { position: sticky; top: 6rem; max-height: calc(100dvh - 8rem); overflow-y: auto; scrollbar-width: thin; }

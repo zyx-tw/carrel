@@ -110,15 +110,13 @@ On a remote lab site, add the same `plugins` list to the remote site's site file
 
 | Plugin | What it adds |
 | --- | --- |
-| [`hpc`](https://github.com/zyx-tw/carrel/blob/main/plugins/hpc/README.md) | Jobs on a GPU cluster with Slurm, and the results in S3 storage. In the registry; write its `/etc/carrel/plugins/hpc.env` on every node first, as its README says |
+| [`hpc`](plugin-settings.md#hpc-jobs-on-a-gpu-cluster) | Jobs on a GPU cluster with Slurm, and the results in S3 storage. In the registry; write its `/etc/carrel/plugins/hpc.env` on every node first, as [its settings](plugin-settings.md#hpc-jobs-on-a-gpu-cluster) say |
 
 `tag` and `meter` are examples for plugin authors, not plugins to install: they have no release.
 Machine labels come from `machine_labels_update`. See [Write a plugin](../plugins/write-a-plugin.md).
 
-Every plugin has a README with its settings, the rights of its token and notes for admins:
-[`snapshot`](https://github.com/zyx-tw/carrel/blob/main/plugins/snapshot/README.md),
-[`backup`](https://github.com/zyx-tw/carrel/blob/main/plugins/backup/README.md) and
-[`freeze`](https://github.com/zyx-tw/carrel/blob/main/plugins/freeze/README.md).
+[Plugin settings](plugin-settings.md) has each plugin's settings, the rights of its token and notes
+for admins.
 
 ## Related
 

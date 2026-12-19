@@ -40,4 +40,4 @@ The smallest configuration of a site with its own identity provider:
 
 - [Change the configuration](../operate/change-the-configuration.md)
 - [Configuration errors](../troubleshooting/configuration.md)
-- [The site file, cluster.json](../../../sites/example/README.md)
+- [The site file, cluster.json](site-file.md)

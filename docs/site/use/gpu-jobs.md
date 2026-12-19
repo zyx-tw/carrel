@@ -60,5 +60,5 @@ removes its files on the cluster.
 ## Related
 
 - [Plugins](../plugins/write-a-plugin.md)
-- [The `hpc` plugin](https://github.com/zyx-tw/carrel/blob/main/plugins/hpc/README.md)
+- [The `hpc` plugin](../operate/plugin-settings.md#hpc-jobs-on-a-gpu-cluster)
 - [Tools](../reference/tools.md)

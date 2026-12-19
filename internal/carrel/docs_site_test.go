@@ -71,10 +71,8 @@ func TestEveryDocsLinkLands(t *testing.T) {
 			if page == "" {
 				page = from
 			}
-			if rest, ok := strings.CutPrefix(page, repoFiles); ok {
-				if _, err := os.Stat(filepath.Join("..", "..", rest)); err != nil {
-					t.Errorf("%s links to %s, which is not in the repository", from, rest)
-				}
+			if strings.Contains(page, "github.com/zyx-tw/carrel/") || strings.Contains(page, "github.com/NYCU-WinLab/carrel/") {
+				t.Errorf("%s links to %s: the source repository is private", from, page)
 				continue
 			}
 			if !strings.HasPrefix(page, "/docs") || strings.HasPrefix(page, "/docs/assets/") {

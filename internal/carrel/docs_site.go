@@ -461,8 +461,8 @@ func (d docsPages) article(site *docSite, p *docPage) string {
 	if p.Verified != "" {
 		b.WriteString("Every step run on " + html.EscapeString(p.Verified) + ". ")
 	}
-	fmt.Fprintf(&b, `These pages are for Carrel v%s.</p><p class="docs-links"><a href="https://github.com/zyx-tw/carrel/edit/main/%s">Edit this page</a><a href="https://github.com/zyx-tw/carrel/issues/new?title=%s">Report a problem</a></p></footer>`,
-		Version, html.EscapeString(p.File), html.EscapeString(strings.ReplaceAll("docs: "+p.Title+": ", " ", "%20")))
+	// No edit or issue links: the source repository is private (#2046).
+	fmt.Fprintf(&b, `These pages are for Carrel v%s.</p></footer>`, Version)
 	return b.String()
 }
 

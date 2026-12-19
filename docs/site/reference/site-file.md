@@ -76,6 +76,37 @@ names the script to run again when that alone is not enough.
 | `ssh_keys_only` | `true` turns off passwords for SSH on every node |
 | `node_ssh_ca` | Lets people log in to the nodes as root with an SSH certificate: `key` is the CA's public key, and `principals` the names it takes. It needs `ssh_keys_only` |
 
+## No public address
+
+A site can run inside your own network, with no public address. Leave out `public` in the site file and
+`public_address` in `config.json`. Then:
+
+- Set `ssh_jump` in both files: machines get no public SSH port, so the jump host is the way in.
+  `carrel -check-config` refuses a config with neither.
+- Carrel answers on the first exit node's underlay address: HTTPS on 443, and the jump host on
+  port 2222. Port 22 stays the node's own SSH. Connect from another host on that network.
+- Point carrel's name (the host of `origin`) at that address in your own DNS. The certificate comes as in step 3 of the
+  handbook: a DNS provider still gets one through DNS-01, or you place one.
+- The entry takes only what arrives on `underlay_interface`, and on `uplink_interface` when the
+  site file names one (a site that already names it takes the entry there after an upgrade).
+- The exit nodes send the tenants' traffic out of their own uplink (`uplink_interface`, else the
+  interface of the default route), masqueraded to the node's address.
+- Carrel reaches no private address, so an issuer on your own network needs an opening:
+  `"issuer_addresses": ["192.168.1.30"]` in the site file lets the control plane (CT 100) reach that
+  address on port 443 (`"address:port"` for another port), and nothing else there. Then run
+  `scripts/bootstrap-platform.py --firewall` on the first exit node. On a host installed from the
+  stick, `carrel-setup` writes the key from the issuer's name. The control plane resolves that name
+  through `infra_nameserver` (`1.1.1.1` by default) and reaches no resolver on a private address,
+  so the name must be in public DNS (#1497). A release before this key does not know it: its
+  `--firewall` closes the issuer again.
+- Machines cannot reach carrel's HTTPS or any host on the underlay network: it stays closed to
+  tenants. So a machine cannot call carrel itself, as the install line of `app_create` and
+  `runner_create` do. The closed networks are the ones the uplink and the underlay had when
+  `install-network.py` ran: run it again after an address change.
+- A site with `public` cannot drop it in place: `install-network.py` refuses. Reinstall instead.
+- Ports, public addresses, domains for members and the client VPN are off: `catalog_get` says so,
+  and its `turn_on` names the row of the documentation.
+
 ## Related
 
 - [config.json](config.md), for the control plane's own settings

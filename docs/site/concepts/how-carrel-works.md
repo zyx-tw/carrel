@@ -60,4 +60,3 @@ A call waits up to 55 seconds. When the work takes longer, the answer has the op
 
 - [Create a machine](../use/create-a-machine.md)
 - [Core tools](../reference/tools-core.md)
-- [The design, in full](../../../PLAN.md)
