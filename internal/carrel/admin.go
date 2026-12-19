@@ -26,6 +26,8 @@ func (e *Execution) Admin(tool string, a, w D) D {
 			// images_gb is outside Quota: the admin form shows its limit too.
 			out = append(out, merge(t, D{"quota": e.Quota(t, ""), "images_gb": e.imageUsage(t)}, e.graceFields(grace[integer(t["n"])])))
 		}
+		// skillUsage reads the whole audit log: 20 ms for 15,600 rows (#2009).
+		// The summary leaves skills out; detail=full shows them.
 		return D{"default_limit": e.defaultLimit(), "tenants": out, "skills": e.skillUsage()}
 	case "node_list":
 		nodes := []D{}

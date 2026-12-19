@@ -3698,7 +3698,7 @@
     },
     {
       "name": "tenant_list",
-      "description": "Admin: list tenant registrations with what each uses, and skill reads per skill and version. The limit is default_limit except for what own_limit names. detail=full adds the subject, the whole quota and images_gb of each.",
+      "description": "Admin: list tenant registrations with what each uses. The limit is default_limit except for what own_limit names. detail=full adds the subject, the whole quota and images_gb of each, and skills: reads per skill and version.",
       "inputSchema": {
         "type": "object",
         "properties": {

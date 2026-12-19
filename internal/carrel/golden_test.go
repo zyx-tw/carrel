@@ -307,7 +307,6 @@ func (g *goldenRun) see(tool string, r D) {
 var sometimesThere = map[string][]string{
 	"peer_list":      {"from_machine"},
 	"public_ip_list": {"machine", "ports"},
-	"tenant_list":    {"own_limit", "over_limit"},
 	"zone_list":      {"added_at"},
 }
 

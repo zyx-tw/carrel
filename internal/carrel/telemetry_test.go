@@ -577,7 +577,7 @@ func TestSkillGetSpanAndUsageReport(t *testing.T) {
 	assertCode(t, app.Call(ctx, "machine_get", D{"machine": "missing"}, alice), "not_found")
 	assertOK(t, app.Call(ctx, "skill_get", D{"skill": "rescue"}, alice))
 	assertCode(t, app.Call(ctx, "skill_get", D{"skill": "missing"}, alice), "not_found")
-	report := app.Call(ctx, "tenant_list", D{}, root)
+	report := app.Call(ctx, "tenant_list", D{"detail": "full"}, root)
 	assertOK(t, report)
 	tel.Close()
 

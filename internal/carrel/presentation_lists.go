@@ -186,6 +186,9 @@ func tenantsSummary(tool string, r D) D {
 		}
 		return row
 	})
+	if tool == "tenant_list" {
+		r = without(r, "skills")
+	}
 	if tool == "whoami" {
 		r = present(without(r, "capabilities"))
 		r["service"] = pick(obj(r["service"]), "name", "version")
