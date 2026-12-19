@@ -3,7 +3,7 @@ title: Give an app a database
 description: Bind an app to a database machine, so the app gets DATABASE_URL and restarts with it.
 type: task
 audience: members
-verified: v0.81.1, 2026-12-19
+verified: v0.82.0, 2026-12-19
 ---
 
 Bind an [app](deploy-an-app.md) to a [database machine](databases.md). Carrel lets the app's machine in with a
