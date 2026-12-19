@@ -460,6 +460,8 @@ func (e *Execution) Usage(t D, site string) D {
 	used["ips"] = num(used["ips"]) + float64(len(e.goneRecords(n)))
 	used["services"] = len(e.S.Objects("services", n))
 	used["service_gb"] = math.Round(e.serviceBytes(n)/GiB*100) / 100
+	// Each shared database holds its size limit (#1999).
+	used["disk_gb"] = num(used["disk_gb"]) + e.sharedDatabaseGB(n, site)
 	e.pluginUsage(n, site, used)
 	return used
 }

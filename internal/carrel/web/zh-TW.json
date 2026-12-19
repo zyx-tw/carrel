@@ -1517,5 +1517,22 @@
  "The private site of this adoption is no longer active": "這次接管的私人站點已經不是啟用中",
  "Name a machine or an app in each entry, not both": "每一筆只寫機器或應用其中一個。",
  "The app {app} already uses another database or role; revoke it first": "應用 {app} 已經在用另一個資料庫或角色，請先撤銷。",
- "The app's machine is gone": "這個應用的機器已經不在了。"
+ "The app's machine is gone": "這個應用的機器已經不在了。",
+ "A role starting with t, digits and _ is kept for shared databases; choose another": "以 t、數字和 _ 開頭的角色留給共用資料庫，請換一個名字。",
+ "This site has no shared database; make a database machine with machine_create database": "這個站點沒有共用資料庫，請用 machine_create 的 database 建一台資料庫機器。",
+ "This site has no database CA": "這個站點沒有資料庫 CA。",
+ "Database not found; database_list shows yours": "找不到這個資料庫，database_list 會列出你的資料庫。",
+ "name must match ^[a-z][a-z0-9_]{0,31}$ and, with t<tenant>_ before it, fit in 32 characters": "name 要符合 ^[a-z][a-z0-9_]{0,31}$，而且前面加上 t<租戶>_ 後不超過 32 個字元。",
+ "gb is 1 to 20": "gb 要介於 1 到 20。",
+ "You already have a database of this name": "你已經有同名的資料庫。",
+ "A tenant has at most 10 shared databases": "每個租戶最多 10 個共用資料庫。",
+ "confirm must equal the database name": "confirm 要等於資料庫名稱。",
+ "No such dump of this database; database_list shows them": "這個資料庫沒有這份備份，database_list 會列出備份。",
+ "confirm must equal the database name: the restore replaces everything in it": "confirm 要等於資料庫名稱：還原會取代裡面所有資料。",
+ "A restore of this database is still running": "這個資料庫的還原還在進行。",
+ "This database is being deleted": "這個資料庫正在刪除。",
+ "A shared database has one role, its own; leave role out": "共用資料庫只有自己的一個角色，請不要填 role。",
+ "A shared database takes at most 20 grants": "每個共用資料庫最多 20 筆授權。",
+ "Gb": "容量 (GB)",
+ "Dump": "備份"
 }

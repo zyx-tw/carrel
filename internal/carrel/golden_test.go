@@ -310,7 +310,7 @@ var sometimesThere = map[string][]string{
 // noRowsYet are the list tools of which the main scenario returns no row, so
 // nothing here compares their columns with a real one.
 var noRowsYet = []string{
-	"account_list", "client_list", "env_list", "group_list", "image_list",
+	"account_list", "client_list", "database_list", "env_list", "group_list", "image_list",
 	"install_list", "node_list", "operation_list", "org_list", "webhook_list",
 }
 
@@ -554,6 +554,10 @@ func goldenScenario(g *goldenRun) {
 	call("labels", "machine_labels_update", D{"machine": "box", "labels": D{}}, alice)
 	call("access", "machine_access_update", D{"machine": "box"}, alice)
 	call("access", "database_access_update", D{"machine": "box"}, alice)
+	call("access", "database_list", D{}, alice)
+	call("access", "database_create", D{"name": "shop", "dry_run": true}, alice)
+	call("access", "database_rollback", D{"database": "shop", "dump": "20261219T030000Z", "confirm": "shop"}, alice)
+	call("access", "database_delete", D{"database": "shop", "confirm": "shop"}, alice)
 
 	call("network", "network_create", D{"name": "lab", "dry_run": true}, alice)
 	call("network", "network_create", D{"name": "lab"}, alice)

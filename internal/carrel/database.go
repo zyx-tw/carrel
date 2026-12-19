@@ -402,6 +402,9 @@ func (e *Execution) databaseAccessView(n int, m D) []D {
 // agent adds the machine's DATABASE_URL file to the app's environment
 // (#1999). With neither, it shows the list.
 func (e *Execution) DatabaseAccess(a, w, t D) D {
+	if a["database"] != nil {
+		return e.SharedDatabaseAccess(a, w, t)
+	}
 	n := integer(t["n"])
 	dry := boolean(a["dry_run"])
 	m := e.Machine(t, a["machine"])
@@ -466,6 +469,11 @@ func (e *Execution) DatabaseAccess(a, w, t D) D {
 	}
 	for _, v := range arr(a["grant"]) {
 		c, role, app := pair(v)
+		// t<n>_ names the roles of shared databases: no certificate for one
+		// comes from a database machine of a member's own.
+		if sharedRolePrefix.MatchString(role) {
+			fail("invalid", "A role starting with t, digits and _ is kept for shared databases; choose another", D{"recovery": "revise_request"})
+		}
 		if app != nil {
 			b := obj(app["database"])
 			if len(b) > 0 && !(integer(b["vmid"]) == integer(m["vmid"]) && str(b["allocation_id"]) == str(m["allocation_id"]) && str(b["role"]) == role) {
@@ -560,6 +568,9 @@ func (s *Store) appDatabaseFile(app D) string {
 	if len(b) == 0 {
 		return ""
 	}
+	if b["shared"] != nil {
+		return s.sharedAppFile(app)
+	}
 	d := s.Get("machines", strconv.Itoa(integer(b["vmid"])))
 	if d == nil || str(d["allocation_id"]) != str(b["allocation_id"]) || d["state"] == "deleting" || integer(d["tenant_n"]) != integer(app["tenant_n"]) {
 		return ""
@@ -635,8 +646,12 @@ func (e *Execution) databaseReport(m, body D) D {
 			clients = append(clients, c)
 		}
 	}
+	clients = append(clients, e.sharedClients(m, func(csr, role string) string { return sign(csr, role, nil) }, asked)...)
 	if len(clients) > 0 {
 		out["database_clients"] = clients
+	}
+	if shared := e.sharedHostAnswer(m, body); shared != nil {
+		out["database_shared"] = shared
 	}
 	if len(out) > 0 {
 		// Once per answer: a guest reads at most 64 KiB of it.
