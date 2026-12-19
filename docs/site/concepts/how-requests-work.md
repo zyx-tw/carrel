@@ -50,7 +50,8 @@ Answers are short, because your agent reads each one. With `"detail": "full"` yo
 - **A quota is a limit and not a promise.** A node also needs room for the machine.
 - **A plugin can count its own things**, such as GPU hours. Ask for more of one as of any other quota: `request_create`
   with kind `quota` and the name `quota_get` lists in `plugin_dimensions`, or Request more on the console. An admin
-  decides each one.
+  decides each one. An admin can also set such a limit with `quota_update`, or Change limits on the console, and clear
+  it with an `amount` of `null` (a blank field), so the tenant follows the plugin's default again.
 
 When a higher limit ends, your machines keep running. You cannot make new ones until you are below the limit again.
 

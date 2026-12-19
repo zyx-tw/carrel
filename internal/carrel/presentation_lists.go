@@ -208,7 +208,7 @@ func quotaSummary(r D) D {
 	if len(arr(quota["over_limit"])) > 0 {
 		short["over_limit"] = quota["over_limit"]
 	}
-	out := merge(without(r, "titles", "plugin_dimensions"), D{"quota": short})
+	out := merge(without(r, "titles", "plugin_dimensions", "defaults", "following_default"), D{"quota": short})
 	for k := range out {
 		if strings.HasSuffix(k, "_storage") {
 			delete(out, k)

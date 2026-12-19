@@ -4127,28 +4127,17 @@
         "properties": {
           "dimension": {
             "type": "string",
-            "enum": [
-              "vcpu",
-              "memory_mb",
-              "disk_gb",
-              "machines",
-              "ips",
-              "public_ports",
-              "domains",
-              "networks",
-              "snapshots",
-              "snapshot_gb",
-              "backups_gb",
-              "frozen_gb",
-              "images_gb",
-              "services",
-              "service_gb"
-            ]
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "description": "vcpu, memory_mb, disk_gb, machines, ips, public_ports, domains, networks, snapshots, snapshot_gb, backups_gb, frozen_gb, images_gb, services, service_gb, or a plugin's dimension that quota_get names in plugin_dimensions (such as GPU hours)."
           },
           "amount": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "minimum": 0,
-            "maximum": 1000000
+            "maximum": 1000000,
+            "description": "The new limit. null clears a plugin dimension's limit, so the tenant follows the plugin's default again (quota_get defaults)."
           },
           "site": {
             "type": "string",
