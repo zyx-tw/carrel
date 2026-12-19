@@ -99,9 +99,6 @@ type delegatedName struct {
 	Zone    string `json:"zone"`
 }
 
-// gatewayAddress is where the gateway's own requests come from.
-const gatewayAddress = "10.200.0.2"
-
 // delegatedGrantFor finds the delegated grant serving name, one or two labels
 // under its base.
 func (e *Execution) delegatedGrantFor(name string) (domainGrant, bool) {

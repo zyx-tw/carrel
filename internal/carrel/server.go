@@ -257,7 +257,7 @@ func (a *App) networkGate(origin string) func(http.Handler) http.Handler {
 			internal := guest || r.URL.Path == "/gateway/ask" || strings.HasPrefix(r.URL.Path, "/services/v1/agent/")
 			// The gateway (10.200.0.2) forwards internet clients, so it is no
 			// guest even though its address is on the infra network (#262).
-			if internal && !strings.HasPrefix(host, "10.200.") || guest && host == "10.200.0.2" {
+			if internal && !strings.HasPrefix(host, "10.200.") || guest && host == gatewayAddress {
 				jsonResponse(w, 403, D{"error": "forbidden"})
 				return
 			}

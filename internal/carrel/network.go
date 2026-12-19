@@ -299,7 +299,7 @@ func (e *Execution) peerAllow(a, t D) D {
 	if source == nil || source["status"] != "active" {
 		fail("not_found", "Source tenant not found")
 	}
-	src := fmt.Sprintf("10.200.%d.0/24", integer(source["n"]))
+	src := tenantPrefix(integer(source["n"]))
 	if a["from_machine"] != nil {
 		from := e.Machine(source, a["from_machine"])
 		// The exit node lets a star site's machine reach its own tenant's

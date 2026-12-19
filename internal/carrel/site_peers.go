@@ -100,7 +100,7 @@ func (e *Execution) sitePeers() []D {
 		// network_access is sent, never left to the node's default (#1146):
 		// a site reaches its owner's lab /24, as PLAN 8.4 says.
 		out = append(out, D{"site": int(p.Addr().As4()[1]), "public_key": key, "prefix": prefix,
-			"owner_lab_prefix": fmt.Sprintf("10.200.%d.0/24", s.Owner), "network_access": "tenant"})
+			"owner_lab_prefix": tenantPrefix(s.Owner), "network_access": "tenant"})
 	}
 	return out
 }
@@ -144,7 +144,7 @@ func (e *Execution) labPeer(st site) D {
 	}
 	allowed := []string{}
 	for _, n := range e.siteTenants(st) {
-		allowed = append(allowed, fmt.Sprintf("10.200.%d.0/24", n))
+		allowed = append(allowed, tenantPrefix(n))
 	}
 	allowed = append(allowed, siteJumpAddress+"/32")
 	// Public flows to the site's machines come from these (#1102), a lab
@@ -155,7 +155,7 @@ func (e *Execution) labPeer(st site) D {
 		allowed = append(allowed, siteEntryAddress+"/32")
 	}
 	if name {
-		allowed = append(allowed, siteGatewayAddress+"/32")
+		allowed = append(allowed, gatewayAddress+"/32")
 	}
 	return D{"public_key": str(hub["public_key"]), "endpoint": fmt.Sprintf("%s:%d", address, sitePort), "allowed_ips": allowed}
 }

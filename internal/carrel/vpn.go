@@ -146,7 +146,7 @@ func (e *Execution) VPNAction(tool string, a, t D) D {
 // configuration to use once the tenant's interface exists.
 func (e *Execution) publicVPNClient(c vpnClient, t D) D {
 	n := integer(t["n"])
-	out := D{"name": c.Name, "address": c.Address, "state": c.State, "reaches": fmt.Sprintf("10.200.%d.0/24", n)}
+	out := D{"name": c.Name, "address": c.Address, "state": c.State, "reaches": tenantPrefix(n)}
 	if c.ExpiresAt > 0 {
 		out["expires_at"] = time.Unix(int64(c.ExpiresAt), 0).UTC().Format(time.RFC3339)
 	}
@@ -155,8 +155,8 @@ func (e *Execution) publicVPNClient(c vpnClient, t D) D {
 		// behind a proxy that carries no UDP.
 		endpoint := fmt.Sprintf("%s:%d", e.P.home().PublicAddress, s.Port)
 		out["endpoint"], out["server_public_key"] = endpoint, s.PublicKey
-		out["config"] = fmt.Sprintf("[Interface]\nPrivateKey = <the private key of %s>\nAddress = %s/32\nMTU = %d\n\n[Peer]\nPublicKey = %s\nEndpoint = %s\nAllowedIPs = 10.200.%d.0/24\nPersistentKeepalive = 25\n",
-			c.Name, c.Address, vpnClientMTU, s.PublicKey, endpoint, n)
+		out["config"] = fmt.Sprintf("[Interface]\nPrivateKey = <the private key of %s>\nAddress = %s/32\nMTU = %d\n\n[Peer]\nPublicKey = %s\nEndpoint = %s\nAllowedIPs = %s\nPersistentKeepalive = 25\n",
+			c.Name, c.Address, vpnClientMTU, s.PublicKey, endpoint, tenantPrefix(n))
 	}
 	return out
 }

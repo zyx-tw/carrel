@@ -211,7 +211,7 @@ func (e *Execution) netboxWanted(c nbConfig) []nbTenant {
 		used := map[string]bool{tn.vrf: true}
 		// The VNIs as node-agent numbers them (PLAN 6.2): the tenants zone is EVPN, the private zone plain VXLAN.
 		tn.vnis = append(tn.vnis, nbVNI{name: fmt.Sprintf("t%03d.%s", n, slug), slug: fmt.Sprintf("carrel-t%03d", n), kind: "vxlan-evpn", vni: 100000 + n, description: "Carrel tenant segment of " + slug})
-		tn.prefixes = append(tn.prefixes, nbPrefix{tn.vrf, fmt.Sprintf("10.200.%d.0/24", n), "Carrel tenant " + slug})
+		tn.prefixes = append(tn.prefixes, nbPrefix{tn.vrf, tenantPrefix(n), "Carrel tenant " + slug})
 		// Client VPN addresses come from 10.201.N.0/24 and are as unique as the
 		// tenant segment, so they share its VRF. No interface: a client is not a machine.
 		if len(clients) > 0 {
@@ -725,7 +725,7 @@ func (e *Execution) netboxTenancy(c *nbClient, s *nbState, t *nbTenant) int {
 	if have == nil && len(c.List("tenancy/tenants/", url.Values{"slug": {slug}})) > 0 {
 		panic(nbError{Msg: "NetBox tenant " + slug + " exists but carrel did not create it"})
 	}
-	want := D{"name": "Carrel: " + nbTitle(t.slug), "slug": slug, "description": fmt.Sprintf("Carrel tenant %s, segment 10.200.%d.0/24", t.slug, t.n)}
+	want := D{"name": "Carrel: " + nbTitle(t.slug), "slug": slug, "description": "Carrel tenant " + t.slug + ", segment " + tenantPrefix(t.n)}
 	if s.tenantGroup != 0 {
 		want["group"] = s.tenantGroup
 	}

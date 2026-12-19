@@ -105,7 +105,7 @@ func TestALabZoneGetsItsOwnState(t *testing.T) {
 		}
 	}
 	// No port leads into the zone yet, so no entry address goes.
-	if contains(allowed, siteEntryAddress+"/32") || contains(allowed, siteGatewayAddress+"/32") {
+	if contains(allowed, siteEntryAddress+"/32") || contains(allowed, gatewayAddress+"/32") {
 		t.Fatal("a lab zone with no port carries the entry addresses", allowed)
 	}
 }
@@ -221,7 +221,7 @@ func TestALabZonePortGoesThroughTheExitNode(t *testing.T) {
 	}
 	p.Store.SitePut("site_hub", "exit", D{"public_key": strings.Repeat("H", 42) + "Y=", "port": sitePort})
 	allowed := arr(e.labPeer(zone)["allowed_ips"])
-	if !contains(allowed, siteEntryAddress+"/32") || contains(allowed, siteGatewayAddress+"/32") {
+	if !contains(allowed, siteEntryAddress+"/32") || contains(allowed, gatewayAddress+"/32") {
 		t.Fatal("the zone's tunnel", allowed)
 	}
 	// The zone's node admits the port from the entry address: it gets the
@@ -468,7 +468,7 @@ func TestALabZoneNameGoesThroughTheExitNode(t *testing.T) {
 	}
 	p.Store.SitePut("site_hub", "exit", D{"public_key": strings.Repeat("H", 42) + "Y=", "port": sitePort})
 	allowed := arr(e.labPeer(zone)["allowed_ips"])
-	if !contains(allowed, siteGatewayAddress+"/32") || contains(allowed, siteEntryAddress+"/32") {
+	if !contains(allowed, gatewayAddress+"/32") || contains(allowed, siteEntryAddress+"/32") {
 		t.Fatal("the zone's tunnel", allowed)
 	}
 	// The zone's node gets the served tenant's name, so its guest firewall

@@ -422,7 +422,7 @@ func (c Config) WithDefaults() Config {
 			*v = d
 		}
 	}
-	def(&c.TrustedProxy, "10.200.0.2")
+	def(&c.TrustedProxy, gatewayAddress)
 	if c.Database != "" && c.Database != ":memory:" {
 		def(&c.SiteMarksFile, filepath.Join(filepath.Dir(c.Database), "site-marks.json"))
 	}

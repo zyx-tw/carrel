@@ -150,6 +150,14 @@ func gatewayConfig(state D, origin string, originBundle D, bundles []D) (string,
 // controlAddress is where the gateway reaches the control plane.
 const controlAddress = "10.200.0.3:8080"
 
+// gatewayAddress is the platform gateway's on the infra network: its own
+// requests come from it, and it proxies a name to a private site's machine
+// (#1102), so a guest sees it, not the client.
+const gatewayAddress = "10.200.0.2"
+
+// tenantPrefix is the segment of tenant n on the infra network.
+func tenantPrefix(n int) string { return fmt.Sprintf("10.200.%d.0/24", n) }
+
 // probePath is where an exact grant's site answers with its grant id.
 const probePath = "/.well-known/carrel/probe"
 
