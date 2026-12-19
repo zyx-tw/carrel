@@ -1539,6 +1539,6 @@
  "Databases": "資料庫",
  "No shared databases yet.": "還沒有共用資料庫。",
  "New database": "新增資料庫",
- "Restore a nightly dump": "用每日備份還原",
+ "Restore a daily dump": "用每日備份還原",
  "Change the size limit": "變更容量上限"
 }

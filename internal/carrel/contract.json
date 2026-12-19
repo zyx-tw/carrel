@@ -1065,7 +1065,7 @@
     },
     {
       "name": "database_create",
-      "description": "Create a Postgres database on the site's shared database machine, instead of a database machine of your own. gb (1 to 20, default 1) is its size limit and counts toward disk_gb; over it, its role cannot log in until it is under again. Every night the host keeps a dump (the last 7). Then database_access_update with database lets machines and apps in.",
+      "description": "Create a Postgres database on the site's shared database machine, instead of a database machine of your own. gb (1 to 20, default 1) is its size limit and counts toward disk_gb; over it, its role cannot log in until it is under again. Once a day the host keeps a dump (the last 7). Then database_access_update with database lets machines and apps in.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1102,7 +1102,7 @@
     },
     {
       "name": "database_list",
-      "description": "Your shared databases: size used and its limit, the machines let in, the nightly dumps and the last restore.",
+      "description": "Your shared databases: size used and its limit, the machines let in, the daily dumps and the last restore.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1204,7 +1204,7 @@
     },
     {
       "name": "database_rollback",
-      "description": "Replace a shared database's data with one of its nightly dumps (database_list). Its sessions end first.",
+      "description": "Replace a shared database's data with one of its daily dumps (database_list). Its sessions end first.",
       "inputSchema": {
         "type": "object",
         "properties": {

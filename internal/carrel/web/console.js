@@ -75,7 +75,7 @@ const groups = [
     { path: "/r/databases", title: "Databases", none: "No shared databases yet.", list: action("database_list"), arg: "database", field: "name",
       row: (d) => [d.name, t("{used} of {gb} GB", { used: Math.round((d.used_mb || 0) / 1024 * 10) / 10, gb: d.gb }), d.state],
       head: [action("database_create", "New database", { show: ["gb"] })],
-      actions: [action("database_access_update", "Who may use it", { show: ["grant", "revoke"] }), action("database_update", "Change the size limit"), action("database_rollback", "Restore a nightly dump"), action("database_delete", "Delete")] },
+      actions: [action("database_access_update", "Who may use it", { show: ["grant", "revoke"] }), action("database_update", "Change the size limit"), action("database_rollback", "Restore a daily dump"), action("database_delete", "Delete")] },
     { path: "/r/runners", title: "Runners", list: action("runner_list"), arg: "runner", field: "name",
       row: (r) => [r.name, [r.machine, r.url].filter(Boolean).join(", ")],
       head: [action("runner_create", "New runner")],

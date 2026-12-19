@@ -7,7 +7,7 @@ verified: v0.82.0, 2026-12-19
 ---
 
 Get a Postgres database on the site's shared database machine. You need no database machine of your own,
-and the site keeps a dump of it every night. A machine or an app you let in logs in with a certificate, as on
+and the site keeps a dump of it once a day. A machine or an app you let in logs in with a certificate, as on
 a [database machine](databases.md) of your own.
 
 ## Before you begin
@@ -48,9 +48,9 @@ a [database machine](databases.md) of your own.
 
 It prints the role, such as `t5_shop`. The role owns the database and may create tables in it.
 
-## Restore a nightly dump
+## Restore a daily dump
 
-> Restore my database shop from last night's dump on Carrel.
+> Restore my database shop from yesterday's dump on Carrel.
 
 `database_rollback` takes a dump that `database_list` shows. It ends the database's sessions first, then
 replaces all of its data. The host keeps the last 7 dumps.
