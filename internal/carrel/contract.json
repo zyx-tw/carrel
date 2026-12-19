@@ -1131,6 +1131,43 @@
       }
     },
     {
+      "name": "database_update",
+      "description": "Change a shared database's size limit, gb (1 to 20), which counts toward disk_gb. Over its limit a database's role cannot log in: raise gb to get back in, delete data, then lower it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "database": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          },
+          "gb": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "dry_run": {
+            "type": "boolean",
+            "default": false
+          },
+          "tenant": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          }
+        },
+        "required": [
+          "database",
+          "gb"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "database_delete",
       "description": "Delete a shared database, with its data and dumps.",
       "inputSchema": {
@@ -8618,7 +8655,8 @@
     "group_machines_delete",
     "database_create",
     "database_delete",
-    "database_rollback"
+    "database_rollback",
+    "database_update"
   ],
   "async_tools": [
     "deployment_apply",
@@ -8871,6 +8909,7 @@
       "service_delete",
       "database_create",
       "database_list",
+      "database_update",
       "database_delete",
       "database_rollback"
     ],

@@ -429,7 +429,7 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 		return e.MachineAccess(a, w, t)
 	case "database_access_update":
 		return e.DatabaseAccess(a, w, t)
-	case "database_create", "database_list", "database_delete", "database_rollback":
+	case "database_create", "database_list", "database_update", "database_delete", "database_rollback":
 		return e.SharedDatabaseAction(tool, a, w, t)
 	case "machine_access_reset":
 		return e.ResetAccess(a, w, t)

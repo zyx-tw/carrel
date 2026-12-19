@@ -394,6 +394,9 @@ def apply_database_shared(shared):
         if psql(f"select 1 from pg_database where datname = '{name}'") == "":
             shutil.rmtree(SHARED_DUMPS / name, ignore_errors=True)
             dropped.append(name)
+    # Every tenant with a shared database reaches this host: no password
+    # login over the network, so none can guess one. Local sockets stay.
+    lines += ["host all all 0.0.0.0/0 reject\n", "host all all ::/0 reject\n"]
     put(PG_CARREL / "shared.json", json.dumps({"names": names, "dropped": dropped}))
     restore = shared.get("restore")
     if isinstance(restore, dict):

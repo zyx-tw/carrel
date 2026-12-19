@@ -368,6 +368,7 @@ def test_a_shared_host_keeps_its_databases(guest, tmp_path, monkeypatch):
     module.apply_database({"database_ca": authority, "database": own, "database_shared": shared})
     assert (etc / "carrel" / "hba.conf").read_text() == (
         "hostssl t1_shop t1_shop 10.200.1.10/32 cert\nhostnossl t1_shop t1_shop 10.200.1.10/32 reject\n"
+        "host all all 0.0.0.0/0 reject\nhost all all ::/0 reject\n"
     )
     assert pg["roles"] == {"t1_shop": True} and pg["dbs"] == {"t1_shop"}
     assert any("revoke connect" in " ".join(c) for c in calls)
@@ -381,7 +382,7 @@ def test_a_shared_host_keeps_its_databases(guest, tmp_path, monkeypatch):
     # Over the limit: NOLOGIN, no rule.
     shared["databases"][0]["login"] = False
     module.apply_database({"database_ca": authority, "database": own, "database_shared": shared})
-    assert pg["roles"]["t1_shop"] is False and (etc / "carrel" / "hba.conf").read_text() == ""
+    assert pg["roles"]["t1_shop"] is False and "t1_shop" not in (etc / "carrel" / "hba.conf").read_text()
 
     # A restore runs once, then reports done.
     restore = {"id": "0123456789abcdef", "database": "t1_shop", "dump": dump.stem}

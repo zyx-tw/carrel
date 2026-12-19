@@ -64,8 +64,8 @@ database again in `confirm`.
 
 ## Limits
 
-- `gb` (1 to 20) counts toward your `disk_gb`. Over it, the role cannot log in until the database is under it
-  again. Delete data, or create a larger database and move to it.
+- `gb` (1 to 20) counts toward your `disk_gb`. Over it, the role cannot log in. Raise it with `database_update`,
+  delete data, then lower it again.
 - A tenant has at most 10 shared databases, and a database at most 20 machines let in.
 - Each database has one role, its own. Grant other roles nothing: there is no `role` here.
 
@@ -74,7 +74,7 @@ database again in `confirm`.
 | What you see | What to do |
 | --- | --- |
 | `unsupported` from `database_create` | The site has no shared database machine. Ask the site's admin, or create a [database machine](databases.md) |
-| `state` is `over_limit` | Delete data until the database is under `gb` |
+| `state` is `over_limit` | Raise `gb` with `database_update`, log in and delete data |
 | `restore.state` is `failed` | Read `restore.error`, then try another dump |
 
 ## For admins

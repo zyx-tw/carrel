@@ -109,7 +109,7 @@ func (e *Execution) sharedDatabaseGB(n int, site string) float64 {
 }
 
 // SharedDatabaseAction runs database_create, database_list,
-// database_delete and database_rollback.
+// database_update, database_delete and database_rollback.
 func (e *Execution) SharedDatabaseAction(tool string, a, w, t D) D {
 	n := integer(t["n"])
 	dry := boolean(a["dry_run"])
@@ -154,6 +154,19 @@ func (e *Execution) SharedDatabaseAction(tool string, a, w, t D) D {
 		e.S.Log(by, n, tool, D{"name": name, "gb": gb}, "ok")
 		return D{"database": e.publicSharedDatabase(d), "dry_run": false, "quota_after": e.Quota(t, site),
 			"next_action": "database_access_update with database and grant lets a machine or an app in"}
+	case "database_update":
+		d := e.sharedDatabase(t, a["database"])
+		gb := integer(a["gb"])
+		if gb < 1 || gb > sharedDatabaseMaxGB {
+			fail("invalid", "gb is 1 to 20", D{"recovery": "revise_request"})
+		}
+		q := e.Quota(t, str(d["site"]), D{"disk_gb": gb - integer(d["gb"])})
+		d["gb"] = gb
+		if !dry {
+			e.S.Put(sharedDatabaseKind, d["id"], n, d)
+			e.S.Log(by, n, tool, D{"name": d["name"], "gb": gb}, "ok")
+		}
+		return D{"database": e.publicSharedDatabase(d), "dry_run": dry, "quota_after": q}
 	case "database_delete":
 		d := e.sharedDatabase(t, a["database"])
 		if str(a["confirm"]) != str(d["name"]) {
@@ -234,7 +247,7 @@ func (e *Execution) publicSharedDatabase(d D) D {
 	out["used_mb"] = integer(num(d["used_bytes"]) / (1 << 20))
 	if d["login"] == false {
 		out["state"] = "over_limit"
-		out["next_action"] = "Delete data until it is under gb, or create a larger database and move to it; logins resume once it is under"
+		out["next_action"] = "Raise gb with database_update to log in again, then delete data; logins resume within a minute of being under"
 	}
 	dumps := []any{}
 	for _, x := range dicts(d["dumps"]) {

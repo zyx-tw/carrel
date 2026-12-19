@@ -556,6 +556,7 @@ func goldenScenario(g *goldenRun) {
 	call("access", "database_access_update", D{"machine": "box"}, alice)
 	call("access", "database_list", D{}, alice)
 	call("access", "database_create", D{"name": "shop", "dry_run": true}, alice)
+	call("access", "database_update", D{"database": "shop", "gb": 2}, alice)
 	call("access", "database_rollback", D{"database": "shop", "dump": "20261219T030000Z", "confirm": "shop"}, alice)
 	call("access", "database_delete", D{"database": "shop", "confirm": "shop"}, alice)
 
