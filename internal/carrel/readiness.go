@@ -86,7 +86,6 @@ func readinessState(m D) {
 	}
 }
 
-
 // observeSSH updates view's readiness from probes of stored, the machine's
 // own row: a public view has no node, and without it a private machine was
 // dialed from the control plane, which cannot reach it (staging run, #568).

@@ -129,4 +129,3 @@ func load(fsys fs.FS) ([]Skill, error) {
 // List returns every embedded skill sorted by name. It fails on the first
 // invalid skill.
 func List() ([]Skill, error) { return load(source) }
-

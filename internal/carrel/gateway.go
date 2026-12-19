@@ -223,4 +223,3 @@ func (e *Execution) sendGatewaySync(g gatewaySync) map[string]any {
 	e.Call(D{"op": "sync", "hosts": g.hosts, "caddy": g.caddy, "certificates": g.pairs}, "carrel-gateway")
 	return g.held
 }
-
