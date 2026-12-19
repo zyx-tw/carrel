@@ -163,9 +163,6 @@ var siteRequestFlow = requestKind{
 	},
 }
 
-// SiteRequest files a request to use a site whose mode is request.
-func (e *Execution) SiteRequest(a, w, t D) D { return e.FileRequest(siteRequestFlow, a, w, t) }
-
 // approveSiteRequest decides a site request. An approval adds the tenant to
 // the site's rule, after the rules are checked again; a rejection only marks
 // the request.

@@ -367,9 +367,6 @@ var domainRequestKind = requestKind{
 
 func requestedName(a D) string { return strings.ToLower(strings.TrimSuffix(str(a["name"]), ".")) }
 
-// DomainRequest files a request for a special domain.
-func (e *Execution) DomainRequest(a, w, t D) D { return e.FileRequest(domainRequestKind, a, w, t) }
-
 // approveDomain decides a domain request. The rules are checked again: the
 // zone may have changed since the member asked.
 func (e *Execution) approveDomain(tool string, a, w, r, t D) D {

@@ -109,9 +109,6 @@ var publicIPRequestKind = requestKind{
 	},
 }
 
-// PublicIPRequest files a request for a public address.
-func (e *Execution) PublicIPRequest(a, w, t D) D { return e.FileRequest(publicIPRequestKind, a, w, t) }
-
 // approvePublicIP decides a public address request: an approval takes the
 // first free address of the pool for the tenant.
 func (e *Execution) approvePublicIP(tool string, a, w, r, t D) D {
