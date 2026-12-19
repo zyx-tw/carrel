@@ -108,3 +108,25 @@ func TestSweepKeepsRecordsWhenNoNodeReportsThePlugin(t *testing.T) {
 		t.Fatalf("dropped %v", d)
 	}
 }
+
+// The report decides what the sweep covers (#2040): a kind that holds no
+// disk is never listed or dropped, whatever its list answers.
+func TestSweepCoversOnlyDiskKindsWithADeclaredList(t *testing.T) {
+	p, b := driftSite(t, listed())
+	labels := snapshotPluginInfo()
+	labels.Name, labels.Objects[0].Disk = "labels", false
+	reportPlugins(p, []PluginInfo{snapshotPluginInfo(), labels})
+	putSnapshotRecord(p, 1, 10100, "gone", 5, "", nil)
+	id := pluginObjectID("labels", "snapshot", 10100, "kept")
+	p.Store.Put(pluginObjectRows, id, 1, D{"id": id, "plugin": "labels", "kind": "snapshot", "name": "kept", "vmid": 10100, "state": "ready", "charge": D{}})
+	d := p.execution(context.Background()).SweepMissingPluginObjects()
+	if len(d) != 1 || d[0]["plugin"] != "snapshot" || d[0]["kind"] != "snapshot" || d[0]["name"] != "gone" {
+		t.Fatalf("dropped %v", d)
+	}
+	if p.Store.Get(pluginObjectRows, id) == nil {
+		t.Fatal("dropped a record of a kind that holds no disk")
+	}
+	if b.count("plugin") != 1 {
+		t.Fatalf("asked the plugins %d times", b.count("plugin"))
+	}
+}
