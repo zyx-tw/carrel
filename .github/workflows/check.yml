@@ -40,7 +40,7 @@ jobs:
           uv run ruff check tests scripts
           uv run ruff format --check tests
           uv run pytest -q
-          python -m compileall -q scripts
+          uv run python -m compileall -q scripts
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             python3 scripts/check-skills.py --base "origin/$GITHUB_BASE_REF"
           else
