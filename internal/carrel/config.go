@@ -402,7 +402,6 @@ func (c Config) fold(s SiteConfig) Config {
 	return c
 }
 
-// WithDefaults fills every optional value the control plane reads.
 // OrganizationName is Organization, WinLab when it is left out.
 func (c Config) OrganizationName() string {
 	if c.Organization == nil {
@@ -411,6 +410,7 @@ func (c Config) OrganizationName() string {
 	return *c.Organization
 }
 
+// WithDefaults fills every optional value the control plane reads.
 func (c Config) WithDefaults() Config {
 	def := func(v *string, d string) {
 		if *v == "" {

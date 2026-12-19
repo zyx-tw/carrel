@@ -26,9 +26,6 @@ import (
 
 const grantUnusedDays = 30
 
-// maxPendingDomainRequests bounds the names one tenant can have waiting.
-const maxPendingDomainRequests = 3
-
 // domainGrant is one approved special name.
 type domainGrant struct {
 	Adopt     bool   `json:"adopt,omitempty"`
