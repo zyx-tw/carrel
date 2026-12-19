@@ -126,4 +126,4 @@ func navLink(href, label string, current bool) string {
 
 // signOutLink ends the session: a form, so a link preloader cannot sign
 // anyone out.
-const signOutLink = `<form method="post" action="/signout"><button class="cornerlink"><span class="label">Sign out</span></button></form>`
+const signOutLink = `<form method="post" action="/signout"><button class="cornerlink"><span class="label">Logout</span></button></form>`

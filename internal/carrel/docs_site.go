@@ -391,7 +391,7 @@ func DocsHandler() http.Handler {
 		if sessionID(r) != "" {
 			return nav + signOutLink
 		}
-		return nav + navLink("/signin", "Sign in", false)
+		return nav + navLink("/signin", "Login", false)
 	}}.routes(mux)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		health := Build()

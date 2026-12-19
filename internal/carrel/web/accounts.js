@@ -108,7 +108,7 @@ function invited(done) {
   const next = document.createElement("a");
   next.className = "btn default";
   next.href = done.next;
-  next.textContent = t("Sign in");
+  next.textContent = t("Login");
   status.after(next);
 }
 

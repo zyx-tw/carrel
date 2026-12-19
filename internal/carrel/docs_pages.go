@@ -116,7 +116,7 @@ func renderDoc(src string, link func(dest string, ids map[string]bool) string) r
 func productNav(who D, current string) string {
 	nav := navLink("/docs", "Docs", current == "/docs") + navLink("/self-host", "Self-host", current == "/self-host")
 	if who == nil {
-		return nav + navLink("/signin", "Sign in", false)
+		return nav + navLink("/signin", "Login", false)
 	}
 	if boolean(who["admin"]) {
 		nav += navLink("/admin", "Admin", current == "/admin" || strings.HasPrefix(current, "/admin/"))

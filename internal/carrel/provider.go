@@ -146,7 +146,7 @@ func (p *authProvider) routes(mux *http.ServeMux) {
 	// Every method: zitadel answers a POST to the callback too.
 	mux.HandleFunc("/accounts/authorize/callback", func(w http.ResponseWriter, r *http.Request) {
 		if a := p.authRequest(r.URL.Query().Get("id")); a == nil || !p.bound(r, a) {
-			accountPage(w, 400, p.theme, "Sign in", `<div class="hero"><h1 class="headline">Sign in</h1><p class="subtitle">This sign-in was started in another browser. Start again from the site you came from.</p></div>`)
+			accountPage(w, 400, p.theme, "Login", `<div class="hero"><h1 class="headline">Login</h1><p class="subtitle">This login was started in another browser. Start again from the site you came from.</p></div>`)
 			return
 		}
 		inner.ServeHTTP(w, r)
