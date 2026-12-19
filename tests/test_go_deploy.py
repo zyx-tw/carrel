@@ -250,6 +250,8 @@ class Node:
     jump_reachable = True
     jump_configured = True
     jump_answers = True
+    # carrel-agent runs on this node: a rollback without the previous node step restarts it (#2091).
+    agent_running = False
 
     def __init__(self, module, monkeypatch, tmp_path, fail_on=None, jump=False, key=True):
         self.calls, self.fail_on, self.key = [], fail_on, key
@@ -286,6 +288,10 @@ class Node:
         failed = failed or (args[-1] == "/var/lib/carrel/restore-in-progress" and not self.restoring)
         failed = failed or (args[-1] == "-check-config" and self.config_refused)
         failed = failed or (args[-3:] == ["is-active", "--quiet", "carrel"] and self.carrel_stopped)
+        failed = failed or (
+            list(args) == ["systemctl", "is-active", "--quiet", "carrel-agent.service"]
+            and not self.agent_running
+        )
         probe = list(args[:3]) == ["pct", "exec", "102"] and args[-2] == "-c"
         failed = failed or (probe and not self.jump_reachable)
         failed = failed or (args[-1] == "--check" and not self.jump_answers)
@@ -915,11 +921,15 @@ def test_rollback_stops_before_anything_changes_when_the_older_release_refuses_t
     assert not stopped(node)
 
 
-def test_rollback_without_an_intact_previous_stage_leaves_the_other_nodes_and_says_so(
+def test_rollback_without_an_intact_previous_stage_restarts_this_nodes_agent_and_says_so(
     tmp_path, monkeypatch, capsys
 ):
     module = load("install-control.py")
-    node, _ = rolled(tmp_path, module, monkeypatch, {"current": 2, "before": 2})
+    node, stage = rolled(tmp_path, module, monkeypatch, {"current": 2, "before": 2})
+    (stage / "before-carrel-agent").write_text("old carrel-agent")
+    (node.lib / "carrel-agent").write_text("new carrel-agent")
+    node.agent_running = True
+    node.journal = '{"level":"INFO","msg":"agent_connected","node":"carrel01"}'
     older = older_stage(tmp_path, recorded="something else")
     # A hashes.json in the stage that matches its script does not make it trusted.
     digest = hashlib.sha256(b"old configure-nodes.py").hexdigest()
@@ -927,7 +937,33 @@ def test_rollback_without_an_intact_previous_stage_leaves_the_other_nodes_and_sa
     module.rollback(database=False)
     assert not any(c[:1] == ("python3",) and c[1].endswith("configure-nodes.py") for c in node.calls)
     assert not any("--agent-service" in c for c in node.calls)
+    # The agent restarts on the binary undo() put back, after carrel came back.
+    start = node.calls.index(("pct", "exec", "100", "--", "systemctl", "start", "carrel"))
+    restart = node.calls.index(("systemctl", "restart", "--no-block", "carrel-agent.service"))
+    assert start < restart
+    assert (node.lib / "carrel-agent").read_text() == "old carrel-agent"
     assert "deploy 0.9.0 again" in capsys.readouterr().err
+
+
+def test_rollback_without_the_previous_node_step_leaves_a_stopped_agent_stopped(tmp_path, monkeypatch):
+    module = load("install-control.py")
+    node, _ = rolled(tmp_path, module, monkeypatch, {"current": 2, "before": 2})
+    module.rollback(database=False)
+    assert ("systemctl", "is-active", "--quiet", "carrel-agent.service") in node.calls
+    assert not any(
+        c[:1] == ("systemctl",) and "carrel-agent.service" in c and "is-active" not in c for c in node.calls
+    )
+
+
+def test_rollback_says_so_when_the_restarted_agent_does_not_connect(tmp_path, monkeypatch):
+    module = load("install-control.py")
+    node, stage = rolled(tmp_path, module, monkeypatch, {"current": 2, "before": 2})
+    node.agent_running = True
+    monkeypatch.setattr(module.time, "sleep", lambda s: None)
+    with pytest.raises(SystemExit, match="did not reach the control plane on the binary put back"):
+        module.rollback(database=False)
+    # The control plane is back on 0.9.0 either way: rollback must not run again.
+    assert (stage / "rolled-back").exists()
 
 
 def test_rollback_skips_a_newer_failed_upgrade(tmp_path, monkeypatch):
