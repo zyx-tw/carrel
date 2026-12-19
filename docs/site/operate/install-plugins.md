@@ -107,8 +107,9 @@ without the plugin.
 | Plugin | What it adds |
 | --- | --- |
 | [`hpc`](https://github.com/zyx-tw/carrel/blob/main/plugins/hpc/README.md) | Jobs on a GPU cluster with Slurm, and the results in S3 storage |
-| [`meter`](https://github.com/zyx-tw/carrel/blob/main/plugins/meter/README.md) | An example that counts use by the month |
-| [`tag`](https://github.com/zyx-tw/carrel/blob/main/plugins/tag/README.md) | An example that puts tags on machines |
+
+`tag` and `meter` are examples for plugin authors, not plugins to install: they have no release.
+Machine labels come from `machine_labels_update`. See [Write a plugin](../plugins/write-a-plugin.md).
 
 Every plugin has a README with its settings, the rights of its token and notes for admins:
 [`snapshot`](https://github.com/zyx-tw/carrel/blob/main/plugins/snapshot/README.md),
