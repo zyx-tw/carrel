@@ -34,7 +34,7 @@ and somebody approves it.
    - `pending`: `review` says why an admin decides, such as
      `Names in example.org are shared by the lab; an admin decides`. Wait for the approval.
 
-3. Once it is approved, ask:
+3. Once an admin approves it, ask:
 
    > Publish port 8080 of demo as video.example.org on Carrel.
 
@@ -72,7 +72,7 @@ without asking. A name nobody publishes for 30 days goes back to the site: `doma
 
 | What you see | Cause | Fix |
 | --- | --- | --- |
-| `No special domain grant of this tenant covers this name; file domain_request first` | The name is not approved yet, or you asked for another one | Wait for the approval, or ask for this name |
+| `No special domain grant of this tenant covers this name; file domain_request first` | Nobody has approved the name yet, or you asked for another one | Wait for the approval, or ask for this name |
 
 ## Limits
 
@@ -80,7 +80,7 @@ without asking. A name nobody publishes for 30 days goes back to the site: `doma
   your public ports, `delegated` for a zone open to your tenant alone.
 - Carrel approves at once a name that is yours: in a zone open to your tenant alone, or in a zone with a
   TXT record `_carrel-owner.<name>` that says `carrel-tenant=<your tenant>`. A dry run tells you which.
-- Names under another tenant, the site's own names and names another tenant holds are refused.
+- Carrel refuses names under another tenant, the site's own names and names another tenant holds.
 
 ## Related
 

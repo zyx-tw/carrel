@@ -41,7 +41,7 @@ A job looks like this:
 }
 ```
 
-The job's `code` is unpacked first, then the `inputs` are copied in at the same paths. When it ends, the
+Carrel unpacks the job's `code` first, then copies the `inputs` in at the same paths. When it ends, the
 `outputs` and the logs go to `results/<name>/`. Carrel then writes a `plugin.object.final` event with the
 outcome, up to 5 minutes later.
 
