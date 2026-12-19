@@ -20,8 +20,8 @@ machines on it with the largest first.
 ## A node is in `stale_nodes`
 
 - **Cause**: its programs are from another release than the control plane. An upgrade did not reach it, or it is a
-  lab zone that you did not upgrade yet. Private sites are never in the list.
-- **Fix**: upgrade a [lab zone](../install/private-site.md#upgrade) on its own host. For another node, run
+  remote lab site that you did not upgrade yet. Private sites are never in the list.
+- **Fix**: upgrade a [remote lab site](../install/private-site.md#upgrade) on its own host. For another node, run
   the [upgrade](../operate/upgrade.md) again.
 - **Verify**: `stale_nodes` is empty.
 

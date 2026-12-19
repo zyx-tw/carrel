@@ -21,13 +21,13 @@ func (e *Execution) RevokeSite(a D) D {
 	}
 	if st == nil {
 		slices.Sort(names)
-		fail("not_found", "No private site or lab zone has that name", D{"sites": names, "recovery": "revise_request"})
+		fail("not_found", "No private site or remote lab site has that name", D{"sites": names, "recovery": "revise_request"})
 	}
 	if !dry && a["confirm"] != st.Name {
 		fail("invalid", "confirm must equal the site name")
 	}
 	kept := 0
-	// A lab zone holds every tenant's machines; a private site its owner's.
+	// A remote lab site holds every tenant's machines; a private site its owner's.
 	scope := []int{st.Owner}
 	if !st.ownerPlaced() {
 		scope = nil

@@ -276,7 +276,7 @@ func (p *Platform) pluginsHealth(s site, at, started time.Time) []finding {
 	failing := map[string]string{}
 	for _, r := range p.Store.Rows("SELECT data FROM site WHERE kind=? AND json_extract(data,'$.fault')=1 AND json_extract(data,'$.at')>?", errorKind, float64(at.Unix()-pluginFault)) {
 		e := decode(str(r["data"]))
-		// A fault on another site is that site's (#1923): a lab zone without
+		// A fault on another site is that site's (#1923): a remote lab site without
 		// the plugin does not mark the home's.
 		if site := str(e["site"]); site != "" && site != s.Name {
 			continue

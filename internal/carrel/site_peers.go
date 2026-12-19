@@ -13,7 +13,7 @@ import (
 const siteKeysKind = "site_keys"
 
 // recordSiteKey keeps the key a star site's agent reports: a private
-// site's or a lab zone's (#1648). Only an active star site's node may set
+// site's or a remote lab site's (#1648). Only an active star site's node may set
 // it, and only a well formed key; a key another site already uses is
 // refused, since 2 peers cannot share one.
 func (p *Platform) recordSiteKey(node, key string) {
@@ -57,8 +57,8 @@ func (p *Platform) recordSiteKey(node, key string) {
 	}
 }
 
-// zonePeers are the exit node's lab zone peers (#1648): one per active
-// lab zone whose agent reported its key, allowed its whole 10.O.0.0/16,
+// zonePeers are the exit node's remote lab site peers (#1648): one per active
+// remote lab site whose agent reported its key, allowed its whole 10.O.0.0/16,
 // with the tenants it serves (siteTenants, as labPeer reads them), each of
 // which reaches its own lab /24 and no other. They go under their own
 // state key: a node-agent.py older than this ignores it, where a zone in
@@ -118,7 +118,7 @@ const sitePort = 31300
 // tunnel. No report means no site peer, so nothing is kept.
 func (e *Execution) recordSiteHub(node any) {
 	report := obj(obj(node)["sites"])
-	// A refused lab zone list costs the zones only (#1648).
+	// A refused remote lab site list costs the zones only (#1648).
 	if report["zone_error"] != nil {
 		slog.Warn("site_hub_zones_refused", "error", str(report["zone_error"]))
 	}

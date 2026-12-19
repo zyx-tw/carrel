@@ -87,7 +87,7 @@ A plugin that the registry does not list, or a site with no access to GitHub, st
 To read another registry, set `"plugin_registry"` in the site file to the https address of its
 `registry.json`. Its `registry.schema.json` must sit beside it.
 
-On a lab zone, add the same `plugins` list to the zone's site file, run step 2 on the zone's node, and run
+On a remote lab site, add the same `plugins` list to the remote site's site file, run step 2 on the remote site's node, and run
 `install.sh` again. The node downloads each archive itself.
 
 ## Limits

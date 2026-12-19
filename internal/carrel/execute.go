@@ -639,7 +639,7 @@ func (e *Execution) MachineAction(tool string, a, w, t D) D {
 				r["deleted"] = D{"name": m["name"], "state": "deleted", "site": s.Name, "site_state": s.State, "guest_kept": true}
 				msg := "The private site is revoked, so carrel removed its record and returned the quota without calling the node. The guest stays on the owner's host, which carrel no longer manages."
 				if !s.ownerPlaced() {
-					msg = "The lab zone is revoked, so carrel removed its record and returned the quota without calling the node. The guest stays on the zone's host, which carrel no longer manages."
+					msg = "The remote lab site is revoked, so carrel removed its record and returned the quota without calling the node. The guest stays on the zone's host, which carrel no longer manages."
 				}
 				r["warnings"] = []D{{"code": "guest_kept", "message": msg}}
 			}

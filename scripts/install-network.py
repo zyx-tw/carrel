@@ -188,7 +188,7 @@ PRIVATE_NODE_INPUT = [
 
 
 # A Carrel site inside a machine of another Carrel site (#1936). The outer
-# site's jump host (10.200.0.4) and lab entry (10.200.0.5, lab zone ports)
+# site's jump host (10.200.0.4) and lab entry (10.200.0.5, remote lab site ports)
 # sit in the same 10.200.0.0/16 as this site's platform, and reach the node on
 # its underlay address. Their connections carry this mark, and their replies
 # leave through OUTER_TABLE, the underlay's default route, instead of

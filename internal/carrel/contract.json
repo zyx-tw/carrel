@@ -4111,14 +4111,14 @@
     },
     {
       "name": "site_revoke",
-      "description": "Admin: revoke a member's private site or a lab zone. Its agent's certificate is refused from its next request, the next reconcile removes its WireGuard peer and routes at the lab exit node, and its machine records are kept. dry_run previews; revoking a revoked site changes nothing.",
+      "description": "Admin: revoke a member's private site or a remote lab site. Its agent's certificate is refused from its next request, the next reconcile removes its WireGuard peer and routes at the lab exit node, and its machine records are kept. dry_run previews; revoking a revoked site changes nothing.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "site": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,62}$",
-            "description": "The private site's or lab zone's name, as request_list with all true and node_list show it."
+            "description": "The private site's or remote lab site's name, as request_list with all true and node_list show it."
           },
           "confirm": {
             "type": "string",
@@ -7141,10 +7141,10 @@
             "default": false,
             "description": "Preview only: no code is minted or removed."
           },
-          "lab_zone": {
+          "remote_lab_site": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$",
-            "description": "Admin only: pair a lab zone with this name instead of your private site. A lab zone is a lab-owned Proxmox host on its own subnet, trusted, that serves every tenant its access rule opens; it starts closed. The redeem files a lab_zone request that an admin approves."
+            "description": "Admin only: pair this remote lab site instead of your private site: a lab-owned Proxmox host on its own subnet, trusted, that serves every tenant its access rule opens; it starts closed. The redeem files a lab_zone request that an admin approves."
           }
         },
         "additionalProperties": false
@@ -7166,10 +7166,10 @@
             "default": false,
             "description": "Preview only: no code is minted or removed."
           },
-          "lab_zone": {
+          "remote_lab_site": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$",
-            "description": "Admin only: cancel your code for the lab zone with this name instead of your private site's."
+            "description": "Admin only: cancel your code for this remote lab site instead of your private site's."
           }
         },
         "additionalProperties": false

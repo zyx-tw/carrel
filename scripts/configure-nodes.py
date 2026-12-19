@@ -795,7 +795,7 @@ def plugins_on_nodes():
 def plugins_here(fetch=None):
     """Install the site file's plugins on this host alone (#1941).
 
-    A lab zone's node takes nothing over SSH from the lab, so install.sh runs
+    A remote lab site's node takes nothing over SSH from the lab, so install.sh runs
     this on it: each artifact is downloaded from its url, checked against its
     sha256, and installed as plugins_on_nodes() installs it. An artifact
     already here with the right checksum is kept. An empty list removes the

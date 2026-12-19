@@ -276,7 +276,7 @@ func (s *Store) networkPrefixes(n int) []netip.Prefix {
 
 // refusePrivatePool fails the tenant's new network when it overlaps the
 // address pool of a star site the tenant may use: its own private site, or
-// any lab zone, whose 10.O.0.0/16 every tenant may come to use (#1651).
+// any remote lab site, whose 10.O.0.0/16 every tenant may come to use (#1651).
 // Revoked ones too: a site keeps its octet (PLAN 8.4).
 func (e *Execution) refusePrivatePool(n int, prefix netip.Prefix) {
 	for _, v := range e.S.pairedSites() {

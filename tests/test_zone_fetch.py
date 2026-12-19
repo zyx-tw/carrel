@@ -1,4 +1,4 @@
-"""A lab zone's fetch container (#1941): bootstrap-platform.py --zone-fetch."""
+"""A remote lab site's fetch container (#1941): bootstrap-platform.py --zone-fetch."""
 
 import importlib.util
 from pathlib import Path

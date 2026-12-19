@@ -105,9 +105,9 @@ carrel upgrade rollback --database
 ## Limits
 
 - The service host is not part of this upgrade. [Upgrade it](install-a-service-host.md#upgrade-it) after the site.
-- A private site and a lab zone are not part of this upgrade. Upgrade them after the site, one at a time,
+- A private site and a remote lab site are not part of this upgrade. Upgrade them after the site, one at a time,
   as [Connect your own Proxmox host](../install/private-site.md#upgrade) says. They keep working while they are one release
-  behind, and `stale_nodes` in `node_list` names the lab zones. Only its owner sees a private site.
+  behind, and `stale_nodes` in `node_list` names the remote lab sites. Only its owner sees a private site.
 - `--to` is for a release that is published. To install a build of your own, use
   `deploy-go.py --artifacts <directory>` from your workstation. `/healthz` then says `"release": false`, and
   the next `install.sh --release` installs that release again.

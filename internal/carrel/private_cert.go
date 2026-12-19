@@ -284,7 +284,7 @@ func (p *Platform) privateCertificate(ctx context.Context, state *tls.Connection
 		return time.Time{}, false
 	}
 	key := pairingPin(leaf.RawSubjectPublicKeyInfo)
-	// A lab zone's approval sits in the tenant of the admin who paired it,
+	// A remote lab site's approval sits in the tenant of the admin who paired it,
 	// whose state does not matter here: only the request is read.
 	for _, r := range p.Store.ObjectsContext(ctx, "requests", v.Owner) {
 		if pairingRequest(r) && r["status"] == "approved" && integer(r["site_id"]) == id && secureEqual(str(r["key_sha256"]), key) {

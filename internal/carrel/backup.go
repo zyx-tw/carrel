@@ -165,7 +165,7 @@ func (p *Platform) Backup(ctx context.Context, configDir string) (result D, err 
 	}
 	// Node files a reconcile cannot derive (PLAN 15.15 gap 8). A node that
 	// does not answer is reported; the backup of everything else still lands.
-	// Lab nodes and lab zone nodes only (Sites): a private site's reply is
+	// Lab nodes and remote lab site nodes only (Sites): a private site's reply is
 	// untrusted and its owner keeps its own data (#1121).
 	missing := []any{}
 	for _, n := range p.Nodes() {
@@ -175,7 +175,7 @@ func (p *Platform) Backup(ctx context.Context, configDir string) (result D, err 
 		cancel()
 		reported := str(obj(reply)["node"])
 		// The reply must come from the node it was asked, so two nodes never
-		// share a directory. A lab zone node answers under its own Proxmox
+		// share a directory. A remote lab site node answers under its own Proxmox
 		// name, which carrel prefixes (storedNodeOf); its files go under the
 		// carrel name (#1728).
 		if err != nil || !nodeName.MatchString(reported) || (reported != n.Name && !storedNodeOf(n.Name, reported)) {

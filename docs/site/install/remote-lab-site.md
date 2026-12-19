@@ -1,16 +1,16 @@
 ---
-title: Add a zone at another place
-description: Run a Proxmox VE host in another room or building as a zone of your site, for the tenants you choose.
+title: Add a remote lab site
+description: Run a Proxmox VE host in another room or building as a remote lab site of your site, for the tenants you choose.
 type: task
 audience: site admins
 verified: v0.76.3, 2026-12-18
 ---
 
-A lab zone is a host of yours that is too far away to join the Proxmox VE cluster. It connects to the site through one
+A remote lab site is a host of yours that is too far away to join the Proxmox VE cluster. It connects to the site through one
 WireGuard tunnel, and members place machines on it by its name. When the host is in the same network, [add a node](add-a-node.md)
 instead.
 
-| | Node | Lab zone | Private site |
+| | Node | Remote lab site | Private site |
 | --- | --- | --- | --- |
 | Who can use it | Everyone | The tenants you choose | Its owner |
 | Where it is | The same network | Anywhere | Anywhere |
@@ -18,17 +18,17 @@ instead.
 | Public ports for its machines | Yes | Yes, on the site's public address | After an approval |
 | Names | Yes | Yes, through the site's HTTPS gateway | After an approval |
 | Virtual and public addresses | Yes | No | No |
-| Snapshots, frozen machines, backups | Yes | No: the zone runs no plugins | No |
+| Snapshots, frozen machines, backups | Yes | No: the remote site runs no plugins | No |
 | Services and image import | Yes | No | No |
 | Database branches | On ZFS | No, unless the host's guest storage is ZFS | No |
 
-`catalog_get` lists what each zone lacks under `features`, with the reason. A request for it is refused at once.
+`catalog_get` lists what each remote site lacks under `features`, with the reason. A request for it is refused at once.
 
 ## Before you begin
 
 - [Pairing](../operate/pair-sites.md) is on.
 - A host that meets the list in [Connect your own Proxmox host](private-site.md#before-you-begin).
-- A name for the zone, which you cannot change later. Name it after the place, with a letter, such as `lab-b`.
+- A name for the remote site, which you cannot change later. Name it after the place, with a letter, such as `lab-b`.
 
 ## Steps
 
@@ -37,14 +37,14 @@ instead.
 
 2. As an admin, ask your agent for the code:
 
-   > Run site_pair with lab_zone lab-b on Carrel.
+   > Run site_pair with remote_lab_site lab-b on Carrel.
 
 3. On the host, pair with that code, as in step 6 of that page. Leave it running.
 
 4. [Approve the request](../operate/pair-sites.md#approve-a-site). When the host prints `paired`, run
    `systemctl start carrel-agent` on it.
 
-5. A new zone is closed. Open it, for some tenants or for all:
+5. A new remote site is closed. Open it, for some tenants or for all:
 
    > Run site_access_update for lab-b with mode limited and tenants alice on Carrel.
 
@@ -64,9 +64,9 @@ serves; the machine sees `10.200.0.2` as the source. A request without a site st
 In the console, the New machine form has a Site list when the member may use more than one site. `capacity_get`
 lists the room on each of those sites under `sites`.
 
-## Upgrade the zone
+## Upgrade the remote site
 
-After each upgrade of the site, upgrade the zone's host with the same release, on the host, in the directory of the
+After each upgrade of the site, upgrade the remote site's host with the same release, on the host, in the directory of the
 site file:
 
 ```sh
@@ -77,20 +77,20 @@ carrel-$tag-linux-amd64/scripts/install.sh --site site.json \
   --agent-archive carrel-$tag-linux-amd64.tar.gz --agent-sha256 <its line in the release's SHA256SUMS>
 ```
 
-`node_list` then shows the zone's node at the new version, and `stale_nodes` no longer names it.
+`node_list` then shows the remote site's node at the new version, and `stale_nodes` no longer names it.
 
 ## Roll back
 
-To stop new machines, use `site_access_update` with `mode` `limited` and no tenants. To take the zone away,
+To stop new machines, use `site_access_update` with `mode` `limited` and no tenants. To take the remote site away,
 [end the site](../operate/pair-sites.md#end-a-site).
 
 ## If it fails
 
 | What you see | Do this |
 | --- | --- |
-| `Unknown site lab-b; this tenant can use lab` | The zone is closed for this tenant. Do step 5 |
+| `Unknown site lab-b; this tenant can use lab` | The remote site is closed for this tenant. Do step 5 |
 | The machine is there, but does not answer | Wait for the tunnel. `wg show wg-sites` on the first exit node has a `latest handshake` when it is up |
-| The SSH port does not answer, and the machine does from inside | Upgrade the first exit node and the zone's node to this release: both must forward the zone's ports |
+| The SSH port does not answer, and the machine does from inside | Upgrade the first exit node and the remote site's node to this release: both must forward the remote site's ports |
 
 ## Related
 
