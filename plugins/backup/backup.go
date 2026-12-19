@@ -225,12 +225,12 @@ func done(key, state string) *pluginpb.Operation {
 func (s *server) StartOperation(ctx context.Context, req *pluginpb.StartRequest) (*pluginpb.Operation, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.runs.dir == "" {
+	if s.runs.Dir == "" {
 		return nil, refuse(codes.Unavailable, "%s", s.problem)
 	}
 	if now := s.now(); now.Sub(s.prunedAt) >= 24*time.Hour {
 		s.prunedAt = now
-		if n, err := s.runs.prune(now.Add(-runKeep)); err != nil {
+		if n, err := prune(s.runs, now.Add(-runKeep)); err != nil {
 			slog.Warn("backup_runs_not_pruned", "error", err)
 		} else if n > 0 {
 			slog.Info("backup_runs_pruned", "removed", n)
@@ -239,7 +239,7 @@ func (s *server) StartOperation(ctx context.Context, req *pluginpb.StartRequest)
 	// A key it knows is answered before any check: carrel takes a refusal
 	// of a key it sent before as proof that no run of it goes on.
 	if !req.DryRun && req.IdempotencyKey != "" && req.Operation != "list" {
-		if old, err := s.runs.load(req.IdempotencyKey); err != nil {
+		if old, err := s.runs.Load(req.IdempotencyKey); err != nil {
 			return nil, refuse(codes.Unavailable, "read the run: %v", err)
 		} else if old != nil {
 			if old.Operation != req.Operation {
@@ -314,7 +314,7 @@ func (s *server) StartOperation(ctx context.Context, req *pluginpb.StartRequest)
 	case "enable":
 		// Nothing to start: carrel's record is the schedule.
 		run.Done, run.State = true, "succeeded"
-		if err := s.runs.save(run); err != nil {
+		if err := s.runs.Save(run.Key, run); err != nil {
 			return nil, refuse(codes.Unavailable, "save the run: %v", err)
 		}
 		return s.answer(ctx, run), nil
@@ -323,7 +323,7 @@ func (s *server) StartOperation(ctx context.Context, req *pluginpb.StartRequest)
 		for _, b := range backups {
 			run.Pending = append(run.Pending, b.Volid)
 		}
-		if err := s.runs.save(run); err != nil {
+		if err := s.runs.Save(run.Key, run); err != nil {
 			return nil, refuse(codes.Unavailable, "save the run: %v", err)
 		}
 		return s.answer(ctx, run), nil
@@ -492,13 +492,13 @@ func (s *server) send(ctx context.Context, r *run, first bool) (refused bool, er
 					r.UPID = fresh[0]
 				}
 				r.Ambiguous = len(fresh) > 1
-				return false, s.runs.save(r)
+				return false, s.runs.Save(r.Key, r)
 			}
 		}
 		r.Before = append(r.Before, before...)
 	}
 	r.SentAt = now
-	if err := s.runs.save(r); err != nil {
+	if err := s.runs.Save(r.Key, r); err != nil {
 		return false, fmt.Errorf("save the run: %w", err)
 	}
 	upid, err := s.start(ctx, r)
@@ -524,7 +524,7 @@ func (s *server) send(ctx context.Context, r *run, first bool) (refused bool, er
 			s.removed(r)
 		}
 	}
-	if err := s.runs.save(r); err != nil {
+	if err := s.runs.Save(r.Key, r); err != nil {
 		slog.Warn("backup_run_not_saved", "key", r.Key, "error", err)
 	}
 	return refused, nil
@@ -542,7 +542,7 @@ func (s *server) answer(ctx context.Context, r *run) *pluginpb.Operation {
 		before, _ := json.Marshal(r)
 		s.advance(ctx, r)
 		if after, _ := json.Marshal(r); string(after) != string(before) {
-			if err := s.runs.save(r); err != nil {
+			if err := s.runs.Save(r.Key, r); err != nil {
 				slog.Warn("backup_run_not_saved", "key", r.Key, "error", err)
 			}
 		}
@@ -718,10 +718,10 @@ func (s *server) remove(ctx context.Context, r *run) {
 func (s *server) GetOperation(ctx context.Context, req *pluginpb.GetRequest) (*pluginpb.Operation, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.runs.dir == "" {
+	if s.runs.Dir == "" {
 		return nil, refuse(codes.Unavailable, "%s", s.problem)
 	}
-	r, err := s.runs.load(req.IdempotencyKey)
+	r, err := s.runs.Load(req.IdempotencyKey)
 	if err != nil {
 		return nil, refuse(codes.Unavailable, "read the run: %v", err)
 	}
@@ -745,7 +745,7 @@ func (s *server) Cancel(ctx context.Context, req *pluginpb.CancelRequest) (*plug
 func NewServer() pluginpb.PluginServer { return newServer() }
 
 func newServer() *server {
-	s := &server{runs: store{dir: os.Getenv("STATE_DIRECTORY")}, now: time.Now,
+	s := &server{runs: store{Dir: os.Getenv("STATE_DIRECTORY")}, now: time.Now,
 		storage:      strings.TrimSpace(os.Getenv("CARREL_BACKUP_STORAGE")),
 		guestStorage: strings.TrimSpace(os.Getenv("CARREL_GUEST_STORAGE")),
 		site:         strings.TrimSpace(os.Getenv("CARREL_SITE")),
@@ -760,7 +760,7 @@ func newServer() *server {
 	}
 	token, node := os.Getenv("CARREL_PVE_TOKEN"), os.Getenv("CARREL_PVE_NODE")
 	switch {
-	case s.runs.dir == "":
+	case s.runs.Dir == "":
 		s.problem = "no STATE_DIRECTORY"
 	case s.storage == "":
 		s.problem = "the site has no backup storage (CARREL_BACKUP_STORAGE)"

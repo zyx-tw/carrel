@@ -310,9 +310,9 @@ func TestALostAnswerIsFoundAgainAfterARestart(t *testing.T) {
 		t.Fatalf("lost: %v %v", op, err)
 	}
 	// The plugin died before it saved the UPID.
-	r, _ := s.runs.load("k1")
+	r, _ := s.runs.Load("k1")
 	r.UPID = ""
-	if err := s.runs.save(r); err != nil {
+	if err := s.runs.Save(r.Key, r); err != nil {
 		t.Fatal(err)
 	}
 	restarted := newServer()
@@ -331,7 +331,7 @@ func TestALostAnswerIsFoundAgainAfterARestart(t *testing.T) {
 func TestARequestThatNeverArrivedIsSentAgain(t *testing.T) {
 	s, f := fixture(t)
 	r := &run{Key: "k1", Operation: "create", Kind: "vm", VMID: 10100, Name: "s1", SentAt: time.Now().Add(-time.Minute).Unix()}
-	if err := s.runs.save(r); err != nil {
+	if err := s.runs.Save(r.Key, r); err != nil {
 		t.Fatal(err)
 	}
 	if op := get(t, s, "k1"); f.sent != 1 || op.State == "failed" {
@@ -395,9 +395,9 @@ func TestARunningTaskIsNotSentAgain(t *testing.T) {
 	if _, err := start(s, "k1", "create", take, "running"); err != nil {
 		t.Fatal(err)
 	}
-	r, _ := s.runs.load("k1")
+	r, _ := s.runs.Load("k1")
 	r.UPID = ""
-	if err := s.runs.save(r); err != nil {
+	if err := s.runs.Save(r.Key, r); err != nil {
 		t.Fatal(err)
 	}
 	if op := get(t, newServer(), "k1"); op.State != "running" || op.Task == "" || f.sent != 1 {
@@ -418,9 +418,9 @@ func TestAnEarlierTaskIsNotTheRuns(t *testing.T) {
 	if _, err := start(s, "k2", "delete", `{"machine":"10100","name":"s2"}`, "running"); err != nil {
 		t.Fatal(err)
 	}
-	r, _ := s.runs.load("k2")
+	r, _ := s.runs.Load("k2")
 	r.UPID = ""
-	if err := s.runs.save(r); err != nil {
+	if err := s.runs.Save(r.Key, r); err != nil {
 		t.Fatal(err)
 	}
 	if op := get(t, newServer(), "k2"); op.State != "failed" || !f.snaps[10100]["s2"] {
@@ -517,9 +517,9 @@ func TestAResendAdoptsATaskThatAppearedLate(t *testing.T) {
 	if _, err := start(s, "k1", "create", take, "running"); err != nil {
 		t.Fatal(err)
 	}
-	r, _ := s.runs.load("k1")
+	r, _ := s.runs.Load("k1")
 	r.UPID = ""
-	if err := s.runs.save(r); err != nil {
+	if err := s.runs.Save(r.Key, r); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.send(context.Background(), r, false); err != nil {

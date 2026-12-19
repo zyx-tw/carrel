@@ -260,13 +260,13 @@ func parse(req *pluginpb.StartRequest) (vmid int, kind string, err error) {
 func (s *server) StartOperation(ctx context.Context, req *pluginpb.StartRequest) (*pluginpb.Operation, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.runs.dir == "" {
+	if s.runs.Dir == "" {
 		return nil, refuse(codes.Unavailable, "%s", s.problem)
 	}
 	// A key it knows is answered before any check: carrel takes a refusal
 	// of a key it sent before as proof that no run of it goes on.
 	if !req.DryRun && req.IdempotencyKey != "" {
-		if old, err := s.runs.load(req.IdempotencyKey); err != nil {
+		if old, err := s.runs.Load(req.IdempotencyKey); err != nil {
 			return nil, refuse(codes.Unavailable, "read the run: %v", err)
 		} else if old != nil {
 			if old.Operation != req.Operation {
@@ -331,7 +331,7 @@ func (s *server) StartOperation(ctx context.Context, req *pluginpb.StartRequest)
 		}
 		// PVE refused the request and started no task: nothing ran.
 		s.fail(r, "PVE refused the backup: "+api.Error())
-		if err := s.runs.save(r); err != nil {
+		if err := s.runs.Save(r.Key, r); err != nil {
 			return nil, refuse(codes.Unavailable, "save the run: %v", err)
 		}
 	}
@@ -349,7 +349,7 @@ func (s *server) launch(ctx context.Context, r *run) error {
 		return fmt.Errorf("list the guest's tasks: %w", err)
 	}
 	r.SentAt, r.Before, r.UPID, r.Ambiguous = now, before, "", false
-	if err := s.runs.save(r); err != nil {
+	if err := s.runs.Save(r.Key, r); err != nil {
 		return fmt.Errorf("save the run: %w", err)
 	}
 	id, err := s.pve.start(ctx, r)
@@ -362,7 +362,7 @@ func (s *server) launch(ctx context.Context, r *run) error {
 	default:
 		r.UPID = id
 	}
-	if err := s.runs.save(r); err != nil {
+	if err := s.runs.Save(r.Key, r); err != nil {
 		slog.Warn("freeze_run_not_saved", "key", r.Key, "error", err)
 	}
 	return nil
@@ -461,7 +461,7 @@ func (s *server) follow(ctx context.Context, r *run) {
 	before, _ := json.Marshal(r)
 	defer func() {
 		if after, _ := json.Marshal(r); string(after) != string(before) {
-			if err := s.runs.save(r); err != nil {
+			if err := s.runs.Save(r.Key, r); err != nil {
 				slog.Warn("freeze_run_not_saved", "key", r.Key, "error", err)
 			}
 		}
@@ -720,10 +720,10 @@ func (s *server) followUnwind(ctx context.Context, r *run) bool {
 func (s *server) GetOperation(ctx context.Context, req *pluginpb.GetRequest) (*pluginpb.Operation, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.runs.dir == "" {
+	if s.runs.Dir == "" {
 		return nil, refuse(codes.Unavailable, "%s", s.problem)
 	}
-	r, err := s.runs.load(req.IdempotencyKey)
+	r, err := s.runs.Load(req.IdempotencyKey)
 	if err != nil {
 		return nil, refuse(codes.Unavailable, "read the run: %v", err)
 	}
@@ -742,10 +742,10 @@ func (s *server) GetOperation(ctx context.Context, req *pluginpb.GetRequest) (*p
 func (s *server) Cancel(ctx context.Context, req *pluginpb.CancelRequest) (*pluginpb.Operation, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.runs.dir == "" {
+	if s.runs.Dir == "" {
 		return nil, refuse(codes.Unavailable, "%s", s.problem)
 	}
-	r, err := s.runs.load(req.IdempotencyKey)
+	r, err := s.runs.Load(req.IdempotencyKey)
 	if err != nil {
 		return nil, refuse(codes.Unavailable, "read the run: %v", err)
 	}
@@ -766,7 +766,7 @@ func (s *server) Cancel(ctx context.Context, req *pluginpb.CancelRequest) (*plug
 				}
 			}
 			r.Cancelled = true
-			if err := s.runs.save(r); err != nil {
+			if err := s.runs.Save(r.Key, r); err != nil {
 				return nil, refuse(codes.Unavailable, "save the run: %v", err)
 			}
 		}
@@ -780,7 +780,7 @@ func (s *server) Cancel(ctx context.Context, req *pluginpb.CancelRequest) (*plug
 		}
 		r.Cancelled = true
 		s.abort(ctx, r, "cancelled")
-		if err := s.runs.save(r); err != nil {
+		if err := s.runs.Save(r.Key, r); err != nil {
 			return nil, refuse(codes.Unavailable, "save the run: %v", err)
 		}
 	}
@@ -792,7 +792,7 @@ func (s *server) Cancel(ctx context.Context, req *pluginpb.CancelRequest) (*plug
 func NewServer() pluginpb.PluginServer { return newServer() }
 
 func newServer() *server {
-	s := &server{runs: store{dir: os.Getenv("STATE_DIRECTORY")}, now: time.Now,
+	s := &server{runs: store{Dir: os.Getenv("STATE_DIRECTORY")}, now: time.Now,
 		storage:      strings.TrimSpace(os.Getenv("CARREL_BACKUP_STORAGE")),
 		guestStorage: strings.TrimSpace(os.Getenv("CARREL_GUEST_STORAGE")), site: strings.TrimSpace(os.Getenv("CARREL_SITE")), aliases: siteAliases(os.Getenv("CARREL_SITE_ALIASES")),
 		verifyWait: defaultVerifyWait}
@@ -827,7 +827,7 @@ func newServer() *server {
 		s.problem = "CARREL_GUEST_STORAGE must name the site's guest storage, where a thaw restores the disks"
 	case !sitePattern.MatchString(s.site):
 		s.problem = "CARREL_SITE must name this carrel site, as the site file's site does: backups are told apart by it"
-	case s.runs.dir == "":
+	case s.runs.Dir == "":
 		s.problem = "no STATE_DIRECTORY"
 	case token == "" || node == "":
 		s.problem = "CARREL_PVE_TOKEN and CARREL_PVE_NODE must be set in /etc/carrel/plugins/freeze.env"

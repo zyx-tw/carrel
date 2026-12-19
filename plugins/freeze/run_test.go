@@ -377,12 +377,12 @@ func TestARunWithNoProofDoesNotRemoveTheMachine(t *testing.T) {
 	n.verification = "none"
 	start(t, s, freezeReq("k1"))
 	// A run stored before the proof existed.
-	r, err := s.runs.load("k1")
+	r, err := s.runs.Load("k1")
 	if err != nil || r == nil {
 		t.Fatalf("run %+v: %v", r, err)
 	}
 	r.Digest = ""
-	if err := s.runs.save(r); err != nil {
+	if err := s.runs.Save(r.Key, r); err != nil {
 		t.Fatal(err)
 	}
 	n.mu.Lock()
@@ -416,7 +416,7 @@ func TestARestartedPluginFindsTheStoredTask(t *testing.T) {
 	s, n := site(t)
 	first := start(t, s, freezeReq("k1"))
 	restarted := newServer() // the same state directory and environment
-	if st, err := restarted.runs.load("k1"); err != nil || st == nil || st.UPID != first.Task {
+	if st, err := restarted.runs.Load("k1"); err != nil || st == nil || st.UPID != first.Task {
 		t.Fatalf("stored run %+v: %v", st, err)
 	}
 	if op := finish(t, restarted, "k1"); op.State != "succeeded" || n.called("POST /nodes/pve/vzdump") != 1 {
@@ -541,7 +541,7 @@ func TestFreezeRefusals(t *testing.T) {
 			if n.called("POST") != 0 || n.called("DELETE") != 0 {
 				t.Fatalf("a refused freeze reached the node: %v", n.calls)
 			}
-			if st, _ := s.runs.load(req.IdempotencyKey); st != nil {
+			if st, _ := s.runs.Load(req.IdempotencyKey); st != nil {
 				t.Fatalf("a refusal left a run: %+v", st)
 			}
 		})
@@ -594,7 +594,7 @@ func TestFreezeOnAStorageThatVerifiesNothing(t *testing.T) {
 			if n.exists || n.backups[fileVolid] == nil || n.backups[fileVolid].protected != 1 {
 				t.Fatalf("node: exists=%v backups=%+v", n.exists, n.backups)
 			}
-			if r, _ := s.runs.load("k1"); r == nil || !r.Unverified {
+			if r, _ := s.runs.Load("k1"); r == nil || !r.Unverified {
 				t.Fatalf("run %+v", r)
 			}
 		})
@@ -679,7 +679,7 @@ func TestAPBSBackupWithNoStateStillWaits(t *testing.T) {
 	if op := get(t, s, "k1"); op.Done || op.Message != "verify" || !n.exists {
 		t.Fatalf("op: %+v", op)
 	}
-	r, _ := s.runs.load("k1")
+	r, _ := s.runs.Load("k1")
 	if r == nil || r.Unverified {
 		t.Fatalf("run %+v", r)
 	}
