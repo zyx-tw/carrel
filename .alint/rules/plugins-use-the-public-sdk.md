@@ -3,7 +3,7 @@ id: plugins-use-the-public-sdk
 engine: grep
 files: ["plugins/**/*.go"]
 exclude: ["**/*_test.go"]
-pattern: "\"github\\.com/zyx-tw/carrel/internal/"
+pattern: ""github\.com/zyx-tw/carrel/internal/"
 source: "zyx-tw/carrel#2009 (2026-12-19)"
 ---
 

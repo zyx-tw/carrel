@@ -3,7 +3,7 @@ id: agent-does-not-import-the-control-plane
 engine: grep
 files: ["cmd/carrel-agent/**/*.go"]
 exclude: ["**/*_test.go"]
-pattern: "\"github\\.com/zyx-tw/carrel/internal/(carrel|acme|netbox)\""
+pattern: ""github\.com/zyx-tw/carrel/internal/(carrel|acme|netbox)""
 source: "zyx-tw/carrel#2009 (2026-12-19); main.go and plugins.go left the exclusions with #2039"
 ---
 
