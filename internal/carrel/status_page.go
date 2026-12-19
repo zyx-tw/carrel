@@ -225,8 +225,8 @@ func meterHTML(lang, label string, v D, unit string) string {
 	}
 	whole := func(f float64) string { return strconv.Itoa(int(math.Round(f))) }
 	e := html.EscapeString
-	return fmt.Sprintf(`<div class="meter"><div class="line"><span class="name">%s</span><span class="free">%s</span></div><div class="%s" role="meter" aria-label="%s" aria-valuenow="%d" aria-valuemax="%d"><i data-pct="%d"></i></div><p class="sub">%s</p></div>`,
-		e(label), e(tr(lang, "{free}{unit} free", "free", whole(free), "unit", unit)), level, e(tr(lang, label)), int(math.Round(used)), int(math.Round(limit)), pct,
+	return fmt.Sprintf(`<div class="meter"><div class="line"><span class="name">%s</span><span class="free">%s</span></div><progress class="%s" data-slot="progress" max="100" value="%d" aria-label="%s"></progress><p class="sub">%s</p></div>`,
+		e(label), e(tr(lang, "{free}{unit} free", "free", whole(free), "unit", unit)), level, pct, e(tr(lang, label)),
 		e(tr(lang, "{used} of {limit}{unit} in use", "used", whole(used), "limit", whole(limit), "unit", unit)))
 }
 
