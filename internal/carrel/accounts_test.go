@@ -302,7 +302,13 @@ func TestAdminsManageCarrelAccounts(t *testing.T) {
 	if r := call("account_revoke", D{"username": "carol"}); obj(r["account"])["state"] != accountRevoked {
 		t.Fatalf("revoke: %v", r)
 	}
-	// carol never set up a passkey, so approving leaves her waiting for one.
+	s.Transaction(func(tx *Store) {
+		a := accountByName(tx, "carol")
+		delete(a, "password")
+		tx.SitePut(accountKind, str(a["sub"]), a)
+	})
+	// carol now has no passkey and no password, so approving leaves her
+	// waiting for an invitation.
 	if r := call("account_approve", D{"username": "carol"}); obj(r["account"])["state"] != accountInvited {
 		t.Fatalf("approve a revoked account: %v", r)
 	}
