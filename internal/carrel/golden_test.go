@@ -764,6 +764,8 @@ func goldenScenario(g *goldenRun) {
 	call("admin", "tenant_resume", D{"tenant": "alice"}, admin)
 
 	call("vips", "vip_create", D{"name": "api", "machines": []any{"api", "db"}}, alice)
+	heldVIP(g.p, tenantOfSlug(g.p, "alice"), "api")
+	call("vips", "vip_create", D{"name": "api", "machines": []any{"api", "db"}}, alice)
 	call("vips", "vip_list", D{}, alice)
 	call("vips", "vip_delete", D{"vip": "api"}, alice)
 
@@ -808,8 +810,7 @@ func goldenScenario(g *goldenRun) {
 	// Public addresses (issue #91): the pool comes from NetBox.
 	call("public", "request_create", D{"kind": "public_ip", "reason": "no pool yet"}, alice)
 	g.p.Store.SitePut("public_pool", "netbox", D{"ranges": []any{D{"start": "203.0.113.10/24", "end": "203.0.113.11/24"}}})
-	asked := call("public", "request_create", D{"kind": "public_ip", "reason": "a mail server on port 25"}, alice)
-	call("admin", "request_approve", D{"request_id": obj(asked["request"])["id"]}, admin)
+	heldPublicIP(g.p, tenantOfSlug(g.p, "alice"), "203.0.113.10")
 	call("public", "public_ip_list", D{}, alice)
 	call("public", "public_ip_attach", D{"machine": "web", "ports": []any{"tcp/25", "tcp/25"}}, alice)
 	call("public", "public_ip_attach", D{"machine": "web", "ports": []any{"tcp/25", "udp/53"}, "dry_run": true}, alice)

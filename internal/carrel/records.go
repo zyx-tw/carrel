@@ -275,10 +275,6 @@ func requireHolder(vip vipRecord) {
 	}
 }
 
-// vipHosts are the host numbers kept for virtual addresses, above every
-// machine address (10 + slot, at most 100 machines per tenant).
-var vipHosts = []int{251, 252, 253, 254}
-
 // domainNamed finds a domain by its full name.
 func domainNamed(domains []domainRecord, name string) (domainRecord, bool) {
 	for _, d := range domains {

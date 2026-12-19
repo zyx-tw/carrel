@@ -131,11 +131,10 @@ var requestKinds = map[string]struct {
 	required []string
 	feature  string
 }{
-	"quota":     {quotaRequestKind, []string{"dimension", "amount", "until", "site"}, []string{"dimension", "amount"}, ""},
-	"domain":    {domainRequestKind, []string{"name", "domain_kind", "machine", "target_port"}, []string{"name"}, "domains"},
-	"port":      {portRequestKind, []string{"public_port", "machine", "port", "proto"}, nil, "public_entry"},
-	"public_ip": {publicIPRequestKind, nil, nil, "public_entry"},
-	"site":      {siteRequestFlow, []string{"site"}, []string{"site"}, ""},
+	"quota":  {quotaRequestKind, []string{"dimension", "amount", "until", "site"}, []string{"dimension", "amount"}, ""},
+	"domain": {domainRequestKind, []string{"name", "domain_kind", "machine", "target_port"}, []string{"name"}, "domains"},
+	"port":   {portRequestKind, []string{"public_port", "machine", "port", "proto"}, nil, "public_entry"},
+	"site":   {siteRequestFlow, []string{"site"}, []string{"site"}, ""},
 }
 
 // requestEnvelope are the arguments every kind takes.

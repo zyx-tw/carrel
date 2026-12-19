@@ -19,6 +19,8 @@ func publishVIPScenario(g *goldenRun) {
 	call("s", "machine_create", D{"name": "cp1"}, alice)
 	call("s", "machine_create", D{"name": "cp2"}, alice)
 	call("s", "machine_create", D{"name": "lone"}, alice)
+	heldVIP(g.p, tenantOfSlug(g.p, "alice"), "api")
+	heldVIP(g.p, tenantOfSlug(g.p, "alice"), "empty")
 	call("s", "vip_create", D{"name": "api", "machines": []any{"cp1", "cp2"}}, alice)
 	call("s", "vip_create", D{"name": "empty", "machines": []any{"lone"}}, alice)
 	call("s", "machine_delete", D{"machine": "lone", "confirm": "lone"}, alice)

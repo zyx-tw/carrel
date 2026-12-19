@@ -390,22 +390,9 @@ func (e *Execution) VIPAction(tool string, a, t D) D {
 		}
 		sort.Ints(holders)
 		if !found {
-			used := map[string]bool{}
-			for _, v := range vips {
-				used[v.Address] = true
-			}
-			for _, host := range vipHosts {
-				if address := fmt.Sprintf("10.200.%d.%d", n, host); !used[address] {
-					vip = vipRecord{ID: randomID()[:16], TenantN: n, Name: str(a["name"]), Address: address}
-					if e.Op != nil {
-						vip.OperationID = str(e.Op["id"])
-					}
-					break
-				}
-			}
-			if vip.Address == "" {
-				failSaying("conflict", "", "A tenant keeps at most {max} virtual addresses", D{"max": len(vipHosts)}, D{"recovery": "revise_request"})
-			}
+			// Item 8 of #2009: a tenant keeps the addresses it has, and
+			// vip_create still changes their holders, but no new one is made.
+			fail("unsupported", "New virtual addresses are no longer offered; the ones a tenant has keep working", D{"recovery": "revise_request"})
 		}
 		vip.VMIDs, vip.State = holders, "ready"
 	} else {

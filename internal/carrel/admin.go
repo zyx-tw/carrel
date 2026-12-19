@@ -316,7 +316,13 @@ func (e *Execution) Admin(tool string, a, w D) D {
 			return e.approveDomain(tool, a, w, r, t)
 		}
 		if r["kind"] == "public_ip" {
-			return e.approvePublicIP(tool, a, w, r, t)
+			// Item 8 of #2009: no new public address. A request left
+			// pending can only be rejected.
+			if tool == "request_approve" {
+				fail("unsupported", "New public addresses are no longer offered; the ones a tenant holds keep working", D{"recovery": "revise_request"})
+			}
+			e.decideRequest(tool, dry, w, r, nil)
+			return D{"request": without(r, "idempotency_key", "fingerprint"), "dry_run": dry}
 		}
 		if r["kind"] == "port" {
 			return e.approvePort(tool, a, w, r, t)
