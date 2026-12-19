@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zyx-tw/carrel/internal/pluginstate"
+	"github.com/zyx-tw/carrel-plugins/sdk/pluginstate"
 )
 
 // run is one operation under its idempotency key, as the state directory
