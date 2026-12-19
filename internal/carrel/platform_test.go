@@ -77,11 +77,10 @@ func fixture(t *testing.T) (*Platform, *fakeBackend) {
 	s.Register("user:alice", "alice")
 	s.Register("user:bob", "bob")
 	s.Register("winlab-projects/shared", "shared")
-	// As every site after #663: the snapshot plugin's dimensions and tools
-	// are known before any node reports it.
 	if err := PrepareStore(s); err != nil {
 		t.Fatal(err)
 	}
+	rememberSnapshotPlugin(s)
 	b := &fakeBackend{inventory: baseInventory()}
 	p := NewPlatform(s, b, Config{Origin: "https://carrel.test", Issuer: "https://issuer.test", OIDC: testOIDC, GuestPollInterval: 1, GuestReadyTimeout: 3,
 		PublicAddress: "158.101.60.184", Nodes: []NodeConfig{{Name: "carrel01", Target: "carrel-node"}}}.WithDefaults())

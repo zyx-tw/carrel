@@ -32,6 +32,7 @@ func newGroupSite(t *testing.T, people int) *groupSite {
 	if err := PrepareStore(s); err != nil {
 		t.Fatal(err)
 	}
+	rememberSnapshotPlugin(s)
 	zone := specialZone
 	b := &fakeBackend{inventory: baseInventory()}
 	p := NewPlatform(s, b, Config{Origin: "https://carrel.test", Domain: "test", NoGateway: true, GuestPollInterval: 1, GuestReadyTimeout: 3,

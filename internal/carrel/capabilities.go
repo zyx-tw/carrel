@@ -115,17 +115,25 @@ var features = []feature{
 }
 
 // pluginFeatures are the features plugins bring, one per plugin whose tools
-// a node has listed (pluginToolRows), named after the plugin and holding its
-// tools. A site whose nodes run none of it, such as a remote lab site with
+// a node reports now or has listed before (pluginToolRows), named after the
+// plugin and holding its tools. A site whose nodes run none of it, such as a remote lab site with
 // no snapshot plugin, lacks it (#1924). Core does not name a plugin (#2040):
 // the name and the tools come from the plugin's own report. A plugin named
 // as a core feature is left out, so it cannot reopen what core closed.
 func (p *Platform) pluginFeatures() []feature {
+	seen := map[string]bool{}
 	tools := map[string][]string{}
-	for _, r := range p.Store.SiteRows(pluginToolRows) {
-		if name := str(r["plugin"]); name != "" {
-			tools[name] = append(tools[name], str(r["name"]))
+	add := func(plugin, tool string) {
+		if plugin != "" && !seen[tool] {
+			seen[tool] = true
+			tools[plugin] = append(tools[plugin], tool)
 		}
+	}
+	for name, t := range p.pluginTools() {
+		add(t.Plugin, name)
+	}
+	for _, r := range p.Store.SiteRows(pluginToolRows) {
+		add(str(r["plugin"]), str(r["name"]))
 	}
 	out := []feature{}
 	for _, name := range slices.Sorted(maps.Keys(tools)) {
