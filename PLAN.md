@@ -2905,6 +2905,10 @@ separate host, on a bridge of that host's own, with the host as the zone.
 
 `machine_import` (admin only) brings an existing guest into carrel under a tenant.
 
+Legacy migration status (#2009, 2026-12-19): no site has a registered source, a machine mid-import or an
+unfinished import. The tools stay until the last planned move is done (#1969), then `machine_import`'s
+source path, `source_create`, `source_dir` and the `import_*` keys are removed. Adoption with `site` stays.
+
 - **Sources**: a Proxmox host registered with `source_create` (an API token on that host), moved with
   Proxmox's `qm remote-migrate` or `pct remote-migrate`, which leaves the source stopped as a
   rollback. Proxmox marks remote migration experimental; staging proved it on test guests
