@@ -46,10 +46,10 @@ func TestTheBackupPluginDeclaresItsTools(t *testing.T) {
 			}
 		}
 	}
-	if !SiteQuotaDimensions["backups_gb"] || Units["backups_gb"] != "GiB" {
+	p, b := fixture(t)
+	if q, ok := backupQuota(pl); !SiteQuotaDimensions["backups_gb"] || !ok || q.Unit != "GiB" {
 		t.Fatal("backups_gb does not count per site in GiB")
 	}
-	p, b := fixture(t)
 	f := withPlugin(t, p, b)
 	b.call = func(r D, target string) (any, error) {
 		if r["op"] == "inventory" {
@@ -196,4 +196,14 @@ func TestTheScheduleWaitsForAReadyMachineAndLeavesRoom(t *testing.T) {
 	if q := e.ScheduleBackups(time.Now()); len(q) != 2 {
 		t.Fatalf("a pass queued %d runs, want 2 of a queue of 4: %v", len(q), q)
 	}
+}
+
+// backupQuota is the backups_gb dimension the backup plugin declares.
+func backupQuota(pl PluginInfo) (PluginQuota, bool) {
+	for _, q := range pl.Quota {
+		if q.Name == "backups_gb" {
+			return q, true
+		}
+	}
+	return PluginQuota{}, false
 }

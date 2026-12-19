@@ -634,7 +634,7 @@ func (o *Operations) saveOutcome(e *Execution) {
 	}
 	op := e.Op
 	reserved := false
-	for _, kind := range []string{"machines", "networks", "snapshots", "ports", "domains", "peers", "vips", "vpn_clients", pluginObjectRows} {
+	for _, kind := range []string{"machines", "networks", "ports", "domains", "peers", "vips", "vpn_clients", pluginObjectRows} {
 		for _, v := range e.S.Objects(kind, integer(op["tenant_n"])) {
 			reserved = reserved || v["operation_id"] == op["id"]
 		}

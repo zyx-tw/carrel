@@ -3,7 +3,9 @@ package carrel
 import (
 	"bufio"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 	"time"
 )
@@ -24,12 +26,9 @@ type feature struct {
 }
 
 // features are decided from the configuration and the plugins the nodes
-// last reported, so catalog_get and the gate never call a node.
+// last reported, so catalog_get and the gate never call a node. A plugin
+// brings its own feature (pluginFeatures).
 var features = []feature{
-	// Guest storage is a ZFS pool or an LVM thin pool (node-agent.py), and
-	// both take snapshots, but the snapshot plugin takes them (#663): a site
-	// whose nodes run none, such as a remote lab site, has none (#1924).
-	{"snapshot", []string{"snapshot_create", "snapshot_list", "snapshot_delete", "snapshot_rollback"}, func(p *Platform, s site) string { return p.pluginProblem(s, "snapshot") }, true, ""},
 	// Freezing runs in the freeze plugin (#720): its Probe says why a node
 	// cannot, such as no backup storage or a token that lacks a privilege.
 	{"machine_freeze", []string{"machine_freeze", "machine_thaw"}, func(p *Platform, s site) string { return p.freezeProblem(s) }, true, "Freeze"},
@@ -115,6 +114,43 @@ var features = []feature{
 	}, false, "Public entry"},
 }
 
+// pluginFeatures are the features plugins bring, one per plugin whose tools
+// a node reports now or has listed before (pluginToolRows), named after the
+// plugin and holding its tools. A site whose nodes run none of it, such as a remote lab site with
+// no snapshot plugin, lacks it (#1924). Core does not name a plugin (#2040):
+// the name and the tools come from the plugin's own report. A plugin named
+// as a core feature is left out, so it cannot reopen what core closed.
+func (p *Platform) pluginFeatures() []feature {
+	seen := map[string]bool{}
+	tools := map[string][]string{}
+	add := func(plugin, tool string) {
+		if plugin != "" && !seen[tool] {
+			seen[tool] = true
+			tools[plugin] = append(tools[plugin], tool)
+		}
+	}
+	for name, t := range p.pluginTools() {
+		add(t.Plugin, name)
+	}
+	for _, r := range p.Store.SiteRows(pluginToolRows) {
+		add(str(r["plugin"]), str(r["name"]))
+	}
+	out := []feature{}
+	for _, name := range slices.Sorted(maps.Keys(tools)) {
+		if slices.ContainsFunc(features, func(f feature) bool { return f.name == name }) {
+			continue
+		}
+		out = append(out, feature{name: name, tools: slices.Sorted(slices.Values(tools[name])),
+			check: func(p *Platform, s site) string { return p.pluginProblem(s, name) }, onMachine: true})
+	}
+	return out
+}
+
+// allFeatures are the core features, then the plugins'.
+func (p *Platform) allFeatures() []feature {
+	return append(slices.Clip(features), p.pluginFeatures()...)
+}
+
 // pluginProblem is why no node of site s runs plugin name, or "". Until a
 // node of s has reported, nothing is known and nothing is closed: after a
 // restart the agents report a moment later.
@@ -166,7 +202,7 @@ func (p *Platform) sites() []D {
 	list := []D{}
 	for _, s := range p.Sites() {
 		out := D{}
-		for _, f := range features {
+		for _, f := range p.allFeatures() {
 			if reason := f.reason(p, s); reason != "" {
 				off := D{"available": false, "reason": reason, "tools": f.tools}
 				if f.row != "" && !s.untrusted() {
@@ -315,7 +351,9 @@ func srvCall(tool string, a D) bool {
 }
 
 // requireFeature fails a tool whose feature the site lacks, naming the
-// sites that have it.
+// sites that have it. It reads the core features alone: a plugin tool is
+// checked where it is submitted (submitPlugin), and no store read is added
+// to every call.
 func (p *Platform) requireFeature(tool string, at ...site) {
 	for _, f := range features {
 		for _, t := range f.tools {

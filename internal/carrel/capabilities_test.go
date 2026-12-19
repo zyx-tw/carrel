@@ -81,3 +81,20 @@ func TestCatalogListsEachSite(t *testing.T) {
 		t.Fatal(p.home().Name)
 	}
 }
+
+// A plugin brings its own feature, named and filled from its report: core
+// names none (#2040).
+func TestAPluginBringsItsOwnFeature(t *testing.T) {
+	p, _, _ := withJobsPlugin(t, 2)
+	for _, s := range p.sites() {
+		f := obj(obj(s["features"])["jobs"])
+		if f["available"] != true || !contains(f["tools"], "jobs_submit") {
+			t.Fatalf("%s: %s", s["name"], encoded(s["features"]))
+		}
+		// The site remembers the snapshot plugin's tools, and its node
+		// reports no snapshot plugin now.
+		if f := obj(obj(s["features"])["snapshot"]); f["available"] != false || !strings.Contains(str(f["reason"]), "snapshot plugin") || len(arr(f["tools"])) != 4 {
+			t.Fatalf("%s snapshot: %v", s["name"], f)
+		}
+	}
+}

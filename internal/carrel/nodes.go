@@ -576,9 +576,10 @@ func (e *Execution) admitResize(m, spec D, w D) {
 	problem := merge(obj(f.Result["error"]))
 	hint := D{"tool": "machine_migrate", "tenant": t["slug"], "machine": m["name"], "node": to}
 	message := str(problem["message"]) + ". Node " + to + " has room for the new size: "
-	if len(e.pluginHeld(integer(t["n"]), m["vmid"], "migrate")) > 0 {
-		message += "the machine can move there once its snapshots are deleted"
-		hint["blocked_by"] = "snapshots"
+	if held := e.pluginHeld(integer(t["n"]), m["vmid"], "migrate"); len(held) > 0 {
+		plural, _, _, _ := heldWords(held)
+		message += "the machine can move there once its " + plural + " are deleted"
+		hint["blocked_by"] = plural
 	} else if boolean(w["admin"]) {
 		message += "move the machine there with machine_migrate, then resize it again"
 	} else {

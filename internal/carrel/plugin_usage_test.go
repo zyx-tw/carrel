@@ -8,6 +8,10 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/zyx-tw/carrel-plugins/sdk/pluginpb"
+	"github.com/zyx-tw/carrel/plugins/backup"
+	"github.com/zyx-tw/carrel/plugins/snapshot"
 )
 
 const jobSchema = `{"type":"object","properties":{"machine":{"type":"string"},"name":{"type":"string"}},"required":["machine","name"],"additionalProperties":false}`
@@ -420,14 +424,12 @@ func TestQuotaTitles(t *testing.T) {
 	if CheckQuotaTitle(" 暫存空間 ") != "暫存空間" || CheckQuotaTitle(strings.Repeat("x", 41)) != "" || CheckQuotaTitle("a\nb") != "" {
 		t.Fatal("CheckQuotaTitle")
 	}
-	// carrel's own plugins declare none: the snapshot plugin's dimensions
-	// are known in every fixture.
-	if titles := obj(q["titles"]); titles["snapshot_gb"] != "Snapshot storage" || titles["snapshots"] != "Snapshots" {
-		t.Fatalf("titles %v", q["titles"])
-	}
-	for d, title := range quotaTitles {
-		if !goodQuotaTitle.MatchString(title) || unitAtEnd.MatchString(title) {
-			t.Errorf("%s: %q", d, title)
+	// carrel's own plugins declare theirs, as any plugin does (#2040).
+	for _, d := range []*pluginpb.DescribeResponse{snapshot.Describe(), backup.Describe()} {
+		for _, q := range d.Quota {
+			if !goodQuotaTitle.MatchString(q.Title) || unitAtEnd.MatchString(q.Title) {
+				t.Errorf("%s %s: %q", d.Name, q.Name, q.Title)
+			}
 		}
 	}
 }

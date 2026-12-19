@@ -19,7 +19,7 @@ func snapshotPluginInfo() PluginInfo {
 			Output: &ActionOutput{List: op.OutputList, Columns: op.OutputColumns}})
 	}
 	for _, q := range d.Quota {
-		pl.Quota = append(pl.Quota, PluginQuota{Name: q.Name, DefaultLimit: q.DefaultLimit, Unit: q.Unit, Measured: q.Measured})
+		pl.Quota = append(pl.Quota, PluginQuota{Name: q.Name, DefaultLimit: q.DefaultLimit, Unit: q.Unit, Measured: q.Measured, Title: q.Title})
 	}
 	for _, k := range d.Objects {
 		kind := PluginObjectKind{Name: k.Name, Disk: k.Disk, Holds: k.Holds}

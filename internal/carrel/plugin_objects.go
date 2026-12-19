@@ -832,6 +832,13 @@ func (e *Execution) pluginLimits(limit, units D) {
 	}
 }
 
+// units are the units of core's dimensions and of those plugins declare.
+func (e *Execution) units() D {
+	units := clone(Units)
+	e.pluginLimits(D{}, units)
+	return units
+}
+
 // defaultLimit is the quota of a tenant nobody changed, in Quota's dimensions.
 func (e *Execution) defaultLimit() D {
 	limit := without(DefaultQuota, "images_gb")

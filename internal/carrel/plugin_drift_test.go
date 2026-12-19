@@ -35,7 +35,7 @@ func TestSweepDropsARecordWhoseSnapshotIsGone(t *testing.T) {
 	putSnapshotRecord(p, 1, 10100, "gone", 7, "", nil)
 	e := p.execution(context.Background())
 	before := num(obj(obj(e.Quota(e.S.TenantN(1), "")["used"]))["snapshots"])
-	dropped := e.SweepMissingSnapshots()
+	dropped := e.SweepMissingPluginObjects()
 	if len(dropped) != 1 || dropped[0]["name"] != "gone" || integer(dropped[0]["tenant_n"]) != 1 {
 		t.Fatalf("dropped %v", dropped)
 	}
@@ -70,7 +70,7 @@ func TestSweepKeepsWhatItCannotProveGone(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			p, _ := driftSite(t, answer)
 			putSnapshotRecord(p, 1, 10100, "snap", 5, "", nil)
-			if d := p.execution(context.Background()).SweepMissingSnapshots(); len(d) != 0 || snapshotRecords(p) != 1 {
+			if d := p.execution(context.Background()).SweepMissingPluginObjects(); len(d) != 0 || snapshotRecords(p) != 1 {
 				t.Fatalf("dropped %v, records %d", d, snapshotRecords(p))
 			}
 		})
@@ -82,7 +82,7 @@ func TestSweepReadsTheResultAsJSONText(t *testing.T) {
 		return D{"state": "succeeded", "done": true, "result": `{"snapshots":["other"]}`}, nil
 	})
 	putSnapshotRecord(p, 1, 10100, "snap", 5, "", nil)
-	if d := p.execution(context.Background()).SweepMissingSnapshots(); len(d) != 1 || snapshotRecords(p) != 0 {
+	if d := p.execution(context.Background()).SweepMissingPluginObjects(); len(d) != 1 || snapshotRecords(p) != 0 {
 		t.Fatalf("dropped %v", d)
 	}
 }
@@ -92,7 +92,7 @@ func TestSweepSkipsRecordsThatAreNotReady(t *testing.T) {
 	for _, state := range []string{"creating", "deleting"} {
 		putSnapshotRecord(p, 1, 10100, state, 5, state, nil)
 	}
-	if d := p.execution(context.Background()).SweepMissingSnapshots(); len(d) != 0 || snapshotRecords(p) != 2 {
+	if d := p.execution(context.Background()).SweepMissingPluginObjects(); len(d) != 0 || snapshotRecords(p) != 2 {
 		t.Fatalf("dropped %v", d)
 	}
 	if b.count("plugin") != 0 {
@@ -104,7 +104,29 @@ func TestSweepKeepsRecordsWhenNoNodeReportsThePlugin(t *testing.T) {
 	p, _ := fixture(t)
 	seedMachine(p, "box", 10100)
 	putSnapshotRecord(p, 1, 10100, "snap", 5, "", nil)
-	if d := p.execution(context.Background()).SweepMissingSnapshots(); len(d) != 0 || snapshotRecords(p) != 1 {
+	if d := p.execution(context.Background()).SweepMissingPluginObjects(); len(d) != 0 || snapshotRecords(p) != 1 {
 		t.Fatalf("dropped %v", d)
+	}
+}
+
+// The report decides what the sweep covers (#2040): a kind that holds no
+// disk is never listed or dropped, whatever its list answers.
+func TestSweepCoversOnlyDiskKindsWithADeclaredList(t *testing.T) {
+	p, b := driftSite(t, listed())
+	labels := snapshotPluginInfo()
+	labels.Name, labels.Objects[0].Disk = "labels", false
+	reportPlugins(p, []PluginInfo{snapshotPluginInfo(), labels})
+	putSnapshotRecord(p, 1, 10100, "gone", 5, "", nil)
+	id := pluginObjectID("labels", "snapshot", 10100, "kept")
+	p.Store.Put(pluginObjectRows, id, 1, D{"id": id, "plugin": "labels", "kind": "snapshot", "name": "kept", "vmid": 10100, "state": "ready", "charge": D{}})
+	d := p.execution(context.Background()).SweepMissingPluginObjects()
+	if len(d) != 1 || d[0]["plugin"] != "snapshot" || d[0]["kind"] != "snapshot" || d[0]["name"] != "gone" {
+		t.Fatalf("dropped %v", d)
+	}
+	if p.Store.Get(pluginObjectRows, id) == nil {
+		t.Fatal("dropped a record of a kind that holds no disk")
+	}
+	if b.count("plugin") != 1 {
+		t.Fatalf("asked the plugins %d times", b.count("plugin"))
 	}
 }

@@ -75,8 +75,8 @@ func Describe() *pluginpb.DescribeResponse {
 	}
 	return &pluginpb.DescribeResponse{Name: "snapshot", Version: Version, Contract: 1,
 		Quota: []*pluginpb.QuotaDimension{
-			{Name: "snapshots", DefaultLimit: 4},
-			{Name: "snapshot_gb", DefaultLimit: 200, Unit: "GiB", Measured: true},
+			{Name: "snapshots", DefaultLimit: 4, Title: "Snapshots"},
+			{Name: "snapshot_gb", DefaultLimit: 200, Unit: "GiB", Measured: true, Title: "Snapshot storage"},
 		},
 		Objects: []*pluginpb.ObjectKind{{Name: "snapshot", Disk: true, Holds: []string{"freeze", "migrate", "backfill"},
 			Charges: []*pluginpb.Charge{{Dimension: "snapshots", Amount: 1}, {Dimension: "snapshot_gb", Amount: 1, Per: "disk_gb"}}}},
