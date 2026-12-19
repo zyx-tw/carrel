@@ -15,7 +15,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 SITE = {
     "underlay_interface": "vmbr0",
-    "nodes": [{"name": "n1", "address": "192.168.19.101"}, {"name": "n2", "address": "192.168.19.102"}],
+    "nodes": [{"name": "n1", "address": "192.168.57.101"}, {"name": "n2", "address": "192.168.57.102"}],
     "exit_nodes": ["n1"],
     "public": {"address": "198.51.100.10/24", "vlan": 60, "gateway": "198.51.100.1"},
     "protected_addresses": ["203.0.113.7/32"],
@@ -46,7 +46,7 @@ def test_the_service_host_reaches_the_control_plane_and_the_internet_only():
     assert own == [
         source + "ip daddr 10.200.0.3 tcp dport 8080 accept",
         source + "ct status dnat accept",
-        source + "ip daddr { 192.168.19.101/32, 192.168.19.102/32, 203.0.113.7/32 } drop",
+        source + "ip daddr { 192.168.57.101/32, 192.168.57.102/32, 203.0.113.7/32 } drop",
         source + "ip daddr 10.200.0.0/16 drop",
     ]
     # Before the rule that lets the other infra guests reach tenant networks.
@@ -65,7 +65,7 @@ def test_the_service_hosts_own_firewall_admits_the_gateway_and_the_node_only():
 
 def test_services_do_not_lose_the_sites_public_address():
     blocked = load("bootstrap-platform.py").service_host_blocked(SITE)
-    assert blocked == ["192.168.19.101/32", "192.168.19.102/32", "203.0.113.7/32"]
+    assert blocked == ["192.168.57.101/32", "192.168.57.102/32", "203.0.113.7/32"]
 
 
 def test_the_drift_check_covers_the_service_hosts_firewall(tmp_path):
@@ -232,7 +232,7 @@ def test_the_unit_names_the_address_the_control_plane_and_what_is_closed():
     flags = module.serve_flags(SITE, platform)
     assert flags == (
         "-listen 10.200.0.20:8090 -control http://10.200.0.3:8080 "
-        "-block 192.168.19.101/32,192.168.19.102/32,203.0.113.7/32"
+        "-block 192.168.57.101/32,192.168.57.102/32,203.0.113.7/32"
     )
     assert module.serve_flags({**SITE, "infra_nameserver": "9.9.9.9"}, platform).endswith("-dns 9.9.9.9")
     # Every flag is one carrel-svcd has.

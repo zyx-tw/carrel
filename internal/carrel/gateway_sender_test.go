@@ -355,7 +355,7 @@ func TestGatewayDownDoesNotHoldTheWriter(t *testing.T) {
 // address while the gateway is silent and moves after delivery (#798, #800).
 func TestOriginRecordWaitsForAsynchronousDelivery(t *testing.T) {
 	p, b, dns := originFixture(t)
-	dns.records["carrel.winlab.tw"] = []D{{"id": "o1", "content": "140.113.194.229", "comment": originOwner}}
+	dns.records["carrel.winlab.tw"] = []D{{"id": "o1", "content": "158.101.194.229", "comment": originOwner}}
 	b.call = func(r D, target string) (any, error) { return D{}, nil }
 	release := make(chan struct{})
 	started, _ := hangGateway(b, release)
@@ -393,7 +393,7 @@ func TestOriginRecordWaitsForAsynchronousDelivery(t *testing.T) {
 	close(release)
 	settleGateway(t, p)
 	e.MaintainOrigin()
-	if len(dns.writes) != 1 || obj(dns.writes[0]["body"])["content"] != "140.113.60.184" {
+	if len(dns.writes) != 1 || obj(dns.writes[0]["body"])["content"] != "158.101.60.184" {
 		t.Fatal(encoded(dns.writes))
 	}
 }

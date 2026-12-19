@@ -234,7 +234,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     where = parser.add_mutually_exclusive_group(required=True)
     where.add_argument("--host",
-                       help="SSH target of the site's first exit node, which holds CT 100, e.g. root@192.168.19.101")
+                       help="SSH target of the site's first exit node, which holds CT 100, e.g. root@192.168.57.101")
     where.add_argument("--local", action="store_true",
                        help="Run on the first exit node itself, as install.sh does (needs --release)")
     source = parser.add_mutually_exclusive_group(required=True)

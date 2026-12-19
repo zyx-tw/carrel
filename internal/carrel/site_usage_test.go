@@ -7,8 +7,8 @@ func usageFixture(t *testing.T) (*Execution, D) {
 	p, _ := fixture(t)
 	p.Config.Nodes = nil
 	p.Config.Sites = []SiteConfig{
-		{Name: "a", PublicAddress: "140.113.60.184", Nodes: []NodeConfig{{Name: "na", Target: "ta"}}},
-		{Name: "b", PublicAddress: "140.113.1.1", Nodes: []NodeConfig{{Name: "nb", Target: "tb"}}},
+		{Name: "a", PublicAddress: "158.101.60.184", Nodes: []NodeConfig{{Name: "na", Target: "ta"}}},
+		{Name: "b", PublicAddress: "158.101.1.1", Nodes: []NodeConfig{{Name: "nb", Target: "tb"}}},
 	}
 	e := &Execution{P: p, S: p.Store}
 	alice := p.Store.Tenant("user:alice")
@@ -115,8 +115,8 @@ func TestDeploymentPlanAdmitsAgainstItsSite(t *testing.T) {
 func TestFreezeIsAdmittedAgainstItsSite(t *testing.T) {
 	p, _, _ := freezeSite(t)
 	p.Config.Sites = []SiteConfig{
-		{Name: "a", PublicAddress: "140.113.60.184", Nodes: p.Config.Nodes},
-		{Name: "b", PublicAddress: "140.113.1.1", Nodes: []NodeConfig{{Name: "nb", Target: "tb"}}},
+		{Name: "a", PublicAddress: "158.101.60.184", Nodes: p.Config.Nodes},
+		{Name: "b", PublicAddress: "158.101.1.1", Nodes: []NodeConfig{{Name: "nb", Target: "tb"}}},
 	}
 	p.Config.Nodes = nil
 	putFrozen(p.Store, 1, D{"vmid": 10101, "name": "elsewhere", "node": "nb", "site": "b", "cpu": 1, "memory_mb": 512, "disk_gb": DefaultQuota["frozen_gb"], "ip": "10.200.1.11"})

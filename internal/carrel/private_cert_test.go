@@ -91,7 +91,7 @@ func claimAs(h http.Handler, node string, leaf *x509.Certificate) int {
 
 func claimRequest(node string, leaf *x509.Certificate) *http.Request {
 	body := `{"protocol":"v1","session":"s","seq":1,"held":[],"drain":true}`
-	req := httptest.NewRequest("POST", "https://140.113.60.184:8444/sites/v1/agent/claim?node="+node, strings.NewReader(body))
+	req := httptest.NewRequest("POST", "https://158.101.60.184:8444/sites/v1/agent/claim?node="+node, strings.NewReader(body))
 	req.RemoteAddr = "203.0.113.9:40000"
 	if leaf != nil {
 		req.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{leaf}}
@@ -358,7 +358,7 @@ func TestAgentSessionsAreBounded(t *testing.T) {
 	token, key, node := pairedAgent(t, p, client, srv.URL)
 	_, got := fetchCert(t, client, srv.URL, token, key)
 	body := `{"protocol":"v1","session":"` + strings.Repeat("x", maxAgentSession+1) + `","seq":1,"held":[],"drain":true}`
-	req := httptest.NewRequest("POST", "https://140.113.60.184:8444/sites/v1/agent/claim?node="+node, strings.NewReader(body))
+	req := httptest.NewRequest("POST", "https://158.101.60.184:8444/sites/v1/agent/claim?node="+node, strings.NewReader(body))
 	req.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{leafOf(t, str(got["certificate"]))}}
 	w := httptest.NewRecorder()
 	p.pairingHandler(unlimited()).ServeHTTP(w, req)

@@ -87,7 +87,7 @@ func TestWebhookClientRefusesPrivateAddresses(t *testing.T) {
 			t.Errorf("%s counted as public", ip)
 		}
 	}
-	for _, ip := range []string{"140.113.1.1", "8.8.8.8", "2001:4860:4860::8888"} {
+	for _, ip := range []string{"158.101.1.1", "8.8.8.8", "2001:4860:4860::8888"} {
 		if !publicAddr(netip.MustParseAddr(ip)) {
 			t.Errorf("%s counted as private", ip)
 		}

@@ -36,7 +36,7 @@ TENANT_V6_IFACES = ", ".join(
 def site_ipv6(site):
     """The site's IPv6 block (issue #142), checked, or None when the site has none.
 
-    {"prefix": "2a14:7581:880::/44", "tenants": "2a14:7581:880::/48", "peer":
+    {"prefix": "2a0b:4d17:880::/44", "tenants": "2a0b:4d17:880::/48", "peer":
     {"endpoint": "198.51.100.7:51820", "public_key": "..."}, "mtu": 1420}. The
     routed site block is a /32 to a /48; the tenant pool ("tenants", by default
     the block's first /48) gives each tenant a block 12 bits longer.

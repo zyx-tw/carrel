@@ -9,7 +9,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 SITE = json.loads((ROOT / "tests/fixtures/site.json").read_text())
 # These tests describe a site whose tenant network rides the underlay. B09 splits it onto
-# bond0.202 (#1643), so drop those keys here; _split_site adds them back where a test needs them.
+# bond0.300 (#1643), so drop those keys here; _split_site adds them back where a test needs them.
 SITE.pop("tenant_interface", None)
 for _node in SITE["nodes"]:
     _node.pop("tenant_address", None)
@@ -329,7 +329,7 @@ def test_the_jump_host_reaches_the_control_plane_login_check_on_one_port():
 
 def _split_site():
     site = json.loads(json.dumps(SITE))
-    site["tenant_interface"] = "bond0.202"
+    site["tenant_interface"] = "bond0.300"
     for i, n in enumerate(site["nodes"], start=1):
         n["tenant_address"] = f"10.0.62.{10 + i}"
     return site
@@ -350,10 +350,10 @@ def test_a_split_site_moves_only_the_tenant_network():
     assert layout["interface"] == "vmbr0" and layout["address"] == "10.0.19.102"
     assert layout["peers"] == ["10.0.19.101", "10.0.19.103", "10.0.19.104"]
     # EVPN peers, VTEPs and the VXLAN and BGP rules move.
-    assert layout["tenant_interface"] == "bond0.202" and layout["tenant_address"] == "10.0.62.12"
+    assert layout["tenant_interface"] == "bond0.300" and layout["tenant_address"] == "10.0.62.12"
     assert layout["tenant_all"] == ["10.0.62.11", "10.0.62.12", "10.0.62.13", "10.0.62.14"]
     nft = module.rendered_tenant_host(layout)
-    assert 'iifname "bond0.202" ip saddr { 10.0.62.11, 10.0.62.13, 10.0.62.14 }' in nft
+    assert 'iifname "bond0.300" ip saddr { 10.0.62.11, 10.0.62.13, 10.0.62.14 }' in nft
     assert "ip daddr 10.0.62.12 udp dport 4789 accept" in nft
     # The underlay peers' rules left vmbr0; only the outer site's (#1936) stay.
     assert '"vmbr0" ip saddr { 10.0.19.' not in nft
@@ -391,8 +391,8 @@ def test_an_invalid_tenant_network_is_refused(change, message):
 
 def test_check_underlay_accepts_a_vlan_device(monkeypatch):
     module = load("install-network.py")
-    found = [{"ifname": "bond0.202", "addr_info": [{"local": "10.0.62.12", "prefixlen": 24}]}]
+    found = [{"ifname": "bond0.300", "addr_info": [{"local": "10.0.62.12", "prefixlen": 24}]}]
     monkeypatch.setattr(module, "run", lambda *args: json.dumps(found))
-    module.check_underlay("bond0.202", "10.0.62.12", "carrel02")
-    with pytest.raises(SystemExit, match="not on bond0.202"):
-        module.check_underlay("bond0.202", "10.0.62.13", "carrel02")
+    module.check_underlay("bond0.300", "10.0.62.12", "carrel02")
+    with pytest.raises(SystemExit, match="not on bond0.300"):
+        module.check_underlay("bond0.300", "10.0.62.13", "carrel02")

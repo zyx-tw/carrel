@@ -355,13 +355,13 @@ def test_a_port_or_domain_at_a_virtual_address_opens_on_every_holder():
     assert "-dport 6443" not in module.guest_firewall(cp1, foreign, {"protected_addresses": []})
     # The exit node DNATs to the virtual address, and only to .251 to .254.
     assert "tcp dport 20010 dnat to 10.200.1.251:6443" in module.ports_nft(
-        {"ports": [port]}, "140.113.60.184"
+        {"ports": [port]}, "158.101.60.184"
     )
     for bad in ({"ip": "10.200.1.10"}, {"ip": "10.200.2.251"}):
         with pytest.raises(ValueError):
-            module.ports_nft({"ports": [dict(port, **bad)]}, "140.113.60.184")
+            module.ports_nft({"ports": [dict(port, **bad)]}, "158.101.60.184")
     with pytest.raises(ValueError):
-        module.ports_nft({"ports": [dict(port, vip=None)]}, "140.113.60.184")
+        module.ports_nft({"ports": [dict(port, vip=None)]}, "158.101.60.184")
 
 
 @pytest.mark.parametrize(
@@ -370,10 +370,10 @@ def test_a_port_or_domain_at_a_virtual_address_opens_on_every_holder():
         ('[{"type":"unreachable","dst":"default","metric":4278198272}]', False),
         ("[]", False),
         (
-            '[{"dst":"default","gateway":"192.168.19.101","dev":"vrfbr_tenants"},{"type":"unreachable","dst":"default"}]',
+            '[{"dst":"default","gateway":"192.168.57.101","dev":"vrfbr_tenants"},{"type":"unreachable","dst":"default"}]',
             True,
         ),
-        ('[{"dst":"default","nexthops":[{"gateway":"192.168.19.101"},{"gateway":"192.168.19.102"}]}]', True),
+        ('[{"dst":"default","nexthops":[{"gateway":"192.168.57.101"},{"gateway":"192.168.57.102"}]}]', True),
     ],
 )
 def test_inventory_says_whether_the_node_routes_tenant_traffic(monkeypatch, tmp_path, routes, ready):
@@ -746,9 +746,9 @@ def test_the_jump_host_reaches_port_22_of_every_machine(monkeypatch, tmp_path):
     assert "IN ACCEPT -source 10.200.0.4 -p tcp -dport 22" in rules.splitlines()
     monkeypatch.setattr(module, "SITE", tmp_path / "site.json")
     (tmp_path / "site.json").write_text(json.dumps({"ssh_jump": True, "exit_nodes": ["x"]}))
-    assert "tcp dport 22 dnat to 10.200.0.4" in module.ports_nft({"ports": []}, "140.113.60.184")
+    assert "tcp dport 22 dnat to 10.200.0.4" in module.ports_nft({"ports": []}, "158.101.60.184")
     (tmp_path / "site.json").write_text(json.dumps({"exit_nodes": ["x"]}))
-    assert "10.200.0.4" not in module.ports_nft({"ports": []}, "140.113.60.184")
+    assert "10.200.0.4" not in module.ports_nft({"ports": []}, "158.101.60.184")
 
 
 def test_a_site_without_public_has_a_private_entry(monkeypatch, tmp_path):
@@ -904,12 +904,12 @@ def test_an_iso_install_moves_only_where_its_iso_is_readable(monkeypatch):
 
 def test_the_fetch_container_reaches_only_public_web_and_the_resolver():
     module = load("node-agent.py")
-    rules = module.fetch_firewall({"protected_addresses": ["140.113.60.184/32"]}).splitlines()
+    rules = module.fetch_firewall({"protected_addresses": ["158.101.60.184/32"]}).splitlines()
     assert "policy_in: DROP" in rules and "policy_out: DROP" in rules
     assert rules[rules.index("[IPSET ipfilter-net0]") + 1] == "10.200.255.10"
     # Private drops come before the web accepts, so 80/443 to the lab stay closed.
     assert rules.index("OUT DROP -dest 192.168.0.0/16") < rules.index("OUT ACCEPT -p tcp -dport 443")
-    assert "OUT DROP -dest 140.113.60.184/32" in rules
+    assert "OUT DROP -dest 158.101.60.184/32" in rules
     # Only path MTU discovery comes in; nothing opens a connection to it.
     assert [r for r in rules if "IN ACCEPT" in r] == ["IN ACCEPT -p icmp -icmp-type fragmentation-needed"]
 
@@ -1337,7 +1337,7 @@ def test_tenant_machines_accept_their_vpn_clients_and_restricted_ones_do_not():
 
 
 def test_the_exit_node_accepts_the_vpn_ports_and_nothing_else_new():
-    rules = load("install-network.py").public_nft("vmbr0.60", "140.113.60.184").splitlines()
+    rules = load("install-network.py").public_nft("vmbr0.60", "158.101.60.184").splitlines()
     vpn = rules.index('  iifname "vmbr0.60" udp dport 31001-31254 accept')
     assert vpn < rules.index('  iifname "vmbr0.60" counter drop')
 
@@ -1347,7 +1347,7 @@ def test_a_vpn_failure_stays_out_of_the_reconciliation(monkeypatch):
     # tenant's reconcile; the filter still goes in first.
     module = load("node-agent.py")
     applied = []
-    monkeypatch.setattr(module, "public_ingress", lambda: "140.113.60.184")
+    monkeypatch.setattr(module, "public_ingress", lambda: "158.101.60.184")
     monkeypatch.setattr(module, "write", lambda *a, **k: True)
     monkeypatch.setattr(module, "run", lambda *a, **k: applied.append(a) or "")
     monkeypatch.setattr(module.shutil, "which", lambda name: None)
@@ -1869,7 +1869,7 @@ def test_a_failed_reconcile_keeps_the_pending_marker_and_a_good_one_clears_it(mo
     assert not (tmp_path / "desired.json").exists()
     for name in ("vpn", "ipv6", "guest_sets_prune"):
         monkeypatch.setattr(module, name, lambda *a, **k: {})
-    monkeypatch.setattr(module, "public_ingress", lambda: "140.113.60.184")
+    monkeypatch.setattr(module, "public_ingress", lambda: "158.101.60.184")
     monkeypatch.setattr(module, "vip_targets", lambda state: {})
     monkeypatch.setattr(module, "first_exit_node", lambda: False)
     monkeypatch.setattr(module, "public_addresses", lambda *a, **k: {})

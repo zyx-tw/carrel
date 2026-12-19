@@ -185,7 +185,7 @@ func TestNoGatewayKeepsTheProviderForRegistration(t *testing.T) {
 	}
 	// What a gateway left behind: the tenant's certificate row and record.
 	name := "*.alice.winlab.tw"
-	dns.records[name] = []D{{"id": "old", "type": "A", "name": name, "content": "140.113.194.229", "comment": "carrel:b09:tenant:1"}}
+	dns.records[name] = []D{{"id": "old", "type": "A", "name": name, "content": "158.101.194.229", "comment": "carrel:b09:tenant:1"}}
 	p.Store.Put("certificates", "1", 1, D{"id": "1", "tenant_n": 1, "slug": "alice"})
 	logs := captureLog(t)
 	e := p.execution(context.Background())

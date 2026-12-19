@@ -139,7 +139,7 @@ func TestAnOwnAddressIsProvenBeforeItServes(t *testing.T) {
 
 func TestAnOwnAddressCannotBeTheLabsOrPrivate(t *testing.T) {
 	f := newOwnFixture(t)
-	for _, address := range []string{"140.113.60.184", "10.1.2.3", "127.0.0.1", "169.254.169.254", "192.168.1.1", "198.18.99.20", "::1", "x"} {
+	for _, address := range []string{"158.101.60.184", "10.1.2.3", "127.0.0.1", "169.254.169.254", "192.168.1.1", "198.18.99.20", "::1", "x"} {
 		f.report(D{"address": address, "serving": true})
 		if o := f.state(); o.Address != "" || f.e().ownEntryState(f.st) != nil {
 			t.Fatal(address, o)
