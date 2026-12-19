@@ -290,15 +290,7 @@ func (e *Execution) refusePrivatePool(n int, prefix netip.Prefix) {
 }
 
 // siteMarksChanged wakes the sync that copies the marks to the backup host.
-func (p *Platform) siteMarksChanged() {
-	if p.siteMarksWake == nil {
-		return
-	}
-	select {
-	case p.siteMarksWake <- struct{}{}:
-	default:
-	}
-}
+func (p *Platform) siteMarksChanged() { kick(p.siteMarksWake) }
 
 // siteMarksOffsite is the result of the latest copy of the marks to the
 // backup host: ok, when it was tried (sent_at, unix seconds), the marks it

@@ -66,10 +66,7 @@ func (s *gatewaySender) Submit(g gatewaySync) uint64 {
 		return gen
 	}
 	if s.running {
-		select {
-		case s.wake <- struct{}{}:
-		default:
-		}
+		kick(s.wake)
 	} else {
 		s.running = true
 		go s.run()
