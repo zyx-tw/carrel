@@ -16,7 +16,7 @@ plugin starts it through the HTTP API (pvedaemon). Started through the CLI (`pve
 
 - hashicorp/go-plugin v1.8.0, read in the module cache on the sandbox: `client.go`, `server.go`,
   `constants.go`, and `examples/grpc/plugin-python/plugin.py`.
-- The prototypes and scenarios: [`plugin-mechanism/`](plugin-mechanism/README.md).
+- The prototypes and scenarios: [`plugin-mechanism/` at e615eca](https://github.com/zyx-tw/carrel/tree/e615eca/docs/evaluations/plugin-mechanism), removed from the tree once the mechanism shipped.
 - Raw results, one object per run: [`2026-11-26-plugin-mechanism.json`](2026-11-26-plugin-mechanism.json).
 - Proxmox VE on spawner (a non-production node), one throwaway container, created and destroyed for
   this test.
