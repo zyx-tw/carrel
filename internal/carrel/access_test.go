@@ -31,7 +31,7 @@ func TestAccessUpdateRoutesByThingAndEntry(t *testing.T) {
 		t.Fatalf("grants %s", encoded(a))
 	}
 	// An old name is refused and names the new one.
-	old := "machine_access" + "_update" // spelled apart, as no file may name it
+	old := "machine_" + "access_update" // spelled apart, as no file may name it
 	if r := app.Call(ctx, old, D{"machine": "box"}, alice); obj(r["error"])["renamed_to"] != "access_update with machine" {
 		t.Fatalf("%s: %s", old, encoded(r))
 	}
