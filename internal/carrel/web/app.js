@@ -459,9 +459,12 @@ function requestForm(slot, tenant, after, close) {
   const status = h("span.sub.status.error", { role: "status" });
   const submit = h("button.btn.default", { type: "submit", disabled: true }, "Send");
   let q = { limit: {}, used: {} };
+  // A plugin's dimension (GPU hours) has the unit quota_get names (#2082).
+  let units = {};
+  const unitIn = (d) => (units[d] !== undefined ? [1, units[d] ? ` ${t(units[d])}` : ""] : unitOf(d));
   const show = () => {
     const d = choose.value;
-    const [div, u] = unitOf(d);
+    const [div, u] = unitIn(d);
     const limit = (q.limit[d] || 0) / div;
     const used = (q.used[d] || 0) / div;
     now.textContent = t("Limit {limit}{unit}, {used}{unit} used", { limit: num(limit), used: num(used), unit: u });
@@ -477,9 +480,12 @@ function requestForm(slot, tenant, after, close) {
     q = { limit: { ...r.quota?.limit }, used: { ...r.quota?.used } };
     // Image storage is counted apart from the quota (images_gb).
     if (r.images_gb?.limit_gib !== undefined) Object.assign(q.limit, { images_gb: r.images_gb.limit_gib }), Object.assign(q.used, { images_gb: r.images_gb.used_gib || 0 });
-    const order = [...Object.keys(quotaNames), ...(schema.dimension?.enum || [])];
-    const dims = [...new Set(order)].filter((d) => (schema.dimension?.enum || []).includes(d) && q.limit[d] !== undefined);
-    choose.replaceChildren(...dims.map((d) => h("option", { value: d }, quotaNames[d] || capital(d).replace(/ (gb|mb)$/, ""))));
+    // carrel's own dimensions, then the plugins' with their titles (#2082).
+    const plugins = r.plugin_dimensions || [];
+    units = Object.fromEntries(plugins.map((d) => [d, r.quota?.units?.[d] || ""]));
+    const dims = [...Object.keys(quotaNames), ...plugins].filter((d) => q.limit[d] !== undefined);
+    const name = (d) => quotaNames[d] || r.titles?.[d] || capital(d).replace(/ (gb|mb)$/, "");
+    choose.replaceChildren(...dims.map((d) => h("option", { value: d }, t(name(d)))));
     submit.disabled = false;
     show();
   }, (e) => tell(status, e));
@@ -492,7 +498,8 @@ function requestForm(slot, tenant, after, close) {
       submit.disabled = true;
       status.replaceChildren();
       try {
-        const r = await call("request_create", { ...scope, kind: "quota", dimension: d, amount: (q.limit[d] || 0) + Number(more.value) * unitOf(d)[0], reason: reason.value.trim(), ...(until.value ? { until: until.value } : {}) });
+        // A plugin's limit may hold a fraction; the request takes a whole total.
+        const r = await call("request_create", { ...scope, kind: "quota", dimension: d, amount: Math.ceil((q.limit[d] || 0) + Number(more.value) * unitIn(d)[0]), reason: reason.value.trim(), ...(until.value ? { until: until.value } : {}) });
         const approved = r.request?.status === "approved";
         if (close) return close();
         slot.replaceChildren(h("div.rows", h("div.row", h("div.grow.muted", approved ? "Approved. The new limit holds now." : "Sent. An admin decides; the Requests page shows the answer."))));
@@ -502,7 +509,7 @@ function requestForm(slot, tenant, after, close) {
         // The site checks the new total; the form asks how much more.
         const e = err.error || {};
         if (e.field === "amount" && (e.rule === "minimum" || e.rule === "maximum")) {
-          const [div, u] = unitOf(d);
+          const [div, u] = unitIn(d);
           const more = (v) => `${num((v - (q.limit[d] || 0)) / div)}${u}`;
           err.message = t(rules[e.rule], { field: t("How much more"), min: more(e.min), max: more(e.max) });
         }

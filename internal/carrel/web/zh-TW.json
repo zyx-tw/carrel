@@ -772,6 +772,7 @@
  "This zone is not managed by carrel": "Carrel 沒有管理這個 zone。",
  "Unknown or used link": "連結無效或已經用過。",
  "Unknown site {site}; the sites are {sites}": "沒有站點 {site}，現有站點：{sites}。",
+ "Unknown quota dimension {dimension}; the dimensions are {dimensions}": "沒有配額項目 {dimension}，現有項目：{dimensions}。",
  "Unknown skill {skill}. Valid names: {names}": "沒有技能 {skill}，可用的名稱：{names}。",
  "Unknown, used or expired link; ask env_upload for a new one": "連結無效、已用過或過期，請用 env_upload 拿新的。",
  "Unknown, used or expired link; ask service_update with env for a new one": "連結無效、已用過或過期，請用 service_update 帶 env 拿新的。",

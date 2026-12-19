@@ -1,6 +1,8 @@
 package carrel
 
 import (
+	"maps"
+	"slices"
 	"strings"
 	"time"
 )
@@ -58,16 +60,39 @@ func (e *Execution) setSiteLimit(t D, site, dim string, amount any) {
 	e.S.Put(SiteQuotaKind, siteQuotaID(n, site), n, row)
 }
 
+// effectiveLimit is limitAt with a plugin dimension the tenant never had
+// changed at its default, as quota_get shows it: a request asks for more than
+// what holds now, not more than nothing.
+func (e *Execution) effectiveLimit(t D, dim, site string) any {
+	limit := e.limitAt(t, dim, site)
+	if q, plugin := e.pluginDims()[dim]; plugin && limit == nil {
+		return q.DefaultLimit
+	}
+	return limit
+}
+
+// quotaDimensions are the dimensions a quota takes: carrel's own, then the
+// plugins', each list sorted.
+func (e *Execution) quotaDimensions() []string {
+	core := slices.Sorted(maps.Keys(DefaultQuota))
+	return append(core, slices.Sorted(maps.Keys(e.pluginDims()))...)
+}
+
 func (e *Execution) validateQuotaLimit(t D, dim string, amount any, increase bool, site string) {
 	if _, plugin := e.pluginDims()[dim]; !plugin {
-		validateDimension(dim)
+		if _, ok := DefaultQuota[dim]; !ok {
+			// request_create takes any dimension's name (#2082): the
+			// plugins' are known only at run time.
+			failSaying("invalid", "dimension", "Unknown quota dimension {dimension}; the dimensions are {dimensions}",
+				D{"dimension": dim, "dimensions": strings.Join(e.quotaDimensions(), ", ")}, D{"rule": "enum", "allowed": e.quotaDimensions(), "recovery": "revise_request"})
+		}
 	}
 	hard := D{"public_ports": 10, "networks": 99, "machines": 100, "ips": 100}
 	maximum := num(fallback(hard, dim, 1000000))
 	if num(amount) < 0 || num(amount) > maximum {
 		fail("invalid", "Quota exceeds the fixed address or resource limit", D{"dimension": dim, "maximum": maximum, "field": "amount", "rule": "maximum", "max": maximum})
 	}
-	if current := e.limitAt(t, dim, site); increase && num(amount) <= num(current) {
+	if current := e.effectiveLimit(t, dim, site); increase && num(amount) <= num(current) {
 		fail("invalid", "Request a total limit greater than the current limit", D{"dimension": dim, "current_limit": current, "field": "amount", "rule": "minimum", "min": num(current) + 1})
 	}
 }
@@ -93,7 +118,7 @@ var quotaRequestKind = requestKind{
 		return fields
 	},
 	planned: func(e *Execution, out, a, t D) {
-		out["current_limit"] = e.limitAt(t, str(a["dimension"]), str(a["site"]))
+		out["current_limit"] = e.effectiveLimit(t, str(a["dimension"]), str(a["site"]))
 	},
 	review: func(e *Execution, r, t D) string { return e.quotaReview(r, t) },
 	approve: func(e *Execution, a, w, r, t D) D {
