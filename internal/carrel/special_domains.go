@@ -12,7 +12,7 @@ import (
 )
 
 // Special domains (PLAN 6.10): a name outside the tenant's own subtree
-// *.<slug>.winlab.tw. A member files domain_request, an admin approves it,
+// *.<slug>.winlab.tw. A member files a domain request, an admin approves it,
 // and the approved name becomes a grant of the tenant. domain_create with name
 // then routes the granted name, or a name one label under a granted
 // wildcard, to a machine like any other domain.
@@ -94,7 +94,7 @@ func (e *Execution) grantCovering(n int, name string) domainGrant {
 			return g
 		}
 	}
-	fail("not_found", "No special domain grant of this tenant covers this name; file domain_request first", D{"recovery": "resolve_prerequisite"})
+	fail("not_found", "No special domain grant of this tenant covers this name; file request_create with kind domain first", D{"recovery": "resolve_prerequisite"})
 	return domainGrant{}
 }
 

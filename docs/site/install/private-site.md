@@ -105,7 +105,7 @@ It gets an address such as `10.1.1.11`. Your other machines reach it at that add
 
 | How | What you do |
 | --- | --- |
-| On the address of your Carrel | `port_request` or `domain_request` with the machine and the port, and after the approval `port_create` or `domain_create`. The machine sees `10.200.0.5` or `10.200.0.2`, not the address of the visitor |
+| On the address of your Carrel | `request_create` with kind `port` or `domain`, the machine and the port, and after the approval `port_create` or `domain_create`. The machine sees `10.200.0.5` or `10.200.0.2`, not the address of the visitor |
 | On the public address of your own host | [Your own address](#your-own-address), below. No approval, and no traffic through Carrel |
 | On your router | Forward the port there yourself. `port_create` with `address` only writes it down, so that `port_list` shows it |
 

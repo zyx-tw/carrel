@@ -15,7 +15,7 @@ var errorCodes = []errorCode{
 	{"forbidden", "You may not do this: it is for admins, the tenant is suspended, or you are not in that group.", "Ask an admin."},
 	{"conflict", "Something is in the way: the name is taken, another operation runs on the machine, or something still uses it.", "Read the message, resolve what it names, and send the request again."},
 	{"confirmation_required", "The request has an effect that you have to confirm.", "Read what the message says, then send the request again with the field it names."},
-	{"quota_exceeded", "Your tenant would go past its limit in `dimension`.", "Free something, or ask for more with `quota_request`."},
+	{"quota_exceeded", "Your tenant would go past its limit in `dimension`.", "Free something, or ask for more with `request_create`, kind `quota`."},
 	{"capacity_exhausted", "The site has no room for this now, whatever your quota.", "Ask for less, or ask an admin. `capacity_get` shows what is left."},
 	{"unsupported", "This site, or this kind of machine, does not have the feature.", "`catalog_get` shows what the site has, and why a feature is off."},
 	{"guest_not_ready", "The machine was made, and its first start did not finish or its check failed.", "Log in and repair it, then use `operation_retry`."},

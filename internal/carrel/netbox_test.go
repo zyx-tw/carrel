@@ -854,7 +854,7 @@ func TestNetBoxUnownedObjectAtAPoolAddressKeepsItOutOfTheFreeList(t *testing.T) 
 	for i, a := range []string{"158.101.60.163", "158.101.60.165"} {
 		p.Store.Put("public_ips", fmt.Sprint("b", i), 1, publicIP{ID: fmt.Sprint("b", i), TenantN: 1, Address: a}.D())
 	}
-	r := p.Execute(context.Background(), "public_ip_request", D{"reason": "demo"}, person("alice", false))
+	r := p.Execute(context.Background(), "request_create", D{"kind": "public_ip", "reason": "demo"}, person("alice", false))
 	assertOK(t, r)
 	id := str(obj(r["request"])["id"])
 	denied := p.Execute(context.Background(), "request_approve", D{"request_id": id}, person("alice", true))

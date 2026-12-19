@@ -122,7 +122,7 @@ func (e *Execution) ownEntryClose(a, t D) (D, bool) {
 // IP or a host name, never one of the lab's.
 func (e *Execution) checkOwnAddress(raw string) string {
 	refuse := func() {
-		fail("invalid", "address is your own public IP or host name; the lab's addresses and names take port_request or domain_request", D{"recovery": "revise_request"})
+		fail("invalid", "address is your own public IP or host name; the lab's addresses and names take request_create with kind port or domain", D{"recovery": "revise_request"})
 	}
 	if ip, err := netip.ParseAddr(raw); err == nil {
 		ip = ip.Unmap()

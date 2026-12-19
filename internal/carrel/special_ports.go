@@ -7,7 +7,7 @@ import (
 )
 
 // Special ports (PLAN 6.10): a public port outside the tenant's own block,
-// such as TCP 25565 for Minecraft. A member files port_request, an admin
+// such as TCP 25565 for Minecraft. A member files a port request, an admin
 // approves it, and the approved port becomes a grant of the tenant that
 // port_create with public_port forwards to a machine. A grant that forwards
 // nothing is released after grantUnusedDays, like a special domain.
@@ -143,7 +143,7 @@ func (e *Execution) specialPortFor(n, port int, proto string) specialPort {
 			return g
 		}
 	}
-	fail("not_found", "No special port grant of this tenant covers this public port and protocol; file port_request first", D{"recovery": "resolve_prerequisite"})
+	fail("not_found", "No special port grant of this tenant covers this public port and protocol; file request_create with kind port first", D{"recovery": "resolve_prerequisite"})
 	return specialPort{}
 }
 

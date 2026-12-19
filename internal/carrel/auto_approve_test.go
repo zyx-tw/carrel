@@ -71,11 +71,11 @@ func TestAutoApprove(t *testing.T) {
 		{"www.winlab.tw", "exact", "pending", "shared by the lab"},
 		{"winlab.tw", "exact", "pending", "shared by the lab"},
 	} {
-		dry := g.call("d", "domain_request", D{"name": c.name, "kind": c.kind, "reason": "a name", "dry_run": true}, alice)
+		dry := g.call("d", "request_create", D{"kind": "domain", "name": c.name, "domain_kind": c.kind, "reason": "a name", "dry_run": true}, alice)
 		if c.want != "refused" && (dry["approval"] == "automatic") != (c.want == "approved") {
 			t.Errorf("%s dry run: %v", c.name, dry)
 		}
-		r := g.call("d", "domain_request", D{"name": c.name, "kind": c.kind, "reason": "a name"}, alice)
+		r := g.call("d", "request_create", D{"kind": "domain", "name": c.name, "domain_kind": c.kind, "reason": "a name"}, alice)
 		if c.want == "refused" {
 			if r["ok"] == true {
 				t.Errorf("%s was accepted: %v", c.name, r)
@@ -97,7 +97,7 @@ func TestAutoApprove(t *testing.T) {
 	// No name of the site's own zone is ever approved by carrel, whatever a
 	// record says; the platform's names are refused before that.
 	for _, name := range []string{"auth.winlab.tw", "carrel.winlab.tw", "api.winlab.tw"} {
-		r := g.call("d", "domain_request", D{"name": name, "reason": "a name"}, alice)
+		r := g.call("d", "request_create", D{"kind": "domain", "name": name, "reason": "a name"}, alice)
 		if obj(r["request"])["status"] == "approved" {
 			t.Errorf("%s was approved: %v", name, r)
 		}
@@ -125,7 +125,7 @@ func TestAutoApprove(t *testing.T) {
 		// Public ports are shared by the site: the sixth waits for an admin.
 		{25570, "pending", "already holds 5"},
 	} {
-		r := g.call("p", "port_request", D{"public_port": c.port, "reason": "a port"}, bob)
+		r := g.call("p", "request_create", D{"kind": "port", "public_port": c.port, "reason": "a port"}, bob)
 		req := obj(r["request"])
 		if req["status"] != c.want || !strings.Contains(str(req["review"]), c.review) {
 			t.Errorf("port %d: status %v review %q, want %s %q", c.port, req["status"], req["review"], c.want, c.review)

@@ -101,7 +101,7 @@ func certificateBudgetFull(s *Store, c Config, name string) (readyAt float64, fu
 // portGrant forwards a public port on the exit node to a machine, or to a
 // virtual address (VIP holds its id, VMID is 0, IP its address; issue #146).
 // Special marks a public port outside the tenant's block, granted through
-// port_request (PLAN 6.10).
+// a port request (PLAN 6.10).
 type portGrant struct {
 	ID          string `json:"id"`
 	IP          string `json:"ip"`

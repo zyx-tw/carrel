@@ -94,7 +94,7 @@ attach GPUs yet, so the agent stops at the speech machine and says why.
 
 | What you see | Do this |
 | --- | --- |
-| `quota_exceeded` in the preview | Ask for more with `quota_request`, or install with smaller machines |
+| `quota_exceeded` in the preview | Ask for more with `request_create`, kind `quota`, or install with smaller machines |
 | `unsupported` with a feature | The site lacks it; the error names the sites that have it |
 | `Use network_access=restricted on the destination` | The declaration misses the `access` entry for its database |
 | `database not ready` on the page | Wait a minute: the web machine has not received its database file yet |

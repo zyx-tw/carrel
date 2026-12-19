@@ -17,9 +17,9 @@ func TestApproveSupersedesAutoGrant(t *testing.T) {
 	app := NewApp(p, nil)
 	days := func(n int) string { return time.Now().AddDate(0, 0, n).UTC().Format(time.RFC3339) }
 	ask := func(args D) D {
-		r := app.Call(ctx, "quota_request", merge(D{"reason": "a course project"}, args), alice)
+		r := app.Call(ctx, "request_create", merge(D{"kind": "quota"}, D{"reason": "a course project"}, args), alice)
 		if r["ok"] != true {
-			t.Fatalf("quota_request %v: %v", args, r)
+			t.Fatalf("quota request %v: %v", args, r)
 		}
 		return obj(r["request"])
 	}
@@ -76,11 +76,11 @@ func TestApproveUnderAutoGrant(t *testing.T) {
 	app := NewApp(p, nil)
 	until := time.Now().AddDate(0, 0, 7).UTC().Format(time.RFC3339)
 	// The lasting raise waits for an admin; a short larger one comes after.
-	lasting := obj(app.Call(ctx, "quota_request", D{"dimension": "memory_mb", "amount": 40000, "reason": "the course runs all term"}, alice)["request"])
+	lasting := obj(app.Call(ctx, "request_create", D{"kind": "quota", "dimension": "memory_mb", "amount": 40000, "reason": "the course runs all term"}, alice)["request"])
 	if lasting["status"] != "pending" {
 		t.Fatalf("the lasting raise: %v", lasting)
 	}
-	auto := obj(app.Call(ctx, "quota_request", D{"dimension": "memory_mb", "amount": 32768 + 16384, "until": until, "reason": "a short test"}, alice)["request"])
+	auto := obj(app.Call(ctx, "request_create", D{"kind": "quota", "dimension": "memory_mb", "amount": 32768 + 16384, "until": until, "reason": "a short test"}, alice)["request"])
 	if auto["status"] != "approved" {
 		t.Fatalf("the short raise: %v", auto)
 	}
@@ -99,11 +99,11 @@ func TestApproveKeepsAdminGrant(t *testing.T) {
 	ctx, alice, admin := context.Background(), person("alice", false), person("root", true)
 	app := NewApp(p, nil)
 	until := time.Now().AddDate(0, 0, 7).UTC().Format(time.RFC3339)
-	first := obj(app.Call(ctx, "quota_request", D{"dimension": "vcpu", "amount": 40, "until": until, "reason": "too large for carrel"}, alice)["request"])
+	first := obj(app.Call(ctx, "request_create", D{"kind": "quota", "dimension": "vcpu", "amount": 40, "until": until, "reason": "too large for carrel"}, alice)["request"])
 	if r := app.Call(ctx, "request_approve", D{"request_id": first["id"]}, admin); r["ok"] != true {
 		t.Fatalf("first approval: %v", r)
 	}
-	second := obj(app.Call(ctx, "quota_request", D{"dimension": "vcpu", "amount": 48, "reason": "more again"}, alice)["request"])
+	second := obj(app.Call(ctx, "request_create", D{"kind": "quota", "dimension": "vcpu", "amount": 48, "reason": "more again"}, alice)["request"])
 	r := app.Call(ctx, "request_approve", D{"request_id": second["id"]}, admin)
 	if r["ok"] == true || !strings.Contains(str(obj(r["error"])["message"]), "expiring grant") {
 		t.Errorf("approval over an admin's grant: %v", r)
@@ -117,7 +117,7 @@ func TestRejectReason(t *testing.T) {
 	p, _ := fixture(t)
 	ctx, alice, admin := context.Background(), person("alice", false), person("root", true)
 	app := NewApp(p, nil)
-	asked := obj(app.Call(ctx, "quota_request", D{"dimension": "vcpu", "amount": 40, "reason": "a course project"}, alice)["request"])
+	asked := obj(app.Call(ctx, "request_create", D{"kind": "quota", "dimension": "vcpu", "amount": 40, "reason": "a course project"}, alice)["request"])
 	why := "superseded by the 80 GB request"
 	if r := app.Call(ctx, "request_reject", D{"request_id": asked["id"], "reason": why, "dry_run": true}, admin); r["ok"] != true {
 		t.Fatalf("dry run: %v", r)
@@ -135,12 +135,12 @@ func TestRejectReason(t *testing.T) {
 		t.Errorf("the member's row: %v", row)
 	}
 	// Without a reason a rejection works as before.
-	other := obj(app.Call(ctx, "quota_request", D{"dimension": "vcpu", "amount": 41, "reason": "another try"}, alice)["request"])
+	other := obj(app.Call(ctx, "request_create", D{"kind": "quota", "dimension": "vcpu", "amount": 41, "reason": "another try"}, alice)["request"])
 	if r := app.Call(ctx, "request_reject", D{"request_id": other["id"]}, admin); r["ok"] != true || obj(r["request"])["rejection_reason"] != nil {
 		t.Errorf("reject without a reason: %v", r)
 	}
 	// A too short reason is refused by the contract.
-	third := obj(app.Call(ctx, "quota_request", D{"dimension": "vcpu", "amount": 42, "reason": "third try"}, alice)["request"])
+	third := obj(app.Call(ctx, "request_create", D{"kind": "quota", "dimension": "vcpu", "amount": 42, "reason": "third try"}, alice)["request"])
 	if r := app.Call(ctx, "request_reject", D{"request_id": third["id"], "reason": "no"}, admin); r["ok"] == true {
 		t.Errorf("a 2 letter reason was taken: %v", r)
 	}

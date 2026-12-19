@@ -315,7 +315,8 @@ a token exchange, which extends it to 90 days, so unused registrations cannot fi
 |---|---|---|
 | Account | `whoami` | none; returns tenants the member can act for |
 | | `quota_get` | `tenant` |
-| | `quota_request` | `tenant`, `dimension`, `amount`, `reason`, `until` |
+| | `request_create` | `kind`, `reason`, `tenant`, and the kind's own arguments: one tool files every request (#2009) |
+| | kind `quota` | `dimension`, `amount`, `until`, `site` |
 | | `request_list` | own requests and their state; `all: true` lists every tenant's, for an admin |
 | Catalog | `catalog_get` | platform images with version, end of support date and default flag, the size presets `tiny`, `small`, `medium`, `large`, and the installed environments |
 | Machines | `machine_create` | `kind`, `name`, `image` (platform, `tenant:image:<name>`) or `iso`, `size` or `cpu` + `memory_mb` + `disk_gb`, `networks[]`, `ssh_keys[]`, `packages[]`, `runcmd[]`, `nested_virt`, `swap_mb`, `firmware`, `tpm`, `tags[]` |
@@ -343,10 +344,10 @@ a token exchange, which extends it to 90 days, so unused registrations cannot fi
 | Snapshots | `snapshot_create`, `snapshot_list`, `snapshot_rollback`, `snapshot_delete` | count and size against quota |
 | Ingress | `port_create`, `port_delete`, `port_list` | `machine`, `port`, `proto: tcp \| udp`; the public port is assigned |
 | | `domain_create`, `domain_delete`, `domain_list` | `machine`, `sub` or `name` under a special domain grant, `target_port` |
-| | `domain_request` | `name`, `kind: exact \| wildcard \| delegated \| srv`, `reason` (section 6.10) |
-| | `port_request` | `machine`, `public_port`, `proto`, `reason` (section 6.10) |
-| | `site_request` | `site`, `reason`: asks for a site whose access mode is `request` (#1409) |
-| | `public_ip_request` | `reason`; an approval gives the tenant an address of the pool (section 6.12) |
+| | kind `domain` | `name`, `domain_kind: exact \| wildcard \| delegated \| srv` (section 6.10) |
+| | kind `port` | `machine`, `public_port`, `port`, `proto` (section 6.10) |
+| | kind `site` | `site`: asks for a site whose access mode is `request` (#1409) |
+| | kind `public_ip` | nothing more; an approval gives the tenant an address of the pool (section 6.12) |
 | | `public_ip_attach`, `public_ip_delete`, `public_ip_list` | `machine`, `address`, `ports: ["all"] \| ["tcp/N", "udp/N"]`; 1:1 NAT |
 | Apps | `app_create` | `machine`, `name`, `repo` (GitHub owner/name or a GitHub or GitLab URL), `branch`, `start`, `port`; returns the install line and the workflow snippet (section 7.9) |
 | | `app_get`, `app_list` | linked repository, agent state, current and previous release, last result |
@@ -411,7 +412,7 @@ Version 1 ships these skills. Each one is named after an intent a member actuall
 | `getting-started` | first contact | sign in, automatic tenant registration, `whoami`, uploading the member's public key, writing `~/.ssh/config` |
 | `choose-machine` | "I need a machine for X" | VM or CT, image, size, `nested_virt`; Docker, OVS and Mininet always get a VM |
 | `sdn-coursework` | SDN and NFV homework | Ubuntu LTS VM with `nested_virt`, Mininet, Open vSwitch and a controller, and the address ranges to avoid inside the VM |
-| `web-service` | publish a web app | a systemd service, `port_create` or `domain_create`, TLS handled by the gateway, never a public database port, names outside the tenant's subtree through `domain_request` |
+| `web-service` | publish a web app | a systemd service, `port_create` or `domain_create`, TLS handled by the gateway, never a public database port, names outside the tenant's subtree through `request_create` (kind `domain`) |
 | `continuous-deployment` | deploy on every push from GitHub or GitLab | GitHub: `app_create`, the install line over SSH, the workflow with `carrel-deploy`, runtime secrets in the app's `env` file (section 7.9); GitLab: a self-hosted runner inside the machine, or an SSH deploy through the tenant's port, with tokens and deploy keys inside the machine |
 | `nextjs` | a Next.js site or app | Node LTS in a VM sized for `next build` (at least 2 GB), `output: "standalone"` run by systemd, `domain_create` to its port with TLS at the gateway, environment in a `0600` file, database and cache reached through `peer_create`, deploys through `continuous-deployment` |
 | `docker-host` | run containers | Docker in a VM, compose files, where volumes live, disk sizing |
@@ -423,7 +424,7 @@ Version 1 ships these skills. Each one is named after an intent a member actuall
 | `custom-image` | "I need an OS that is not in the list" | a cloud image first (managed), an ISO only when no cloud image exists, the checksum from the vendor page, `firmware` and `tpm`, the console link, and what an unmanaged machine loses |
 | `team-project` | a project shared by several members | the project tenant, `peer_create` between machines, who owns what |
 | `rescue` | "I cannot get in" | `machine_console_log`, then `machine_access_reset`, and the host key warning that follows |
-| `quota-and-cleanup` | out of room | idle machines, snapshots to drop, then `quota_request` with a reason |
+| `quota-and-cleanup` | out of room | idle machines, snapshots to drop, then `request_create` (kind `quota`) with a reason |
 
 Both cluster skills check `quota_get` first, because a cluster needs several machines at once.
 Their pod and service defaults (k3s `10.42/16` and `10.43/16`, kubeadm `10.96.0.0/12`, flannel
@@ -608,7 +609,7 @@ A resize that its own node cannot take, while another node of the site can, also
 the `machine_migrate` call that an admin can run (`details.move`). Carrel suggests the move and never
 makes it by itself.
 
-A small, short raise needs no admin (section 5.3). Carrel approves a `quota_request` by itself
+A small, short raise needs no admin (section 5.3). Carrel approves a `request_create` (kind `quota`) by itself
 only when all of these hold:
 
 - the dimension is one whose growth the site can measure: vCPU, memory, disk, frozen space,
@@ -630,9 +631,9 @@ new grant counts from the limit before the automatic one, and with `until` resto
 
 ### 5.3 Requests
 
-Four kinds share one flow: `quota_request` (more of a dimension), `domain_request` and
-`port_request` (special names and ports, section 6.10) and `public_ip_request` (a public address,
-section 6.12).
+Five kinds share one flow and one tool, `request_create`: `quota` (more of a dimension), `domain` and
+`port` (special names and ports, section 6.10), `public_ip` (a public address,
+section 6.12) and `site` (a site whose access mode is `request`).
 
 1. A member files a request with a reason. A quota request may carry an end date.
 2. Carrel runs every check of the kind at once. A request that passes them, needs no judgment and
@@ -893,7 +894,7 @@ request it; admins approve it.
 | srv | `_minecraft._tcp.mc.winlab.tw` | SRV record to one of the tenant's public ports | none |
 | port | public TCP 25565 | none | none |
 
-1. `domain_request` or `port_request` files a request (section 5.3).
+1. `request_create` with kind `domain` or `port` files a request (section 5.3).
 2. carrel validates it before an admin sees it:
    - the zone is managed and open to this tenant, and the name is not reserved (the site's own
      `winlab.tw` and `www.winlab.tw` may be requested as exact names; their certificates cover
@@ -925,7 +926,7 @@ request it; admins approve it.
    another of the tenant's machines without a new approval. Deleting the machine leaves the grant
    unattached for 30 days, then it is released.
 
-**Built so far** (exact and wildcard names in `winlab.tw`): `domain_request` takes `name`, `kind`
+**Built so far** (exact and wildcard names in `winlab.tw`): a domain request takes `name`, `domain_kind`
 and `reason` and stores a request of kind `domain`; `request_approve` checks the rules again and,
 with `adopt`, may replace existing A, AAAA or CNAME records at the name. An approval stores a
 `domain_grants` row. `domain_create` with `name` instead of `sub` publishes the granted name, or for
@@ -942,17 +943,17 @@ reserved against new tenant slugs; a pending request reserves nothing, and a ten
 3 pending domain requests. `domain_create` prefers an exact grant of the name over a wildcard that
 covers it.
 
-Special ports and SRV records are built too. `port_request` takes `public_port`, `proto` and
+Special ports and SRV records are built too. a port request takes `public_port`, `proto` and
 `reason`; an approval stores a `port_grants` row, and `port_create` with `public_port` forwards that
 port instead of one from the tenant's block (the grant row carries `special`, and the exit node
 accepts such a port only outside the never-granted list below). A port grant that forwards nothing
-is released after 30 days. `domain_request` with `kind: srv` asks for `_service._tcp.<name>` or
+is released after 30 days. a domain request with `domain_kind: srv` asks for `_service._tcp.<name>` or
 `_service._udp.<name>`; `domain_create` under that grant needs an open public port to the target with
 the grant's protocol and writes an SRV record that names `carrel.winlab.tw` and that public port.
 The maintenance pass follows the port and removes the record once no port forwards there; SRV
 grants have no certificate and no gateway site.
 
-Delegated names are built too. `domain_request` with `kind: delegated` asks for `*.<base>` in a
+Delegated names are built too. a domain request with `domain_kind: delegated` asks for `*.<base>` in a
 zone open to the tenant alone; `domain_create` publishes its catch-all. The grant's wildcard A record
 is written at once, and the gateway serves `*.<base>` and `*.*.<base>` with `tls { on_demand }`;
 the global `on_demand_tls` asks the gateway's own `http://127.0.0.1:2020/gateway/ask`. It answers
@@ -1132,7 +1133,7 @@ its binding working, but the address cannot be bound again and is not handed out
 (2026-10-23).
 
 **Objects and tools.** Like special ports, approval grants and the member applies.
-`public_ip_request` (reason) creates a request; an administrator answers it with
+`request_create` (kind `public_ip`) (reason) creates a request; an administrator answers it with
 `request_approve`, which takes the first free address of the pool for the tenant (an address at
 which NetBox holds an object carrel does not own is not free: the approval names it), or
 `request_reject`. `public_ip_attach` (machine, optional address, ports) points a held address at a
@@ -1145,7 +1146,7 @@ and the tenant keeps it, so a later machine with the same VMID inherits nothing.
 tenant's addresses stop answering until it is active again. A pending or rejected request changes
 nothing on the network. A binding survives restarts, resizes and snapshots. Approval is the
 control on a scarce resource, so there is no quota dimension, no expiry and no automatic DNS
-name (Loki, 2026-10-23); the member points a name at the address with `domain_request` or a zone
+name (Loki, 2026-10-23); the member points a name at the address with `request_create` (kind `domain`) or a zone
 of its own.
 
 **Filtering.** Traffic to a bound address still passes the guest firewall: a bound machine's
@@ -1468,7 +1469,7 @@ key injection, the SSH check and graceful shutdown.
 4. `node_drain`, admin. R
 5. Fetcher infrastructure without a member tool: namespace, user, mount sandbox, host rules,
    staging dataset, `qemu-img` sandbox. R
-6. `iso_import`, `image_delete`, `images_gb` in `quota_get` and `quota_request`, the storing step,
+6. `iso_import`, `image_delete`, `images_gb` in `quota_get` and `request_create` (kind `quota`), the storing step,
    queue limits, drift report. R
 7. ISO machines: `iso` on `machine_create`, `machine_iso_attach` and `machine_iso_detach`, firmware, `installing`.
 8. `machine_console_create`. R
@@ -2508,7 +2509,7 @@ message that says what is missing and names the sites that have it.
 
 Each `sites[]` entry also has `access: {mode, usable}` (`open`, `limited` or `request`). Closed sites are
 listed so a tenant can ask for them; the rule's tenants and groups are never shown. A `request` site the
-tenant cannot use yet adds `request_with: site_request` and `kind: site`. With no tenant, open sites
+tenant cannot use yet adds `request_with: request_create` and `kind: site`. With no tenant, open sites
 are usable.
 
 | Group | Tools | Placement | Needs from a site |
@@ -2516,7 +2517,7 @@ are usable.
 | Machines | `machine_create`, `_list`, `_get`, `_delete`, `_power`, `_resize`, `_rename`, `_access`, `_metrics`, `_media`, `_console_url`, `_nic_attach`, `_nic_detach` | core | Proxmox and guest storage |
 | Images | `image_list`, `_delete` and the platform images | core | storage for images |
 | Tenant networks and isolation | `network_create`, `_list`, `_delete`, `peer_*`, `vip_*`, `deployment_plan`, `deployment_apply`, machine egress and the tenant DNS resolver | core | the tenant network of the site's kind (section 8.4) and an uplink |
-| Tenants and quota | `whoami`, `quota_get`, `quota_request`, `quota_update`, `request_*`, `tenant_*`, `ssh_key_*`, `audit_list`, sign-in through an OIDC provider | core | nothing |
+| Tenants and quota | `whoami`, `quota_get`, `quota_update`, `request_*`, `tenant_*`, `ssh_key_*`, `audit_list`, sign-in through an OIDC provider | core | nothing |
 | Operations | `catalog_get`, `capacity_get`, `operation_get`, `operation_list`, `operation_retry`, `reconcile_run`, `node_list`, `platform_power`, the site agent | core | nothing |
 | SSH into a machine | the SSH line of `machine_get` | core as an outcome | a public port where the site has a public address, else a jump host or the lab site's |
 | Migrate and drain | `machine_migrate`, `node_drain`, `node_undrain` | core, on when the site can | 2 or more nodes |
@@ -3006,7 +3007,7 @@ old host.
 | M1 Host baseline | A bare host after `install.sh` has the configured storage, both SDN zones, the infra network, the firewall, the gateway and all templates; a tenant address cannot reach host port 8006, and a VXLAN or BGP packet is dropped when it comes from an address that is not a node or carries a forged node address on the public interface |
 | M2 Control plane | A clean agent with only the MCP connector, given "Open a VM on winlab for my SDN homework", signs in through Keycloak and ends with a working SSH session |
 | M3 Access | The same agent opens a port and a domain under the tenant's wildcard certificate, a second tenant cannot reach the machine until `peer_create`, and `machine_access_reset` recovers a machine whose keys were deleted |
-| M4 Quotas and requests | A project tenant runs out of quota, files `quota_request`, an admin approves it, and the retry succeeds; a temporary grant expires on its date; the project requests a name that already exists, such as a throwaway record seeded in the test site's own zone, an admin approves it with `adopt: true`, and the site answers over HTTPS on that name |
+| M4 Quotas and requests | A project tenant runs out of quota, files `request_create` (kind `quota`), an admin approves it, and the retry succeeds; a temporary grant expires on its date; the project requests a name that already exists, such as a throwaway record seeded in the test site's own zone, an admin approves it with `adopt: true`, and the site answers over HTTPS on that name |
 | M5 Private networks | Two host VMs on two private networks reach each other only through a router VM, a machine of another tenant on the same node captures no frame from those networks, a frame sent from outside with a guessed VNI never arrives, and 1450 byte packets pass end to end |
 | M6 Custom images | A tenant imports a cloud image by URL and checksum and gets a managed machine with an SSH line; another installs Debian from an ISO through `machine_console_create`, enters its reserved address in the installer, and both files show in `quota_get`; an import URL that points at an internal address such as `10.0.0.0/8` is refused, and so is a qcow2 image with a backing file; a second import by the same tenant waits in `queued` until the first ends |
 | M7 Skills | Every skill in 4.5.1 has evaluation cases, passes the release gate of 4.5.3 on staging for both Claude Code and Codex, `tenant_list` shows reads per skill version, and an agent that hits a known problem finds its issue with `issue_search` instead of filing a duplicate |

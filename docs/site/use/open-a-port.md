@@ -70,7 +70,7 @@ The address stops answering. Your machine and the program on it are not changed.
 | --- | --- | --- |
 | `Connection refused` | Nothing listens on that port, or only on `127.0.0.1` | Log in and run `ss -ltn`. The line for your port must start with `0.0.0.0` or `*` |
 | `reachability` says `unreachable` | The program or the firewall in your machine does not answer yet | Do what `fix` says, and connect again after a minute |
-| `No special port grant of this tenant covers this public port` | You asked for a public number of your own, such as 25565 | Ask an admin for it with `port_request`, and try again after the approval |
+| `No special port grant of this tenant covers this public port` | You asked for a public number of your own, such as 25565 | Ask an admin for it with `request_create`, kind `port`, and try again after the approval |
 
 ## Limits
 
@@ -80,5 +80,5 @@ The address stops answering. Your machine and the program on it are not changed.
 ## Related
 
 - [`port_create`](../reference/tools-network.md#port-create)
-- [`port_request`](../reference/tools-network.md#port-request)
+- [`request_create`](../reference/tools-network.md#request-create)
 - [Network tools](../reference/tools-network.md)

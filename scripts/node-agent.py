@@ -1126,7 +1126,7 @@ def ports_nft(state, address, bindings=(), jump_port=22, entry_iface=None):
     for g in state["ports"]:
         n = integer(g["tenant_n"], 1, 254)
         if g.get("special"):
-            # A port granted through port_request, outside every block.
+            # A port granted through a port request, outside every block.
             public = integer(g["public_port"], 1, 65535)
             if not grantable(public):
                 raise ValueError("special port grant on a reserved port")

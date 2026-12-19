@@ -7,7 +7,7 @@ import (
 
 // A private site's machine can take a port of the lab's public address
 // (PLAN 8.4, #1102). An admin approves the target first, through
-// port_request with machine and port, as the lab's address must not lead to
+// a port request with machine and port, as the lab's address must not lead to
 // a host its owner controls without that.
 //
 // The exit node DNATs the public port to the machine as for a lab machine,
@@ -142,7 +142,7 @@ func (e *Execution) checkNameGrant(g domainGrant, vmid, port int, named bool) {
 	m := e.S.Get("machines", strconv.Itoa(vmid))
 	private := vmid != 0 && m != nil && e.P.siteOf(m).untrusted()
 	if private && (!named || g.Target == "" || g.Target != str(m["allocation_id"]) || g.TargetPort != port) {
-		fail("forbidden", "A machine on a private site takes a lab name only after an admin approves it: file domain_request with name, machine and target_port",
+		fail("forbidden", "A machine on a private site takes a lab name only after an admin approves it: file request_create with kind domain, name, machine and target_port",
 			D{"recovery": "resolve_prerequisite"})
 	}
 	if !private && g.Target != "" {
@@ -161,8 +161,8 @@ func (e *Execution) entryGrant(n, vmid, port int, proto string, public int) spec
 		}
 	}
 	if public == 0 {
-		fail("forbidden", "A machine on a private site takes a lab port only after an admin approves it: file port_request with machine, port and proto for a port of your block", D{"recovery": "resolve_prerequisite"})
+		fail("forbidden", "A machine on a private site takes a lab port only after an admin approves it: file request_create with kind port, machine, port and proto for a port of your block", D{"recovery": "resolve_prerequisite"})
 	}
-	failSaying("forbidden", "", "A machine on a private site takes a lab port only after an admin approves it: file port_request with machine, port and proto for public port {port}", D{"port": public}, D{"recovery": "resolve_prerequisite"})
+	failSaying("forbidden", "", "A machine on a private site takes a lab port only after an admin approves it: file request_create with kind port, machine, port and proto for public port {port}", D{"port": public}, D{"recovery": "resolve_prerequisite"})
 	return specialPort{}
 }

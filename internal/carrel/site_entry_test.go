@@ -31,7 +31,7 @@ func TestAPrivateMachineTakesALabPortOnlyAfterApproval(t *testing.T) {
 	if out := app.Call(ctx, "port_create", open, alice); failure(out)["code"] != "forbidden" {
 		t.Fatal("opened without approval:", string(encoded(out)))
 	}
-	r := app.Call(ctx, "port_request", D{"machine": "home", "port": 22, "proto": "tcp", "reason": "ssh from outside"}, alice)
+	r := app.Call(ctx, "request_create", D{"kind": "port", "machine": "home", "port": 22, "proto": "tcp", "reason": "ssh from outside"}, alice)
 	req := obj(r["request"])
 	if req["vmid"] == nil || req["site"] != st.Name || integer(req["public_port"]) != 0 {
 		t.Fatal("request:", string(encoded(r)))
@@ -71,7 +71,7 @@ func TestAPrivateMachineTakesALabPortOnlyAfterApproval(t *testing.T) {
 func TestAnApprovedSpecialPortServesItsTargetOnly(t *testing.T) {
 	_, app, _, _ := entryFixture(t)
 	ctx, alice, admin := context.Background(), person("alice", false), person("root", true)
-	r := app.Call(ctx, "port_request", D{"machine": "home", "port": 25565, "public_port": 25565, "reason": "minecraft at home"}, alice)
+	r := app.Call(ctx, "request_create", D{"kind": "port", "machine": "home", "port": 25565, "public_port": 25565, "reason": "minecraft at home"}, alice)
 	if out := app.Call(ctx, "request_approve", D{"request_id": obj(r["request"])["id"]}, admin); out["ok"] == false {
 		t.Fatal("approve:", string(encoded(out)))
 	}
@@ -83,7 +83,7 @@ func TestAnApprovedSpecialPortServesItsTargetOnly(t *testing.T) {
 		t.Fatal("the approved target:", string(encoded(out)))
 	}
 	// A lab machine cannot ask by machine.
-	if out := app.Call(ctx, "port_request", D{"machine": "lab", "port": 22, "reason": "lab machine"}, alice); failure(out)["code"] != "invalid" {
+	if out := app.Call(ctx, "request_create", D{"kind": "port", "machine": "lab", "port": 22, "reason": "lab machine"}, alice); failure(out)["code"] != "invalid" {
 		t.Fatal("lab machine request:", string(encoded(out)))
 	}
 }
@@ -94,7 +94,7 @@ func opPort(out D) D { return obj(obj(obj(out["operation"])["result"])["port"]) 
 func TestAnApprovalLeavesWithItsMachine(t *testing.T) {
 	p, app, st, alice := entryFixture(t)
 	ctx, member, admin := context.Background(), person("alice", false), person("root", true)
-	r := app.Call(ctx, "port_request", D{"machine": "home", "port": 22, "reason": "ssh from outside"}, member)
+	r := app.Call(ctx, "request_create", D{"kind": "port", "machine": "home", "port": 22, "reason": "ssh from outside"}, member)
 	if out := app.Call(ctx, "request_approve", D{"request_id": obj(r["request"])["id"]}, admin); out["ok"] == false {
 		t.Fatal("approve:", string(encoded(out)))
 	}
@@ -128,13 +128,13 @@ func TestAPrivateMachineTakesALabNameOnlyAfterApproval(t *testing.T) {
 		t.Fatal("a sub name without approval:", string(encoded(out)))
 	}
 	// Only an exact name, and only for a private site's machine.
-	if out := app.Call(ctx, "domain_request", D{"name": "*.home.winlab.tw", "kind": "wildcard", "machine": "home", "target_port": 8080, "reason": "home pages"}, member); obj(out["error"])["code"] != "invalid" {
+	if out := app.Call(ctx, "request_create", D{"kind": "domain", "name": "*.home.winlab.tw", "domain_kind": "wildcard", "machine": "home", "target_port": 8080, "reason": "home pages"}, member); obj(out["error"])["code"] != "invalid" {
 		t.Fatal("a wildcard for a private target:", string(encoded(out)))
 	}
-	if out := app.Call(ctx, "domain_request", D{"name": "lab.winlab.tw", "machine": "lab", "target_port": 8080, "reason": "lab pages"}, member); obj(out["error"])["code"] != "invalid" {
+	if out := app.Call(ctx, "request_create", D{"kind": "domain", "name": "lab.winlab.tw", "machine": "lab", "target_port": 8080, "reason": "lab pages"}, member); obj(out["error"])["code"] != "invalid" {
 		t.Fatal("a target on a lab machine:", string(encoded(out)))
 	}
-	r := app.Call(ctx, "domain_request", D{"name": "home.winlab.tw", "machine": "home", "target_port": 8080, "reason": "my home page"}, member)
+	r := app.Call(ctx, "request_create", D{"kind": "domain", "name": "home.winlab.tw", "machine": "home", "target_port": 8080, "reason": "my home page"}, member)
 	req := obj(r["request"])
 	if integer(req["vmid"]) != 10190 || req["target"] == nil {
 		t.Fatal("request:", string(encoded(r)))
@@ -192,7 +192,7 @@ func TestAPrivateMachineTakesALabNameOnlyAfterApproval(t *testing.T) {
 func TestANameApprovalLeavesWithItsMachine(t *testing.T) {
 	p, app, _, alice := nameFixture(t)
 	ctx, member, admin := context.Background(), person("alice", false), person("root", true)
-	r := app.Call(ctx, "domain_request", D{"name": "home.winlab.tw", "machine": "home", "target_port": 8080, "reason": "my home page"}, member)
+	r := app.Call(ctx, "request_create", D{"kind": "domain", "name": "home.winlab.tw", "machine": "home", "target_port": 8080, "reason": "my home page"}, member)
 	req := obj(r["request"])
 	if out := app.Call(ctx, "request_approve", D{"request_id": req["id"]}, admin); out["ok"] == false {
 		t.Fatal("approve:", string(encoded(out)))
@@ -310,7 +310,7 @@ func TestReviewFindingsOfPrivateSites(t *testing.T) {
 	p, app, st, alice := entryFixture(t)
 	ctx, member, admin := context.Background(), person("alice", false), person("root", true)
 	e := p.execution(ctx)
-	r := app.Call(ctx, "port_request", D{"machine": "home", "port": 22, "reason": "ssh from outside"}, member)
+	r := app.Call(ctx, "request_create", D{"kind": "port", "machine": "home", "port": 22, "reason": "ssh from outside"}, member)
 	home := p.Store.Get("machines", "10190")
 	// Another machine at the same VMID and name before the approval.
 	p.Store.Put("machines", 10190, alice, merge(home, D{"allocation_id": "another"}))

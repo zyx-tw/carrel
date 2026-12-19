@@ -35,7 +35,7 @@ func TestSiteSpecialNames(t *testing.T) {
 		return str(obj(r["error"])["code"])
 	}
 	// Another tenant's SRV name, asked for before the apex.
-	if r := g.call("p", "domain_request", D{"name": "_minecraft._tcp.mc.winlab.tw", "kind": "srv", "reason": "a game server"}, alice); r["ok"] != true {
+	if r := g.call("p", "request_create", D{"kind": "domain", "name": "_minecraft._tcp.mc.winlab.tw", "domain_kind": "srv", "reason": "a game server"}, alice); r["ok"] != true {
 		t.Fatalf("srv request: %v", r)
 	}
 	for _, c := range []struct {
@@ -48,9 +48,9 @@ func TestSiteSpecialNames(t *testing.T) {
 		{"www.winlab.tw", "exact", "ok"},
 		{"winlab.tw", "exact", "ok"},
 	} {
-		r := g.call("r", "domain_request", D{"name": c.name, "kind": c.kind, "reason": "the lab website"}, bob)
+		r := g.call("r", "request_create", D{"kind": "domain", "name": c.name, "domain_kind": c.kind, "reason": "the lab website"}, bob)
 		if got := code(r); got != c.want {
-			t.Errorf("domain_request %s %s = %s, want %s: %v", c.kind, c.name, got, c.want, r)
+			t.Errorf("domain request %s %s = %s, want %s: %v", c.kind, c.name, got, c.want, r)
 		}
 		if c.want != "ok" {
 			continue
@@ -66,11 +66,11 @@ func TestSiteSpecialNames(t *testing.T) {
 		}
 	}
 	// And one asked for after the apex.
-	if r := g.call("q", "domain_request", D{"name": "_minecraft._tcp.mc2.winlab.tw", "kind": "srv", "reason": "a second game server"}, alice); code(r) != "ok" {
+	if r := g.call("q", "request_create", D{"kind": "domain", "name": "_minecraft._tcp.mc2.winlab.tw", "domain_kind": "srv", "reason": "a second game server"}, alice); code(r) != "ok" {
 		t.Errorf("srv request after the apex = %v", r)
 	}
 	// An SRV name on the apex itself stays refused.
-	if r := g.call("q", "domain_request", D{"name": "_minecraft._tcp.winlab.tw", "kind": "srv", "reason": "the apex"}, alice); code(r) == "ok" {
+	if r := g.call("q", "request_create", D{"kind": "domain", "name": "_minecraft._tcp.winlab.tw", "domain_kind": "srv", "reason": "the apex"}, alice); code(r) == "ok" {
 		t.Errorf("srv on the apex was accepted: %v", r)
 	}
 }
@@ -94,10 +94,10 @@ func TestZoneApexExact(t *testing.T) {
 	if r := g.call("z", "zone_create", D{"name": "lab.example", "token": "zone-token-0123456789abcdef", "tenants": []any{"alice"}}, admin); r["ok"] != true {
 		t.Fatalf("zone_create: %v", r)
 	}
-	if r := g.call("z", "domain_request", D{"name": "lab.example", "reason": "alice's apex"}, alice); r["ok"] != true {
+	if r := g.call("z", "request_create", D{"kind": "domain", "name": "lab.example", "reason": "alice's apex"}, alice); r["ok"] != true {
 		t.Errorf("exact apex of an added zone = %v", r)
 	}
-	if r := g.call("z", "domain_request", D{"name": "*.lab.example", "kind": "wildcard", "reason": "the zone's wildcard"}, alice); r["ok"] == true {
+	if r := g.call("z", "request_create", D{"kind": "domain", "name": "*.lab.example", "domain_kind": "wildcard", "reason": "the zone's wildcard"}, alice); r["ok"] == true {
 		t.Errorf("wildcard of an added zone was accepted: %v", r)
 	}
 }
@@ -158,9 +158,9 @@ func TestForeignWildcardShadow(t *testing.T) {
 	dns.records["*.lab.example.net"] = []D{{"id": "w1", "type": "A", "name": "*.lab.example.net", "content": "192.0.2.1"}}
 	dns.records["carrel.other.lab.example.net"] = []D{{"id": "o1", "type": "A", "name": "carrel.other.lab.example.net", "content": "192.0.2.2", "comment": originOwner}}
 	for _, name := range []string{"api.lab.example.net", "carrel.other.lab.example.net"} {
-		r := g.call("q", "domain_request", D{"name": name, "reason": "an exact name"}, alice)
+		r := g.call("q", "request_create", D{"kind": "domain", "name": name, "reason": "an exact name"}, alice)
 		if r["ok"] != true {
-			t.Fatalf("domain_request %s: %v", name, r)
+			t.Fatalf("domain request %s: %v", name, r)
 		}
 		req := obj(r["request"])
 		if req["existing_record"] != true {

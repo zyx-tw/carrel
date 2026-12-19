@@ -32,11 +32,11 @@ const groups = [
   { title: "Network", pages: [
     { path: "/r/ports", title: "Ports", list: action("port_list"), arg: "port_id", field: "id",
       row: (p) => [`${p.machine || p.vip || ""}, ${upper(p.proto)} ${p.port}`, p.endpoint || t("Public port {port}", { port: p.public_port })],
-      head: [action("port_create", "Open a port", { show: ["machine"] }), action("port_request", "Request a fixed port", { show: ["public_port", "machine", "port", "proto"] })],
+      head: [action("port_create", "Open a port", { show: ["machine"] }), action("request_create", "Request a fixed port", { given: { kind: "port" }, show: ["public_port", "machine", "port", "proto"] })],
       actions: [action("port_delete", "Close")] },
     { path: "/r/domains", title: "Domains", list: action("domain_list"), arg: "domain", field: "name",
       row: (d) => [d.name, [d.machine || d.vip || d.service, d.target_port && t("port {port}", { port: d.target_port })].filter(Boolean).join(", "), d.state],
-      head: [action("domain_create", "Add a domain", { show: ["machine", "sub", "target_port"] }), action("domain_request", "Request another name", { show: ["machine", "target_port"] })],
+      head: [action("domain_create", "Add a domain", { show: ["machine", "sub", "target_port"] }), action("request_create", "Request another name", { given: { kind: "domain" }, show: ["name", "domain_kind", "machine", "target_port"] })],
       actions: [action("domain_update", "Change proxying"), action("domain_transfer", "Transfer"), action("domain_delete", "Remove")] },
     { path: "/r/connections", title: "Connections", list: action("peer_list"), arg: "peer_id", field: "id",
       row: (p) => [t("{from} to {to}", { from: [p.from_tenant, p.from_machine].filter(Boolean).join(", "), to: p.machine }), `${upper(p.proto) || "TCP"} ${p.port}`],
@@ -52,7 +52,7 @@ const groups = [
       actions: [action("vip_delete", "Delete")] },
     { path: "/r/public-ips", title: "Public IPs", list: action("public_ip_list"), arg: "address", field: "address",
       row: (a) => [a.address, [listed(a.machine), listed(a.ports)].filter(Boolean).join(", "), a.state],
-      head: [action("public_ip_request", "Request a public IP")],
+      head: [action("request_create", "Request a public IP", { given: { kind: "public_ip" } })],
       actions: [action("public_ip_attach", "Attach to a machine", { show: ["ports"] }), action("public_ip_delete", "Give back")] },
     { path: "/r/vpn", title: "VPN", list: action("vpn_client_list"), arg: "vpn_client", field: "name",
       row: (c) => [c.name, [c.address, c.expires_at && t("until {when}", { when: when(c.expires_at) })].filter(Boolean).join(", "), c.state],
@@ -88,7 +88,7 @@ const groups = [
       actions: [action("ssh_key_delete", "Remove")] },
     { path: "/r/requests", title: "Requests", list: action("request_list"), arg: "request_id", field: "id",
       row: (r) => [[capital(r.kind), r.name || r.public_port].filter(Boolean).join(": "), r.rejection_reason || r.reason, r.status],
-      head: [action("quota_request", "Request more quota"), action("site_request", "Request a site"), action("site_pair", "Pair your own site"), action("site_pair_cancel", "Cancel the pairing")],
+      head: [action("request_create", "Request more quota", { given: { kind: "quota" } }), action("request_create", "Request a site", { given: { kind: "site" }, show: ["site"] }), action("site_pair", "Pair your own site"), action("site_pair_cancel", "Cancel the pairing")],
       actions: [] },
     { path: "/r/webhooks", title: "Webhooks", list: action("webhook_list"), arg: "webhook", field: "id",
       row: (w) => [w.url, listed(w.types) || t("Every event")],
@@ -213,7 +213,7 @@ for (const p of pages) if (p.arg && !p.arg.endsWith("_id")) sources[p.arg] ||= [
 const own = {
   // A new machine goes to a site the tenant may use; catalog_get lists the closed ones too.
   machine_create: { image: ["catalog_get", each("images")], site: ["catalog_get", (r) => (r.sites || []).filter((s) => s.access?.usable !== false).map((s) => s.name)] },
-  service_deploy: { service: null, image: null }, env_upload: { env: null }, site_request: { site: null },
+  service_deploy: { service: null, image: null }, env_upload: { env: null }, request_create: { site: null },
   account_create: { username: null }, account_import: { group: ["group_list", (r) => (r.groups || []).filter((g) => !g.builtin).map((g) => g.name)] }, group_create: { group: null }, site_revoke: { site: null }, machine_migrate: { from: sources.node },
 };
 
@@ -626,7 +626,7 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
     modal(slot, t("{action}: {name}", { action: t(a.label), name: subject }), form).addEventListener("close", close);
   }
 
-  // requestQuota is the form of quota_request (app.js): how much more, not
+  // requestQuota is the form of a quota request (app.js): how much more, not
   // the new total (#1923).
   function requestQuota(a, given, after) {
     const slot = h("div");
@@ -641,11 +641,15 @@ export default function ({ h, call, modal, menu, empty, failed, section, skeleto
   // once, with its options below.
   async function open(a, given, subject, after, row = {}) {
     if (a.tool === "quota_update") return limits(a, given, subject, after);
-    if (a.tool === "quota_request") return requestQuota(a, given, after);
+    if (a.tool === "request_create" && a.given?.kind === "quota") return requestQuota(a, given, after);
+    // An action fixed to one kind of a tool (request_create) gives its
+    // arguments and shows only the fields that kind takes.
+    given = { ...a.given, ...given };
     const tool = tools.all.get(a.tool);
     const { properties = {}, required = [] } = tool.inputSchema;
     const keys = a.keys && properties.ssh_keys && !("ssh_keys" in given) ? await keyField(given) : null;
-    const names = Object.keys(properties).filter((n) => !envelope.includes(n) && !(n in given) && !(keys && n === "ssh_keys"));
+    const names = Object.keys(properties).filter((n) => !envelope.includes(n) && !(n in given) && !(keys && n === "ssh_keys")
+      && (!a.given || required.includes(n) || a.show?.includes(n)));
     const main = [...new Set([...required, ...(a.show || [])])].filter((n) => names.includes(n) && n !== "confirm");
     const rest = names.filter((n) => !main.includes(n) && n !== "confirm");
     const update = /_update$/.test(a.tool);

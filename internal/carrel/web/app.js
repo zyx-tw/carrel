@@ -427,7 +427,7 @@ function quota(tenant) {
 
 // requestForm asks for more of one quota (#1923): it shows the limit and what
 // is used of it, takes how much more, and shows the new total before it is
-// sent; quota_request takes the total. after runs once a limit changed;
+// sent; a quota request takes the total. after runs once a limit changed;
 // close, when given, ends the form instead of saying what came of it.
 const unitOf = (d) => (d === "memory_mb" ? [1024, " GiB"] : /_gb$/.test(d) ? [1, " GiB"] : [1, ""]);
 const quotaNames = { vcpu: "vCPU", memory_mb: "Memory", disk_gb: "Disk", machines: "Machines", ips: "IP addresses", public_ports: "Public ports", domains: "Domains",
@@ -461,7 +461,7 @@ function requestForm(slot, tenant, after, close) {
   };
   Promise.all([call("quota_get", { ...scope, detail: "full" }), tools.ready]).then(([r]) => {
     // The limits of the reason are the tool's own, so the form and the site agree.
-    schema = tools.all.get("quota_request")?.inputSchema?.properties || {};
+    schema = tools.all.get("request_create")?.inputSchema?.properties || {};
     if (schema.reason?.minLength) reason.minLength = schema.reason.minLength;
     if (schema.reason?.maxLength) reason.maxLength = schema.reason.maxLength;
     hint.textContent = t("At least {n} characters.", { n: schema.reason?.minLength || 1 });
@@ -483,7 +483,7 @@ function requestForm(slot, tenant, after, close) {
       submit.disabled = true;
       status.replaceChildren();
       try {
-        const r = await call("quota_request", { ...scope, dimension: d, amount: (q.limit[d] || 0) + Number(more.value) * unitOf(d)[0], reason: reason.value.trim(), ...(until.value ? { until: until.value } : {}) });
+        const r = await call("request_create", { ...scope, kind: "quota", dimension: d, amount: (q.limit[d] || 0) + Number(more.value) * unitOf(d)[0], reason: reason.value.trim(), ...(until.value ? { until: until.value } : {}) });
         const approved = r.request?.status === "approved";
         if (close) return close();
         slot.replaceChildren(h("div.rows", h("div.row", h("div.grow.muted", approved ? "Approved. The new limit holds now." : "Sent. An admin decides; the Requests page shows the answer."))));

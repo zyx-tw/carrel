@@ -52,7 +52,7 @@ var features = []feature{
 	// Every published name is served by the HTTPS gateway, a name in an
 	// added zone too. Listing and removing stay open. A remote lab site's names
 	// are the home site's gateway's (#1851).
-	{"domains", []string{"domain_create", "domain_request", "domain_transfer", "domain_update", "zone_create"}, func(p *Platform, s site) string {
+	{"domains", []string{"domain_create", "domain_transfer", "domain_update", "zone_create"}, func(p *Platform, s site) string {
 		if s.onStar() && s.nameEntry() {
 			s = p.home()
 		}
@@ -65,9 +65,9 @@ var features = []feature{
 		return ""
 	}, false, "Public entry"},
 	// An SRV name points at a public port the node forwards: it needs the
-	// public address and DNS, not the gateway (#1005). domain_request with
-	// kind srv and domain_create of a name under an SRV grant use this one
-	// instead of domains (srvCall).
+	// public address and DNS, not the gateway (#1005). A domain request with
+	// domain_kind srv and domain_create of a name under an SRV grant use this
+	// one instead of domains (requestFeature, srvCall).
 	{"srv_names", []string{}, func(p *Platform, s site) string {
 		if s.PublicAddress == "" {
 			return noPublicAddress
@@ -107,7 +107,7 @@ var features = []feature{
 	// Ports and public addresses forward from the public address (#1252).
 	// Listing and closing stay open.
 	// A remote lab site's ports forward from the home site's address (#1648).
-	{"public_entry", []string{"port_create", "port_request", "public_ip_request", "public_ip_attach"}, func(p *Platform, s site) string {
+	{"public_entry", []string{"port_create", "public_ip_attach"}, func(p *Platform, s site) string {
 		if p.entryAddress(s) == "" {
 			return noPublicAddress
 		}
@@ -304,12 +304,10 @@ func sshHostHasName(lines *bufio.Scanner, alias string) bool {
 var siteChoices = map[string]bool{"domains": true, "srv_names": true, "site_names": true, "public_entry": true, "client_vpn": true}
 
 // srvCall is a call the gate checks against srv_names, not domains: a
-// domain_request of kind srv, or a domain_create by name, whose grant's kind
-// domainName checks once the tenant is known (#1005).
+// domain_create by name, whose grant's kind domainName checks once the
+// tenant is known (#1005). A request for an srv name is requestFeature's.
 func srvCall(tool string, a D) bool {
 	switch tool {
-	case "domain_request":
-		return str(a["kind"]) == "srv"
 	case "domain_create":
 		return a["name"] != nil && a["sub"] == nil
 	}

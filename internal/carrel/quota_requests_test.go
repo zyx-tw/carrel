@@ -12,7 +12,7 @@ func TestQuotaDecisionIsAtomicAndDedupSurvivesApproval(t *testing.T) {
 	app := NewApp(p, nil)
 	// 9 more vCPU is past half the default, so an admin decides.
 	args := D{"dimension": "vcpu", "amount": 25, "reason": "capacity", "idempotency_key": "quota-atomic", "until": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}
-	submitted := app.Call(ctx, "quota_request", args, who)
+	submitted := app.Call(ctx, "request_create", merge(D{"kind": "quota"}, args), who)
 	assertOK(t, submitted)
 	id := obj(submitted["request"])["id"]
 	p.Store.Exec("CREATE TRIGGER fail_request_save BEFORE INSERT ON objects WHEN NEW.kind='requests' BEGIN SELECT RAISE(ABORT, 'write failure'); END")
@@ -23,7 +23,7 @@ func TestQuotaDecisionIsAtomicAndDedupSurvivesApproval(t *testing.T) {
 	p.Store.Exec("DROP TRIGGER fail_request_save")
 	approved := app.Call(ctx, "request_approve", D{"request_id": id}, person("alice", true))
 	assertOK(t, approved)
-	duplicate := app.Call(ctx, "quota_request", args, who)
+	duplicate := app.Call(ctx, "request_create", merge(D{"kind": "quota"}, args), who)
 	assertOK(t, duplicate)
 	if obj(duplicate["request"])["id"] != id || obj(duplicate["request"])["status"] != "approved" || len(p.Store.Objects("requests")) != 1 {
 		t.Fatal("retransmission after approval created another request")

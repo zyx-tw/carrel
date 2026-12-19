@@ -125,7 +125,7 @@ func TestALabZoneMachineTakesPortsAndNames(t *testing.T) {
 		"vip_create":  {D{"name": "v", "machines": []any{"za"}}, "virtual address"},
 		"peer_create": {D{"machine": "za", "from_tenant": "bob", "port": 22}, "no peer from another tenant"},
 		// A remote lab site's machine takes a name as a lab machine does.
-		"domain_request": {D{"name": "za.example.winlab.tw", "machine": "za", "target_port": 80, "reason": "a website"}, "a lab machine takes a name with domain_create"},
+		"request_create": {D{"kind": "domain", "name": "za.example.winlab.tw", "machine": "za", "target_port": 80, "reason": "a website"}, "a lab machine takes a name with domain_create"},
 	} {
 		out := app.Call(ctx, tool, c.args, a)
 		if f := failure(out); f["code"] != "invalid" || !strings.Contains(str(f["message"]), c.says) {
@@ -143,9 +143,9 @@ func TestALabZoneMachineTakesPortsAndNames(t *testing.T) {
 		t.Fatal("a refused entry was saved")
 	}
 	// A remote lab site's machine opens its ports itself, as a lab machine does.
-	out = app.Call(ctx, "port_request", D{"machine": "za", "port": 22, "proto": "tcp", "reason": "ssh access"}, a)
+	out = app.Call(ctx, "request_create", D{"kind": "port", "machine": "za", "port": 22, "proto": "tcp", "reason": "ssh access"}, a)
 	if f := failure(out); f["code"] != "invalid" || !strings.Contains(str(f["message"]), "port_create") {
-		t.Fatal("port_request", string(encoded(out)))
+		t.Fatal("port request", string(encoded(out)))
 	}
 	out = app.Call(ctx, "port_create", D{"machine": "za", "port": 8080, "proto": "tcp"}, a)
 	if failure(out)["code"] != nil {

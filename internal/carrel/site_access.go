@@ -209,7 +209,7 @@ func (e *Execution) catalogSites(t D) []D {
 		usable := mode == siteOpen || (t != nil && e.siteOpenTo(name, t))
 		access := D{"mode": mode, "usable": usable}
 		if mode == siteRequest && !usable {
-			access["request_with"] = "site_request"
+			access["request_with"] = "request_create"
 			access["kind"] = "site"
 		}
 		s["access"] = access

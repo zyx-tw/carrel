@@ -95,7 +95,7 @@ func TestSiteNamesRefusedWithoutDNSProvider(t *testing.T) {
 	for what, r := range map[string]D{
 		"domain_create":         app.Call(ctx, "domain_create", D{"machine": "web", "sub": "app", "target_port": 8080}, alice),
 		"domain_create dry run": app.Call(ctx, "domain_create", D{"machine": "web", "sub": "app", "target_port": 8080, "dry_run": true}, alice),
-		"domain_request":        app.Call(ctx, "domain_request", D{"name": "video.winlab.tw", "reason": "a talk"}, alice),
+		"request_create domain": app.Call(ctx, "request_create", D{"kind": "domain", "name": "video.winlab.tw", "reason": "a talk"}, alice),
 		"deployment_plan":       app.Call(ctx, "deployment_plan", obj(copyValue(https)), alice),
 		"deployment_apply":      app.Call(ctx, "deployment_apply", obj(copyValue(https)), alice),
 	} {
@@ -155,8 +155,8 @@ func TestAddedZoneWithoutDNSProvider(t *testing.T) {
 	if zones := dicts(app.Call(ctx, "zone_list", D{}, admin)["zones"]); len(zones) != 1 || zones[0]["name"] != "lab.example" {
 		t.Fatalf("%s", encoded(zones))
 	}
-	assertCode(t, app.Call(ctx, "domain_request", D{"name": "video.winlab.tw", "reason": "a talk"}, alice), "unsupported")
-	request := app.Call(ctx, "domain_request", D{"name": "video.lab.example", "reason": "a talk"}, alice)
+	assertCode(t, app.Call(ctx, "request_create", D{"kind": "domain", "name": "video.winlab.tw", "reason": "a talk"}, alice), "unsupported")
+	request := app.Call(ctx, "request_create", D{"kind": "domain", "name": "video.lab.example", "reason": "a talk"}, alice)
 	assertOK(t, request)
 	assertOK(t, app.Call(ctx, "request_approve", D{"request_id": obj(request["request"])["id"]}, admin))
 	added := app.Call(ctx, "domain_create", D{"machine": "web", "name": "video.lab.example", "target_port": 8080}, alice)
@@ -316,7 +316,7 @@ func TestHalfConfiguredProviderSendsNothing(t *testing.T) {
 				t.Fatalf("%s, %s: %v", what, guard, err)
 			}
 		}
-		r := NewApp(p, nil).Call(context.Background(), "domain_request", D{"name": "video.winlab.tw", "reason": "a talk"}, person("alice", false))
+		r := NewApp(p, nil).Call(context.Background(), "request_create", D{"kind": "domain", "name": "video.winlab.tw", "reason": "a talk"}, person("alice", false))
 		if hits.Load() != 0 || obj(r["error"])["code"] != "unsupported" && obj(obj(r["operation"])["error"])["code"] != "unsupported" {
 			t.Fatalf("%s: %d provider calls, %s", what, hits.Load(), encoded(r))
 		}

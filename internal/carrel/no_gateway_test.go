@@ -74,15 +74,15 @@ func TestNoGatewayOffersNoNames(t *testing.T) {
 	https := D{"publications": []any{D{"machine": "web", "protocol": "https", "port": 8080, "sub": "app"}}}
 	assertOK(t, app.Call(ctx, "service_deploy", D{"service": "hook", "image": "ghcr.io/alice/hook:1"}, alice))
 	for what, r := range map[string]D{
-		"domain_create sub":  app.Call(ctx, "domain_create", D{"machine": "web", "sub": "app", "target_port": 8080}, alice),
-		"domain_create name": app.Call(ctx, "domain_create", D{"machine": "web", "name": "video.lab.example", "target_port": 8080, "dry_run": true}, alice),
-		"domain_request":     app.Call(ctx, "domain_request", D{"name": "video.winlab.tw", "reason": "a talk"}, alice),
-		"domain_update":      app.Call(ctx, "domain_update", D{"domain": "video.winlab.tw", "proxied": true}, admin),
-		"domain_transfer":    app.Call(ctx, "domain_transfer", D{"domain": "video.winlab.tw", "tenant": "bob"}, admin),
-		"zone_create":        app.Call(ctx, "zone_create", D{"name": "lab.example", "token": "zone-token-0123456789abcdef"}, admin),
-		"deployment_plan":    app.Call(ctx, "deployment_plan", obj(copyValue(https)), alice),
-		"deployment_apply":   app.Call(ctx, "deployment_apply", obj(copyValue(https)), alice),
-		"service_update":     app.Call(ctx, "service_update", D{"service": "hook", "link": D{"repo": "alice/hook", "previews": true}}, alice),
+		"domain_create sub":     app.Call(ctx, "domain_create", D{"machine": "web", "sub": "app", "target_port": 8080}, alice),
+		"domain_create name":    app.Call(ctx, "domain_create", D{"machine": "web", "name": "video.lab.example", "target_port": 8080, "dry_run": true}, alice),
+		"request_create domain": app.Call(ctx, "request_create", D{"kind": "domain", "name": "video.winlab.tw", "reason": "a talk"}, alice),
+		"domain_update":         app.Call(ctx, "domain_update", D{"domain": "video.winlab.tw", "proxied": true}, admin),
+		"domain_transfer":       app.Call(ctx, "domain_transfer", D{"domain": "video.winlab.tw", "tenant": "bob"}, admin),
+		"zone_create":           app.Call(ctx, "zone_create", D{"name": "lab.example", "token": "zone-token-0123456789abcdef"}, admin),
+		"deployment_plan":       app.Call(ctx, "deployment_plan", obj(copyValue(https)), alice),
+		"deployment_apply":      app.Call(ctx, "deployment_apply", obj(copyValue(https)), alice),
+		"service_update":        app.Call(ctx, "service_update", D{"service": "hook", "link": D{"repo": "alice/hook", "previews": true}}, alice),
 	} {
 		failure := obj(r["error"])
 		if queued := obj(obj(r["operation"])["error"]); len(queued) > 0 {
@@ -211,7 +211,7 @@ func TestNoGatewayGrantsNothingAndPublishesNothing(t *testing.T) {
 	assertOK(t, app.Call(ctx, "zone_create", D{"name": "lab.example", "token": "zone-token-0123456789abcdef", "tenants": []any{"alice"}}, admin))
 	// Someone's record at the name keeps the request for an admin.
 	dns.records["video.lab.example"] = []D{{"id": "talk", "type": "A", "name": "video.lab.example", "content": "192.0.2.8"}}
-	request := app.Call(ctx, "domain_request", D{"name": "video.lab.example", "reason": "a talk"}, alice)
+	request := app.Call(ctx, "request_create", D{"kind": "domain", "name": "video.lab.example", "reason": "a talk"}, alice)
 	assertOK(t, request)
 	id := obj(request["request"])["id"]
 	// A delegated grant from before, approved with adopt over someone's record.
@@ -303,21 +303,21 @@ func TestNoGatewayServesSRVNames(t *testing.T) {
 	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGoldAAA golden"
 	assertOK(t, app.Call(ctx, "machine_create", D{"name": "web", "image": "debian-13", "size": "small", "ssh_keys": []any{key}}, alice))
 	// A port above 1023 off the sensitive list is approved by carrel itself.
-	port := app.Call(ctx, "port_request", D{"public_port": 25565, "reason": "minecraft"}, alice)
+	port := app.Call(ctx, "request_create", D{"kind": "port", "public_port": 25565, "reason": "minecraft"}, alice)
 	if obj(port["request"])["status"] != "approved" {
-		t.Fatalf("port_request: %s", encoded(port))
+		t.Fatalf("port request: %s", encoded(port))
 	}
 	assertOK(t, app.Call(ctx, "port_create", D{"machine": "web", "port": 25565, "proto": "tcp", "public_port": 25565}, alice))
 
 	// Any other kind is the gateway's.
 	for _, kind := range []string{"exact", "wildcard", "delegated"} {
 		name := map[string]string{"exact": "mc.winlab.tw", "wildcard": "*.mc.winlab.tw", "delegated": "*.d.winlab.tw"}[kind]
-		failure := obj(app.Call(ctx, "domain_request", D{"name": name, "kind": kind, "reason": "a name"}, alice)["error"])
+		failure := obj(app.Call(ctx, "request_create", D{"kind": "domain", "name": name, "domain_kind": kind, "reason": "a name"}, alice)["error"])
 		if failure["code"] != "unsupported" || failure["feature"] != "domains" {
 			t.Fatalf("%s: %s", kind, encoded(failure))
 		}
 	}
-	srv := app.Call(ctx, "domain_request", D{"name": "_minecraft._tcp.mc.winlab.tw", "kind": "srv", "reason": "minecraft"}, alice)
+	srv := app.Call(ctx, "request_create", D{"kind": "domain", "name": "_minecraft._tcp.mc.winlab.tw", "domain_kind": "srv", "reason": "minecraft"}, alice)
 	assertOK(t, srv)
 	assertOK(t, app.Call(ctx, "request_approve", D{"request_id": obj(srv["request"])["id"]}, admin))
 	added := app.Call(ctx, "domain_create", D{"machine": "web", "name": "_minecraft._tcp.mc.winlab.tw", "target_port": 25565}, alice)
@@ -386,9 +386,9 @@ func TestNoGatewayRefusesNonSRVGrantByName(t *testing.T) {
 			name := map[string]string{"exact": "mc.lab.example", "wildcard": "*.mc.lab.example"}[kind]
 			domain := map[string]string{"exact": "mc.lab.example", "wildcard": "app.mc.lab.example"}[kind]
 			// A name in a zone open to alice alone is approved by carrel itself.
-			request := app.Call(ctx, "domain_request", D{"name": name, "kind": kind, "reason": "a name"}, alice)
+			request := app.Call(ctx, "request_create", D{"kind": "domain", "name": name, "domain_kind": kind, "reason": "a name"}, alice)
 			if obj(request["request"])["status"] != "approved" {
-				t.Fatalf("domain_request: %s", encoded(request))
+				t.Fatalf("domain request: %s", encoded(request))
 			}
 			if len(p.Store.Objects("domain_grants")) != 1 {
 				t.Fatalf("grants: %s", encoded(p.Store.Objects("domain_grants")))
