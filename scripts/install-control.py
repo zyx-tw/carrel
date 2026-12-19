@@ -22,6 +22,7 @@ import argparse
 import contextlib
 import fcntl
 import hashlib
+import importlib.util
 import json
 import os
 import shutil
@@ -61,6 +62,8 @@ DATABASE = Path("/var/lib/carrel/carrel.db")
 RESTORING = Path("/var/lib/carrel/restore-in-progress")
 # Upgrade stages on the first exit node, and control plane archives in CT 100.
 STAGES = Path("/var/lib/carrel")
+# The archive of every plugin version the site file lists, kept on the first node.
+PLUGIN_ARTIFACTS = STAGES / "plugin-artifacts"
 ROLLBACK = Path("/opt/carrel/rollback")
 # Inside CT 100.
 ETC = Path("/etc/carrel")
@@ -848,6 +851,43 @@ def previous_stage(release):
     return None
 
 
+def older_plugins(older, newer):
+    """Put every plugin the site file lists into the older stage, before the rollback changes anything (#2089).
+
+    A plugin installed or updated after that stage was made (plugin_create) is not in it, and its
+    configure-nodes.py would then refuse to restart the agent the rollback put back: the newer agent
+    would keep running against the older control plane. Each archive comes from the node's kept copy
+    or the rolled-back stage, checked against its sha256. The older release's own configure-nodes.py
+    reads the list, so a field it does not know also stops the rollback here."""
+    site = json.loads(SITE.read_text()) if SITE.exists() else {}
+    if not site.get("plugins"):
+        return
+    try:
+        spec = importlib.util.spec_from_file_location("older_configure_nodes", older / "configure-nodes.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        plugins = module.plugin_list(site)
+    except (SystemExit, OSError, SyntaxError, AttributeError, KeyError, TypeError, ValueError) as error:
+        raise SystemExit(f"Nothing was rolled back: the previous release's configure-nodes.py refuses the site "
+                         f"file's plugins ({error}). Remove the plugin with plugin_delete, or deploy the release "
+                         "you want with deploy-go.py.") from None
+    for p in plugins:
+        name = f"plugin-{p['name']}-{p['version']}.tar.gz"
+        target = older / name
+        for source in (target, PLUGIN_ARTIFACTS / name, newer / name):
+            if source.is_file() and hashlib.sha256(source.read_bytes()).hexdigest() == p["sha256"]:
+                break
+        else:
+            raise SystemExit(f"Nothing was rolled back: plugin {p['name']} {p['version']}, which the site file "
+                             f"lists, has no archive matching its sha256 in {older}, {PLUGIN_ARTIFACTS} or "
+                             f"{newer}, so the previous release could not restart carrel-agent. Install the "
+                             "plugin again (plugin_create) or remove it (plugin_delete), then roll back.")
+        if source != target:
+            pending = target.with_name(name + ".partial")
+            shutil.copyfile(source, pending)
+            os.replace(pending, target)
+
+
 def rollback(database):
     """Undo the upgrade that installed the running release: binaries, units,
     configuration and node programs, and with database, the database copy
@@ -885,6 +925,11 @@ def roll_back(database):
         raise SystemExit(f"The upgrade {stamp} moved the database from schema version {schema['before']} to "
                          f"{schema['current']}, which {previous} refuses. Run again with --database to also put "
                          "back the copy taken before it. That loses every write since the upgrade.")
+    # The previous release's node step restarts every carrel-agent at the end: what it needs is
+    # checked now, while nothing has changed.
+    older = previous_stage(json.loads((stage / "before-release.json").read_text()))
+    if older is not None:
+        older_plugins(older, stage)
     if database:
         if schema["before"] is None:
             raise SystemExit(f"The upgrade {stamp} kept no database copy")
@@ -919,7 +964,6 @@ def roll_back(database):
     # The other nodes and every carrel-agent go back too, through the previous
     # release's own node step: a newer configure-nodes.py may write config keys
     # the restored carrel refuses.
-    older = previous_stage(json.loads((stage / "before-release.json").read_text()))
     if older is None:
         print("No kept stage of " + previous + " with its configure-nodes.py: deploy " + previous +
               " again, so every node has the same programs.", file=sys.stderr)
