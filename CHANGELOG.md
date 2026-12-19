@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.85.0](https://github.com/zyx-tw/carrel/compare/v0.84.0...v0.85.0) (2026-12-19)
+
+
+### Features
+
+* an app can sleep when idle; the service tools become app tools ([#2078](https://github.com/zyx-tw/carrel/issues/2078)) ([ec52784](https://github.com/zyx-tw/carrel/commit/ec52784c11849be57f7884b896ed41b9a518a4e4))
+* let a member request more of a plugin quota ([#2083](https://github.com/zyx-tw/carrel/issues/2083)) ([7449b75](https://github.com/zyx-tw/carrel/commit/7449b75bbefc106824a474f32fd10d97d23b024d))
+
+
+### Bug fixes
+
+* **alint:** write the import rule patterns raw ([#2081](https://github.com/zyx-tw/carrel/issues/2081)) ([5bd4a9e](https://github.com/zyx-tw/carrel/commit/5bd4a9e8e8d02ca286256343a140a7061a8ca7f4)), closes [#2080](https://github.com/zyx-tw/carrel/issues/2080)
+
 ## [0.84.0](https://github.com/zyx-tw/carrel/compare/v0.83.2...v0.84.0) (2026-12-19)
 
 
