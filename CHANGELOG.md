@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.84.0](https://github.com/zyx-tw/carrel/compare/v0.83.2...v0.84.0) (2026-12-19)
+
+
+### Features
+
+* **installer:** name the public copy and record what the image is built from ([#2068](https://github.com/zyx-tw/carrel/issues/2068)) ([cc41063](https://github.com/zyx-tw/carrel/commit/cc410630a2c47b801bd68c3ff9e0d839fc08764e))
+* no new virtual or public addresses; held ones keep working ([#2074](https://github.com/zyx-tw/carrel/issues/2074)) ([8b0bc16](https://github.com/zyx-tw/carrel/commit/8b0bc164e3c2bddc18cd342918eb3265f11e71a5))
+* tell the operator of each request that waits for an admin ([#2076](https://github.com/zyx-tw/carrel/issues/2076)) ([72ff161](https://github.com/zyx-tw/carrel/commit/72ff161ac00669c5cabe43150a0ecbfe5a17a133))
+
+
+### Bug fixes
+
+* **console:** keep the quota row label to the quota name ([#2071](https://github.com/zyx-tw/carrel/issues/2071)) ([a4683eb](https://github.com/zyx-tw/carrel/commit/a4683ebcf1f8ea667bbb55f38300186f5ce4978c))
+* **docs:** shared database page matches a real run (env file name, restore confirm, over limit, connect from your computer) ([#2070](https://github.com/zyx-tw/carrel/issues/2070)) ([98538ca](https://github.com/zyx-tw/carrel/commit/98538ca20243e477efa47d42e8b4dc3f945ceee6)), closes [#2059](https://github.com/zyx-tw/carrel/issues/2059)
+* roll back a machine that needs its owner to fix it ([#2072](https://github.com/zyx-tw/carrel/issues/2072)) ([1217182](https://github.com/zyx-tw/carrel/commit/1217182bec6a3ac2299b5aca57076de82da9e963)), closes [#2056](https://github.com/zyx-tw/carrel/issues/2056)
+* **web:** english UI says Login and Logout ([#2075](https://github.com/zyx-tw/carrel/issues/2075)) ([adcb891](https://github.com/zyx-tw/carrel/commit/adcb8919ec3b30f58f8a3937fc5fefbc1d0cd567))
+
 ## [0.83.2](https://github.com/zyx-tw/carrel/compare/v0.83.1...v0.83.2) (2026-12-19)
 
 
