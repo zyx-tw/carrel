@@ -44,19 +44,30 @@ def run(tmp_path, *, sums=None, version=None):
     gh = tmp_path / "gh"
     (gh / "v0.82.0").mkdir(parents=True)
     # The newest release is a plugin's; v0.82.0 is the newest with carrelctl.
-    (gh / "api.json").write_text(json.dumps([{"tag_name": "hpc-v0.5.0"}, {"tag_name": "v0.82.0"}, {"tag_name": "v0.81.2"}], indent=1))
+    (gh / "api.json").write_text(
+        json.dumps([{"tag_name": "hpc-v0.5.0"}, {"tag_name": "v0.82.0"}, {"tag_name": "v0.81.2"}], indent=1)
+    )
     binary = b"#!/bin/sh\necho carrelctl\n"
     name = binary_name()
     (gh / "v0.82.0" / name).write_bytes(binary)
-    (gh / "v0.82.0" / "carrelctl.SHA256SUMS").write_text(f"{sums or hashlib.sha256(binary).hexdigest()}  {name}\n")
+    (gh / "v0.82.0" / "carrelctl.SHA256SUMS").write_text(
+        f"{sums or hashlib.sha256(binary).hexdigest()}  {name}\n"
+    )
     fake = tmp_path / "fakebin"
     fake.mkdir()
     (fake / "curl").write_text(FAKE_CURL)
     (fake / "curl").chmod(0o755)
-    env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}", "FAKE_GH": str(gh), "CARRELCTL_BIN": str(tmp_path / "bin")}
+    env = {
+        **os.environ,
+        "PATH": f"{fake}:{os.environ['PATH']}",
+        "FAKE_GH": str(gh),
+        "CARRELCTL_BIN": str(tmp_path / "bin"),
+    }
     if version:
         env["CARRELCTL_VERSION"] = version
-    done = subprocess.run(["sh", str(ROOT / "scripts" / "install-cli.sh")], env=env, capture_output=True, text=True)
+    done = subprocess.run(
+        ["sh", str(ROOT / "scripts" / "install-cli.sh")], env=env, capture_output=True, text=True, check=False
+    )
     urls = (gh / "urls").read_text().split() if (gh / "urls").exists() else []
     return done, urls
 
