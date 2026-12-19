@@ -150,7 +150,7 @@ t record x.taken.winlab.tw [{"content":"140.113.194.230","id":"old2","name":"x.t
 z mcp {"error":{"code":"conflict","message":"The token does not see exactly this zone in Cloudflare","site":"b09"},"ok":false}
 z mcp {"error":{"code":"invalid","message":"The site's own zone is configured, not added","site":"b09"},"ok":false}
 z mcp {"dry_run":true,"ok":true,"zone":{"added_at":"<time:int>","name":"lab.example","open_to":["alice"],"zone_id":"0123456789abcdef0123456789abcdef"}}
-z mcp {"error":{"code":"invalid","message":"Give token, or first place it on the control plane as lab.example.token in the zone directory (zone_dir, /var/lib/carrel/zones by default)","params":{"name":"lab.example"},"recovery":"resolve_prerequisite","site":"b09","template":"Give token, or first place it on the control plane as {name}.token in the zone directory (zone_dir, /var/lib/carrel/zones by default)"},"ok":false}
+z mcp {"error":{"code":"invalid","message":"Give token, or first place it on the control plane as lab.example.token in /var/lib/carrel/zones","params":{"name":"lab.example"},"recovery":"resolve_prerequisite","site":"b09","template":"Give token, or first place it on the control plane as {name}.token in /var/lib/carrel/zones"},"ok":false}
 z mcp {"dry_run":false,"ok":true,"zone":{"added_at":"<time:int>","name":"lab.example","open_to":["alice"],"zone_id":"0123456789abcdef0123456789abcdef"}}
 z dns POST /zones/0123456789abcdef0123456789abcdef/dns_records {"comment":"carrel:zone-probe","content":"carrel zone check","name":"_carrel-probe.lab.example","proxied":false,"ttl":60,"type":"TXT"}
 z dns DELETE /zones/0123456789abcdef0123456789abcdef/dns_records/r3 null

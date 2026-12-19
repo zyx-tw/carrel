@@ -167,7 +167,7 @@ func TestDocsSearch(t *testing.T) {
 		"theme":                "/docs/operate/themes",
 		"machine_create":       "/docs/reference/tools-core#machine-create",
 		"is not a color":       "/docs/operate/themes#errors",
-		"certificate_budget":   "/docs/reference/config#certificate-budget",
+		"frozen_total_gb":      "/docs/reference/config#frozen-total-gb",
 		"Roll Back themes":     "",
 		"no such words zzqqxx": "",
 	} {
@@ -237,7 +237,7 @@ func TestReferencePagesMatchTheCode(t *testing.T) {
 		}
 	}
 	defaults := configDefaults()
-	for key, want := range map[string]string{"certificate_budget": "30", "oidc.audience": `"carrel-mcp"`, "origin": `"https://carrel.example.org"`} {
+	for key, want := range map[string]string{"oidc.audience": `"carrel-mcp"`, "origin": `"https://carrel.example.org"`} {
 		if defaults[key] != want {
 			t.Errorf("default of %s: %s", key, defaults[key])
 		}

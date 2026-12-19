@@ -460,7 +460,7 @@ func (e *Execution) ExpireGrants() {
 }
 
 // graceFields shows a tenant's alumni grace: when it started (RFC 3339 or
-// null), why, and the date the machines stop (start plus alumni_grace_days).
+// null), why, and the date the machines stop (start plus 30 days).
 func (e *Execution) graceFields(t D) D {
 	out := D{"grace_started_at": nil, "grace_reason": nil, "stop_after": nil}
 	if t["grace_started_at"] == nil {
