@@ -3,15 +3,10 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
-	"net"
 	"os"
-	"strconv"
-
-	"google.golang.org/grpc"
 
 	"github.com/zyx-tw/carrel/internal/pluginpb"
 	"github.com/zyx-tw/carrel/plugins/freeze"

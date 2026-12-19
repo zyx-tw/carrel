@@ -6,17 +6,13 @@ package main
 import (
 	"context"
 	"encoding/base64"
-	"errors"
 	"flag"
 	"fmt"
-	"net"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
-
-	"google.golang.org/grpc"
 
 	"github.com/zyx-tw/carrel/internal/pluginpb"
 	"github.com/zyx-tw/carrel/plugins/hpc"

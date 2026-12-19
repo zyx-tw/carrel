@@ -3,14 +3,9 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
-	"net"
 	"os"
-	"strconv"
-
-	"google.golang.org/grpc"
 
 	"github.com/zyx-tw/carrel/internal/pluginpb"
 	"github.com/zyx-tw/carrel/plugins/meter"
