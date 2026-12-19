@@ -114,7 +114,7 @@ func challenge(s string) string {
 	v := sha256.Sum256([]byte(s))
 	return base64.RawURLEncoding.EncodeToString(v[:])
 }
-func must(err error)                     { value.Must(err) }
+func must(err error) { value.Must(err) }
 
 // patterns holds each pattern matches compiled once. Every caller passes a
 // constant, so it stays as small as the code.
