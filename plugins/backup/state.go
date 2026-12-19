@@ -1,14 +1,13 @@
 package backup
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/zyx-tw/carrel/internal/pluginstate"
 )
 
 // run is one operation under its idempotency key, as the state directory

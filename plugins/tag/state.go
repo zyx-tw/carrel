@@ -1,13 +1,6 @@
 package tag
 
-import (
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
-	"errors"
-	"os"
-	"path/filepath"
-)
+import "github.com/zyx-tw/carrel/internal/pluginstate"
 
 // run is one operation under its idempotency key, as the state directory
 // keeps it. It is written before the request that changes the guest, and
