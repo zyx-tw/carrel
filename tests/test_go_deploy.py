@@ -853,6 +853,59 @@ def test_rollback_puts_the_previous_node_step_on_every_node(tmp_path, monkeypatc
     assert not any(str(stage / "configure-nodes.py") in c for c in node.calls)
 
 
+OLD_PLUGIN_LIST = "def plugin_list(site):\n    return site['plugins']\n"
+
+
+def plugin_site(tmp_path, monkeypatch, module):
+    """The site file lists snap 2.0.0, installed with plugin_create after the older stage was made (#2089)."""
+    archive = b"snap 2.0.0"
+    plugin = {"name": "snap", "version": "2.0.0", "url": "https://x/s", "sha256": hashlib.sha256(archive).hexdigest()}
+    (tmp_path / "site.json").write_text(json.dumps({"plugins": [plugin]}))
+    kept = tmp_path / "plugin-artifacts"
+    kept.mkdir()
+    monkeypatch.setattr(module, "PLUGIN_ARTIFACTS", kept)
+    return kept, archive
+
+
+def stopped(node):
+    return any(c[4:6] == ("systemctl", "stop") for c in node.calls)
+
+
+def test_rollback_gives_the_older_stage_a_plugin_installed_after_it(tmp_path, monkeypatch):
+    module = load("install-control.py")
+    node, _ = rolled(tmp_path, module, monkeypatch, {"current": 2, "before": 2})
+    older = older_stage(tmp_path, script=OLD_PLUGIN_LIST)
+    kept, archive = plugin_site(tmp_path, monkeypatch, module)
+    (kept / "plugin-snap-2.0.0.tar.gz").write_bytes(archive)
+    module.rollback(database=False)
+    assert (older / "plugin-snap-2.0.0.tar.gz").read_bytes() == archive
+    assert ("python3", str(older / "configure-nodes.py"), "--agent-service") in node.calls
+
+
+def test_rollback_without_a_listed_plugin_archive_stops_before_anything_changes(tmp_path, monkeypatch):
+    module = load("install-control.py")
+    node, _ = rolled(tmp_path, module, monkeypatch, {"current": 2, "before": 2})
+    older = older_stage(tmp_path, script=OLD_PLUGIN_LIST)
+    kept, _ = plugin_site(tmp_path, monkeypatch, module)
+    # A kept archive that does not match the site file's sha256 does not count.
+    (kept / "plugin-snap-2.0.0.tar.gz").write_bytes(b"something else")
+    with pytest.raises(SystemExit, match="Nothing was rolled back: plugin snap 2.0.0"):
+        module.rollback(database=False)
+    assert not stopped(node)
+    assert (node.lib / "node-agent.py").read_text() == "new node-agent.py"
+    assert not (older / "plugin-snap-2.0.0.tar.gz").exists()
+
+
+def test_rollback_stops_before_anything_changes_when_the_older_release_refuses_the_plugins(tmp_path, monkeypatch):
+    module = load("install-control.py")
+    node, _ = rolled(tmp_path, module, monkeypatch, {"current": 2, "before": 2})
+    older_stage(tmp_path, script="def plugin_list(site):\n    raise SystemExit('a plugin has name, version')\n")
+    plugin_site(tmp_path, monkeypatch, module)
+    with pytest.raises(SystemExit, match="refuses the site file's plugins .a plugin has name, version"):
+        module.rollback(database=False)
+    assert not stopped(node)
+
+
 def test_rollback_without_an_intact_previous_stage_leaves_the_other_nodes_and_says_so(
     tmp_path, monkeypatch, capsys
 ):
