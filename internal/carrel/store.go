@@ -3,6 +3,7 @@ package carrel
 import (
 	"context"
 	"database/sql"
+	"maps"
 	_ "modernc.org/sqlite"
 	"os"
 	"path/filepath"
@@ -20,9 +21,22 @@ var DefaultQuota = D{"vcpu": 16, "memory_mb": 32768, "disk_gb": 200, "machines":
 // A kind an older binary does not know is never read by it.
 const SiteQuotaKind = "site_quota"
 
-// SiteQuotaDimensions can be overridden for one site. The snapshot and
-// backup plugins' dimensions count per site too.
-var SiteQuotaDimensions = map[string]bool{"vcpu": true, "memory_mb": true, "disk_gb": true, "frozen_gb": true, "snapshots": true, "snapshot_gb": true, "backups_gb": true}
+// CoreSiteDimensions are carrel's own dimensions that count per site and
+// can be overridden for one site. A plugin's dimension joins them when the
+// plugin declares it per_site (siteDimensions).
+var CoreSiteDimensions = map[string]bool{"vcpu": true, "memory_mb": true, "disk_gb": true, "frozen_gb": true}
+
+// siteDimensions are the dimensions that count per site: carrel's own and
+// the plugin dimensions declared per_site (#2041).
+func (e *Execution) siteDimensions() map[string]bool {
+	out := maps.Clone(CoreSiteDimensions)
+	for name, q := range e.pluginDims() {
+		if q.PerSite {
+			out[name] = true
+		}
+	}
+	return out
+}
 
 func siteQuotaID(n int, site string) string { return str(n) + "/" + site }
 
@@ -37,8 +51,9 @@ func (e *Execution) siteLimits(t D, site string) D {
 		return limits
 	}
 	row := e.S.Get(SiteQuotaKind, siteQuotaID(integer(t["n"]), site))
+	dims := e.siteDimensions()
 	for k, v := range row {
-		if SiteQuotaDimensions[k] {
+		if dims[k] {
 			limits[k] = v
 		}
 	}

@@ -55,13 +55,18 @@ func quotaRow(q PluginQuota, plugin string) D {
 	if q.Title != "" {
 		r["title"] = q.Title
 	}
+	// A row written before #2041 has no key: the dimension counted per
+	// tenant then, as it still does.
+	if q.PerSite {
+		r["per_site"] = true
+	}
 	return r
 }
 
 // quotaOfRow reads a dimension back from its site row.
 func quotaOfRow(r D) PluginQuota {
 	return PluginQuota{Name: str(r["name"]), DefaultLimit: num(r["default_limit"]), Unit: str(r["unit"]), Measured: boolean(r["measured"]),
-		Period: str(r["period"]), PeriodTimeZone: str(r["period_time_zone"]), Title: str(r["title"])}
+		Period: str(r["period"]), PeriodTimeZone: str(r["period_time_zone"]), Title: str(r["title"]), PerSite: boolean(r["per_site"])}
 }
 
 // periodBounds are the start and the end of the period of q that holds t.
@@ -135,7 +140,7 @@ func (e *Execution) periodUsage(n int, site string, periodic map[string]PluginQu
 			if !ok || r.Starts[d] != start {
 				continue
 			}
-			if site != "" && SiteQuotaDimensions[d] && !sameQuotaSite(e.P.privateNamed, e.P.recordSite(r.Site), site) {
+			if site != "" && periodic[d].PerSite && !sameQuotaSite(e.P.privateNamed, e.P.recordSite(r.Site), site) {
 				continue
 			}
 			used[d] = math.Round((num(used[d])+v)*100) / 100

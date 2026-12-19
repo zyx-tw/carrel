@@ -15,6 +15,7 @@ type (
 	PluginQuota      = pluginreport.Quota
 	PluginCharge     = pluginreport.Charge
 	PluginObjectKind = pluginreport.ObjectKind
+	PluginSchedule   = pluginreport.Schedule
 	ActionOutput     = pluginreport.ActionOutput
 	UsageQuery       = pluginreport.UsageQuery
 	ObjectUsage      = pluginreport.ObjectUsage

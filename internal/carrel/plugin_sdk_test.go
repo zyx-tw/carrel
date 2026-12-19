@@ -27,10 +27,13 @@ func pluginInfoOf(d *pluginpb.DescribeResponse) PluginInfo {
 	}
 	for _, q := range d.Quota {
 		pl.Quota = append(pl.Quota, PluginQuota{Name: q.Name, DefaultLimit: q.DefaultLimit, Unit: q.Unit, Measured: q.Measured,
-			Period: q.Period, PeriodTimeZone: q.PeriodTimeZone, Title: CheckQuotaTitle(q.Title)})
+			Period: q.Period, PeriodTimeZone: q.PeriodTimeZone, Title: CheckQuotaTitle(q.Title), PerSite: q.PerSite})
 	}
 	for _, k := range d.Objects {
 		kind := PluginObjectKind{Name: k.Name, Disk: k.Disk, Holds: k.Holds, Gone: k.Gone}
+		if sc := k.Schedule; sc != nil {
+			kind.Schedule = &PluginSchedule{Operation: sc.Operation, IntervalHours: sc.IntervalHours}
+		}
 		for _, c := range k.Charges {
 			kind.Charges = append(kind.Charges, PluginCharge{Dimension: c.Dimension, Amount: c.Amount, Per: c.Per})
 		}

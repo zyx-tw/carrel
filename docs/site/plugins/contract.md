@@ -5,8 +5,8 @@ type: reference
 audience: site admins
 ---
 
-The contract is [`plugin.proto`](https://github.com/zyx-tw/carrel-plugins/blob/main/spec/v1/plugin.proto), revision 2.
-An agent accepts the current revision and the one before it. [Write a plugin](write-a-plugin.md) has the steps.
+The contract is [`plugin.proto`](https://github.com/zyx-tw/carrel-plugins/blob/main/spec/v1/plugin.proto), revision 3.
+An agent accepts revisions 1 to 3. [Write a plugin](write-a-plugin.md) has the steps.
 
 ## The calls
 
@@ -56,10 +56,11 @@ An object is something that stays, such as a snapshot. Carrel keeps a record of 
 
 | You declare | With |
 | --- | --- |
-| A quota dimension | `name`, `default_limit`, `unit` and a `title` for people |
+| A quota dimension | `name`, `default_limit`, `unit`, a `title` for people, and `per_site` when it counts each site on its own |
 | A kind of object | What one costs: `amount`, or `amount` times the machine's `cpu`, `memory_mb` or `disk_gb` |
 | What an object blocks, in `holds` | `freeze`, `migrate`, `backfill` or `delete` of its machine |
 | Whether it takes space on the node | `disk` |
+| An operation Carrel runs by itself | `schedule`: the `operation` and its `interval_hours` |
 
 The operation names its `object_kind`, its `object_effect` (`create`, `delete`, `use` or `list`), and in `object_param`
 the argument that has the object's name.
@@ -69,6 +70,16 @@ the argument that has the object's name.
 - Carrel drops a record only with proof that there is no object: the first start was refused, a delete answered
   `not_found`, or the answer has `{"made_nothing": true}`. Any other failure keeps it.
 - An object with no `delete` in `holds` goes away with its machine.
+
+### Per site and on a schedule
+
+Revision 3 adds 2 fields. A plugin may set them and still declare an older revision.
+
+- `per_site` on a dimension: it counts each site on its own, as `disk_gb` does, and an admin can set a limit for one
+  site. Without it, the dimension counts once per tenant.
+- `schedule` on a kind: Carrel runs the named operation on each ready object of the kind, once every `interval_hours`
+  (1 to 720) on each machine. The operation is a member `use` of the kind with no `confirm`, and needs no argument but
+  `machine` and the object's name. One kind per plugin may have a schedule.
 
 ### Usage that changes
 

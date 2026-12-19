@@ -481,9 +481,10 @@ func (p *Platform) Start() {
 				if e.maintenanceReconciles() {
 					e.ExpireGrants()
 					e.checkAlumniNow()
-					// Daily backups go to the queue as operations (#572).
-					if problem := attemptLogged("backup_schedule", func() { e.ScheduleBackups(time.Now()) }); problem != nil {
-						slog.Error("backup_schedule_failed", "type", "maintenance", "error", describe(problem))
+					// Plugin schedules, such as daily backups, go to the queue
+					// as operations (#572, #2041).
+					if problem := attemptLogged("plugin_schedule", func() { e.RunSchedules(time.Now()) }); problem != nil {
+						slog.Error("plugin_schedule_failed", "type", "maintenance", "error", describe(problem))
 					}
 					e.ExpireVPNClients()
 					e.ReapPreviews()

@@ -9,27 +9,7 @@ import (
 )
 
 // snapshotPluginInfo is the snapshot plugin's Describe as an agent reports it.
-func snapshotPluginInfo() PluginInfo {
-	d := snapshot.Describe()
-	pl := PluginInfo{Name: d.Name, Version: d.Version, Contract: d.Contract, Supported: true}
-	for _, op := range d.Operations {
-		pl.Operations = append(pl.Operations, PluginOperation{Name: op.Name, Description: op.Description, Params: json.RawMessage(op.ParamsSchema),
-			Member: op.Member, ReadOnly: op.ReadOnly, Destructive: op.Destructive, Idempotent: op.Idempotent, Toolset: op.Toolset, DryRun: op.DryRun,
-			ObjectKind: op.ObjectKind, ObjectEffect: op.ObjectEffect, ObjectParam: op.ObjectParam, Stopped: op.Stopped, Rewinds: op.Rewinds, Confirm: op.Confirm,
-			Output: &ActionOutput{List: op.OutputList, Columns: op.OutputColumns}})
-	}
-	for _, q := range d.Quota {
-		pl.Quota = append(pl.Quota, PluginQuota{Name: q.Name, DefaultLimit: q.DefaultLimit, Unit: q.Unit, Measured: q.Measured, Title: q.Title})
-	}
-	for _, k := range d.Objects {
-		kind := PluginObjectKind{Name: k.Name, Disk: k.Disk, Holds: k.Holds}
-		for _, c := range k.Charges {
-			kind.Charges = append(kind.Charges, PluginCharge{Dimension: c.Dimension, Amount: c.Amount, Per: c.Per})
-		}
-		pl.Objects = append(pl.Objects, kind)
-	}
-	return pl
-}
+func snapshotPluginInfo() PluginInfo { return pluginInfoOf(snapshot.Describe()) }
 
 // The snapshot plugin's 4 operations are all tools, under the names and
 // with the default limits the core snapshot tools had (#663).

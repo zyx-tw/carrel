@@ -2,7 +2,6 @@ package carrel
 
 import (
 	"context"
-	"encoding/json"
 	"strconv"
 	"strings"
 	"testing"
@@ -12,27 +11,7 @@ import (
 )
 
 // backupPluginInfo is the backup plugin's Describe as an agent reports it.
-func backupPluginInfo() PluginInfo {
-	d := backup.Describe()
-	pl := PluginInfo{Name: d.Name, Version: d.Version, Contract: d.Contract, Supported: true}
-	for _, op := range d.Operations {
-		pl.Operations = append(pl.Operations, PluginOperation{Name: op.Name, Description: op.Description, Params: json.RawMessage(op.ParamsSchema),
-			Member: op.Member, ReadOnly: op.ReadOnly, Destructive: op.Destructive, Idempotent: op.Idempotent, Toolset: op.Toolset, DryRun: op.DryRun,
-			ObjectKind: op.ObjectKind, ObjectEffect: op.ObjectEffect, ObjectParam: op.ObjectParam, Stopped: op.Stopped, Rewinds: op.Rewinds, Confirm: op.Confirm,
-			Output: &ActionOutput{List: op.OutputList, Columns: op.OutputColumns}})
-	}
-	for _, q := range d.Quota {
-		pl.Quota = append(pl.Quota, PluginQuota{Name: q.Name, DefaultLimit: q.DefaultLimit, Unit: q.Unit, Measured: q.Measured})
-	}
-	for _, k := range d.Objects {
-		kind := PluginObjectKind{Name: k.Name, Disk: k.Disk, Holds: k.Holds}
-		for _, c := range k.Charges {
-			kind.Charges = append(kind.Charges, PluginCharge{Dimension: c.Dimension, Amount: c.Amount, Per: c.Per})
-		}
-		pl.Objects = append(pl.Objects, kind)
-	}
-	return pl
-}
+func backupPluginInfo() PluginInfo { return pluginInfoOf(backup.Describe()) }
 
 // The backup plugin's 5 operations are tools; a schedule charges 7 times the
 // machine's disk to backups_gb, per site, and holds its delete and freeze
@@ -47,7 +26,7 @@ func TestTheBackupPluginDeclaresItsTools(t *testing.T) {
 		}
 	}
 	p, b := fixture(t)
-	if q, ok := backupQuota(pl); !SiteQuotaDimensions["backups_gb"] || !ok || q.Unit != "GiB" {
+	if q, ok := backupQuota(pl); !ok || !q.PerSite || q.Unit != "GiB" {
 		t.Fatal("backups_gb does not count per site in GiB")
 	}
 	f := withPlugin(t, p, b)
@@ -115,24 +94,24 @@ func TestTheScheduleQueuesADailyRun(t *testing.T) {
 	runQueue(p)
 	seedMachine(p, "web", 10100)
 	e := p.execution(context.Background())
-	if q := e.ScheduleBackups(time.Now()); len(q) != 0 {
+	if q := e.RunSchedules(time.Now()); len(q) != 0 {
 		t.Fatalf("queued without a schedule: %v", q)
 	}
 	if r := member(p, "backup_enable", D{"machine": "web", "schedule": "daily", "wait_seconds": 5}); r["ok"] != true {
 		t.Fatalf("enable: %s", encoded(r))
 	}
 	now := time.Now()
-	if q := e.ScheduleBackups(now); len(q) != 1 {
+	if q := e.RunSchedules(now); len(q) != 1 {
 		t.Fatalf("first pass: %v", q)
 	}
-	if q := e.ScheduleBackups(now.Add(time.Hour)); len(q) != 0 {
+	if q := e.RunSchedules(now.Add(time.Hour)); len(q) != 0 {
 		t.Fatalf("again within a day: %v", q)
 	}
-	last := p.Store.SiteGet(backupLastKind, "1/10100")
+	last := p.Store.SiteGet(scheduleLastKind("backup"), "1/10100")
 	if op := p.Operations.Wait(context.Background(), p.Store.TenantN(1), str(last["operation"]), 5); op["state"] != "succeeded" {
 		t.Fatalf("the run: %s", encoded(op))
 	}
-	if q := e.ScheduleBackups(now.Add(25 * time.Hour)); len(q) != 1 {
+	if q := e.RunSchedules(now.Add(25 * time.Hour)); len(q) != 1 {
 		t.Fatalf("a day later: %v", q)
 	}
 }
@@ -173,7 +152,7 @@ func TestTheScheduleWaitsForAReadyMachineAndLeavesRoom(t *testing.T) {
 	e := p.execution(context.Background())
 	seedMachine(p, "web", 10100)
 	putSchedule(p, 10100)
-	if q := e.ScheduleBackups(time.Now()); len(q) != 0 {
+	if q := e.RunSchedules(time.Now()); len(q) != 0 {
 		t.Fatalf("queued while no node reports the plugin: %v", q)
 	}
 	withPlugin(t, p, b)
@@ -181,7 +160,7 @@ func TestTheScheduleWaitsForAReadyMachineAndLeavesRoom(t *testing.T) {
 	m := p.Store.Get("machines", "10100")
 	m["state"] = "provisioning"
 	p.Store.Put("machines", 10100, 1, m)
-	if q := e.ScheduleBackups(time.Now()); len(q) != 0 {
+	if q := e.RunSchedules(time.Now()); len(q) != 0 {
 		t.Fatalf("queued on a provisioning machine: %v", q)
 	}
 	m["state"] = "ready"
@@ -193,7 +172,7 @@ func TestTheScheduleWaitsForAReadyMachineAndLeavesRoom(t *testing.T) {
 		putSchedule(p, 10100+i)
 	}
 	p.Config.MaxTenantPendingOperations = 4
-	if q := e.ScheduleBackups(time.Now()); len(q) != 2 {
+	if q := e.RunSchedules(time.Now()); len(q) != 2 {
 		t.Fatalf("a pass queued %d runs, want 2 of a queue of 4: %v", len(q), q)
 	}
 }

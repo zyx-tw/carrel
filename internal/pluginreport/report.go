@@ -109,6 +109,9 @@ type Quota struct {
 	PeriodTimeZone string `json:"period_time_zone,omitempty"`
 	// Title is the name people read (CheckQuotaTitle); "" shows Name.
 	Title string `json:"title,omitempty"`
+	// PerSite: the dimension counts each site on its own, as vcpu does
+	// (#2041); without it, once per tenant over every site.
+	PerSite bool `json:"per_site,omitempty"`
 }
 
 // MaxQuotaTitle bounds a dimension's title, in characters.
@@ -141,6 +144,15 @@ type ObjectKind struct {
 	// Gone: a record of this kind stands for a machine that has left the
 	// cluster (a frozen machine), not for an object on a live one.
 	Gone bool `json:"gone,omitempty"`
+	// Schedule: carrel starts an operation on each ready object of the kind
+	// by itself, once per interval on each machine (#2041).
+	Schedule *Schedule `json:"schedule,omitempty"`
+}
+
+// Schedule is an operation carrel runs on a kind's objects by itself.
+type Schedule struct {
+	Operation     string `json:"operation"`
+	IntervalHours uint32 `json:"interval_hours"`
 }
 
 // Info is one plugin as an agent found it. A plugin that does not answer,
@@ -249,6 +261,9 @@ func Check(plugins []Info) string {
 				if !dimensionRE.MatchString(c.Dimension) || !finite(c.Amount) || WireLen(c.Per) > 16 {
 					return fmt.Sprintf("Plugin %s object kind %s charges %q with an amount that is not finite and 0 or more", pl.Name, k.Name, c.Dimension)
 				}
+			}
+			if k.Schedule != nil && WireLen(k.Schedule.Operation) > 32 {
+				return fmt.Sprintf("Plugin %s object kind %s schedules an operation name over 32 bytes", pl.Name, k.Name)
 			}
 			for _, h := range k.Holds {
 				if WireLen(h) > 16 {
