@@ -1,6 +1,6 @@
 package freeze
 
-import "github.com/zyx-tw/carrel/internal/pluginstate"
+import "github.com/zyx-tw/carrel-plugins/sdk/pluginstate"
 
 // run is one operation under its idempotency key, as the state directory
 // keeps it. It is written before the request that starts the PVE task, and
