@@ -4775,9 +4775,9 @@
           },
           "port": {
             "type": "integer",
-            "minimum": 1024,
+            "minimum": 1,
             "maximum": 65535,
-            "description": "Local port the app listens on; the health check requests http://127.0.0.1:<port>/."
+            "description": "Local port the app listens on; the health check requests http://127.0.0.1:<port>/. An app on a machine takes 1024 or more; an app that sleeps when idle takes any, 8080 when not given."
           },
           "mode": {
             "type": "string",

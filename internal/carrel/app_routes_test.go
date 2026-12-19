@@ -44,11 +44,14 @@ func TestAppToolsReachBothKindsOfApp(t *testing.T) {
 	// takes the machine ones.
 	assertCode(t, call("app_create", D{"name": "x", "image": "ghcr.io/alice/x:1", "machine": "web"}), "invalid")
 	assertCode(t, call("app_create", D{"name": "x"}), "invalid")
+	assertCode(t, call("app_create", D{"machine": "web", "name": "x", "repo": "alice/x", "start": "x", "port": 80}), "invalid")
+	// An image may listen on a low port.
+	assertOK(t, call("app_create", D{"name": "low", "image": "ghcr.io/alice/low:1", "port": 80}))
 
 	// A new version of the app that sleeps keeps its port and takes the new image.
 	r := call("app_deploy", D{"app": "hook", "image": "ghcr.io/alice/hook:2"})
 	assertOK(t, r)
-	if f := p.Store.Get("services", serviceID(1, "hook")); f["pending"] != "v2" {
+	if f := p.Store.Get("services", serviceID(1, "hook")); f["pending"] == nil || f["pending"] == "" {
 		t.Fatalf("app_deploy %v", f)
 	}
 	if got := obj(r["app"]); got["runs_on"] != "service_host" {

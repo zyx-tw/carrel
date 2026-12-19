@@ -64,6 +64,9 @@ func (e *Execution) appRoute(tool string, a, w, t D) D {
 					failSaying("invalid", k, "An app on a machine needs machine, repo, start and port; an app that sleeps when idle needs image", nil, D{"recovery": "revise_request"})
 				}
 			}
+			if integer(a["port"]) < 1024 {
+				failSaying("invalid", "port", "An app on a machine listens on port 1024 or more", nil, D{"recovery": "revise_request"})
+			}
 			return e.AppTool(tool, a, t)
 		}
 		if a["machine"] != nil || a["repo"] != nil || a["mode"] != nil || a["build"] != nil || a["start"] != nil || a["protected_only"] != nil || a["branch"] != nil {

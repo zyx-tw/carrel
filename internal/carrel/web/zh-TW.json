@@ -1578,5 +1578,6 @@
  "{app} sleeps when idle and reads one set, {set}: revoke that one first": "{app} 閒置時休眠，只讀 1 組變數 {set}：先撤銷那組",
  "Schedules are for an app that sleeps when idle; no such app in this tenant": "排程只給閒置時休眠的應用；這個租戶沒有這個應用",
  "An app on a machine needs machine, repo, start and port; an app that sleeps when idle needs image": "機器上的應用需要 machine、repo、start 與 port；閒置時休眠的應用需要 image",
- "An app on a machine deploys a stored release: give release from app_get": "機器上的應用部署已存的版本：給 app_get 列出的 release"
+ "An app on a machine deploys a stored release: give release from app_get": "機器上的應用部署已存的版本：給 app_get 列出的 release",
+ "An app on a machine listens on port 1024 or more": "機器上的應用要用 1024 以上的 port"
 }
