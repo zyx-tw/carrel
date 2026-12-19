@@ -867,7 +867,7 @@ def older_plugins(older, newer):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         plugins = module.plugin_list(site)
-    except (SystemExit, Exception) as error:
+    except (SystemExit, OSError, SyntaxError, AttributeError, KeyError, TypeError, ValueError) as error:
         raise SystemExit(f"Nothing was rolled back: the previous release's configure-nodes.py refuses the site "
                          f"file's plugins ({error}). Remove the plugin with plugin_delete, or deploy the release "
                          "you want with deploy-go.py.") from None
