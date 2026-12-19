@@ -318,11 +318,6 @@ type cloudInitRecord struct {
 	VMID          int    `json:"vmid"`
 }
 
-// ownedBy reports whether a record's operation ID is the running job's.
-func (e *Execution) ownedBy(operationID string) bool {
-	return e.Op != nil && operationID != "" && operationID == e.Op["id"]
-}
-
 // orNil gives nil for an empty text, as a missing field reads.
 func orNil(s string) any {
 	if s == "" {

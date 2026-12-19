@@ -362,14 +362,6 @@ func (g *goldenRun) call(step, tool string, args, who D) D {
 	return r
 }
 
-// submit records a call without waiting for the jobs it leaves queued.
-func (g *goldenRun) submit(step, tool string, args, who D) D {
-	g.t.Helper()
-	r := g.app.Call(context.Background(), tool, args, who)
-	g.record(step, tool, r)
-	return r
-}
-
 func (g *goldenRun) record(step, tool string, r D) {
 	g.tools[tool] = true
 	g.see(tool, r)

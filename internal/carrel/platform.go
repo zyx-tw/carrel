@@ -83,7 +83,6 @@ type Platform struct {
 	// site table (rememberPluginTools).
 	rememberMu   sync.Mutex
 	remembered   string
-	snapshotting sync.Mutex
 	originRetry  backoff
 	// renewals holds a backoff per certificate lineage (#1435).
 	renewals   map[string]*backoff

@@ -10,10 +10,7 @@ import (
 	"testing"
 )
 
-var (
-	hrefs  = regexp.MustCompile(`href="([^"]*)"`)
-	idAttr = regexp.MustCompile(`id="([^"]*)"`)
-)
+var hrefs = regexp.MustCompile(`href="([^"]*)"`)
 
 // Self-host is one button: the prompt carries the download, its check, the
 // disk the person confirms, the claim code and the last check.

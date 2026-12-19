@@ -39,8 +39,6 @@ const (
 	localAccessTTL   = 900
 	localRefreshTTL  = 30 * 24 * 3600
 	accountInviteTTL = 48 * 3600
-	// maxPendingAccounts bounds sign-ups waiting for an admin.
-	maxPendingAccounts = 20
 	// pendingAccountTTL is how long a sign-up waits for an admin before it
 	// is dropped and its name is free again; one address holds at most one
 	// waiting sign-up (#1554).
@@ -117,16 +115,6 @@ func expirePending(tx *Store) {
 			tx.SiteRemove(accountNameKind, str(a["username"]))
 		}
 	}
-}
-
-func countAccounts(s *Store, state string) int {
-	n := 0
-	for _, a := range s.SiteRows(accountKind) {
-		if a["state"] == state {
-			n++
-		}
-	}
-	return n
 }
 
 // newAccount stores a fresh account. The caller holds a transaction.

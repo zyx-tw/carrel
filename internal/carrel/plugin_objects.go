@@ -196,8 +196,6 @@ func pluginObjectView(o pluginObject) D {
 // one of carrel's own cannot be declared.
 func pluginResultKeys(kind string) []string { return []string{kind, kind + "s", kind + "_storage"} }
 
-func (k PluginObjectKind) holds(action string) bool { return slices.Contains(k.Holds, action) }
-
 func (pl PluginInfo) kind(name string) (PluginObjectKind, bool) {
 	for _, k := range pl.Objects {
 		if k.Name == name {
