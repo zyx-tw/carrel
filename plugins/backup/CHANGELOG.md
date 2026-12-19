@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/zyx-tw/carrel/compare/backup-v0.3.1...backup-v0.4.0) (2026-12-19)
+
+
+### Features
+
+* schedules and per-site quota dimensions from the plugin's declaration ([#2090](https://github.com/zyx-tw/carrel/issues/2090)) ([b78860f](https://github.com/zyx-tw/carrel/commit/b78860fd6e3641a0b4f3b9546a03dce27d9e9330))
+
 ## [0.3.1](https://github.com/zyx-tw/carrel/compare/backup-v0.3.0...backup-v0.3.1) (2026-12-19)
 
 
