@@ -169,7 +169,7 @@ func (e *Execution) RunSchedules(now time.Time) []string {
 	return queued
 }
 
-// warnLostSchedules says, at most once an hour per plugin, when a plugin
+// warnLostSchedules logs an error, at most once an hour per plugin, when a plugin
 // whose schedule queued runs before now declares none: a node runs a
 // version older than the schedule, and its objects get no runs until the
 // plugin is upgraded.
@@ -185,7 +185,7 @@ func (e *Execution) warnLostSchedules(plugins map[string]bool, now time.Time) {
 				e.P.scheduleWarned = map[string]time.Time{}
 			}
 			e.P.scheduleWarned[plugin] = now
-			slog.Warn("schedule_lost", "type", "maintenance", "plugin", plugin,
+			slog.Error("schedule_lost", "type", "maintenance", "plugin", plugin,
 				"error", "the plugin ran on a schedule before and now declares none; upgrade it on every node")
 		}
 		e.P.scheduleWarnMu.Unlock()
