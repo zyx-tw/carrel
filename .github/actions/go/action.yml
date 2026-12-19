@@ -1,6 +1,8 @@
-# Go and the build cache of one job. setup-go keeps one cache for every job, and the first job to
-# end fills it: a race build then starts from nothing. Only main saves (about 300 MB for each job):
-# a pull request's own copies would push main's out of the repository's 10 GB.
+# Go and the build cache of one job. On zyx-linux the runner keeps the repository's cache disk
+# ($ZYX_CACHE) between jobs, and only a push to main writes it back. Elsewhere setup-go keeps one
+# cache for every job, and the first job to end fills it: a race build then starts from nothing.
+# Only main saves (about 300 MB for each job): a pull request's own copies would push main's out of
+# the repository's 10 GB.
 name: go
 description: Go with a build cache for each job
 inputs:
@@ -15,7 +17,15 @@ runs:
       with:
         go-version-file: .go-version
         cache: false
-    - if: github.ref == 'refs/heads/main'
+    - id: local
+      shell: bash
+      run: |
+        if [ -n "${ZYX_CACHE:-}" ]; then
+          echo "GOCACHE=$ZYX_CACHE/go-build" >>"$GITHUB_ENV"
+          echo "GOMODCACHE=$ZYX_CACHE/go-mod" >>"$GITHUB_ENV"
+          echo "hit=true" >>"$GITHUB_OUTPUT"
+        fi
+    - if: steps.local.outputs.hit != 'true' && github.ref == 'refs/heads/main'
       uses: actions/cache@v4
       with:
         path: |
@@ -23,7 +33,7 @@ runs:
           ~/go/pkg/mod
         key: go-${{ steps.go.outputs.go-version }}-${{ inputs.job }}-${{ hashFiles('go.sum') }}
         restore-keys: go-${{ steps.go.outputs.go-version }}-${{ inputs.job }}-
-    - if: github.ref != 'refs/heads/main'
+    - if: steps.local.outputs.hit != 'true' && github.ref != 'refs/heads/main'
       uses: actions/cache/restore@v4
       with:
         path: |
