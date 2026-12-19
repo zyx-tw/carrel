@@ -199,14 +199,17 @@ jobs:
       - name: Build and upload carrel-installer-amd64.iso
         env:
           GH_TOKEN: ${{ github.token }}
+          # Only actions: write on zyx-tw/carrel-dist, to start its mirror.
+          DIST_TOKEN: ${{ secrets.CARREL_DIST_DISPATCH }}
           TAG: ${{ needs.release-please.outputs.tag_name }}
           # debian:trixie, pinned: the image that builds the public ISO.
           IMAGE: debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$(git rev-parse "$TAG^{commit}")"
-          # The image pins and checks the archive in zyx-tw/carrel-dist, which
-          # copies this release within 15 minutes (#1996). Wait for that copy.
+          # The image pins and checks the archive in zyx-tw/carrel-dist (#1996).
+          # Ask it to copy this release now, then wait for the copy.
+          GH_TOKEN="$DIST_TOKEN" gh workflow run mirror.yml -R zyx-tw/carrel-dist
           base="https://github.com/zyx-tw/carrel-dist/releases/download/$TAG"
           for i in $(seq 1 60); do
             curl -fsIL -o /dev/null "$base/carrel-$TAG-linux-amd64.tar.gz" &&
@@ -218,6 +221,7 @@ jobs:
             bash scripts/release-install-image.sh "$TAG" /out
           gh release upload "$TAG" "$RUNNER_TEMP/iso/carrel-installer-amd64.iso" \
             "$RUNNER_TEMP/iso/carrel-installer-amd64.iso.sha256" --clobber
+          GH_TOKEN="$DIST_TOKEN" gh workflow run mirror.yml -R zyx-tw/carrel-dist
 
   # The public documentation, carrel.zyx.tw/docs, is this release's binary in
   # its read-only mode (#1752), so it changes with every release. land carries
@@ -289,6 +293,7 @@ jobs:
       - name: Build and upload the plugin artifact
         env:
           GH_TOKEN: ${{ github.token }}
+          DIST_TOKEN: ${{ secrets.CARREL_DIST_DISPATCH }}
           NAME: ${{ matrix.plugin.name }}
           TAG: ${{ matrix.plugin.tag }}
           VERSION: ${{ matrix.plugin.version }}
@@ -301,6 +306,8 @@ jobs:
           tar -czf "$NAME.tar.gz" -C artifact plugin
           sha256sum "$NAME.tar.gz" > SHA256SUMS
           gh release upload "$TAG" "$NAME.tar.gz" SHA256SUMS --clobber
+          # zyx-tw/carrel-dist copies it now instead of on its schedule (#1996).
+          GH_TOKEN="$DIST_TOKEN" gh workflow run mirror.yml -R zyx-tw/carrel-dist
           # A plugin release is never the latest: the newest carrel release is.
           latest=$(gh release list --limit 100 --json tagName --jq '[.[].tagName | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))] | first')
           test -n "$latest"
