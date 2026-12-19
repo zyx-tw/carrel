@@ -2428,6 +2428,26 @@ def ipv6(state, v6):
         return {"error": f"{type(e).__name__}: {e}"[:300]}
 
 
+def plugin_host(op, req):
+    """Ask root's carrel command on this host about plugins (#1995).
+
+    plugin_state reads the registry, the site file's plugins and the requests;
+    plugin_want passes on one request, a plugin name and its settings only:
+    the host reads the url, the checksum and the privileges from the registry
+    itself, so carrel in CT 100 cannot choose what gets installed."""
+    if op == "plugin_want":
+        request = {k: req[k] for k in ("install", "remove", "by") if k in req}
+        argv = ["/usr/local/sbin/carrel", "plugin", "want", json.dumps(request), "--json"]
+    else:
+        argv = ["/usr/local/sbin/carrel", "plugin", "state", "--json"]
+    if not Path(argv[0]).exists():
+        raise ValueError("this host has no carrel command: deploy a newer release")
+    done = subprocess.run(argv, text=True, capture_output=True, check=False, timeout=90)
+    if done.returncode:
+        raise ValueError((done.stderr.strip().splitlines() or ["carrel plugin failed"])[-1][:300])
+    return json.loads(done.stdout)
+
+
 def first_exit_node():
     # The first exit node reconciles before the others. It alone serves
     # private DHCP (a private network is one layer 2 segment across the
@@ -5185,7 +5205,7 @@ def main():
     long = op in ("migrate", "migrate_finish", "import_finish", "adopt_guest", "import_network", "import_verify", "branch_copy", "branch_data_copy")
     lock_path = STATE / (f"vm-{integer(req['vmid'], 10000, 99999999) if op in ('import_finish', 'adopt_guest') else machine(req['machine'])}.lock" if long else "node.lock")
     with lock_path.open("w") as lock:
-        if op not in ("inventory", "guest_memory", "status", "metrics", "node_files", "cloud_init_read", "disk_volume", "fetch_status", "fetch_store", "vmids_present", "probe_ssh", "adopt_read"):
+        if op not in ("inventory", "guest_memory", "status", "metrics", "node_files", "cloud_init_read", "disk_volume", "fetch_status", "fetch_store", "vmids_present", "probe_ssh", "adopt_read", "plugin_state", "plugin_want"):
             fcntl.flock(lock, fcntl.LOCK_EX)
         journal = None
         if req.get("request_id") and op in ("create", "action"):
@@ -5296,6 +5316,10 @@ def main():
                 raise ValueError("fetches run on the first exit node")
             out = {"fetch_start": fetch_start, "fetch_status": fetch_status, "fetch_store": fetch_store,
                    "fetch_clean": fetch_clean, "image_delete": image_delete}[op](req)
+        elif op in ("plugin_state", "plugin_want"):
+            if not first_exit_node():
+                raise ValueError("plugins are installed from the first exit node")
+            out = plugin_host(op, req)
         elif op == "cloud_init_read":
             m = req["machine"]
             owned(m)

@@ -183,6 +183,12 @@ func (e *Execution) Admin(tool string, a, w D) D {
 		return e.incidentSave(a)
 	case "incident_delete":
 		return e.incidentDelete(a)
+	case "plugin_list":
+		return e.pluginList()
+	case "plugin_create":
+		return e.pluginCreate(a, w)
+	case "plugin_delete":
+		return e.pluginDelete(a, w)
 	case "upgrade_get":
 		return e.upgradeGet()
 	case "upgrade_update":

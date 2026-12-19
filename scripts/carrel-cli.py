@@ -7,6 +7,9 @@
     carrel upgrade rollback [--database] [--json]
     carrel tool list [--json]
     carrel tool <name> ['{"argument": "value"}'] [--json]
+    carrel plugin state [--json]
+    carrel plugin want '{"install": {"name": "snapshot", "settings": {}}}' [--json]
+    carrel plugin apply [--json]
 
 install-control.py installs it as /usr/local/sbin/carrel with a timer that
 runs `carrel upgrade apply --auto` (#1567). Output is for people; --json
@@ -17,6 +20,9 @@ serves its own agent protocol and the one before it. Each release archive is
 checked against the release's SHA256SUMS, then that release's own
 deploy-go.py installs it, which keeps a copy of the database and puts the
 previous release back when the new one fails its health check.
+
+`carrel plugin` installs and removes plugins from the registry (#1995): see
+plugin_want below. carrel-plugins.service runs `carrel plugin apply`.
 
 `carrel tool` calls the serving carrel in CT 100 through its control socket,
 as root: the same tools as MCP, the REST API and the admin page.
@@ -34,12 +40,18 @@ import datetime
 import fcntl
 import hashlib
 import http.client
+import importlib.util
 import json
+import os
 import re
+import shlex
 import shutil
+import socket
 import subprocess
 import sys
 import tarfile
+import tempfile
+import time
 import urllib.request
 from pathlib import Path
 
@@ -211,6 +223,380 @@ def deploy(tag, runner, get):
     return "failed", (lines[-1] if lines else f"deploy-go.py exited {done.returncode}")[:500]
 
 
+# Plugins from the registry (#1995). An admin asks with plugin_create or
+# plugin_delete; carrel in CT 100 only checks the request and passes it to
+# this host (node-agent.py's plugin_want), which keeps it in WANTED and starts
+# carrel-plugins.service. That runs `carrel plugin apply`: it reads the
+# registry itself, from the site file's plugin_registry, checks the entry
+# against the registry's own schema and the archive against its sha256,
+# gives the plugin its Proxmox VE token on every agent node, writes the
+# plugin into the site file and installs it with the running release's
+# configure-nodes.py. Nothing CT 100 sends names a url, a checksum or a
+# privilege.
+REGISTRY = "https://raw.githubusercontent.com/zyx-tw/carrel-plugins/main/registry/registry.json"
+SITE = Path("/etc/carrel/site.json")
+WANTED = STAGES / "plugins-wanted.json"
+LAST = STAGES / "plugins-last.json"
+PLUGIN_ARTIFACTS = STAGES / "plugin-artifacts"
+PLUGIN_NAME = re.compile(r"[a-z][a-z0-9-]{0,31}")
+SETTING_KEY = re.compile(r"[a-z][a-z0-9_]{0,31}")
+# A setting goes into an ACL path, a script argument and the environment file.
+SETTING_VALUE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,62}")
+# Scripts of the release a plugin install runs, when the release has them.
+PLUGIN_SCRIPTS = ("configure-nodes.py", "configure-plugin-token.py", "configure-snapshot-plugin.py",
+                  "configure-backup-plugin.py", "configure-freeze-plugin.py")
+
+
+def schema_problems(value, schema, root, where="registry"):
+    """The problems of value against the registry schema: the keywords that schema uses."""
+    out = []
+    kind = schema.get("type")
+    kinds = {"object": dict, "array": list, "string": str, "boolean": bool}
+    if kind and not isinstance(value, kinds[kind]):
+        return [f"{where} is not a {kind}"]
+    if "const" in schema and value != schema["const"]:
+        out.append(f"{where} must be {schema['const']!r}")
+    if "enum" in schema and value not in schema["enum"]:
+        out.append(f"{where} is not one of {schema['enum']}")
+    if "not" in schema and not schema_problems(value, schema["not"], root, where):
+        out.append(f"{where} may not be {value!r}")
+    if isinstance(value, str):
+        if "pattern" in schema and not re.search(schema["pattern"], value):
+            out.append(f"{where} does not match {schema['pattern']}")
+        if len(value) < schema.get("minLength", 0) or len(value) > schema.get("maxLength", len(value)):
+            out.append(f"{where} has the wrong length")
+    if isinstance(value, list):
+        if len(value) < schema.get("minItems", 0) or len(value) > schema.get("maxItems", len(value)):
+            out.append(f"{where} has the wrong number of items")
+        for i, item in enumerate(value):
+            out += schema_problems(item, schema.get("items", {}), root, f"{where}[{i}]")
+    if isinstance(value, dict):
+        props = schema.get("properties", {})
+        out += [f"{where} has no {k}" for k in schema.get("required", []) if k not in value]
+        if schema.get("additionalProperties") is False:
+            out += [f"{where} has an unknown field {k}" for k in value if k not in props]
+        for k, v in value.items():
+            if k in props:
+                out += schema_problems(v, props[k], root, f"{where}.{k}")
+    return out
+
+
+def resolve_refs(schema, root):
+    """The schema with each local $ref ("#/$defs/x") put in place."""
+    if isinstance(schema, dict):
+        if "$ref" in schema:
+            target = root
+            for part in schema["$ref"].removeprefix("#/").split("/"):
+                target = target[part]
+            return resolve_refs(target, root)
+        return {k: resolve_refs(v, root) for k, v in schema.items()}
+    if isinstance(schema, list):
+        return [resolve_refs(v, root) for v in schema]
+    return schema
+
+
+def read_json(url, get=None):
+    if not url.startswith("https://"):
+        raise SystemExit(f"{url} is not https")
+    if get:
+        return json.loads(get(url))
+    request = urllib.request.Request(url, headers={"User-Agent": "carrel-plugins", "Cache-Control": "no-cache"})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return json.loads(response.read(1 << 20))
+
+
+def registry_url(site=None):
+    site = site if site is not None else json.loads(SITE.read_text())
+    return site.get("plugin_registry") or REGISTRY
+
+
+def registry(url, get=None):
+    """{name: entry} of the registry at url, each entry checked against the
+    registry.schema.json beside it. The schema holds the privileges no plugin may have."""
+    listed = read_json(url, get)
+    schema = read_json(url.rsplit("/", 1)[0] + "/registry.schema.json", get)
+    problems = schema_problems(listed, resolve_refs(schema, schema), schema)
+    if problems:
+        raise SystemExit(f"The registry at {url} breaks its schema: {problems[0]}")
+    out = {}
+    for p in listed["plugins"]:
+        for grant in p["pve"]:
+            for word in re.findall(r"\{([^}]*)\}", grant["path"]):
+                if word != "node" and word not in p["settings"]:
+                    raise SystemExit(f"The registry at {url}: {p['name']} names {{{word}}}, which is not a setting")
+        out[p["name"]] = p
+    return out
+
+
+def grants(entry, settings):
+    """The entry's pve list with the settings in the paths; {node} stays for each node."""
+    out = []
+    for grant in entry["pve"]:
+        path = grant["path"]
+        for key, value in settings.items():
+            path = path.replace("{" + key + "}", value)
+        out.append({"path": path, "privs": grant["privs"]})
+    return out
+
+
+def checked_settings(entry, settings):
+    if not isinstance(settings, dict) or set(settings) != set(entry["settings"]):
+        need = ", ".join(entry["settings"]) or "none"
+        raise SystemExit(f"{entry['name']} takes the settings: {need}")
+    for key, value in settings.items():
+        if not SETTING_KEY.fullmatch(key) or not isinstance(value, str) or not SETTING_VALUE.fullmatch(value):
+            raise SystemExit(f"setting {key}: letters, digits, '.', '_' and '-', at most 63")
+    return settings
+
+
+def load(path, default):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return default
+
+
+def store(path, value):
+    pending = path.with_name(path.name + ".next")
+    pending.write_text(json.dumps(value, indent=1) + "\n")
+    pending.chmod(0o600)
+    os.replace(pending, path)
+
+
+def plugin_state(out, get=None):
+    """What plugin_list shows: the registry, what the site file installs, what is asked and what happened."""
+    site = json.loads(SITE.read_text())
+    out["registry_url"] = registry_url(site)
+    try:
+        out["registry"] = list(registry(out["registry_url"], get).values())
+    except (SystemExit, OSError, ValueError, http.client.HTTPException) as error:
+        out["registry"], out["registry_error"] = [], str(error)[:300]
+    out["installed"] = [{"name": p["name"], "version": p["version"]} for p in site.get("plugins") or []]
+    out["wanted"] = load(WANTED, {})
+    out["last"] = load(LAST, {})
+    return 0
+
+
+def plugin_want(request, out, start=None):
+    """Keep one request of CT 100 and start the service. Only names and settings come in."""
+    if not isinstance(request, dict) or len(set(request) & {"install", "remove"}) != 1 or set(request) - {"install", "remove", "by"}:
+        raise SystemExit("a request is {\"install\": {\"name\", \"settings\"}} or {\"remove\": name}, and by")
+    by = str(request.get("by") or "")[:64]
+    if "install" in request:
+        name, settings = request["install"].get("name"), request["install"].get("settings", {})
+        if not isinstance(settings, dict) or not all(
+                SETTING_KEY.fullmatch(str(k)) and isinstance(v, str) and SETTING_VALUE.fullmatch(v) for k, v in settings.items()):
+            raise SystemExit("settings are names to values of letters, digits, '.', '_' and '-'")
+        want = {"action": "install", "settings": settings}
+    else:
+        name, want = request["remove"], {"action": "remove"}
+    if not PLUGIN_NAME.fullmatch(str(name)):
+        raise SystemExit("not a plugin name")
+    STAGES.mkdir(parents=True, exist_ok=True)
+    with (STAGES / "plugins-wanted.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        wanted = load(WANTED, {})
+        wanted[name] = {**want, "by": by, "at": int(time.time())}
+        store(WANTED, wanted)
+    (start or (lambda: run(["systemctl", "start", "--no-block", "carrel-plugins.service"])))()
+    out["wanted"] = {name: wanted[name]}
+    return 0
+
+
+def release_stage(current):
+    """A new directory with the running release's plugin scripts, from the newest stage that installed it."""
+    version = current["version"]
+    for stage in sorted(STAGES.glob("go-upgrade-*"), reverse=True):
+        try:
+            if json.loads((stage / "release.json").read_text()).get("version") != version:
+                continue
+        except (OSError, ValueError):
+            continue
+        if (stage / "rolled-back").exists() or not (stage / "configure-plugin-token.py").is_file():
+            continue
+        work = Path(tempfile.mkdtemp(prefix="plugins-", dir=STAGES))
+        for name in PLUGIN_SCRIPTS:
+            if (stage / name).is_file():
+                shutil.copy2(stage / name, work / name)
+        return work
+    raise SystemExit(f"No stage of the running release {version} has its plugin scripts: deploy it again")
+
+
+def nodes_module(work):
+    spec = importlib.util.spec_from_file_location("configure_nodes", work / "configure-nodes.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def on_agent_nodes(module, site, script, argv):
+    """Run a script of the stage on every agent node, the first one here."""
+    here = socket.gethostname().split(".")[0]
+    nodes = module.targets(site, here)
+    agents = module.agent_nodes(site, nodes)
+    for n in nodes:
+        if n["name"] not in agents:
+            continue
+        if n is nodes[0]:
+            module.run("python3", str(script), *argv)
+            continue
+        remote = f"/root/.carrel-{script.name}"
+        module.run("scp", "-q", *module.peer(n), str(script), f"root@{n['address']}:{remote}")
+        module.run("ssh", *module.peer(n), "root@" + n["address"],
+                   " ".join(shlex.quote(x) for x in ["python3", remote, *argv]) + f"; s=$?; rm -f {remote}; exit $s")
+
+
+def env_everywhere(module, site, name):
+    here = socket.gethostname().split(".")[0]
+    nodes = module.targets(site, here)
+    agents = module.agent_nodes(site, nodes)
+    path = f"/etc/carrel/plugins/{name}.env"
+    for n in nodes:
+        if n["name"] not in agents:
+            continue
+        argv = ["test", "-f", path] if n is nodes[0] else ["ssh", *module.peer(n), "root@" + n["address"], "test -f " + path]
+        if subprocess.run(argv, check=False).returncode:
+            raise SystemExit(f"{name} reads {path}, which node {n['name']} lacks: write it there first (see the plugin's README)")
+
+
+def token(module, work, site, entry, settings, remove=False):
+    """Give the plugin its Proxmox VE token on every agent node, or take it away."""
+    own = work / f"configure-{entry['name']}-plugin.py"
+    if not entry["pve"] and not (remove and own.is_file()):
+        return
+    if own.is_file():
+        # The official plugins keep their own scripts: they also clean up what older runs made.
+        argv = ["--remove"] if remove else [x for k, v in settings.items() for x in ("--" + k.replace("_", "-"), v)]
+        on_agent_nodes(module, site, own, argv)
+        return
+    argv = ["--name", entry["name"]]
+    if remove:
+        argv.append("--remove")
+    else:
+        argv += ["--grants", json.dumps(grants(entry, settings))]
+        argv += [x for k, v in settings.items() for x in ("--setting", f"{k}={v}")]
+        if SETTING_VALUE.fullmatch(str(site.get("site") or "")):
+            argv += ["--site", site["site"]]
+    on_agent_nodes(module, site, work / "configure-plugin-token.py", argv)
+
+
+def stage_artifacts(work, plugins, fresh, get=download):
+    """Every listed plugin's archive in the stage: the one just downloaded, a
+    copy already on this node, or a download, each checked against its sha256."""
+    for p in plugins:
+        target = work / f"plugin-{p['name']}-{p['version']}.tar.gz"
+        kept = PLUGIN_ARTIFACTS / target.name
+        if fresh and fresh[0] == p["name"]:
+            shutil.copyfile(fresh[1], target)
+        elif kept.is_file() and hashlib.sha256(kept.read_bytes()).hexdigest() == p["sha256"]:
+            shutil.copyfile(kept, target)
+        else:
+            get(p["url"], target)
+            if hashlib.sha256(target.read_bytes()).hexdigest() != p["sha256"]:
+                raise SystemExit(f"{p['name']} {p['version']}: {p['url']} does not match its sha256 in the site file")
+
+
+def write_site(site):
+    backup = SITE.with_name("site.json.before-plugin")
+    shutil.copy2(SITE, backup)
+    pending = SITE.with_name("site.json.next")
+    pending.write_text(json.dumps(site, indent=2) + "\n")
+    os.chmod(pending, SITE.stat().st_mode & 0o777)
+    os.replace(pending, SITE)
+    return backup
+
+
+def apply_one(name, want, current, get=download, fetch_registry=None):
+    """Install or remove one plugin. Returns (result, version, detail)."""
+    site = json.loads(SITE.read_text())
+    listed = site.get("plugins") or []
+    before = next((p for p in listed if p["name"] == name), None)
+    work = None
+    try:
+        if want["action"] == "install":
+            entry = (fetch_registry or registry)(registry_url(site)).get(name)
+            if not entry:
+                return "failed", None, f"{name} is not in the registry"
+            settings = checked_settings(entry, want.get("settings") or {})
+            work = release_stage(current)
+            module = nodes_module(work)
+            if not module.agent_nodes(site, module.targets(site, socket.gethostname().split(".")[0])):
+                return "failed", None, "the site file names no agent_nodes: plugins run on agent nodes"
+            archive = work / "download.tar.gz"
+            get(entry["url"], archive)
+            if hashlib.sha256(archive.read_bytes()).hexdigest() != entry["sha256"]:
+                return "failed", None, f"{entry['url']} does not match the registry's sha256: nothing changed"
+            if entry["env_file"] and not entry["pve"] and not (work / f"configure-{name}-plugin.py").is_file():
+                env_everywhere(module, site, name)
+            token(module, work, site, entry, settings)
+            new = {k: v for k, v in (before or {}).items() if k in ("memory_max", "cpu_quota", "tasks_max")}
+            new |= {k: entry[k] for k in ("name", "version", "url", "sha256", "network", "env_file")}
+            site["plugins"] = [p for p in listed if p["name"] != name] + [new]
+            stage_artifacts(work, site["plugins"], (name, archive), get)
+            version = entry["version"]
+        else:
+            if not before:
+                return "removed", None, "it was not installed"
+            work = release_stage(current)
+            module = nodes_module(work)
+            site["plugins"] = [p for p in listed if p["name"] != name]
+            stage_artifacts(work, site["plugins"], None, get)
+            version = before["version"]
+        module.plugin_list(site)
+        backup = write_site(site)
+        try:
+            module.plugins_on_nodes()
+        except (SystemExit, OSError) as error:
+            os.replace(backup, SITE)
+            return "failed", version, f"the nodes did not take it, and the site file is as before: {error}"[:500]
+        if want["action"] == "remove":
+            # A plugin without a pve list has no token, and its env file is the admin's: it stays.
+            # So does one the registry no longer lists, unless the release has its script.
+            try:
+                entry = (fetch_registry or registry)(registry_url(site)).get(name) or {"pve": []}
+            except (SystemExit, OSError, ValueError, http.client.HTTPException):
+                entry = {"pve": []}
+            token(module, work, site, {**entry, "name": name}, {}, remove=True)
+            return "removed", version, ""
+        return "installed", version, ""
+    except (SystemExit, OSError, ValueError, KeyError, http.client.HTTPException) as error:
+        return "failed", None, str(error)[:500]
+    finally:
+        if work:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+def plugin_apply(out, get=download):
+    """Carry out every request until none is left; each one's result goes to LAST."""
+    current = running()
+    if not current:
+        raise SystemExit("carrel in CT 100 does not answer to -version")
+    done = {}
+    while True:
+        with (STAGES / "plugins-wanted.lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            wanted = load(WANTED, {})
+        if not wanted:
+            break
+        name, want = next(iter(wanted.items()))
+        result, version, detail = apply_one(name, want, current, get)
+        with (STAGES / "plugins-wanted.lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            wanted = load(WANTED, {})
+            # A newer request for the same plugin, made meanwhile, stays for the next round.
+            if wanted.get(name) == want:
+                del wanted[name]
+                store(WANTED, wanted)
+            last = load(LAST, {})
+            last[name] = {"action": want["action"], "result": result, "version": version, "detail": detail,
+                          "by": want.get("by"), "at": int(time.time())}
+            store(LAST, last)
+        done[name] = last[name]
+        print(f"plugin {name}: {result} {version or ''} {detail}".rstrip(), file=sys.stderr)
+    out["done"] = done
+    return 1 if any(d["result"] == "failed" for d in done.values()) else 0
+
+
 def load_state():
     try:
         return json.loads(STATE.read_text())
@@ -372,6 +758,8 @@ def status(out, runner=run):
 
 
 def human(command, out):
+    if command == "plugin":
+        return json.dumps(out, indent=1)
     if command == "status":
         lines = [f"carrel {out.get('running') or '(unknown)'}: {out['carrel']}"]
         if "auto" in out:
@@ -416,12 +804,34 @@ def main(argv=None):
     r = steps.add_parser("rollback", help="undo the newest upgrade")
     r.add_argument("--database", action="store_true", help="also restore the database copy; writes since are lost")
     sub.add_parser("tool", help="call a tool: carrel tool list, carrel tool <name> [json]")
+    pl = sub.add_parser("plugin", help="the plugins of the registry: what is asked, and installing it")
+    pls = pl.add_subparsers(dest="step", required=True)
+    pls.add_parser("state", help="the registry, the installed plugins, the requests and their results")
+    w = pls.add_parser("want", help="ask for an install or a removal, and start carrel-plugins.service")
+    w.add_argument("request", help='{"install": {"name": ..., "settings": {...}}} or {"remove": name}')
+    pls.add_parser("apply", help="carry out the requests (carrel-plugins.service)")
     # --json may come after the subcommand, as with carrel tool.
     as_json = "--json" in argv
     args = parser.parse_args([x for x in argv if x != "--json"])
     out = {}
     if args.command == "status":
         code, command = status(out), "status"
+    elif args.command == "plugin":
+        command = "plugin"
+        if args.step == "state":
+            code = plugin_state(out)
+        elif args.step == "want":
+            try:
+                request = json.loads(args.request)
+            except ValueError:
+                raise SystemExit("the request is JSON") from None
+            code = plugin_want(request, out)
+        else:
+            STAGES.mkdir(parents=True, exist_ok=True)
+            # An upgrade and a plugin install never run together: both rewrite the nodes.
+            with LOCK.open("w") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                code = plugin_apply(out)
     else:
         command = args.step
         if args.step == "check":
