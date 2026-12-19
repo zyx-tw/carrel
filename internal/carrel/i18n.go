@@ -104,7 +104,7 @@ func language(next http.Handler) http.Handler {
 }
 
 // zhTWPatterns are the keys with {name} parts, for text the server writes
-// with a value in it, such as Sign in to {name}.
+// with a value in it, such as Login to {name}.
 var zhTWPatterns = func() (out []zhPattern) {
 	part := regexp.MustCompile(`\{(\w+)\}`)
 	for k, v := range zhTW {

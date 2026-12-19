@@ -44,7 +44,7 @@ async function call(name, args = {}) {
   });
   if (r.status === 401) {
     signIn();
-    throw new Error("Signed out");
+    throw new Error("Logged out");
   }
   const body = await r.json().catch(() => ({ ok: false, error: { message: `HTTP ${r.status}` } }));
   // The id is what a person quotes to an admin (error_get finds it).

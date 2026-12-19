@@ -439,11 +439,11 @@ func (l *localIssuer) signinPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !ok {
-		accountPage(w, 400, l.theme, "Sign in", `<div class="hero"><h1 class="headline">Sign in</h1><p class="subtitle">This sign-in link is not valid. Start again from the home page.</p></div><a class="btn outline" href="/">Go home</a>`)
+		accountPage(w, 400, l.theme, "Login", `<div class="hero"><h1 class="headline">Login</h1><p class="subtitle">This login link is not valid. Start again from the home page.</p></div><a class="btn outline" href="/">Go home</a>`)
 		return
 	}
 	if !accountsOpen(l.store) {
-		accountPage(w, 200, l.theme, "Sign in", `<div class="hero"><h1 class="headline">Sign in</h1><p class="subtitle">This site has no accounts yet. Its admin creates the first one on the server.</p></div>`)
+		accountPage(w, 200, l.theme, "Login", `<div class="hero"><h1 class="headline">Login</h1><p class="subtitle">This site has no accounts yet. Its admin creates the first one on the server.</p></div>`)
 		return
 	}
 	if a := l.provider.authRequest(str(txn["request"])); a != nil {
@@ -461,7 +461,7 @@ func (l *localIssuer) signinPage(w http.ResponseWriter, r *http.Request) {
 func (l *localIssuer) consentPage(w http.ResponseWriter, r *http.Request, a *opAuthRequest, s D) {
 	name, where := l.provider.clientLine(r.Context(), a)
 	who := str(accountGet(l.store, str(s["sub"]))["username"])
-	accountPage(w, 200, l.theme, "Sign in", `<div class="hero"><h1 class="headline">Sign in to `+html.EscapeString(name)+`</h1>`+
+	accountPage(w, 200, l.theme, "Login", `<div class="hero"><h1 class="headline">Login to `+html.EscapeString(name)+`</h1>`+
 		`<p class="subtitle">It returns to `+html.EscapeString(where)+` and acts as `+html.EscapeString(who)+`.</p></div>`+
 		`<form method="post"><input type="hidden" name="consent" value="1"><button class="btn default">Continue</button></form>`)
 }
@@ -470,20 +470,20 @@ func (l *localIssuer) consentPage(w http.ResponseWriter, r *http.Request, a *opA
 func (l *localIssuer) signinForm(w http.ResponseWriter, r *http.Request, status int, message string) {
 	// A client an admin did not register is named, with where it returns:
 	// signing in is the person's yes to it.
-	head := `<div class="hero"><h1 class="headline signin">Sign in</h1></div>`
+	head := `<div class="hero"><h1 class="headline signin">Login</h1></div>`
 	if txn, ok := l.authorization(r.URL.Query()); ok {
 		if a := l.provider.authRequest(str(txn["request"])); a != nil {
 			if name, where := l.provider.clientLine(r.Context(), a); name != "" {
-				head = `<div class="hero"><h1 class="headline signin">Sign in to ` + html.EscapeString(name) + `</h1><p class="subtitle">It returns to ` + html.EscapeString(where) + `.</p></div>`
+				head = `<div class="hero"><h1 class="headline signin">Login to ` + html.EscapeString(name) + `</h1><p class="subtitle">It returns to ` + html.EscapeString(where) + `.</p></div>`
 			}
 		}
 	}
 	// The form posts to this address, with its query, also without script.
-	accountPage(w, status, l.theme, "Sign in", head+
+	accountPage(w, status, l.theme, "Login", head+
 		`<form data-step="password" method="post"><label for="username">Username</label>`+
 		`<span class="field"><input id="username" name="username" required maxlength="64" autocomplete="username" autocapitalize="none" spellcheck="false"></span>`+
 		`<label for="password">Password</label><span class="field"><input id="password" name="password" type="password" required maxlength="256" autocomplete="current-password"></span>`+
-		`<button class="btn default">Sign in</button></form>`+
+		`<button class="btn default">Login</button></form>`+
 		`<p class="muted" role="status">`+html.EscapeString(message)+`</p>`)
 }
 
@@ -533,7 +533,7 @@ func (l *localIssuer) signin(r *http.Request, body D) D {
 		q, err := url.ParseQuery(str(body["query"]))
 		txn, ok := l.authorization(q)
 		if err != nil || !ok {
-			fail("invalid", "This sign-in link is not valid. Start again from the home page.")
+			fail("invalid", "This login link is not valid. Start again from the home page.")
 		}
 		a := accountByName(l.store, strings.TrimSpace(str(body["username"])))
 		hash := ""
@@ -560,7 +560,7 @@ func (l *localIssuer) signin(r *http.Request, body D) D {
 		q, err := url.ParseQuery(str(body["query"]))
 		txn, ok := l.authorization(q)
 		if err != nil || !ok {
-			fail("invalid", "This sign-in link is not valid. Start again from the home page.")
+			fail("invalid", "This login link is not valid. Start again from the home page.")
 		}
 		options, session, err := l.wa.BeginDiscoverableLogin(webauthn.WithUserVerification(protocol.VerificationRequired))
 		must(err)
@@ -610,7 +610,7 @@ func (l *localIssuer) consented(r *http.Request, body D) D {
 	txn, ok := l.authorization(q)
 	a := l.provider.authRequest(str(txn["request"]))
 	if err != nil || !ok || a == nil || !l.provider.bound(r, a) {
-		fail("invalid", "This sign-in link is not valid. Start again from the site you came from.")
+		fail("invalid", "This login link is not valid. Start again from the site you came from.")
 	}
 	s := l.provider.reusable(r, a)
 	if s == nil {
@@ -633,7 +633,7 @@ func (l *localIssuer) signedIn(r *http.Request, found account, txn D, method str
 	if id := str(txn["request"]); id != "" {
 		// Only the browser that started the request signs in to it.
 		if a := l.provider.authRequest(id); a == nil || !l.provider.bound(r, a) {
-			fail("invalid", "This sign-in was started in another browser. Start again from the site you came from.")
+			fail("invalid", "This login was started in another browser. Start again from the site you came from.")
 		}
 		now := time.Now().Unix()
 		// amr values from RFC 8176: hwk for a passkey, pwd for a password.

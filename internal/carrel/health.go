@@ -42,7 +42,7 @@ const (
 // healthParts orders the parts of a site on the page. A plugin comes last,
 // under its own name.
 var healthParts = []struct{ id, name string }{
-	{"control", "Control plane"}, {"signin", "Sign-in"}, {"nodes", "Machines"}, {"entry", "Public entry"}, {"dns", "DNS"},
+	{"control", "Control plane"}, {"signin", "Login"}, {"nodes", "Machines"}, {"entry", "Public entry"}, {"dns", "DNS"},
 }
 
 // finding is what one check saw. Detail is for admins: it may name a node.

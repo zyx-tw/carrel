@@ -242,7 +242,7 @@ func TestSignOutEndsTheIssuersSession(t *testing.T) {
 	// A session from before ID tokens were kept signs out of carrel only,
 	// onto a page that says so: / would sign it straight back in.
 	signedOut := func(w *httptest.ResponseRecorder) bool {
-		return w.Code == 200 && w.Header().Get("Location") == "" && strings.Contains(w.Body.String(), `<h1 class="headline">Signed out</h1>`) &&
+		return w.Code == 200 && w.Header().Get("Location") == "" && strings.Contains(w.Body.String(), `<h1 class="headline">Logged out</h1>`) &&
 			strings.Contains(w.Body.String(), `href="/signin"`) && !continueTo.MatchString(w.Body.String())
 	}
 	if w := signOut(D{"access": "a", "created": time.Now().Unix()}); !signedOut(w) {

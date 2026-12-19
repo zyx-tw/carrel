@@ -33,7 +33,7 @@ func (o *OAuth) home(w http.ResponseWriter, status string) {
 		o.productHome(w, status, nil)
 		return
 	}
-	action := `<a class="btn outline" href="/signin">Sign in</a>`
+	action := `<a class="btn outline" href="/signin">Login</a>`
 	if status != "" {
 		action = `<p class="muted" role="status">` + status + `</p>`
 	}
@@ -81,7 +81,7 @@ func (o *OAuth) notFound(w http.ResponseWriter) {
 // signInFailed is the page for a sign-in that did not finish, with a way to
 // start again.
 func (o *OAuth) signInFailed(w http.ResponseWriter, status int) {
-	o.statusPage(w, status, "Sign-in failed", "", `<a class="btn default" href="/signin">Try again</a>`)
+	o.statusPage(w, status, "Login failed", "", `<a class="btn default" href="/signin">Try again</a>`)
 }
 
 // signIn sends the browser to the issuer. The callback comes back through
@@ -104,15 +104,15 @@ func (o *OAuth) signedIn(w http.ResponseWriter, r *http.Request, txn D, code str
 	access, _ := tokens["access_token"].(string)
 	if err != nil || status != 200 || access == "" {
 		refusedExchange("authorization_code", tokens, status, err)
-		o.home(w, "Sign-in failed. Try again.")
+		o.home(w, "Login failed. Try again.")
 		return
 	}
 	_, err = o.Verifier.Verify(r.Context(), access)
 	switch {
 	case errors.Is(err, errNoMembership):
-		o.home(w, "Signed in. An admin has to approve your account before you can use this site.")
+		o.home(w, "Logged in. An admin has to approve your account before you can use this site.")
 	case err != nil:
-		o.home(w, "Sign-in failed. Try again.")
+		o.home(w, "Login failed. Try again.")
 	default:
 		// A member gets a session and lands back on the page they were on.
 		o.startSession(w, r, tokens)

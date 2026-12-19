@@ -102,8 +102,8 @@ func TestChinesePages(t *testing.T) {
 	}
 	rec = httptest.NewRecorder()
 	rec.Header().Set("Content-Language", langZH)
-	writePage(rec, nil, sitePage{Title: "Docs", Nav: signOutLink, English: true, Main: "<p>Sign in</p>"})
-	if page := rec.Body.String(); !strings.Contains(page, `<html lang="en">`) || !strings.Contains(page, "<p>Sign in</p>") || strings.Contains(page, "data-lang") {
+	writePage(rec, nil, sitePage{Title: "Docs", Nav: signOutLink, English: true, Main: "<p>Login</p>"})
+	if page := rec.Body.String(); !strings.Contains(page, `<html lang="en">`) || !strings.Contains(page, "<p>Login</p>") || strings.Contains(page, "data-lang") {
 		t.Fatalf("the docs: %s", page)
 	}
 }
@@ -112,10 +112,10 @@ func TestChinesePages(t *testing.T) {
 // and leaves a value in a pattern as it was written.
 func TestTranslateHTML(t *testing.T) {
 	for in, want := range map[string]string{
-		`<a> Sign in </a>`:                            `<a> 登入 </a>`,
-		`<a>Sign in now</a>`:                          `<a>Sign in now</a>`,
+		`<a> Login </a>`:   `<a> 登入 </a>`,
+		`<a>Login now</a>`: `<a>Login now</a>`,
 		`<input placeholder="Filter" value="Filter">`: `<input placeholder="篩選" value="Filter">`,
-		`<h1>Sign in to Lab &amp; Co</h1>`:            `<h1>登入 Lab &amp; Co</h1>`,
+		`<h1>Login to Lab &amp; Co</h1>`:              `<h1>登入 Lab &amp; Co</h1>`,
 		`<h3>Upgrade to v1</h3>`:                      `<h3>Upgrade to v1</h3>`,
 		`<p>It returns to a.test.</p>`:                `<p>完成後回到 a.test。</p>`,
 	} {
@@ -131,11 +131,11 @@ func TestTranslateHTML(t *testing.T) {
 // The status page names what is down in Chinese too, and a word a person
 // chose stays as it is.
 func TestStatusInChinese(t *testing.T) {
-	sites := []siteHealth{{Name: "lab", Parts: []partHealth{{Name: "Sign-in", State: healthDown}}}}
-	if got := statusHeadline(sites, langZH); got != "中斷：Sign-in" {
+	sites := []siteHealth{{Name: "lab", Parts: []partHealth{{Name: "Login", State: healthDown}}}}
+	if got := statusHeadline(sites, langZH); got != "中斷：Login" {
 		t.Fatalf("headline: %q", got)
 	}
-	if got := statusHeadline(sites, langEN); got != "Down: Sign-in" {
+	if got := statusHeadline(sites, langEN); got != "Down: Login" {
 		t.Fatalf("English headline: %q", got)
 	}
 	if got := trHTML(langZH, `<span>project</span><span>Projects</span>`); got != `<span>project</span><span>Projects</span>` {

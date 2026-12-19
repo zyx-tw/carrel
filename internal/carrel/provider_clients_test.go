@@ -64,7 +64,7 @@ func TestCarrelAuthSignsAnMCPClientIn(t *testing.T) {
 	}
 	_, to, _ := opGet(app, mcpQuery(id, redirect, challenge, nil), "")
 	_, _, page := opGet(app, to.RequestURI(), "")
-	if !strings.Contains(page, "Sign in to Claude Code") || !strings.Contains(page, "this computer") {
+	if !strings.Contains(page, "Login to Claude Code") || !strings.Contains(page, "this computer") {
 		t.Fatalf("sign-in page: %s", page)
 	}
 	_, back, session := passwordSignIn(t, app, mcpQuery(id, redirect, challenge, nil), "correct horse battery")
@@ -141,7 +141,7 @@ func TestCarrelAuthReadsClientMetadataDocuments(t *testing.T) {
 	big := doc("/big", D{"client_name": strings.Repeat("x", 6000), "redirect_uris": []any{"http://localhost/callback"}})
 	_, challenge := pkce()
 	_, to, _ := opGet(app, mcpQuery(good, "http://localhost:5555/callback", challenge, nil), "")
-	if _, _, page := opGet(app, to.RequestURI(), ""); !strings.Contains(page, "Sign in to Claude Code") {
+	if _, _, page := opGet(app, to.RequestURI(), ""); !strings.Contains(page, "Login to Claude Code") {
 		t.Fatalf("good document: %s %s", to.String(), page)
 	}
 	for _, id := range []string{wrongID, elsewhere, big, "https://carrel.test/", "http://127.0.0.1/x"} {

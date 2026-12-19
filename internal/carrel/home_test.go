@@ -111,7 +111,7 @@ func TestSignInOnTheHomePage(t *testing.T) {
 		t.Fatalf("not approved: %d %s", code, body)
 	}
 	login = "eve"
-	if code, body := signIn(); code != 200 || !strings.Contains(body, "Sign-in failed") {
+	if code, body := signIn(); code != 200 || !strings.Contains(body, "Login failed") {
 		t.Fatalf("bad token: %d %s", code, body)
 	}
 	// A state from /signin is spent once.
@@ -180,13 +180,13 @@ func TestAnIssuerErrorSignsInAgainOnce(t *testing.T) {
 	}
 	r = refused(again.String())
 	body := readAll(r)
-	if !strings.Contains(body, "Sign-in failed") || !strings.Contains(body, `href="/signin">Try again</a>`) || !strings.HasPrefix(r.Header.Get("Content-Type"), "text/html") {
+	if !strings.Contains(body, "Login failed") || !strings.Contains(body, `href="/signin">Try again</a>`) || !strings.HasPrefix(r.Header.Get("Content-Type"), "text/html") {
 		t.Fatalf("second refusal: %d %s", r.StatusCode, body)
 	}
 	// A person who chose deny is not asked again.
 	r = must2(client.Get(origin + "/signin"))
 	r = refusedWith(r.Header.Get("Location"), "access_denied")
-	if r.StatusCode != 200 || !strings.Contains(readAll(r), "Sign-in failed") {
+	if r.StatusCode != 200 || !strings.Contains(readAll(r), "Login failed") {
 		t.Fatalf("deny was retried: %d %s", r.StatusCode, r.Header.Get("Location"))
 	}
 	// A callback with no sign-in behind it is a page too.
