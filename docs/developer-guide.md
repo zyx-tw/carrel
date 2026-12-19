@@ -4,7 +4,7 @@ For people changing carrel. Pull request, review and label rules are in [AGENTS.
 
 ## Build and test
 
-The runtime is Go (1.26 or newer; CI uses 1.27.1). Run builds and tests in a development VM:
+The runtime is Go (1.26 or newer; CI uses the version in `.go-version`). Run builds and tests in a development VM:
 
 ```sh
 go test -race ./... -count=1

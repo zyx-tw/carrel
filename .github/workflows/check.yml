@@ -109,10 +109,6 @@ jobs:
       - run: CGO_ENABLED=0 go build -trimpath -o dist/carrel-svc-init ./cmd/carrel-svc-init
       # The members' command line, for every system, as the release builds it.
       - run: scripts/build-cli.sh check /tmp/carrelctl && /tmp/carrelctl/carrelctl-linux-amd64 version
-      - uses: actions/upload-artifact@v4
-        with:
-          name: carrel-linux-amd64
-          path: dist/
   # Every upgrade works (#1567): this build starts on what the 2 newest
   # releases wrote, as a site upgrading one release at a time does.
   upgrade:
@@ -123,7 +119,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v6
         with:
-          go-version: "1.27.1"
+          go-version-file: .go-version
       - run: CGO_ENABLED=0 go build -trimpath -o /tmp/new/carrel ./cmd/carrel
       - run: |
           tags=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName \

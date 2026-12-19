@@ -10,9 +10,10 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-go@v6
+    - id: go
+      uses: actions/setup-go@v6
       with:
-        go-version: "1.27.1"
+        go-version-file: .go-version
         cache: false
     - if: github.ref == 'refs/heads/main'
       uses: actions/cache@v4
@@ -20,13 +21,13 @@ runs:
         path: |
           ~/.cache/go-build
           ~/go/pkg/mod
-        key: go-1.27.1-${{ inputs.job }}-${{ hashFiles('go.sum') }}
-        restore-keys: go-1.27.1-${{ inputs.job }}-
+        key: go-${{ steps.go.outputs.go-version }}-${{ inputs.job }}-${{ hashFiles('go.sum') }}
+        restore-keys: go-${{ steps.go.outputs.go-version }}-${{ inputs.job }}-
     - if: github.ref != 'refs/heads/main'
       uses: actions/cache/restore@v4
       with:
         path: |
           ~/.cache/go-build
           ~/go/pkg/mod
-        key: go-1.27.1-${{ inputs.job }}-${{ hashFiles('go.sum') }}
-        restore-keys: go-1.27.1-${{ inputs.job }}-
+        key: go-${{ steps.go.outputs.go-version }}-${{ inputs.job }}-${{ hashFiles('go.sum') }}
+        restore-keys: go-${{ steps.go.outputs.go-version }}-${{ inputs.job }}-

@@ -7,7 +7,7 @@ it is designed lives in `PLAN.md`; how to use and run it lives in `README.md`.
 
 - Edit anywhere. Build and test in a development VM, not on a laptop: the tests use the race
   detector, and some Python tests need Linux tools.
-- Go 1.26 or newer (CI uses 1.27.1). Python through `uv`.
+- Go 1.26 or newer (CI uses the version in `.go-version`). Python through `uv`.
 
 ## Checks
 
