@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"io"
 	"regexp"
+	"sync"
 	"time"
 
 	"github.com/zyx-tw/carrel/internal/value"
@@ -113,7 +114,17 @@ func challenge(s string) string {
 	v := sha256.Sum256([]byte(s))
 	return base64.RawURLEncoding.EncodeToString(v[:])
 }
-func matches(pattern, value string) bool { return regexp.MustCompile(pattern).MatchString(value) }
+// patterns holds each pattern matches compiled once. Every caller passes a
+// constant, so it stays as small as the code.
+var patterns sync.Map
+
+func matches(pattern, value string) bool {
+	re, ok := patterns.Load(pattern)
+	if !ok {
+		re, _ = patterns.LoadOrStore(pattern, regexp.MustCompile(pattern))
+	}
+	return re.(*regexp.Regexp).MatchString(value)
+}
 func must(err error)                     { value.Must(err) }
 
 type Failure struct{ Result D }
