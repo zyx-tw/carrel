@@ -159,11 +159,6 @@ type backupStore struct {
 	Disable int    `json:"disable"`
 }
 
-// verifies reports a storage whose backups get a verification state. Only a
-// Proxmox Backup Server gives one: on any other type a backup never has it,
-// so the type decides, never a backup that lacks the state (#992).
-func (b *backupStore) verifies() bool { return b.Type == "pbs" }
-
 // holdsBackups reports the content type a vzdump needs.
 func (b *backupStore) holdsBackups() bool {
 	return slices.Contains(strings.Split(b.Content, ","), "backup")

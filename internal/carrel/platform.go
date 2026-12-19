@@ -81,10 +81,9 @@ type Platform struct {
 	writer    sync.Mutex
 	// remembered is the digest of the plugin tools last written to the
 	// site table (rememberPluginTools).
-	rememberMu   sync.Mutex
-	remembered   string
-	snapshotting sync.Mutex
-	originRetry  backoff
+	rememberMu  sync.Mutex
+	remembered  string
+	originRetry backoff
 	// renewals holds a backoff per certificate lineage (#1435).
 	renewals   map[string]*backoff
 	renewalsMu sync.Mutex

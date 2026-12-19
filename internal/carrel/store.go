@@ -24,9 +24,6 @@ const SiteQuotaKind = "site_quota"
 // backup plugins' dimensions count per site too.
 var SiteQuotaDimensions = map[string]bool{"vcpu": true, "memory_mb": true, "disk_gb": true, "frozen_gb": true, "snapshots": true, "snapshot_gb": true, "backups_gb": true}
 
-// TenantQuotaDimensions count once per tenant, over all sites.
-var TenantQuotaDimensions = map[string]bool{"machines": true, "ips": true, "networks": true, "services": true, "service_gb": true, "domains": true, "public_ports": true, "images_gb": true}
-
 func siteQuotaID(n int, site string) string { return str(n) + "/" + site }
 
 // siteLimits is the tenant's quota merged with the override row of the site.

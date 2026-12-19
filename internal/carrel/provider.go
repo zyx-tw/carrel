@@ -768,8 +768,6 @@ func publicClient(c D) D {
 	return D{"client_id": c["client_id"], "name": c["name"], "redirect_uris": c["redirect_uris"], "post_logout_redirect_uris": c["post_logout_redirect_uris"], "auth_method": c["auth_method"], "created_at": c["created_at"], "by": c["by"]}
 }
 
-var clientTools = []string{"client_list", "client_create", "client_delete"}
-
 // clientTool runs a client tool on a site that is its own issuer.
 func (e *Execution) clientTool(tool string, a, w D) D {
 	e.requireAccounts()

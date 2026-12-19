@@ -20,8 +20,6 @@ const (
 	adminGroup = "admins"
 )
 
-var groupTools = []string{"group_list", "group_create", "group_update", "group_delete"}
-
 // groupsOf is what the groups claim says for an account, sorted.
 func groupsOf(acct D) []string {
 	out := stringList(acct["groups"])
