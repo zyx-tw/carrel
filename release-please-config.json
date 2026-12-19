@@ -28,6 +28,12 @@
     "plugins/snapshot": {
       "component": "snapshot",
       "release-as": "0.4.1",
+      "changelog-sections": [
+        { "type": "feat", "section": "Features" },
+        { "type": "fix", "section": "Bug fixes" },
+        { "type": "perf", "section": "Performance" },
+        { "type": "refactor", "section": "Refactoring" }
+      ],
       "include-component-in-tag": true,
       "initial-version": "0.1.0",
       "changelog-path": "CHANGELOG.md"
@@ -35,6 +41,12 @@
     "plugins/freeze": {
       "component": "freeze",
       "release-as": "0.5.1",
+      "changelog-sections": [
+        { "type": "feat", "section": "Features" },
+        { "type": "fix", "section": "Bug fixes" },
+        { "type": "perf", "section": "Performance" },
+        { "type": "refactor", "section": "Refactoring" }
+      ],
       "include-component-in-tag": true,
       "initial-version": "0.1.0",
       "changelog-path": "CHANGELOG.md"
@@ -42,6 +54,12 @@
     "plugins/backup": {
       "component": "backup",
       "release-as": "0.3.1",
+      "changelog-sections": [
+        { "type": "feat", "section": "Features" },
+        { "type": "fix", "section": "Bug fixes" },
+        { "type": "perf", "section": "Performance" },
+        { "type": "refactor", "section": "Refactoring" }
+      ],
       "include-component-in-tag": true,
       "initial-version": "0.1.0",
       "changelog-path": "CHANGELOG.md"
