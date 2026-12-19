@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.81.1](https://github.com/zyx-tw/carrel/compare/v0.81.0...v0.81.1) (2026-12-19)
+
+
+### Bug fixes
+
+* **status:** sum every lab site in the public status and org report ([#1981](https://github.com/zyx-tw/carrel/issues/1981)) ([367f80a](https://github.com/zyx-tw/carrel/commit/367f80a535b8ebe6c23727aaf970fc7bd4f64146))
+
 ## [0.81.0](https://github.com/zyx-tw/carrel/compare/v0.80.0...v0.81.0) (2026-12-18)
 
 
