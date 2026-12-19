@@ -34,7 +34,7 @@ func (e *Execution) withCAPrincipal(tool string, a, w D) D {
 
 // projectTenant is a project tenant's Keycloak subject; its name is the
 // shape the lab CA allows in a project:<name> principal.
-var projectTenant = regexp.MustCompile(`^winlab-projects/([a-z0-9][a-z0-9-]{0,62})$`)
+var projectTenant = regexp.MustCompile(`^` + projectSubject + `([a-z0-9][a-z0-9-]{0,62})$`)
 
 // tenantPrincipal is the one name a machine of tenant t trusts: project:<name>
 // in a project tenant, else the owner's username.

@@ -184,10 +184,9 @@ type OAuth struct {
 	local    *localIssuer
 	locks    [64]sync.Mutex
 	replayMu sync.Mutex
-	// fetchMu guards the minute's metadata document fetches (oauth_cimd.go).
-	fetchMu                        sync.Mutex
-	fetchMinute, fetchesThisMinute int64
-	replay                         map[string]rotated
+	// fetches are the minute's metadata document fetches (oauth_cimd.go).
+	fetches fetchBudget
+	replay  map[string]rotated
 }
 
 // replayed returns the response already issued for a refresh token rotated
