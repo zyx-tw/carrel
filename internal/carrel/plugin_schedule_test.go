@@ -116,7 +116,7 @@ func TestABrokenScheduleIsRefused(t *testing.T) {
 		if problem := pluginObjectProblem(pl, pl.Operations[1]); !strings.Contains(problem, "schedule") {
 			t.Errorf("%s: %q", name, problem)
 		}
-		if _, _, ok := pluginSchedule(pl, "watch"); ok {
+		if _, _, ok := pluginSchedule(pl, "watch", nil); ok {
 			t.Errorf("%s: the schedule still runs", name)
 		}
 	}
@@ -206,5 +206,33 @@ func TestALostScheduleIsLogged(t *testing.T) {
 	e.RunSchedules(time.Now())
 	if _, warned := p.scheduleWarned["poll"]; !warned {
 		t.Fatal("no schedule_lost for a plugin whose schedule ran before")
+	}
+}
+
+// An agent older than #2041 drops per_site and schedule from its report. One
+// node that reports them is enough, whichever node reports first.
+func TestAnOlderAgentDoesNotHideTheDeclaration(t *testing.T) {
+	p, _, _ := nodeFixture(t)
+	newer := pollPlugin(true)
+	newer.Quota[0].PerSite = true
+	older := pollPlugin(false)
+	for _, order := range [][]PluginInfo{{newer, older}, {older, newer}} {
+		for i, pl := range order {
+			node := []string{"carrel01", "carrel02"}[i]
+			p.Hub.Hello(node, "s", AgentProtocol, "test", []PluginInfo{pl})
+			p.Hub.Heartbeat(node, "s", uint64(time.Now().UnixNano()), nil)
+		}
+		e := p.execution(context.Background())
+		if !e.pluginDims()["watches"].PerSite {
+			t.Fatalf("order %s first: per_site lost", order[0].Version)
+		}
+		for _, r := range p.reportedQuota(time.Now()) {
+			if r["name"] == "watches" && r["per_site"] != true {
+				t.Fatalf("the stored row lost per_site: %v", r)
+			}
+		}
+		if sc, op, ok := pluginSchedule(older, "watch", e.declaredSchedules()); !ok || op.Name != "check" || sc.IntervalHours != 2 {
+			t.Fatal("a machine on the older agent's node gets no schedule")
+		}
 	}
 }

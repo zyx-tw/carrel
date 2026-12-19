@@ -368,6 +368,7 @@ func (e *Execution) pluginDims() map[string]PluginQuota {
 		out[str(r["name"])] = quotaOfRow(r)
 	}
 	now := time.Now()
+	reported := map[string]bool{}
 	for _, n := range e.P.nodeConfigs() {
 		for _, pl := range e.P.Hub.Plugins(n.Name, now) {
 			if !pl.Supported {
@@ -375,7 +376,10 @@ func (e *Execution) pluginDims() map[string]PluginQuota {
 			}
 			for _, q := range pl.Quota {
 				if _, core := DefaultQuota[q.Name]; !core && pluginreport.Dimension(q.Name) {
-					out[q.Name] = q
+					// An agent older than #2041 drops per_site: one node that
+					// reports it is enough.
+					q.PerSite = q.PerSite || reported[q.Name] && out[q.Name].PerSite
+					out[q.Name], reported[q.Name] = q, true
 				}
 			}
 		}

@@ -25,17 +25,42 @@ func scheduleLastKind(plugin string) string { return plugin + "_last" }
 func scheduleActor(plugin string) string { return plugin + "-schedule" }
 
 // pluginSchedule is the schedule of an object kind as a node reports its
-// plugin, with the operation it runs, when the declaration holds.
-func pluginSchedule(pl PluginInfo, kind string) (PluginSchedule, PluginOperation, bool) {
+// plugin, with the operation it runs, when the declaration holds. declared
+// holds the schedules other nodes report, by plugin and kind: an agent older
+// than #2041 drops the field, and the plugin it runs still has the operation.
+func pluginSchedule(pl PluginInfo, kind string, declared map[string]PluginSchedule) (PluginSchedule, PluginOperation, bool) {
 	k, ok := pl.Kind(kind)
-	if !ok || k.Schedule == nil {
+	if !ok {
 		return PluginSchedule{}, PluginOperation{}, false
+	}
+	if k.Schedule == nil {
+		sc, ok := declared[pl.Name+"/"+kind]
+		if !ok {
+			return PluginSchedule{}, PluginOperation{}, false
+		}
+		k.Schedule = &sc
 	}
 	i := slices.IndexFunc(pl.Operations, func(op PluginOperation) bool { return op.Name == k.Schedule.Operation })
 	if i < 0 || pluginScheduleProblem(pl, k) != "" {
 		return PluginSchedule{}, PluginOperation{}, false
 	}
 	return *k.Schedule, pl.Operations[i], true
+}
+
+// declaredSchedules are the schedules the nodes report, by plugin and kind.
+func (e *Execution) declaredSchedules() map[string]PluginSchedule {
+	out := map[string]PluginSchedule{}
+	now := time.Now()
+	for _, n := range e.P.nodeConfigs() {
+		for _, pl := range e.P.Hub.Plugins(n.Name, now) {
+			for _, k := range pl.Objects {
+				if pl.Supported && k.Schedule != nil && pluginScheduleProblem(pl, k) == "" {
+					out[pl.Name+"/"+k.Name] = *k.Schedule
+				}
+			}
+		}
+	}
+	return out
 }
 
 // RunSchedules queues, for each ready object of a kind with a schedule, the
@@ -59,6 +84,7 @@ func (e *Execution) RunSchedules(now time.Time) []string {
 			busy[prefix+str(target["vmid"])] = true
 		}
 	}
+	declared := e.declaredSchedules()
 	unscheduled := map[string]bool{}
 	for _, t := range e.S.Tenants() {
 		if t["status"] != "active" {
@@ -83,7 +109,7 @@ func (e *Execution) RunSchedules(now time.Time) []string {
 			if !ok {
 				continue
 			}
-			sc, op, ok := pluginSchedule(pl, o.Kind)
+			sc, op, ok := pluginSchedule(pl, o.Kind, declared)
 			if !ok {
 				unscheduled[o.Plugin] = true
 				continue
