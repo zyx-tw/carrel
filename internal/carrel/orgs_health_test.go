@@ -96,7 +96,7 @@ func TestTheMainSiteChecksEachOrganization(t *testing.T) {
 		t.Fatalf("lab-a up again: %v", again)
 	}
 	body := requestApp(app, "GET", "/", "", map[string]string{"Host": "carrel.test"}).Body.String()
-	for _, want := range []string{"Organizations", "v0.51.0", "carrel.lab-a.example", "Not installed", "12 / 64", "256 GB", "Uptime (24h)", "100%", "Updated less than a minute ago"} {
+	for _, want := range []string{"Organizations", "v0.51.0", "carrel.lab-a.example", "Not installed", "12 / 64", "256 GiB", "Uptime (24h)", "100%", "Updated less than a minute ago"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("the home has no %q: %s", want, body)
 		}

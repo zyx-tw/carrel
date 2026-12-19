@@ -10,7 +10,8 @@ import (
 )
 
 // PublicStatus is what carrel.winlab.tw shows without signing in: how busy
-// the node is, what admission has committed of what it admits (Carrel
+// the lab's nodes are, every lab site summed (#1979), what admission has
+// committed of what it admits (Carrel
 // machines plus running guests Carrel does not manage), and each tenant's
 // share. A tenant is named only when its slug is already public: it is
 // active and serves at least one ready *.<slug>.winlab.tw domain. Every
@@ -19,7 +20,7 @@ import (
 // the default budget: every member gets one, and every project group gets
 // another of its own on top of its members' budgets.
 func (e *Execution) PublicStatus() D {
-	c := e.Capacity(nil, true, e.P.home())
+	c := e.labCapacity()
 	physical := obj(c["physical"])
 	cpu, memory, disk := obj(physical["cpu"]), obj(physical["memory"]), obj(physical["disk"])
 	tenants := []D{}
@@ -62,10 +63,40 @@ func (e *Execution) PublicStatus() D {
 		"tenants":   tenants,
 		"others":    others,
 	}
+	// A node that did not answer is missing from the sums: say so, so a
+	// reader keeps its last whole numbers rather than smaller ones.
+	if n := integer(c["unavailable_nodes"]); n > 0 {
+		out["unavailable_nodes"] = n
+	}
 	if v6 := e.ipv6Status(); v6 != nil {
 		out["ipv6"] = v6
 	}
 	return out
+}
+
+// labCapacity sums every lab site, home first (#1979). The home failing
+// fails the status, as before; another site that does not answer counts
+// its nodes as unavailable, so a lab zone that is down never takes the
+// home's numbers with it.
+func (e *Execution) labCapacity() D {
+	nodes, unavailable := []D{}, 0
+	for i, s := range e.P.Sites() {
+		var n []D
+		var u int
+		if err := attempt(func() { n, u = e.nodeCapacities(s, nil, true) }); err != nil {
+			if i == 0 {
+				panic(err)
+			}
+			unavailable += len(s.refs())
+			continue
+		}
+		nodes, unavailable = append(nodes, n...), unavailable+u
+	}
+	c := combine(nodes)
+	if unavailable > 0 {
+		c = merge(c, D{"unavailable_nodes": unavailable})
+	}
+	return c
 }
 
 // budget is the part of a quota the status page shows.

@@ -144,7 +144,8 @@ func (e *Execution) orgReport() D {
 	}
 	var status D
 	if attempt(func() { status = e.PublicStatus() }) == nil {
-		if c := obj(status["allocated"]); len(c) > 0 {
+		// Sums missing a node are not sent: the main site keeps the last.
+		if c := obj(status["allocated"]); len(c) > 0 && integer(status["unavailable_nodes"]) == 0 {
 			out["capacity"] = c
 		}
 	}
