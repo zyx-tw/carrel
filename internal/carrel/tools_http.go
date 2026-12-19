@@ -103,9 +103,10 @@ func (a *App) toolCalls(mux *http.ServeMux, auth func(http.ResponseWriter, *http
 			return
 		}
 		tools := []D{}
+		site := a.Platform.Config.siteText()
 		for _, d := range dicts(Contract["tools"]) {
 			if a.callable(str(d["name"]), who) && a.Platform.Config.listsTool(str(d["name"])) {
-				entry := pick(d, "name", "description", "inputSchema")
+				entry := decode(site.Replace(string(encoded(pick(d, "name", "description", "inputSchema")))))
 				// How a list reads as a table, for the command line and the
 				// pages. tools/list on /mcp leaves it out: a model reads JSON.
 				if d["output"] != nil {

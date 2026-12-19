@@ -646,3 +646,24 @@ func TestContractAnnotations(t *testing.T) {
 		t.Error("contract still carries the unused visible list")
 	}
 }
+
+// The contract is written for WinLab; another site's clients read its own
+// domain, origin and name, and WinLab's read the contract as written.
+func TestSiteTextNamesTheSite(t *testing.T) {
+	winlab := Config{Origin: "https://carrel.winlab.tw", Domain: "winlab.tw"}.siteText()
+	if got := winlab.Replace(str(Contract["instructions"])); got != str(Contract["instructions"]) {
+		t.Fatal("WinLab's text changed")
+	}
+	org := "WiseLab"
+	other := Config{Origin: "https://carrel.wise.example", Domain: "wise.example", Organization: &org}.siteText()
+	got := other.Replace(str(Contract["instructions"]) + " " + encodedTools())
+	if strings.Contains(got, "winlab.tw") || strings.Contains(got, "WinLab") || !strings.Contains(got, "*.<tenant>.wise.example") || !strings.HasPrefix(got, "WiseLab machines") {
+		t.Fatal(got[:200])
+	}
+	none := ""
+	if got := (Config{Domain: "x.example", Organization: &none}).siteText().Replace("WinLab machines"); got != "Carrel machines" {
+		t.Fatal(got)
+	}
+}
+
+func encodedTools() string { return string(encoded(Contract["tools"])) }
