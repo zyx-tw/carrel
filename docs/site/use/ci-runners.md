@@ -36,7 +36,7 @@ machine and never through Carrel.
    it into the install script on the machine over SSH:
 
    ```sh
-   gh api -X POST repos/alice/app/actions/runners/registration-token --jq .token | ssh demo '...'
+   gh api -X POST repos/alice/app/actions/runners/registration-token --jq .token | ssh demo.alice '...'
    ```
 
    The last line it prints is `Runner demo is online for https://github.com/alice/app`.
@@ -75,7 +75,6 @@ your computer: it stops the runner on the machine and removes it from GitHub. Th
 | What you see | Cause | Fix |
 | --- | --- | --- |
 | `The repository is public: a pull request from any fork could run code on this machine.` | The repository is public | Use a private one, or restrict fork pull request workflows and pass `allow_public` |
-| `ssh: Could not resolve hostname demo: Temporary failure in name resolution` | `token_command` uses the machine's name, and your SSH alias is `demo.alice` | Change `ssh demo` to the alias in `ssh_short` |
 
 ## Limits
 
