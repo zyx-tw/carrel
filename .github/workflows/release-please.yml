@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   release-please:
-    runs-on: ubuntu-latest
+    runs-on: zyx-linux
     permissions:
       contents: write
       pull-requests: write

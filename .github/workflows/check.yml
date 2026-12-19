@@ -5,76 +5,75 @@ on:
     branches: [main]
   # release-please.yml dispatches this workflow on the release pull request.
   workflow_dispatch:
-# The jobs run side by side, so the slowest one sets the time.
+# 3 jobs on zyx-linux, the self-hosted runners (at most 3 VMs, 4 cores and 3 GiB each): go, and
+# the race detector in 2 halves. Each half needs a VM of its own: 2 race runs on one VM fail for
+# CPU (#1802). A push to main also runs race-rest, which waits for a free VM.
 jobs:
-  # A push to main skips what its pull request passed on the same files.
-  passed:
-    if: github.event_name == 'push'
-    uses: zyx1121/.github/.github/workflows/passed.yml@main
-    permissions:
-      contents: read
-      actions: read
-  lint:
-    needs: passed
-    if: ${{ !cancelled() && needs.passed.outputs.hit != 'true' }}
-    runs-on: ubuntu-latest
+  go:
+    runs-on: zyx-linux
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: ./.github/actions/go
         with:
-          job: lint
-      - run: test -z "$(gofmt -l cmd internal plugins)"
-      - run: go vet ./...
-  test:
-    needs: passed
-    if: ${{ !cancelled() && needs.passed.outputs.hit != 'true' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/go
+          job: go
+      - name: lint
+        run: |
+          test -z "$(gofmt -l cmd internal plugins)"
+          go vet ./...
+      - name: build
+        run: |
+          for cmd in carrel carrel-deployd carrel-entry carrel-fetch carrel-svcd carrel-svc-init; do
+            CGO_ENABLED=0 go build -trimpath -o "dist/$cmd" "./cmd/$cmd"
+          done
+          # The members' command line, for every system, as the release builds it.
+          scripts/build-cli.sh check /tmp/carrelctl && /tmp/carrelctl/carrelctl-linux-amd64 version
+      - uses: astral-sh/setup-uv@v6
         with:
-          job: test
-      - run: go test ./... -count=1
-  # The control plane calls nodes in parallel goroutines: race-check it on every pull request (#1130).
-  # Its tests run one after another, so each shard takes every sixth one on a runner of its own.
-  race:
-    needs: passed
-    if: ${{ !cancelled() && needs.passed.outputs.hit != 'true' }}
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3, 4, 5]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/go
-        with:
-          job: race
-      - run: scripts/race-shard.sh ${{ matrix.shard }} ${{ strategy.job-total }}
-  # The race detector doubles the test time: pull requests run it on the two packages that
-  # need it most, and every push to main runs it on the others, which no pull request did.
-  race-rest:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/go
-        with:
-          job: race-rest
-      - run: go list ./... | grep -vE '/(internal/carrel|cmd/carrel-deployd)$' | xargs go test -race -count=1
-  agents:
-    needs: passed
-    if: ${{ !cancelled() && needs.passed.outputs.hit != 'true' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/go
-        with:
-          job: agents
+          version: "0.11.28"
+          python-version: "3.13"
+      - name: python
+        run: |
+          uv sync --locked
+          uv run ruff check tests scripts
+          uv run ruff format --check tests
+          uv run pytest -q
+          uv run python -m compileall -q scripts
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            python3 scripts/check-skills.py --base "origin/$GITHUB_BASE_REF"
+          else
+            python3 scripts/check-skills.py
+          fi
+      - name: test
+        run: go test ./... -count=1
+      # Every upgrade works (#1567): this build starts on what the 2 newest
+      # releases wrote, as a site upgrading one release at a time does.
+      - name: upgrade
+        run: |
+          mkdir -p /tmp/new && cp dist/carrel /tmp/new/carrel
+          tags=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName \
+            --jq '[.[].tagName | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))][0:3][]')
+          olds=()
+          for tag in $tags; do
+            [ "${#olds[@]}" = 2 ] && break
+            mkdir -p "/tmp/$tag"
+            # A release just published may not have its archive yet: skip it.
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'carrel-*-linux-amd64.tar.gz' --dir "/tmp/$tag" || continue
+            tar -xzf /tmp/$tag/carrel-*-linux-amd64.tar.gz -C "/tmp/$tag" --strip-components=2 --wildcards '*/dist/carrel'
+            olds+=("/tmp/$tag/carrel")
+          done
+          [ "${#olds[@]}" = 2 ]
+          scripts/upgrade-test.sh /tmp/new/carrel "${olds[@]}"
+        env:
+          GH_TOKEN: ${{ github.token }}
       # The agent runs goroutines as root on members' machines: race-check it on every pull request.
-      - run: go test -race -count=1 ./cmd/carrel-deployd/
+      - name: agents race
+        run: go test -race -count=1 ./cmd/carrel-deployd/
       # The latest release's agent against this control plane (#561).
-      - run: |
+      - name: previous agent
+        run: |
           mkdir -p /tmp/previous
           # The newest carrel release, by tag: a plugin's release (snapshot-v*) can be the latest.
           # A release is published about a minute before its files are: a run that
@@ -92,86 +91,30 @@ jobs:
           grep -q -- '--- PASS: TestThePreviousReleaseAgentRunsANodeCall' /tmp/previous/test.log
         env:
           GH_TOKEN: ${{ github.token }}
-  build:
-    needs: passed
-    if: ${{ !cancelled() && needs.passed.outputs.hit != 'true' }}
-    runs-on: ubuntu-latest
+  # The control plane calls nodes in parallel goroutines: race-check it on every pull request (#1130).
+  # Its tests run one after another, so each half takes every second one on a VM of its own.
+  race:
+    runs-on: zyx-linux
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/go
         with:
-          job: build
-      - run: CGO_ENABLED=0 go build -trimpath -o dist/carrel ./cmd/carrel
-      - run: CGO_ENABLED=0 go build -trimpath -o dist/carrel-deployd ./cmd/carrel-deployd
-      - run: CGO_ENABLED=0 go build -trimpath -o dist/carrel-entry ./cmd/carrel-entry
-      - run: CGO_ENABLED=0 go build -trimpath -o dist/carrel-fetch ./cmd/carrel-fetch
-      - run: CGO_ENABLED=0 go build -trimpath -o dist/carrel-svcd ./cmd/carrel-svcd
-      - run: CGO_ENABLED=0 go build -trimpath -o dist/carrel-svc-init ./cmd/carrel-svc-init
-      # The members' command line, for every system, as the release builds it.
-      - run: scripts/build-cli.sh check /tmp/carrelctl && /tmp/carrelctl/carrelctl-linux-amd64 version
-  # Every upgrade works (#1567): this build starts on what the 2 newest
-  # releases wrote, as a site upgrading one release at a time does.
-  upgrade:
-    needs: passed
-    if: ${{ !cancelled() && needs.passed.outputs.hit != 'true' }}
-    runs-on: ubuntu-latest
+          job: race
+      - run: scripts/race-shard.sh ${{ matrix.shard }} ${{ strategy.job-total }}
+  # The race detector doubles the test time: pull requests run it on the two packages that
+  # need it most, and every push to main runs it on the others, which no pull request did.
+  race-rest:
+    if: github.event_name == 'push'
+    runs-on: zyx-linux
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v6
+      - uses: ./.github/actions/go
         with:
-          go-version-file: .go-version
-      - run: CGO_ENABLED=0 go build -trimpath -o /tmp/new/carrel ./cmd/carrel
-      - run: |
-          tags=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName \
-            --jq '[.[].tagName | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))][0:3][]')
-          olds=()
-          for tag in $tags; do
-            [ "${#olds[@]}" = 2 ] && break
-            mkdir -p "/tmp/$tag"
-            # A release just published may not have its archive yet: skip it.
-            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'carrel-*-linux-amd64.tar.gz' --dir "/tmp/$tag" || continue
-            tar -xzf /tmp/$tag/carrel-*-linux-amd64.tar.gz -C "/tmp/$tag" --strip-components=2 --wildcards '*/dist/carrel'
-            olds+=("/tmp/$tag/carrel")
-          done
-          [ "${#olds[@]}" = 2 ]
-          scripts/upgrade-test.sh /tmp/new/carrel "${olds[@]}"
-        env:
-          GH_TOKEN: ${{ github.token }}
-  python:
-    needs: passed
-    if: ${{ !cancelled() && needs.passed.outputs.hit != 'true' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: astral-sh/setup-uv@v6
-        with:
-          version: "0.11.28"
-          python-version: "3.13"
-      - run: uv sync --locked
-      - run: uv run ruff check tests scripts
-      - run: uv run ruff format --check tests
-      - run: uv run pytest -q
-      - run: python -m compileall -q scripts
-      - run: python3 scripts/check-skills.py
-        if: github.event_name != 'pull_request'
-      - run: python3 scripts/check-skills.py --base origin/${{ github.base_ref }}
-        if: github.event_name == 'pull_request'
-  mark:
-    needs: [lint, test, race, agents, build, upgrade, python]
-    if: >-
-      ${{ !cancelled() && github.event_name != 'push'
-      && needs.lint.result == 'success'
-      && needs.test.result == 'success'
-      && needs.race.result == 'success'
-      && needs.agents.result == 'success'
-      && needs.build.result == 'success'
-      && needs.upgrade.result == 'success'
-      && needs.python.result == 'success' }}
-    uses: zyx1121/.github/.github/workflows/passed.yml@main
-    permissions:
-      contents: read
-      actions: read
-    with:
-      mark: true
+          job: race
+      - run: go list ./... | grep -vE '/(internal/carrel|cmd/carrel-deployd)$' | xargs go test -race -count=1
