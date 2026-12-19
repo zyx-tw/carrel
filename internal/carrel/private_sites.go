@@ -64,7 +64,7 @@ type siteMarks struct {
 func (e *Execution) readSiteMarks() siteMarks {
 	path := e.P.Config.SiteMarksFile
 	if path == "" {
-		fail("unavailable", "Private site approval needs site_marks_file", D{"recovery": "contact_administrator"})
+		fail("unavailable", "Private site approval needs the site marks file", D{"recovery": "contact_administrator"})
 	}
 	var m siteMarks
 	raw, err := os.ReadFile(path)

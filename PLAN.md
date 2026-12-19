@@ -984,7 +984,7 @@ tenant passes the same checks a request would, the grant itself aside.
 
 **Zones**: admins add DNS zones with `zone_create`: the Cloudflare token, kept as a server secret, and
 the tenants the zone is open to. Built: `zone_create` checks that the token sees exactly that zone
-and can write (a TXT probe it removes at once), keeps the token in `zone_dir/<zone>.token` (0600,
+and can write (a TXT probe it removes at once), keeps the token in `/var/lib/carrel/zones/<zone>.token` (0600,
 never in the database, a result or the audit log) and the zone in the site table; calling it again
 replaces the token and tenant list. `zone_list` shows the site's zone and the added ones;
 `zone_delete` refuses while a name in the zone is granted or requested. A name belongs to the
@@ -2872,7 +2872,7 @@ Built (#856): the maintenance pass asks Keycloak once an hour about every active
 personal tenant leaves when its account is disabled or gone, or sits only in `lab-member/alumni`;
 a project tenant leaves when its group is gone or none of its members is a current lab member. The
 grace start and reason show in `tenant_list`, and a member back in time clears them. When the grace
-has run `alumni_grace_days` (default 30) and Keycloak still says so, the tenant is suspended as by
+has run 30 days and Keycloak still says so, the tenant is suspended as by
 `tenant_suspend` (machines stopped, audit actor `alumni-schedule`); an admin resumes it with `tenant_resume`. An answer
 Keycloak cannot give changes nothing. Archive or delete after the second 30 days is deferred.
 

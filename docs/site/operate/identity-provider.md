@@ -65,7 +65,7 @@ Everyone in the group `projects/robots` then shares the tenant `robots`. A perso
 ## Stop the machines of people who left
 
 Carrel can ask Keycloak each hour who is still there. When an account is disabled or gone, its tenant is suspended
-after 30 days (`alumni_grace_days`).
+after 30 days.
 
 1. In Keycloak, make a confidential client with a service account, and give that account the role `view-users` of
    `realm-management`.
