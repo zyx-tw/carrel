@@ -3,6 +3,8 @@ package carrel
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/zyx-tw/carrel/internal/value"
 )
 
 func TestAStructEncodesLikeItsMap(t *testing.T) {
@@ -36,7 +38,7 @@ func TestPlainValuesKeepTheirOneEncoding(t *testing.T) {
 	v := D{"b": []any{1, "x\xff", D{"d": true}}, "a": []D{{"z": nil}}}
 	direct, err := json.Marshal(v)
 	must(err)
-	if string(encoded(v)) != string(direct) || !plain(v) {
+	if string(encoded(v)) != string(direct) || !value.Plain(v) {
 		t.Fatal(string(encoded(v)))
 	}
 }

@@ -146,7 +146,7 @@ func TestAVersionThatIsNotOneIsDropped(t *testing.T) {
 	client := &http.Client{Transport: transport(func(*http.Request) (*http.Response, error) {
 		return answer(200, `{"status":"ok","service":"carrel","version":"<script>"}`), nil
 	})}
-	if v, problem := askOrg(context.Background(), client, "https://carrel.x.example"); v != "" || problem != "" {
+	if v, problem, _ := askOrgTimed(context.Background(), client, "https://carrel.x.example"); v != "" || problem != "" {
 		t.Fatalf("%q %q", v, problem)
 	}
 }

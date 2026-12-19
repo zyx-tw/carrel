@@ -529,15 +529,6 @@ func (b *RoutedBackend) route(target string) (NodeConfig, bool) {
 	return other, hasOther
 }
 
-// agent is the node that serves target through the hub, if any.
-func (b *RoutedBackend) agent(target string) (string, bool) {
-	n, ok := b.route(target)
-	if !ok || n.Transport != "agent" {
-		return "", false
-	}
-	return n.Name, true
-}
-
 func (b *RoutedBackend) storedSite(target string) (site, bool) {
 	if b.StoredSite == nil {
 		return site{}, false

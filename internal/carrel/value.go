@@ -53,8 +53,6 @@ func clone(d D) D { return value.Clone(d) }
 // and responses (value.Encoded).
 func encoded(v any) []byte { return value.Encoded(v) }
 
-// plain reports whether v holds only maps, slices and scalars (value.Plain).
-func plain(v any) bool    { return value.Plain(v) }
 func equal(a, b any) bool { return string(encoded(a)) == string(encoded(b)) }
 func contains(xs any, v any) bool {
 	for _, x := range arr(xs) {

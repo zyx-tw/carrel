@@ -86,7 +86,6 @@ func readinessState(m D) {
 	}
 }
 
-func (e *Execution) ObserveSSH(m D) { e.observeSSH(m, m) }
 
 // observeSSH updates view's readiness from probes of stored, the machine's
 // own row: a public view has no node, and without it a private machine was

@@ -48,3 +48,17 @@ func TestEmbedded(t *testing.T) {
 		t.Fatal("Get found a skill that does not exist")
 	}
 }
+
+// Get returns the skill with the given name.
+func Get(name string) (Skill, bool, error) {
+	all, err := List()
+	if err != nil {
+		return Skill{}, false, err
+	}
+	for _, s := range all {
+		if s.Name == name {
+			return s, true, nil
+		}
+	}
+	return Skill{}, false, nil
+}

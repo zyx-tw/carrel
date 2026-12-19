@@ -224,8 +224,3 @@ func (e *Execution) sendGatewaySync(g gatewaySync) map[string]any {
 	return g.held
 }
 
-// SyncGateway sends the gateway its configuration and returns the
-// fingerprints of the pairs it now holds.
-func (e *Execution) SyncGateway(state D) map[string]any {
-	return e.sendGatewaySync(e.BuildGatewaySync(state))
-}

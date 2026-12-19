@@ -158,7 +158,7 @@ func TestConsentPageNamesWhereTheSignInGoes(t *testing.T) {
 		t.Fatal("a known destination", body)
 	}
 	o := &OAuth{Origin: "https://carrel.test", Hosted: []string{"https://chatgpt.com/connector_platform/oauth/callback"}}
-	if !o.knownRedirect(o.Hosted[0]) || o.knownRedirect(geminiRedirects[0]) {
-		t.Fatal("knownRedirect")
+	if !o.allowedRedirect(o.Hosted[0]) || o.allowedRedirect(geminiRedirects[0]) {
+		t.Fatal("allowedRedirect")
 	}
 }
