@@ -164,7 +164,7 @@ func TestAPrivateMachineTakesALabNameOnlyAfterApproval(t *testing.T) {
 	p.Store.SitePut("site_hub", "exit", D{"public_key": "BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "port": sitePort})
 	p.Config.PublicAddress = "140.113.60.184"
 	peer := e.labPeer(st)
-	if peer == nil || !contains(arr(peer["allowed_ips"]), siteGatewayAddress+"/32") || contains(arr(peer["allowed_ips"]), siteEntryAddress+"/32") {
+	if peer == nil || !contains(arr(peer["allowed_ips"]), gatewayAddress+"/32") || contains(arr(peer["allowed_ips"]), siteEntryAddress+"/32") {
 		t.Fatal("the site's peer:", peer)
 	}
 	// The gateway proxies to the machine's address.
