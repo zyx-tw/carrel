@@ -35,7 +35,7 @@ func newGroupSite(t *testing.T, people int) *groupSite {
 	zone := specialZone
 	b := &fakeBackend{inventory: baseInventory()}
 	p := NewPlatform(s, b, Config{Origin: "https://carrel.test", Domain: "test", NoGateway: true, GuestPollInterval: 1, GuestReadyTimeout: 3,
-		PublicAddress: "140.113.60.184", Nodes: []NodeConfig{{Name: "carrel01", Target: "carrel-node"}}}.WithDefaults())
+		PublicAddress: "158.101.60.184", Nodes: []NodeConfig{{Name: "carrel01", Target: "carrel-node"}}}.WithDefaults())
 	p.sshProbe = func(context.Context, D) bool { return true }
 	restoreAfterClose(t, p, func() { specialZone = zone; s.DB.Close() })
 	_, err = InviteAccount(s, p.Config, "alice", true)

@@ -241,18 +241,18 @@ def test_new_guests_use_the_site_mirror(monkeypatch, tmp_path):
         json.dumps(
             {
                 "apt_mirrors": {
-                    "debian": "https://debian.cs.nycu.edu.tw/debian",
-                    "ubuntu": "https://ubuntu.cs.nycu.edu.tw/ubuntu",
+                    "debian": "https://deb.example.org/debian",
+                    "ubuntu": "https://ubuntu.example.org/ubuntu",
                 }
             }
         )
     )
     debian = user_data("debian-13-minimal")["apt"]
-    assert debian["primary"][0]["uri"] == "https://debian.cs.nycu.edu.tw/debian"
+    assert debian["primary"][0]["uri"] == "https://deb.example.org/debian"
     assert debian["security"][0]["uri"] == "https://deb.debian.org/debian-security"
     ubuntu = user_data("ubuntu-24.04")
     assert (
-        ubuntu["apt"]["primary"][0]["uri"] == "https://ubuntu.cs.nycu.edu.tw/ubuntu"
+        ubuntu["apt"]["primary"][0]["uri"] == "https://ubuntu.example.org/ubuntu"
         and "bootcmd" not in ubuntu
     )
     assert module.mirror_command("tenant:talos") is None

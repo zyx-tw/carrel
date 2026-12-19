@@ -152,28 +152,28 @@ func unlimited() *ipLimiter {
 
 func TestPairingConfig(t *testing.T) {
 	dir := t.TempDir()
-	good, _ := pairingFiles(t, dir, "140.113.60.184")
-	good.PairingURL = "https://140.113.60.184:8444"
+	good, _ := pairingFiles(t, dir, "158.101.60.184")
+	good.PairingURL = "https://158.101.60.184:8444"
 	if err := good.validatePairing(); err != nil {
 		t.Fatal(err)
 	}
 	if err := (Config{}).validatePairing(); err != nil {
 		t.Fatalf("pairing is optional: %v", err)
 	}
-	other, _ := pairingFiles(t, t.TempDir(), "140.113.60.184")
+	other, _ := pairingFiles(t, t.TempDir(), "158.101.60.184")
 	for name, c := range map[string]Config{
 		"partial":         {PairingListen: good.PairingListen},
 		"bad listen":      merged(good, func(c *Config) { c.PairingListen = "pair" }),
 		"agent listener":  merged(good, func(c *Config) { c.AgentListen = c.PairingListen }),
 		"overlap":         merged(good, func(c *Config) { c.AgentListen = "0.0.0.0:8444" }),
-		"http":            merged(good, func(c *Config) { c.PairingURL = "http://140.113.60.184:8444" }),
-		"path":            merged(good, func(c *Config) { c.PairingURL = "https://140.113.60.184:8444/x" }),
-		"slash":           merged(good, func(c *Config) { c.PairingURL = "https://140.113.60.184:8444/" }),
-		"query":           merged(good, func(c *Config) { c.PairingURL = "https://140.113.60.184:8444?" }),
-		"fragment":        merged(good, func(c *Config) { c.PairingURL = "https://140.113.60.184:8444#" }),
-		"port":            merged(good, func(c *Config) { c.PairingURL = "https://140.113.60.184:99999" }),
-		"user":            merged(good, func(c *Config) { c.PairingURL = "https://u@140.113.60.184:8444" }),
-		"other host":      merged(good, func(c *Config) { c.PairingURL = "https://140.113.60.185:8444" }),
+		"http":            merged(good, func(c *Config) { c.PairingURL = "http://158.101.60.184:8444" }),
+		"path":            merged(good, func(c *Config) { c.PairingURL = "https://158.101.60.184:8444/x" }),
+		"slash":           merged(good, func(c *Config) { c.PairingURL = "https://158.101.60.184:8444/" }),
+		"query":           merged(good, func(c *Config) { c.PairingURL = "https://158.101.60.184:8444?" }),
+		"fragment":        merged(good, func(c *Config) { c.PairingURL = "https://158.101.60.184:8444#" }),
+		"port":            merged(good, func(c *Config) { c.PairingURL = "https://158.101.60.184:99999" }),
+		"user":            merged(good, func(c *Config) { c.PairingURL = "https://u@158.101.60.184:8444" }),
+		"other host":      merged(good, func(c *Config) { c.PairingURL = "https://158.101.60.185:8444" }),
 		"other CA":        merged(good, func(c *Config) { c.PairingCAFile = other.PairingCAFile }),
 		"leaf as CA":      merged(good, func(c *Config) { c.PairingCAFile = good.PairingCertFile }),
 		"missing CA file": merged(good, func(c *Config) { c.PairingCAFile = filepath.Join(dir, "nope.pem") }),
@@ -353,13 +353,13 @@ func TestPairingRedeemsOnceOverTLS(t *testing.T) {
 func TestPairingRateLimit(t *testing.T) {
 	at := time.Unix(1000, 0)
 	l := newIPLimiter(func() time.Time { return at }, 5, 12*time.Second, 3)
-	a := netip.MustParseAddr("140.113.1.1")
+	a := netip.MustParseAddr("158.101.1.1")
 	for i := range 5 {
 		if !l.allow(a) {
 			t.Fatalf("burst %d", i)
 		}
 	}
-	if l.allow(a) || l.allow(netip.MustParseAddr("::ffff:140.113.1.1")) {
+	if l.allow(a) || l.allow(netip.MustParseAddr("::ffff:158.101.1.1")) {
 		t.Fatal("past the burst")
 	}
 	at = at.Add(12 * time.Second)
@@ -373,10 +373,10 @@ func TestPairingRateLimit(t *testing.T) {
 	if l.allow(netip.MustParseAddr("2001:db8:1:2ff:ffff::9")) {
 		t.Fatal("a /56 is 1 address")
 	}
-	if !l.allow(netip.MustParseAddr("140.113.1.2")) || !l.allow(netip.MustParseAddr("140.113.1.3")) {
+	if !l.allow(netip.MustParseAddr("158.101.1.2")) || !l.allow(netip.MustParseAddr("158.101.1.3")) {
 		t.Fatal("IPv4 addresses fit")
 	}
-	if l.allow(netip.MustParseAddr("140.113.1.4")) {
+	if l.allow(netip.MustParseAddr("158.101.1.4")) {
 		t.Fatal("a full table took a new address")
 	}
 	// IPv6 has a table of its own: a full IPv4 table does not refuse it.
@@ -386,16 +386,16 @@ func TestPairingRateLimit(t *testing.T) {
 	if l.allow(netip.MustParseAddr("2001:db8:4::1")) {
 		t.Fatal("a full IPv6 table took a new address")
 	}
-	if !l.allow(netip.MustParseAddr("140.113.1.2")) {
+	if !l.allow(netip.MustParseAddr("158.101.1.2")) {
 		t.Fatal("a full IPv6 table refused a known IPv4 address")
 	}
 	at = at.Add(time.Hour)
-	if !l.allow(netip.MustParseAddr("140.113.1.4")) {
+	if !l.allow(netip.MustParseAddr("158.101.1.4")) {
 		t.Fatal("refilled buckets make room")
 	}
 	// A sweep runs at most once per interval: the one above made room, so a
 	// table full again of refilled buckets waits for the next.
-	for _, s := range []string{"140.113.1.5", "140.113.1.6"} {
+	for _, s := range []string{"158.101.1.5", "158.101.1.6"} {
 		if !l.allow(netip.MustParseAddr(s)) {
 			t.Fatal(s)
 		}
@@ -406,11 +406,11 @@ func TestPairingRateLimit(t *testing.T) {
 		}
 	}
 	at = at.Add(time.Second)
-	if l.allow(netip.MustParseAddr("140.113.1.7")) {
+	if l.allow(netip.MustParseAddr("158.101.1.7")) {
 		t.Fatal("a second sweep ran within the interval")
 	}
 	at = at.Add(12 * time.Second)
-	if !l.allow(netip.MustParseAddr("140.113.1.7")) {
+	if !l.allow(netip.MustParseAddr("158.101.1.7")) {
 		t.Fatal("the next sweep made no room")
 	}
 	// Over the listener: the 6th request from 1 address is refused before

@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-const userCATestKey = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEypPi2eUS00sJeJA9ebfrquCmA8reWrgdWSL4yGkfm4bKEuRyPmVJoM72JdUwzhH/v3VWkAkfPQ6sxMtzgruck="
+const userCATestKey = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBB4CUoZ8y99ZU6Wkhx7fyQM/yeDTPRdUWw0rhQij9vR0+bvEqUPjJFk7S2wj4BmU3QESUQuFC0tXhKHHP6koafI="
 
 func TestANewMachineTrustsTheLabCAForItsCreator(t *testing.T) {
 	p, _ := fixture(t)

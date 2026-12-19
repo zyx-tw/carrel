@@ -4,7 +4,7 @@
   "storage": "local-zfs",
   "content_storage": {"vztmpl": "shared1", "iso": "shared1", "import": "shared1", "images": "shared1"},
   "underlay_interface": "vmbr0",
-  "tenant_interface": "bond0.202",
+  "tenant_interface": "bond0.300",
   "nodes": [
     {"name": "carrel01", "address": "10.0.19.101", "tenant_address": "10.0.62.101"},
     {"name": "carrel02", "address": "10.0.19.102", "tenant_address": "10.0.62.102"},
@@ -13,12 +13,12 @@
   ],
   "exit_nodes": ["carrel01"],
   "agent_nodes": ["carrel01", "carrel02", "carrel03", "carrel04"],
-  "agent_identity": {"ca_url": "https://ca.example.org", "domain": "agent.carrel.example.org", "provisioner": "PIsfoUufs5he3bfSiinbq6hH_31NqRT5y770QxCRXKA", "certificate_nodes": ["carrel01", "carrel02", "carrel03", "carrel04"], "lab_root": "-----BEGIN CERTIFICATE-----\nMIIBlzCCAT2gAwIBAgIQc9zhfrJbQ15dFZv3Ia1UcTAKBggqhkjOPQQDAjAqMQ8w\nDQYDVQQKEwZXaW5MYWIxFzAVBgNVBAMTDldpbkxhYiBSb290IENBMB4XDTI2MTEx\nNzExNTEzNVoXDTM2MTExNDExNTEzNVowKjEPMA0GA1UEChMGV2luTGFiMRcwFQYD\nVQQDEw5XaW5MYWIgUm9vdCBDQTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABDaF\nkGHYBJ2ShZTE+2TRpHQLPMuVe2Wkw4MNd2MVPjGWovQ9tBwGDySF02n33w+wUHPs\n0mGvsuUMvY0OF8seUfKjRTBDMA4GA1UdDwEB/wQEAwIBBjASBgNVHRMBAf8ECDAG\nAQH/AgEBMB0GA1UdDgQWBBTpc3BEELNL22hsZLwum+m4bTs6izAKBggqhkjOPQQD\nAgNIADBFAiBkhS0NSsCJkosjd39+mZXLweX4OyEa+vgCZ3hqiif4UwIhAIeh9EJP\nl26mv3/YO7UuXNk9Y4p3zChxupHniHFq9aOI\n-----END CERTIFICATE-----\n"},
+  "agent_identity": {"ca_url": "https://ca.example.org", "domain": "agent.carrel.example.org", "provisioner": "Crx_H9j-6pCrZVMeMWQ0pgjsSN4biWnMJs5Uprs6zrc", "certificate_nodes": ["carrel01", "carrel02", "carrel03", "carrel04"], "lab_root": "-----BEGIN CERTIFICATE-----\nMIIBijCCAS+gAwIBAgIUcgkGw/iVqMkYiOR1+fwrve/5oNYwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPRXhhbXBsZSBSb290IENBMB4XDTI2MTIxOTEwNTkxOVoXDTM2\nMTIxNjEwNTkxOVowGjEYMBYGA1UEAwwPRXhhbXBsZSBSb290IENBMFkwEwYHKoZI\nzj0CAQYIKoZIzj0DAQcDQgAEHBsg7Yu+0dkhIGOrlZjyIFJhtpMHF3pC6KV/I1lw\n8rUMStvFDXn+xY1KRzOSYJkIEFHYml4ElJ1bUGV6LroNhKNTMFEwHQYDVR0OBBYE\nFOhsJw8CtC+yDyaUln8yeLPiYBraMB8GA1UdIwQYMBaAFOhsJw8CtC+yDyaUln8y\neLPiYBraMA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDSQAwRgIhAIVwhGXx\nqfWyj/MyR/vznskSzFytIqvqUlBSk0Ht7JcWAiEA6USG0qLjiJZAwxArp3IuCupr\n1u/mp4iXJysACQMVHK0=\n-----END CERTIFICATE-----\n"},
   "ssh_jump": true,
   "pairing_listener": true,
   "jump_exempt_sources": ["198.18.0.0/16"],
   "ssh_keys_only": true,
-  "node_ssh_ca": {"key": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEypPi2eUS00sJeJA9ebfrquCmA8reWrgdWSL4yGkfm4bKEuRyPmVJoM72JdUwzhH/v3VWkAkfPQ6sxMtzgruck=", "principals": ["zyx1121"]},
+  "node_ssh_ca": {"key": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBB4CUoZ8y99ZU6Wkhx7fyQM/yeDTPRdUWw0rhQij9vR0+bvEqUPjJFk7S2wj4BmU3QESUQuFC0tXhKHHP6koafI=", "principals": ["zyx1121"]},
   "apt_mirrors": {"debian": "https://deb.example.org/debian", "ubuntu": "https://ubuntu.example.org/ubuntu"},
   "fetch": true,
   "public": {
@@ -31,7 +31,7 @@
   "ipv6": {
     "prefix": "2a00:880:880::/44",
     "tenants": "2a00:880:880::/48",
-    "peer": {"endpoint": "192.88.99.230:51831", "public_key": "2PQ1iS+ks9988PJLrFQte7hCWwoP+yVhoBBHNvGWXio="},
+    "peer": {"endpoint": "192.88.99.230:51831", "public_key": "PdTcLRtv1JrMZ0p2n4T0928gJc3YrsbH1LsJzHZ3SL4="},
     "mtu": 1370
   },
   "plugins": [
@@ -54,5 +54,5 @@
   ],
   "service_host": true,
   "backup_target": {"address": "192.88.99.229", "port": 1121,
-                    "host_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDyOT+4UajQtbTAWpOj2tg2drEgAXYNrsdqCjNqTcJta"}
+                    "host_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDQ/cdJAgrkwsM0p88nrdhWJQAMbcinGPk2Qm8Z1Yhmr"}
 }

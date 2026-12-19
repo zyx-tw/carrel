@@ -836,7 +836,7 @@ def test_the_jump_host_keys_file_is_left_alone_when_it_has_no_pushed_lines(monke
     assert not any("authorized_keys.carrel-next" in a[-1] for a, _ in calls)
 
 
-CA = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEypPi2e="
+CA = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBB4CUoZ8="
 
 
 def node_sshd_run(tmp_path, site, reload_fails=0, sshd_t="0", in_force=True, signal=None):

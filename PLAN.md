@@ -1169,7 +1169,7 @@ did before (tests/test_ipv6_off_golden.py): guest firewalls, host nft, sysctl, c
 with the block changes nothing for a machine that did not opt in.
 
 ```json
-"ipv6": {"prefix": "2a14:7581:880::/44", "tenants": "2a14:7581:880::/48",
+"ipv6": {"prefix": "2a0b:4d17:880::/44", "tenants": "2a0b:4d17:880::/48",
          "peer": {"endpoint": "<IPv4>:<port>", "public_key": "<WireGuard key>"}, "mtu": 1370}
 ```
 

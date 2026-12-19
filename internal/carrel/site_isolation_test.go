@@ -49,7 +49,7 @@ func TestReconcileSendsAPrivateSiteOnlyItsOwnersState(t *testing.T) {
 		t.Fatal("calls", len(lab), len(private))
 	}
 	text := string(encoded(private[0]))
-	for _, leak := range []string{"bob", "10.200.2.", "TOKEN", "10111", "pbs:1", "140.113.60.170", "certificates", "fetch"} {
+	for _, leak := range []string{"bob", "10.200.2.", "TOKEN", "10111", "pbs:1", "158.101.60.170", "certificates", "fetch"} {
 		if strings.Contains(text, leak) {
 			t.Fatal("the private site got", leak)
 		}

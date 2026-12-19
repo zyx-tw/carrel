@@ -18,11 +18,11 @@ import (
 )
 
 func TestOnlyPublicAddressesAreAllowed(t *testing.T) {
-	site := []netip.Prefix{netip.MustParsePrefix("140.113.60.184/32")}
+	site := []netip.Prefix{netip.MustParsePrefix("158.101.60.184/32")}
 	for addr, want := range map[string]bool{
-		"1.1.1.1": true, "140.113.60.185": true, "2606:4700::1111": true,
+		"1.1.1.1": true, "158.101.60.185": true, "2606:4700::1111": true,
 		"10.200.1.10": false, "192.168.11.41": false, "127.0.0.1": false, "169.254.169.254": false,
-		"100.64.0.1": false, "140.113.60.184": false, "::1": false, "::ffff:10.0.0.1": false,
+		"100.64.0.1": false, "158.101.60.184": false, "::1": false, "::ffff:10.0.0.1": false,
 		"fd00::1": false, "224.0.0.1": false, "0.0.0.0": false,
 	} {
 		if got := allowed(netip.MustParseAddr(addr), site); got != want {

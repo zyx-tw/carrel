@@ -251,7 +251,7 @@ func TestAlumniStateFollowsSignIn(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{"/staff/former", "alumni", "staff/*", "staff/"} {
-		c := Config{Nodes: []NodeConfig{{Name: "carrel01", Target: "carrel-node"}}, PublicAddress: "140.113.60.184", Origin: "https://carrel.winlab.tw", Domain: defaultDomain, Database: "x.db",
+		c := Config{Nodes: []NodeConfig{{Name: "carrel01", Target: "carrel-node"}}, PublicAddress: "158.101.60.184", Origin: "https://carrel.winlab.tw", Domain: defaultDomain, Database: "x.db",
 			KeycloakURL: "https://sso.example.org", KeycloakRealm: "r", KeycloakClientID: "c", KeycloakClientSecretFile: "/s", AlumniGroup: bad}
 		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "alumni_group") {
 			t.Errorf("alumni_group %q: %v", bad, err)
@@ -259,7 +259,7 @@ func TestAlumniStateFollowsSignIn(t *testing.T) {
 	}
 	// Sign-in and the alumni check must not disagree (#1287 review): a
 	// member pattern that covers the alumni group is refused.
-	overlap := Config{Nodes: []NodeConfig{{Name: "carrel01", Target: "carrel-node"}}, PublicAddress: "140.113.60.184", Origin: "https://carrel.winlab.tw", Domain: defaultDomain, Database: "x.db",
+	overlap := Config{Nodes: []NodeConfig{{Name: "carrel01", Target: "carrel-node"}}, PublicAddress: "158.101.60.184", Origin: "https://carrel.winlab.tw", Domain: defaultDomain, Database: "x.db",
 		KeycloakURL: "https://sso.example.org", KeycloakRealm: "r", KeycloakClientID: "c", KeycloakClientSecretFile: "/s", AlumniGroup: "staff/former"}
 	overlap.OIDC.MemberGroups = []string{"staff/*"}
 	if err := overlap.Validate(); err == nil || !strings.Contains(err.Error(), "alumni_group") {

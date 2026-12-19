@@ -800,34 +800,34 @@ func TestNetBoxReadsThePoolAndRecordsBoundAddresses(t *testing.T) {
 	p, f, _ := netboxPlatform(t)
 	seedNetBoxWorld(p)
 	f.objects["ipam/ip-ranges/"] = []D{
-		{"id": 1, "start_address": "140.113.60.163/27", "end_address": "140.113.60.165/27", "tenant": D{"name": "Carrel"}, "role": D{"name": "User"}, "status": D{"value": "active"}},
-		{"id": 2, "start_address": "140.113.60.171/27", "end_address": "140.113.60.174/27", "tenant": D{"name": "Lab"}, "role": D{"name": "User"}, "status": D{"value": "active"}},
-		{"id": 3, "start_address": "140.113.60.175/27", "end_address": "140.113.60.176/27", "tenant": D{"name": "Carrel"}, "role": D{"name": "User"}, "status": D{"value": "reserved"}},
+		{"id": 1, "start_address": "158.101.60.163/27", "end_address": "158.101.60.165/27", "tenant": D{"name": "Carrel"}, "role": D{"name": "User"}, "status": D{"value": "active"}},
+		{"id": 2, "start_address": "158.101.60.171/27", "end_address": "158.101.60.174/27", "tenant": D{"name": "Lab"}, "role": D{"name": "User"}, "status": D{"value": "active"}},
+		{"id": 3, "start_address": "158.101.60.175/27", "end_address": "158.101.60.176/27", "tenant": D{"name": "Carrel"}, "role": D{"name": "User"}, "status": D{"value": "reserved"}},
 	}
-	p.Config.PublicAddress = "140.113.60.184"
+	p.Config.PublicAddress = "158.101.60.184"
 	if r := syncNetBox(t, p); len(r.Errors) > 0 {
 		t.Fatal(r.Errors)
 	}
 	e := p.execution(context.Background())
-	if pool := e.publicPool(); strings.Join(pool, " ") != "140.113.60.163 140.113.60.164 140.113.60.165" {
+	if pool := e.publicPool(); strings.Join(pool, " ") != "158.101.60.163 158.101.60.164 158.101.60.165" {
 		t.Fatal(pool)
 	}
-	p.Store.Put("public_ips", "b", 1, publicIP{ID: "b", TenantN: 1, Address: "140.113.60.163", VMID: 10100, Ports: []string{"tcp/22"}}.D())
+	p.Store.Put("public_ips", "b", 1, publicIP{ID: "b", TenantN: 1, Address: "158.101.60.163", VMID: 10100, Ports: []string{"tcp/22"}}.D())
 	if r := syncNetBox(t, p); len(r.Errors) > 0 {
 		t.Fatal(r.Errors)
 	}
 	ips := f.all("ipam/ip-addresses/")
-	outside := find(ips, func(o D) bool { return o["address"] == "140.113.60.163/27" })
+	outside := find(ips, func(o D) bool { return o["address"] == "158.101.60.163/27" })
 	inside := find(ips, func(o D) bool { return o["address"] == "10.200.1.10/24" })
 	if outside == nil || inside == nil || integer(obj(outside["nat_inside"])["id"]) != integer(inside["id"]) || outside["vrf"] != nil {
 		t.Fatal(outside, inside)
 	}
 	// Unbound, the record goes.
-	p.Store.Put("public_ips", "b", 1, publicIP{ID: "b", TenantN: 1, Address: "140.113.60.163"}.D())
+	p.Store.Put("public_ips", "b", 1, publicIP{ID: "b", TenantN: 1, Address: "158.101.60.163"}.D())
 	if r := syncNetBox(t, p); len(r.Errors) > 0 {
 		t.Fatal(r.Errors)
 	}
-	if find(f.all("ipam/ip-addresses/"), func(o D) bool { return o["address"] == "140.113.60.163/27" }) != nil {
+	if find(f.all("ipam/ip-addresses/"), func(o D) bool { return o["address"] == "158.101.60.163/27" }) != nil {
 		t.Fatal("an unbound address stayed in NetBox")
 	}
 }
@@ -839,30 +839,30 @@ func TestNetBoxUnownedObjectAtAPoolAddressKeepsItOutOfTheFreeList(t *testing.T) 
 	p, f, _ := netboxPlatform(t)
 	seedNetBoxWorld(p)
 	f.objects["ipam/ip-ranges/"] = []D{
-		{"id": 1, "start_address": "140.113.60.163/27", "end_address": "140.113.60.165/27", "tenant": D{"name": "Carrel"}, "role": D{"name": "User"}, "status": D{"value": "active"}},
+		{"id": 1, "start_address": "158.101.60.163/27", "end_address": "158.101.60.165/27", "tenant": D{"name": "Carrel"}, "role": D{"name": "User"}, "status": D{"value": "active"}},
 	}
-	f.objects["ipam/ip-addresses/"] = append(f.objects["ipam/ip-addresses/"], D{"id": 9001, "address": "140.113.60.164/27", "status": D{"value": "active"}, "description": "the network team's"})
-	p.Config.PublicAddress = "140.113.60.184"
+	f.objects["ipam/ip-addresses/"] = append(f.objects["ipam/ip-addresses/"], D{"id": 9001, "address": "158.101.60.164/27", "status": D{"value": "active"}, "description": "the network team's"})
+	p.Config.PublicAddress = "158.101.60.184"
 	if r := syncNetBox(t, p); len(r.Errors) > 0 {
 		t.Fatal(r.Errors)
 	}
 	e := p.execution(context.Background())
-	if free := e.freePublicIPs(); strings.Join(free, " ") != "140.113.60.163 140.113.60.165" {
+	if free := e.freePublicIPs(); strings.Join(free, " ") != "158.101.60.163 158.101.60.165" {
 		t.Fatal(free)
 	}
 	// With the other two held, an approval names the taken address.
-	for i, a := range []string{"140.113.60.163", "140.113.60.165"} {
+	for i, a := range []string{"158.101.60.163", "158.101.60.165"} {
 		p.Store.Put("public_ips", fmt.Sprint("b", i), 1, publicIP{ID: fmt.Sprint("b", i), TenantN: 1, Address: a}.D())
 	}
 	r := p.Execute(context.Background(), "public_ip_request", D{"reason": "demo"}, person("alice", false))
 	assertOK(t, r)
 	id := str(obj(r["request"])["id"])
 	denied := p.Execute(context.Background(), "request_approve", D{"request_id": id}, person("alice", true))
-	if boolean(denied["ok"]) || !strings.Contains(str(obj(denied["error"])["message"]), "140.113.60.164") {
+	if boolean(denied["ok"]) || !strings.Contains(str(obj(denied["error"])["message"]), "158.101.60.164") {
 		t.Fatalf("approval: %s", encoded(denied))
 	}
 	// The object made by hand is still the only one at that address.
-	if n := len(filter(f.all("ipam/ip-addresses/"), func(o D) bool { return strings.HasPrefix(str(o["address"]), "140.113.60.164/") })); n != 1 {
+	if n := len(filter(f.all("ipam/ip-addresses/"), func(o D) bool { return strings.HasPrefix(str(o["address"]), "158.101.60.164/") })); n != 1 {
 		t.Fatalf("%d objects at .164", n)
 	}
 }
@@ -1186,7 +1186,7 @@ func TestNetBoxSyncsVPNTunnels(t *testing.T) {
 	if tunnel["name"] != "wg-t001" || refID(tunnel["group"]) != 9 || obj(tunnel["status"])["value"] != "active" || obj(tunnel["encapsulation"])["value"] != "wireguard" {
 		t.Fatal("tunnel wrong", tunnel)
 	}
-	if !strings.Contains(str(tunnel["description"]), "tenant alice") || !strings.Contains(str(tunnel["description"]), "140.113.60.184:31001") || !strings.Contains(fmt.Sprint(tunnel), "owner") {
+	if !strings.Contains(str(tunnel["description"]), "tenant alice") || !strings.Contains(str(tunnel["description"]), "158.101.60.184:31001") || !strings.Contains(fmt.Sprint(tunnel), "owner") {
 		t.Fatal("description or owner wrong", tunnel)
 	}
 	iface := find(f.all("dcim/interfaces/"), func(o D) bool { return o["name"] == "wg-t001" })

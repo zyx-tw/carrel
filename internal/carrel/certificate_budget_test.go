@@ -39,7 +39,7 @@ func TestCertificateBudgetConfig(t *testing.T) {
 	if (Config{}).WithDefaults().CertificateBudget != 30 || (Config{}).certificateCap() != 30 {
 		t.Fatal("default is not 30")
 	}
-	base := Config{PublicAddress: "140.113.60.184", Origin: "https://carrel.winlab.tw", Domain: "winlab.tw", Database: "x", Nodes: []NodeConfig{{Name: "n1"}}}
+	base := Config{PublicAddress: "158.101.60.184", Origin: "https://carrel.winlab.tw", Domain: "winlab.tw", Database: "x", Nodes: []NodeConfig{{Name: "n1"}}}
 	for _, n := range []int{-1, 51} {
 		c := base
 		c.CertificateBudget = n

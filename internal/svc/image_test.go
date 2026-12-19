@@ -445,13 +445,13 @@ func TestConfigSizeMustBeKnownAndSmall(t *testing.T) {
 // The tenant chooses the image reference. The host must not connect to
 // itself or to a private network on the tenant's word.
 func TestPullRefusesAddressesThatAreNotPublic(t *testing.T) {
-	control, err := publicOnly([]string{"140.113.60.189"})
+	control, err := publicOnly([]string{"158.101.60.189"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, address := range []string{
-		"127.0.0.1:5000", "10.200.0.2:443", "192.168.19.101:8006", "169.254.169.254:80", "100.100.1.4:443",
-		"172.16.0.2:80", "0.0.0.0:80", "140.113.60.189:443", "[::1]:443", "[fd00::1]:443", "[::ffff:127.0.0.1]:80",
+		"127.0.0.1:5000", "10.200.0.2:443", "192.168.57.101:8006", "169.254.169.254:80", "100.100.1.4:443",
+		"172.16.0.2:80", "0.0.0.0:80", "158.101.60.189:443", "[::1]:443", "[fd00::1]:443", "[::ffff:127.0.0.1]:80",
 	} {
 		if err := control("tcp4", address, nil); err == nil {
 			t.Errorf("a connection to %s was allowed", address)

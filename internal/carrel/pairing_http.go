@@ -112,7 +112,7 @@ func pairingHost(raw string) (string, error) {
 		bad = perr != nil || port < 1 || port > 65535
 	}
 	if bad {
-		return "", errors.New("pairing_url must be https://host:port with no path, such as https://140.113.60.184:8444")
+		return "", errors.New("pairing_url must be https://host:port with no path, such as https://158.101.60.184:8444")
 	}
 	return u.Hostname(), nil
 }

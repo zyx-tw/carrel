@@ -36,7 +36,7 @@ func TestAnISOImportFetchesStoresAndCounts(t *testing.T) {
 			}
 			return D{"state": "done", "received": 3000}, nil
 		case "fetch_store":
-			return D{"state": "stored", "volume": "rs822rp1:iso/" + str(r["volume"]), "size": 3000}, nil
+			return D{"state": "stored", "volume": "shared1:iso/" + str(r["volume"]), "size": 3000}, nil
 		case "fetch_clean", "image_delete":
 			state["cleaned"] = str(r["op"])
 			return D{"state": "done"}, nil
@@ -48,7 +48,7 @@ func TestAnISOImportFetchesStoresAndCounts(t *testing.T) {
 	r := p.Execute(ctx, "iso_import", D{"name": "netinst", "url": "https://example.com/netinst.iso", "sha256": sum}, alice)
 	op := awaitStateWithinMs(t, p, str(obj(r["operation"])["id"]), "succeeded")
 	image := obj(obj(op["result"])["image"])
-	if image["state"] != "ready" || image["volume"] != "rs822rp1:iso/carrel-t001-netinst-abababababab.iso" || num(image["size_bytes"]) != 3000 {
+	if image["state"] != "ready" || image["volume"] != "shared1:iso/carrel-t001-netinst-abababababab.iso" || num(image["size_bytes"]) != 3000 {
 		t.Fatal(op)
 	}
 	list := p.Execute(ctx, "image_list", D{}, alice)
@@ -130,7 +130,7 @@ func TestAnImportCutByARestartDoesNotReportSuccess(t *testing.T) {
 
 func TestAMachineInstalledFromAnISO(t *testing.T) {
 	p, b := fixture(t)
-	vol := "rs822rp1:iso/carrel-t001-netinst-abababababab.iso"
+	vol := "shared1:iso/carrel-t001-netinst-abababababab.iso"
 	p.Store.Put("images", "img1", 1, decode(string(encoded(imageRecord{ID: "img1", TenantN: 1, Name: "netinst", Kind: "iso", SHA256: strings.Repeat("ab", 32), Size: 3000, State: "ready", Volume: vol}))))
 	var mu sync.Mutex
 	var sent []D
@@ -210,7 +210,7 @@ func TestAVMBootsATenantCloudImage(t *testing.T) {
 	p, _ := fixture(t)
 	e := p.execution(context.Background())
 	tenant := p.Store.TenantN(1)
-	vol := "rs822rp1:import/carrel-t001-noble-cdcdcdcdcdcd.qcow2"
+	vol := "shared1:import/carrel-t001-noble-cdcdcdcdcdcd.qcow2"
 	p.Store.Put("images", "img2", 1, decode(string(encoded(imageRecord{ID: "img2", TenantN: 1, Name: "noble", Kind: "qcow2", SHA256: strings.Repeat("cd", 32), Size: 600 << 20, VirtualSize: 12 << 30, State: "ready", Volume: vol}))))
 	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAliceAAA"
 	m := e.MachineSpec(tenant, D{"name": "vm1", "image": "tenant:noble", "ssh_keys": []any{key}}, false)
@@ -224,7 +224,7 @@ func TestAVMBootsATenantCloudImage(t *testing.T) {
 	}
 	// An image without a virtual size (a fetcher that did not report it)
 	// cannot size its disk.
-	p.Store.Put("images", "img3", 1, decode(string(encoded(imageRecord{ID: "img3", TenantN: 1, Name: "nosize", Kind: "raw", SHA256: strings.Repeat("ef", 32), Size: 1 << 30, State: "ready", Volume: "rs822rp1:import/carrel-t001-nosize-efefefefefef.raw"}))))
+	p.Store.Put("images", "img3", 1, decode(string(encoded(imageRecord{ID: "img3", TenantN: 1, Name: "nosize", Kind: "raw", SHA256: strings.Repeat("ef", 32), Size: 1 << 30, State: "ready", Volume: "shared1:import/carrel-t001-nosize-efefefefefef.raw"}))))
 	// A CT cannot boot a cloud image: said plainly.
 	if f := attempt(func() {
 		e.MachineSpec(tenant, D{"name": "ct1", "kind": "ct", "image": "tenant:noble", "ssh_keys": []any{key}}, false)
@@ -265,7 +265,7 @@ func e2image(p *Platform, name string) (imageRecord, bool) {
 // The disk a cloud image raises counts against the tenant's disk quota.
 func TestACloudImageDiskCountsAgainstTheQuota(t *testing.T) {
 	p, _ := fixture(t)
-	vol := "rs822rp1:import/carrel-t001-big-cdcdcdcdcdcd.qcow2"
+	vol := "shared1:import/carrel-t001-big-cdcdcdcdcdcd.qcow2"
 	p.Store.Put("images", "img9", 1, decode(string(encoded(imageRecord{ID: "img9", TenantN: 1, Name: "big", Kind: "qcow2", SHA256: strings.Repeat("cd", 32), Size: 1 << 30, VirtualSize: 500 << 30, State: "ready", Volume: vol}))))
 	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAliceAAA"
 	r := p.Execute(context.Background(), "machine_create", D{"name": "big", "image": "tenant:big", "ssh_keys": []any{key}, "dry_run": true}, person("alice", false))

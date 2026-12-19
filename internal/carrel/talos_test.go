@@ -12,7 +12,7 @@ func TestAVMFromAnImageWithPortsHasNoSSH(t *testing.T) {
 	p.Config.SSHJump = true
 	e := p.execution(context.Background())
 	tenant := p.Store.TenantN(1)
-	vol := "rs822rp1:import/carrel-t001-talos-cdcdcdcdcdcd.qcow2"
+	vol := "shared1:import/carrel-t001-talos-cdcdcdcdcdcd.qcow2"
 	p.Store.Put("images", "img1", 1, decode(string(encoded(imageRecord{ID: "img1", TenantN: 1, Name: "talos", Kind: "qcow2", SHA256: strings.Repeat("cd", 32), Size: 300 << 20, VirtualSize: 1 << 30, State: "ready", Volume: vol, Ports: []int{50000, 6443}}))))
 	config := "version: v1alpha1\nmachine:\n  token: secret\n"
 	// The jump host tunnel needs a saved key.
@@ -137,7 +137,7 @@ func TestAnImageWithPortsStaysOffAPrivateSite(t *testing.T) {
 	e, st, alice, _ := privateStateFixture(t)
 	e.P.Config.SSHJump = true
 	tenant := find(e.S.Tenants(), func(t D) bool { return integer(t["n"]) == alice })
-	vol := "rs822rp1:import/carrel-t001-talos-cdcdcdcdcdcd.qcow2"
+	vol := "shared1:import/carrel-t001-talos-cdcdcdcdcdcd.qcow2"
 	e.S.Put("images", "img1", alice, decode(string(encoded(imageRecord{ID: "img1", TenantN: alice, Name: "talos", Kind: "qcow2", SHA256: strings.Repeat("cd", 32), Size: 300 << 20, VirtualSize: 1 << 30, State: "ready", Volume: vol, Ports: []int{50000, 6443}}))))
 	e.S.Put("keys", "k", alice, D{"id": "k", "key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAliceAliceAliceAliceAliceAliceAliceAliceAAA"})
 	plan := func(site string) any {

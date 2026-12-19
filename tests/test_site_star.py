@@ -162,8 +162,8 @@ def test_an_approved_lab_port_enters_the_site_from_the_entry_address(star):
     # PLAN 8.4, #1102: the exit node DNATs and gives the flow 10.200.0.5 as
     # its source, which is all carrel_site admits into the site.
     module, _, files, _, _ = star
-    nft = module.ports_nft({**STATE, "ports": [ENTRY]}, "140.113.60.184")
-    assert "ip daddr 140.113.60.184 tcp dport 20030 dnat to 10.1.3.10:22" in nft
+    nft = module.ports_nft({**STATE, "ports": [ENTRY]}, "158.101.60.184")
+    assert "ip daddr 158.101.60.184 tcp dport 20030 dnat to 10.1.3.10:22" in nft
     assert "ct status dnat ip daddr { 10.1.3.0/24 } snat to 10.200.0.5" in nft
     module.sites({**STATE, "ports": [ENTRY]})
     rules = files["/etc/carrel/sites.nft"]
@@ -182,13 +182,13 @@ def test_a_granted_port_enters_the_site_from_inside_the_vrf_through_its_dnat_onl
     # 10.200.0.5. carrel_site admits that flow by its DNAT: the public
     # address and port of this grant, to its machine and port alone.
     module, _, files, _, _ = star
-    monkeypatch.setattr(module, "public_ingress", lambda: "140.113.60.184")
+    monkeypatch.setattr(module, "public_ingress", lambda: "158.101.60.184")
     module.sites({**STATE, "ports": [ENTRY]})
     rules = files["/etc/carrel/sites.nft"].splitlines()
     dnat = [r.strip() for r in rules if "ct status dnat" in r]
     assert dnat == [
         (
-            'oifname "wg-sites" ct status dnat ct original ip daddr 140.113.60.184 ct original proto-dst 20030'
+            'oifname "wg-sites" ct status dnat ct original ip daddr 158.101.60.184 ct original proto-dst 20030'
             " ip daddr 10.1.3.10 tcp dport 22 accept"
         )
     ]
@@ -200,7 +200,7 @@ def test_a_granted_port_enters_the_site_from_inside_the_vrf_through_its_dnat_onl
 
 def test_no_entry_keeps_no_entry_snat(star):
     module, *_ = star
-    assert "10.200.0.5" not in module.ports_nft({**STATE, "ports": []}, "140.113.60.184")
+    assert "10.200.0.5" not in module.ports_nft({**STATE, "ports": []}, "158.101.60.184")
 
 
 @pytest.mark.parametrize(
@@ -216,7 +216,7 @@ def test_no_entry_keeps_no_entry_snat(star):
 def test_a_bad_site_entry_is_refused(star, change):
     module, *_ = star
     with pytest.raises(ValueError):
-        module.ports_nft({**STATE, "ports": [{**ENTRY, **change}]}, "140.113.60.184")
+        module.ports_nft({**STATE, "ports": [{**ENTRY, **change}]}, "158.101.60.184")
 
 
 NAME = {"id": "d1", "tenant_n": 3, "vmid": 10310, "ip": "10.1.3.10", "target_port": 8080, "site_entry": True}
@@ -234,7 +234,7 @@ def test_an_approved_lab_name_enters_the_site_from_the_gateway(star):
     )
     # Not from the port entry address, and no SNAT for a name.
     assert "10.200.0.5" not in rules
-    assert "10.200.0.5" not in module.ports_nft({**STATE, "ports": [], "domains": [NAME]}, "140.113.60.184")
+    assert "10.200.0.5" not in module.ports_nft({**STATE, "ports": [], "domains": [NAME]}, "158.101.60.184")
 
 
 @pytest.mark.parametrize(

@@ -9,7 +9,7 @@ import (
 // site its end of the tunnel: its owner's lab /24 and the jump host (#1182).
 func TestAPrivateSiteGetsItsLabPeer(t *testing.T) {
 	e, st, _, _ := privateStateFixture(t)
-	e.P.Config.PublicAddress = "140.113.1.2"
+	e.P.Config.PublicAddress = "158.101.1.2"
 	if _, ok := e.siteState(e.S.Desired(), st)["lab_peer"]; ok {
 		t.Fatal("a lab peer before the exit node reported")
 	}
@@ -24,7 +24,7 @@ func TestAPrivateSiteGetsItsLabPeer(t *testing.T) {
 	if peer["public_key"] != keyA || !reflect.DeepEqual(peer["allowed_ips"], []string{"10.200.1.0/24", "10.200.0.4/32"}) {
 		t.Fatal(peer)
 	}
-	if peer["endpoint"] != "140.113.1.2:31300" {
+	if peer["endpoint"] != "158.101.1.2:31300" {
 		t.Fatal(peer["endpoint"])
 	}
 	if _, ok := e.siteState(e.S.Desired(), e.P.home())["lab_peer"]; ok {

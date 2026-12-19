@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 HUB = "H" * 42 + "A="
-PEER = {"public_key": HUB, "endpoint": "140.113.1.2:31300", "allowed_ips": ["10.200.3.0/24", "10.200.0.4/32"]}
+PEER = {"public_key": HUB, "endpoint": "158.101.1.2:31300", "allowed_ips": ["10.200.3.0/24", "10.200.0.4/32"]}
 
 
 def load():
@@ -61,7 +61,7 @@ def test_the_site_brings_up_its_tunnel_to_the_lab(link):
     assert "ip route del 10.200.9.0/24 dev wg-lab vrf vrf_tenants" in order
     conf = files[str(tmp / "wg" / "wg-lab.conf")]
     assert "ListenPort = 31300\n" in conf
-    assert "Endpoint = 140.113.1.2:31300" in conf and "AllowedIPs = 10.200.0.4/32, 10.200.3.0/24" in conf
+    assert "Endpoint = 158.101.1.2:31300" in conf and "AllowedIPs = 10.200.0.4/32, 10.200.3.0/24" in conf
     assert (tmp / "wg" / "site.key").stat().st_mode & 0o777 == 0o600
     assert (tmp / "wg" / "site.pub").read_text() == "PUBLIC\n"
 
@@ -93,7 +93,7 @@ def test_before_the_lab_answers_the_key_exists_and_no_link(link):
         {"endpoint": "127.0.0.1:31300"},
         {"endpoint": "169.254.1.1:31300"},
         {"endpoint": "0.0.0.0:31300"},
-        {"endpoint": "140.113.1.2:0"},
+        {"endpoint": "158.101.1.2:0"},
         {"public_key": "nope"},
         {"allowed_ips": ["10.200.0.0/24"]},
         {"allowed_ips": ["10.0.0.0/8"]},

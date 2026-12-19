@@ -81,7 +81,7 @@ STATE = {
     "site_prefix": "10.7.0.0/16",
     "lab_peer": {
         "public_key": KEY,
-        "endpoint": "140.113.60.184:31300",
+        "endpoint": "158.101.60.184:31300",
         "allowed_ips": ["10.200.1.0/24", "10.200.0.4/32"],
     },
 }
@@ -173,7 +173,7 @@ def test_a_private_node_ignores_lab_public_addresses(tmp_path, monkeypatch):
     # #568 review: a private site has no "public" in site.json; a lab
     # binding in its state must not fail its whole reconcile.
     module, *_ = private_node(tmp_path, monkeypatch)
-    bound = {"tenant_n": 1, "vmid": 10110, "address": "140.113.60.170", "ports": ["all"]}
+    bound = {"tenant_n": 1, "vmid": 10110, "address": "158.101.60.170", "ports": ["all"]}
     assert module.public_bindings({**STATE, "public_ips": [bound]}) == []
 
 

@@ -57,10 +57,10 @@ STATE = {
     "vips": [],
 }
 CONFIG = {
-    "protected_addresses": ["192.168.19.101/32", "140.113.60.184/32", "140.113.194.229/32"],
+    "protected_addresses": ["192.168.57.101/32", "158.101.60.184/32", "158.101.194.229/32"],
     "public_entries": [
-        {"address": "140.113.60.184/32", "port": 443},
-        {"address": "140.113.194.229/32", "port": 443},
+        {"address": "158.101.60.184/32", "port": 443},
+        {"address": "158.101.194.229/32", "port": 443},
     ],
 }
 
@@ -70,11 +70,11 @@ CASES = {
         machine(network_access="restricted", service_ports=[80, 443]), STATE, CONFIG
     ),
     "tenant-host.nft": lambda _a, n: n.tenant_host_nft(
-        n.underlay_rules("vmbr0", "192.168.19.101", ["192.168.19.102", "192.168.19.103"])
+        n.underlay_rules("vmbr0", "192.168.57.101", ["192.168.57.102", "192.168.57.103"])
     ),
-    "public.nft": lambda _a, n: n.public_nft("vmbr0.60", "140.113.60.184"),
+    "public.nft": lambda _a, n: n.public_nft("vmbr0.60", "158.101.60.184"),
     "public-interface": lambda _a, n: n.public_interface(
-        "vmbr0.60", "140.113.60.184/27", "140.113.60.190", "140.113.60.184"
+        "vmbr0.60", "158.101.60.184/27", "158.101.60.190", "158.101.60.184"
     ),
 }
 

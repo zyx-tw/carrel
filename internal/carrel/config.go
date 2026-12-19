@@ -196,7 +196,7 @@ type Config struct {
 	// PairingListen is the public pairing listener (#1092): the agent of a
 	// member's private site redeems its pairing token there, reached through
 	// a DNAT from the lab public address, never through the gateway.
-	// PairingURL is what that agent dials, such as https://140.113.60.184:8444.
+	// PairingURL is what that agent dials, such as https://158.101.60.184:8444.
 	// The listener serves PairingCertFile, which must chain to PairingCAFile
 	// and name PairingURL's host; the pairing code pins that CA by its
 	// SHA-256. All 5 are set together or not at all.
