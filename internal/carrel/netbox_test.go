@@ -832,41 +832,6 @@ func TestNetBoxReadsThePoolAndRecordsBoundAddresses(t *testing.T) {
 	}
 }
 
-// A pool address that already has an address object carrel does not own
-// is not free: the network team's object stays, and no second one is made
-// (#180).
-func TestNetBoxUnownedObjectAtAPoolAddressKeepsItOutOfTheFreeList(t *testing.T) {
-	p, f, _ := netboxPlatform(t)
-	seedNetBoxWorld(p)
-	f.objects["ipam/ip-ranges/"] = []D{
-		{"id": 1, "start_address": "158.101.60.163/27", "end_address": "158.101.60.165/27", "tenant": D{"name": "Carrel"}, "role": D{"name": "User"}, "status": D{"value": "active"}},
-	}
-	f.objects["ipam/ip-addresses/"] = append(f.objects["ipam/ip-addresses/"], D{"id": 9001, "address": "158.101.60.164/27", "status": D{"value": "active"}, "description": "the network team's"})
-	p.Config.PublicAddress = "158.101.60.184"
-	if r := syncNetBox(t, p); len(r.Errors) > 0 {
-		t.Fatal(r.Errors)
-	}
-	e := p.execution(context.Background())
-	if free := e.freePublicIPs(); strings.Join(free, " ") != "158.101.60.163 158.101.60.165" {
-		t.Fatal(free)
-	}
-	// With the other two held, an approval names the taken address.
-	for i, a := range []string{"158.101.60.163", "158.101.60.165"} {
-		p.Store.Put("public_ips", fmt.Sprint("b", i), 1, publicIP{ID: fmt.Sprint("b", i), TenantN: 1, Address: a}.D())
-	}
-	r := p.Execute(context.Background(), "request_create", D{"kind": "public_ip", "reason": "demo"}, person("alice", false))
-	assertOK(t, r)
-	id := str(obj(r["request"])["id"])
-	denied := p.Execute(context.Background(), "request_approve", D{"request_id": id}, person("alice", true))
-	if boolean(denied["ok"]) || !strings.Contains(str(obj(denied["error"])["message"]), "158.101.60.164") {
-		t.Fatalf("approval: %s", encoded(denied))
-	}
-	// The object made by hand is still the only one at that address.
-	if n := len(filter(f.all("ipam/ip-addresses/"), func(o D) bool { return strings.HasPrefix(str(o["address"]), "158.101.60.164/") })); n != 1 {
-		t.Fatalf("%d objects at .164", n)
-	}
-}
-
 // Each carrel tenant is a NetBox tenant its objects carry, and each VXLAN
 // segment an L2VPN with the VNI as identifier (#181).
 func TestNetBoxSyncsTenantsAndVNIs(t *testing.T) {

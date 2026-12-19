@@ -6,26 +6,25 @@ import (
 	"testing"
 )
 
-// TestGoldenPublicIPs covers public addresses (issue #91): approval takes the
-// pool's first free address, one machine holds at most one, a rebind moves
+// TestGoldenPublicIPs covers public addresses (issue #91): no new one is
+// made (#2009), one machine holds at most one, a rebind moves
 // it, and deleting the machine unbinds it so a later machine with its VMID
 // does not inherit it.
 func TestGoldenPublicIPs(t *testing.T) { runGolden(t, "public-ips.txt", publicIPScenario, false) }
 
 func publicIPScenario(g *goldenRun) {
-	alice, admin := person("alice", false), person("root", true)
+	alice := person("alice", false)
 	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGoldenGoldenGoldenGoldenGoldenGoldenGoldAAA golden"
 	call := g.call
 	g.p.Store.SitePut("public_pool", "netbox", D{"ranges": []any{D{"start": "203.0.113.10/24", "end": "203.0.113.11/24"}}})
 	call("s", "ssh_key_create", D{"key": key}, alice)
 	call("s", "machine_create", D{"name": "mail"}, alice)
 	call("s", "machine_create", D{"name": "dns"}, alice)
-	for range 2 {
-		r := call("r", "request_create", D{"kind": "public_ip", "reason": "a service on a standard port"}, alice)
-		call("r", "request_approve", D{"request_id": obj(r["request"])["id"]}, admin)
-	}
-	r := call("r", "request_create", D{"kind": "public_ip", "reason": "a third one"}, alice)
-	call("r", "request_approve", D{"request_id": obj(r["request"])["id"]}, admin)
+	// No new address is made (#2009): alice holds 2 from before, and a
+	// request for a third is refused.
+	heldPublicIP(g.p, tenantOfSlug(g.p, "alice"), "203.0.113.10")
+	heldPublicIP(g.p, tenantOfSlug(g.p, "alice"), "203.0.113.11")
+	call("r", "request_create", D{"kind": "public_ip", "reason": "a third one"}, alice)
 	call("b", "public_ip_attach", D{"machine": "mail"}, alice)
 	call("b", "public_ip_attach", D{"address": "203.0.113.10", "machine": "mail", "ports": []any{"tcp/25"}}, alice)
 	call("b", "public_ip_attach", D{"address": "203.0.113.11", "machine": "mail"}, alice)

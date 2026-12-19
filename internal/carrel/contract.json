@@ -2125,7 +2125,7 @@
           "vip": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$",
-            "description": "A virtual address of this tenant (vip_create) instead of a machine: the entry follows whichever holder has the address. Give exactly one of machine and vip."
+            "description": "A virtual address of this tenant (vip_list) instead of a machine: the entry follows whichever holder has the address. Give exactly one of machine and vip."
           },
           "tenant": {
             "type": "string",
@@ -2296,7 +2296,7 @@
           "vip": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,31}$",
-            "description": "A virtual address of this tenant (vip_create) instead of a machine: the entry follows whichever holder has the address. Give exactly one of machine and vip."
+            "description": "A virtual address of this tenant (vip_list) instead of a machine: the entry follows whichever holder has the address. Give exactly one of machine and vip."
           },
           "tenant": {
             "type": "string",
@@ -2591,7 +2591,7 @@
     },
     {
       "name": "vip_create",
-      "description": "Reserve a virtual address in your tenant network that the listed machines may hold, for a highly available service (keepalived, kube-vip). carrel lets each listed machine's primary NIC use the address; the software in the guests moves it between them with gratuitous ARP, which it should repeat for at least 5 seconds after taking the address (keepalived and kube-vip do by default); a move between nodes then completes in about 5 seconds. Adding an existing name again replaces its machines. VRRP multicast is dropped: configure keepalived with unicast peers, on machines with network_access tenant (restricted machines accept only TCP and UDP connections). Addresses are .251 to .254 of the tenant network, 4 per tenant.",
+      "description": "Change which machines may hold a virtual address the tenant already has. New virtual addresses are no longer offered; existing ones keep working. carrel lets each listed machine's primary NIC use the address; the software in the guests moves it between them with gratuitous ARP, which it should repeat for at least 5 seconds after taking the address (keepalived and kube-vip do by default); a move between nodes then completes in about 5 seconds. VRRP multicast is dropped: configure keepalived with unicast peers, on machines with network_access tenant (restricted machines accept only TCP and UDP connections).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3117,7 +3117,7 @@
     },
     {
       "name": "public_ip_list",
-      "description": "List the tenant's public addresses: each one's machine and ports when bound, and how many the pool has free.",
+      "description": "List the tenant's public addresses: each one's machine and ports when bound. New public addresses are no longer offered; the ones a tenant holds keep working.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3266,7 +3266,7 @@
     },
     {
       "name": "request_create",
-      "description": "File a request for an admin, with a reason; request_list shows it. Carrel approves some kinds at once; otherwise an admin decides, and the request's review says why (a dry run says the same, or approval automatic). Reusing an idempotency_key with the same request returns that request. kind quota: a new total limit with an optional end date (until). amount must exceed the current limit (the invalid error and dry_run return current_limit). Approved at once when the dimension is vcpu, memory_mb, disk_gb, frozen_gb, machines, networks, images_gb, services or service_gb, the increase is at most half the default limit, until is at most 30 days ahead, no site is named, no other end date holds the dimension, and the lab has that much room with storage at the ok watermark. kind domain: a special domain outside your own *.<tenant>.winlab.tw, such as video.winlab.tw (domain_kind exact), *.lab.winlab.tw (wildcard) or _minecraft._tcp.mc.winlab.tw (srv), in a zone carrel manages that is open to the tenant: winlab.tw, or a zone an admin added with zone_create. Approved at once when the name is outside winlab.tw, has no address records to adopt, and is yours: in a zone open to your tenant alone, or the zone holds a TXT record _carrel-owner.<name> (for a wildcard or srv name, its base) with the value carrel-tenant=<your slug>. The approved name becomes a grant shown by domain_list, and domain_create with name publishes it; a grant without domains is released after 30 days. Names under another tenant, platform names and names that overlap another grant are refused. A machine on your private site takes a lab name only this way: an exact name with machine and target_port; the machine sees the gateway's address 10.200.0.2, not the client's. kind port: a special public port outside your port block, such as TCP 25565. Approved at once for 1024 or above unless it is a well-known service port (databases, remote desktops, cluster control planes, caches). The grant is shown by port_list, and port_create with public_port forwards it; a grant that forwards nothing is released after 30 days. A machine on your private site takes any lab port only this way: give machine and port (and public_port for a special port); it sees 10.200.0.5 as the client. Ports 22, 25, 53, 80, 111, 443, 3128, 8006, 8444, the tenant blocks 20000 to 22549 and the client VPN ports 31000 to 31254 are never granted. kind public_ip: a dedicated public IPv4 address; an admin decides. public_ip_list shows it, public_ip_attach points it at a machine. Ask only for a service that needs its own address (standard ports, port ranges, an outbound source of its own); outbound TCP 25 stays blocked. kind site: use a lab site whose access mode is request; an approval adds your tenant to the site's rule.",
+      "description": "File a request for an admin, with a reason; request_list shows it. Carrel approves some kinds at once; otherwise an admin decides, and the request's review says why (a dry run says the same, or approval automatic). Reusing an idempotency_key with the same request returns that request. kind quota: a new total limit with an optional end date (until). amount must exceed the current limit (the invalid error and dry_run return current_limit). Approved at once when the dimension is vcpu, memory_mb, disk_gb, frozen_gb, machines, networks, images_gb, services or service_gb, the increase is at most half the default limit, until is at most 30 days ahead, no site is named, no other end date holds the dimension, and the lab has that much room with storage at the ok watermark. kind domain: a special domain outside your own *.<tenant>.winlab.tw, such as video.winlab.tw (domain_kind exact), *.lab.winlab.tw (wildcard) or _minecraft._tcp.mc.winlab.tw (srv), in a zone carrel manages that is open to the tenant: winlab.tw, or a zone an admin added with zone_create. Approved at once when the name is outside winlab.tw, has no address records to adopt, and is yours: in a zone open to your tenant alone, or the zone holds a TXT record _carrel-owner.<name> (for a wildcard or srv name, its base) with the value carrel-tenant=<your slug>. The approved name becomes a grant shown by domain_list, and domain_create with name publishes it; a grant without domains is released after 30 days. Names under another tenant, platform names and names that overlap another grant are refused. A machine on your private site takes a lab name only this way: an exact name with machine and target_port; the machine sees the gateway's address 10.200.0.2, not the client's. kind port: a special public port outside your port block, such as TCP 25565. Approved at once for 1024 or above unless it is a well-known service port (databases, remote desktops, cluster control planes, caches). The grant is shown by port_list, and port_create with public_port forwards it; a grant that forwards nothing is released after 30 days. A machine on your private site takes any lab port only this way: give machine and port (and public_port for a special port); it sees 10.200.0.5 as the client. Ports 22, 25, 53, 80, 111, 443, 3128, 8006, 8444, the tenant blocks 20000 to 22549 and the client VPN ports 31000 to 31254 are never granted. kind site: use a lab site whose access mode is request; an approval adds your tenant to the site's rule.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3276,7 +3276,6 @@
               "quota",
               "domain",
               "port",
-              "public_ip",
               "site"
             ],
             "description": "What to ask for. Each kind takes only its own arguments."
@@ -6374,7 +6373,7 @@
                 "vip": {
                   "type": "string",
                   "pattern": "^[a-z][a-z0-9-]{0,31}$",
-                  "description": "An existing virtual address (vip_create) instead of a machine. Give exactly one of machine and vip."
+                  "description": "An existing virtual address (vip_list) instead of a machine. Give exactly one of machine and vip."
                 },
                 "protocol": {
                   "enum": [
@@ -6783,7 +6782,7 @@
                 "vip": {
                   "type": "string",
                   "pattern": "^[a-z][a-z0-9-]{0,31}$",
-                  "description": "An existing virtual address (vip_create) instead of a machine. Give exactly one of machine and vip."
+                  "description": "An existing virtual address (vip_list) instead of a machine. Give exactly one of machine and vip."
                 },
                 "protocol": {
                   "enum": [

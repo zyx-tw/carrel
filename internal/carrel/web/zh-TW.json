@@ -1564,5 +1564,8 @@
  "Grant people (user) or machines and apps in one call, not both": "一次只授權人(user)，或只授權機器與應用，不能同時給。",
  "An environment set is for apps: give {\"app\": name} entries": "環境變數組只給應用：請給 {\"app\": 名稱} 項目。",
  "A database is for machines and apps: give machine or app entries": "資料庫只給機器與應用：請給 machine 或 app 項目。",
- "A person's entry has user alone": "人的項目只能有 user。"
+ "A person's entry has user alone": "人的項目只能有 user。",
+ "Change machines": "變更機器",
+ "New virtual addresses are no longer offered; the ones a tenant has keep working": "不再提供新的虛擬位址；租戶已有的照常可用。",
+ "New public addresses are no longer offered; the ones a tenant holds keep working": "不再提供新的公開位址；租戶已有的照常可用。"
 }

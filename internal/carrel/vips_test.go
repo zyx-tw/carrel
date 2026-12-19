@@ -11,6 +11,7 @@ func TestAFailedVIPRemovalCanBeRetried(t *testing.T) {
 	seedMachine(p, "cp1", 10100)
 	runQueue(p)
 	ctx, who := context.Background(), person("alice", false)
+	heldVIP(p, 1, "api")
 	r := p.Execute(ctx, "vip_create", D{"name": "api", "machines": []any{"cp1"}}, who)
 	if obj(r["operation"])["state"] != "succeeded" {
 		t.Fatal(r)

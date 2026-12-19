@@ -26,7 +26,6 @@ func TestRequestFlowEdges(t *testing.T) {
 		{"domain", "domain", D{"name": "video.winlab.tw", "reason": "reason one", "idempotency_key": "key-domain-1"}, D{"name": "video2.winlab.tw", "reason": "reason one"}, "150be24d57608a187b196d914dcadf84b8ef5e513d61a8970e13fa5e2f08bc0f"},
 		{"quota", "quota", D{"dimension": "vcpu", "amount": 24, "reason": "reason one", "idempotency_key": "key-quota-1"}, D{"dimension": "vcpu", "amount": 25, "reason": "reason one"}, "4bf7d2f20bcb27029eced276c4e5457fa9fe177b3c23cc3d1669f1e4bcf4530d"},
 		{"port", "port", D{"public_port": 3306, "proto": "tcp", "reason": "reason one", "idempotency_key": "key-port-1"}, D{"public_port": 3307, "reason": "reason one"}, "b916fdbafcf5a3f81b43ab9d6f741e01119ef2e9edcaf2df87093791883cd19d"},
-		{"public_ip", "public_ip", D{"reason": "reason one", "idempotency_key": "key-ip-1"}, D{"reason": "reason two"}, "10561ae59a825762d5a6fb55ce380928c7fc8a64c695350d923b0644f388bb37"},
 	}
 	// The tool schema refuses upper case and a trailing dot, so the name
 	// normalization is pinned on the fingerprint bytes themselves.
@@ -93,7 +92,7 @@ func TestRequestFlowPendingCap(t *testing.T) {
 		}
 		return app.Call(ctx, "request_create", merge(D{"kind": tool}, args), who)
 	}
-	for _, c := range []struct{ tool, noun string }{{"domain", "domain"}, {"port", "port"}, {"public_ip", "public address"}} {
+	for _, c := range []struct{ tool, noun string }{{"domain", "domain"}, {"port", "port"}} {
 		for i := range 3 {
 			if r := file(c.tool, i); !boolean(r["ok"]) {
 				t.Fatalf("%s %d: %v", c.tool, i, r)

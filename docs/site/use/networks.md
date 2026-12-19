@@ -14,7 +14,7 @@ Your machines reach each other from the start, and no other tenant reaches them.
 | Only the app may reach the database | [A restricted machine](#let-only-one-machine-in) |
 | A machine of another tenant may reach one port | [A permission](#let-another-tenant-in) |
 | A second network for an experiment | [A private network](#make-a-private-network) |
-| An address that moves between machines | [A virtual address](#keep-an-address-for-more-than-one-machine) |
+| Change which machines hold your virtual address | [A virtual address](#keep-an-address-for-more-than-one-machine) |
 
 ## Before you begin
 
@@ -60,10 +60,13 @@ Mininet, ask for `"mode": "raw_l2"`.
 
 ## Keep an address for more than one machine
 
-> Keep a virtual address called api for demo and db on Carrel.
+Carrel no longer gives out new virtual addresses. A tenant that has one keeps it, and it works as before.
 
-`vip_create` answers with the `address`. Carrel only allows your machines to use it. `keepalived` or
-`kube-vip` on them decides who has it. Use unicast in `keepalived`: multicast does not pass.
+> Let demo and db hold the virtual address api on Carrel.
+
+`vip_create` with the name of the address you have sets the machines that may use it. Carrel only allows those
+machines to use it. `keepalived` or `kube-vip` on them decides who has it. Use unicast in `keepalived`: multicast does
+not pass.
 
 ## Verify
 
@@ -95,7 +98,8 @@ It prints `200` when the way is open, and `000` after 5 seconds when it is close
 ## Limits
 
 - `restricted` does not filter a private network. Every machine on the same one gets in there.
-- Your quota has 4 private networks, and a tenant has 4 virtual addresses.
+- Your quota has 4 private networks.
+- New virtual addresses and new public addresses are no longer offered. The ones a tenant has keep working.
 
 ## Related
 

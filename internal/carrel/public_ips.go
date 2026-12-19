@@ -69,73 +69,6 @@ func (e *Execution) publicPool() []string {
 	return out
 }
 
-// freePublicIPs is the pool less the addresses held, and less those NetBox
-// holds an address object for that carrel does not own (#180).
-func (e *Execution) freePublicIPs() []string {
-	held := map[string]bool{}
-	for _, b := range e.publicIPs() {
-		held[b.Address] = true
-	}
-	for _, a := range e.publicIPsTaken() {
-		held[a] = true
-	}
-	out := []string{}
-	for _, a := range e.publicPool() {
-		if !held[a] {
-			out = append(out, a)
-		}
-	}
-	return out
-}
-
-// publicIPsTaken lists the pool addresses an unowned NetBox object sits at.
-func (e *Execution) publicIPsTaken() []string {
-	out := []string{}
-	for _, a := range arr(obj(e.S.SiteGet("public_pool", "netbox"))["taken"]) {
-		out = append(out, str(a))
-	}
-	return out
-}
-
-// publicIPRequestKind is the request flow of a public address.
-var publicIPRequestKind = requestKind{
-	name: "public_ip", noun: "public address",
-	fingerprint: func(a D) D { return D{"reason": a["reason"]} },
-	check: func(e *Execution, a, t D) D {
-		if len(e.publicPool()) == 0 {
-			fail("conflict", "This site offers no public addresses", D{"recovery": "revise_request"})
-		}
-		return D{}
-	},
-}
-
-// approvePublicIP decides a public address request: an approval takes the
-// first free address of the pool for the tenant.
-func (e *Execution) approvePublicIP(tool string, a, w, r, t D) D {
-	dry, n := boolean(a["dry_run"]), integer(t["n"])
-	var b publicIP
-	if tool == "request_approve" {
-		// No address to hand out on a site without one (#1252); a
-		// rejection stays open.
-		e.P.requireNamed("public_entry")
-		free := e.freePublicIPs()
-		if len(free) == 0 {
-			detail := D{"recovery": "resolve_prerequisite"}
-			if taken := e.publicIPsTaken(); len(taken) > 0 {
-				detail["taken_in_netbox"] = taken
-				failSaying("conflict", "", "No public address of the pool is free; NetBox holds an address object carrel does not own at {taken}: the network team removes it or hands it to carrel", D{"taken": strings.Join(taken, ", ")}, detail)
-			}
-			fail("conflict", "No public address of the pool is free", detail)
-		}
-		b = publicIP{ID: randomID()[:16], TenantN: n, Address: free[0], RequestID: str(r["id"]), GrantedAt: time.Now().Unix()}
-	}
-	if tool == "request_approve" {
-		r["address"] = b.Address
-	}
-	e.decideRequest(tool, dry, w, r, func(tx *Execution) { tx.Put("public_ips", b.ID, n, b) })
-	return D{"request": without(r, "idempotency_key", "fingerprint"), "dry_run": dry}
-}
-
 // publicPorts checks the ports a bound address admits: "all", or up to 32
 // distinct tcp/N and udp/N.
 func publicPorts(v any) []string {
@@ -174,7 +107,7 @@ func (e *Execution) PublicIPAction(tool string, a, t D) D {
 		for _, b := range held {
 			out = append(out, e.publicPublicIP(b))
 		}
-		return D{"public_ips": out, "pool_free": len(e.freePublicIPs())}
+		return D{"public_ips": out}
 	}
 	// A machine whose site takes no public address is refused before the
 	// address is looked up, so the reason comes first (#1851).
