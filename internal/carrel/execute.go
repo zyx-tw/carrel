@@ -446,15 +446,15 @@ func (e *Execution) Member(tool string, a, w, t D) D {
 	case "request_list":
 		return D{"requests": publicRequests(e.S.Objects("requests", n))}
 	case "quota_request":
-		return e.QuotaRequest(a, w, t)
+		return e.FileRequest(quotaRequestKind, a, w, t)
 	case "domain_request":
-		return e.DomainRequest(a, w, t)
+		return e.FileRequest(domainRequestKind, a, w, t)
 	case "port_request":
-		return e.PortRequest(a, w, t)
+		return e.FileRequest(portRequestKind, a, w, t)
 	case "site_request":
-		return e.SiteRequest(a, w, t)
+		return e.FileRequest(siteRequestFlow, a, w, t)
 	case "public_ip_request":
-		return e.PublicIPRequest(a, w, t)
+		return e.FileRequest(publicIPRequestKind, a, w, t)
 	case "public_ip_list", "public_ip_attach", "public_ip_delete":
 		return e.PublicIPAction(tool, a, t)
 	case "app_create", "app_list", "app_get", "app_logs_get", "app_deploy", "app_rollback", "app_delete", "app_webhook_rotate":

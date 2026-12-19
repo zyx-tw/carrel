@@ -101,8 +101,6 @@ var quotaRequestKind = requestKind{
 	},
 }
 
-func (e *Execution) QuotaRequest(a, w, t D) D { return e.FileRequest(quotaRequestKind, a, w, t) }
-
 func publicRequests(requests []D) []D {
 	out := []D{}
 	for _, r := range requests {

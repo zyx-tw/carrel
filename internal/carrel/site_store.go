@@ -73,12 +73,6 @@ func (s *Store) outsideTransaction() error {
 	return nil
 }
 
-// starNodes checks a star site's nodes, a lab zone's or a private site's,
-// and returns them as stored.
-func starNodes(name string, nodes []NodeConfig) ([]NodeConfig, error) {
-	return pairedNodes(siteKindPrivate, name, nodes)
-}
-
 // insertLabZone writes an active lab zone's row (#1648): stored as a star
 // row with the lab zone's attributes. It runs inside the approval's
 // transaction.

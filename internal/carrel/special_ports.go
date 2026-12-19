@@ -99,9 +99,6 @@ var portRequestKind = requestKind{
 	},
 }
 
-// PortRequest files a request for a special public port.
-func (e *Execution) PortRequest(a, w, t D) D { return e.FileRequest(portRequestKind, a, w, t) }
-
 // approvePort decides a port request; the rules are checked again.
 func (e *Execution) approvePort(tool string, a, w, r, t D) D {
 	dry, n := boolean(a["dry_run"]), integer(t["n"])
