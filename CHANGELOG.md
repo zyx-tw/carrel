@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.82.0](https://github.com/zyx-tw/carrel/compare/v0.81.2...v0.82.0) (2026-12-19)
+
+
+### Features
+
+* download release files from the public copy zyx-tw/carrel-dist ([#2004](https://github.com/zyx-tw/carrel/issues/2004)) ([6d06a59](https://github.com/zyx-tw/carrel/commit/6d06a5900e5bf0ab2265eec6b2f6b8764a60e653))
+
+
+### Bug fixes
+
+* **runners:** pipe the runner token over the ssh_short alias ([#1987](https://github.com/zyx-tw/carrel/issues/1987)) ([e615eca](https://github.com/zyx-tw/carrel/commit/e615eca716d3d66968aa02e77db96baf3d4e0d19))
+
 ## [0.81.2](https://github.com/zyx-tw/carrel/compare/v0.81.1...v0.81.2) (2026-12-19)
 
 
