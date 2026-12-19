@@ -29,7 +29,7 @@ func newGroupSite(t *testing.T, people int) *groupSite {
 	t.Helper()
 	s, err := OpenStore(filepath.Join(t.TempDir(), "state.db"))
 	must(err)
-	if _, err := MigrateSnapshots(s, ""); err != nil {
+	if err := PrepareStore(s); err != nil {
 		t.Fatal(err)
 	}
 	zone := specialZone
