@@ -2,6 +2,7 @@ package carrel
 
 import (
 	"context"
+	"encoding/base64"
 	"strings"
 	"testing"
 )
@@ -16,7 +17,8 @@ func TestAGrantToAnAppBindsItsEnvironment(t *testing.T) {
 	assertOK(t, r)
 	token := str(r["agent_token"])
 	app := p.Store.Get("apps", appID(1, "web"))
-	app["env_key"] = "k"
+	key, _ := envSetKEM.GenerateKey()
+	app["env_key"] = base64.StdEncoding.EncodeToString(key.PublicKey().Bytes())
 	p.Store.Put("apps", app["id"], 1, app)
 	before, _ := p.envFor(app)
 	if before != "none" {
@@ -44,9 +46,16 @@ func TestAGrantToAnAppBindsItsEnvironment(t *testing.T) {
 	if app["env_applied"] == env["revision"] || !strings.Contains(str(app["env_error"]), "predates database binding") {
 		t.Fatalf("old agent: %s", encoded(app))
 	}
-	delete(app, "env_failed")
-	delete(app, "env_error")
-	p.Store.Put("apps", app["id"], 1, app)
+	if p.pendingEnv(app) != nil {
+		t.Fatal("the old agent gets the same revision again")
+	}
+	// The updated agent registers its key again on start, saying it knows
+	// databases: the revision goes out once more.
+	p.AgentEnvKey(ctx, token, D{"kem": int(envSetKEM.ID()), "public": str(app["env_key"]), "database": true})
+	app = p.Store.Get("apps", appID(1, "web"))
+	if p.pendingEnv(app) == nil || app["env_error"] != nil {
+		t.Fatalf("updated agent: %s", encoded(app))
+	}
 	p.AgentEnvReport(ctx, token, D{"revision": env["revision"], "database": "database-db-shop.env"})
 	app = p.Store.Get("apps", appID(1, "web"))
 	if app["env_applied"] != env["revision"] || p.pendingEnv(app) != nil {

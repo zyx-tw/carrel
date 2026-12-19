@@ -54,7 +54,7 @@ restarts without them.
 
 | What you see | Do this |
 | --- | --- |
-| `"error": "carrel-deployd on the machine predates database binding ..."` in `app_get` | Run the app's install line on the machine again |
+| `"error": "carrel-deployd on the machine predates database binding ..."` in `app_get` | Run the command the error names on the machine. It updates `carrel-deployd` and keeps the app's token |
 | `"state": "not_let_in"` | The grant was revoked by machine. Grant it again with `app` |
 | `connection refused` in the app | The app's machine cannot reach port 5432: see [databases](databases.md#limits) |
 

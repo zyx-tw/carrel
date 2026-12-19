@@ -106,7 +106,7 @@ func (a *agent) registerEnvKey(ctx context.Context) {
 		return
 	}
 	public := a.envKey.PublicKey().Bytes()
-	resp, err := a.request(ctx, "POST", "/apps/v1/agent/key", map[string]any{"kem": envKEM.ID(), "public": base64.StdEncoding.EncodeToString(public)})
+	resp, err := a.request(ctx, "POST", "/apps/v1/agent/key", map[string]any{"kem": envKEM.ID(), "public": base64.StdEncoding.EncodeToString(public), "database": true})
 	if err != nil {
 		a.envRetryAt = time.Now().Add(time.Minute)
 		return

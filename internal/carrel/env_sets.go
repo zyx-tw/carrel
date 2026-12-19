@@ -384,6 +384,13 @@ func (p *Platform) AgentEnvKey(ctx context.Context, token string, body D) D {
 	}
 	n := integer(app["tenant_n"])
 	state := "trusted"
+	if body["database"] == true && app["env_old_agent"] == true {
+		// The agent was updated (#1999): send the revision it could not apply again.
+		delete(app, "env_failed")
+		delete(app, "env_error")
+		delete(app, "env_old_agent")
+		p.Store.Put("apps", app["id"], n, app)
+	}
 	switch str(app["env_key"]) {
 	case public:
 	case "":
@@ -427,12 +434,14 @@ func (p *Platform) AgentEnvReport(ctx context.Context, token string, body D) D {
 	if file := p.Store.appDatabaseFile(app); file != "" && str(body["database"]) != file {
 		// An agent from before #1999 applies the sets and drops the
 		// database it does not know: it must not count as applied.
-		app["env_failed"], app["env_error"] = revision, "carrel-deployd on the machine predates database binding; update it with the install line app_create gave"
+		app["env_old_agent"] = true
+		app["env_failed"], app["env_error"] = revision, "carrel-deployd on the machine predates database binding; update it there: curl -fsSLo /tmp/carrel-deployd "+p.appOrigin()+"/apps/v1/carrel-deployd && sudo install /tmp/carrel-deployd /usr/local/bin/ && sudo systemctl restart carrel-deployd@"+str(app["name"])
 		p.Store.Put("apps", app["id"], n, app)
 		return D{}
 	}
 	app["env_applied"] = revision
 	delete(app, "env_failed")
+	delete(app, "env_old_agent")
 	delete(app, "env_error")
 	p.Store.Put("apps", app["id"], n, app)
 	read := []string{}
