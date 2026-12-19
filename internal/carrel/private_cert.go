@@ -68,25 +68,31 @@ type privateCA struct {
 // sign certificates, and its key. It must not be the pairing CA or a lab
 // root agents chain to.
 func loadPrivateCA(c Config) (*x509.Certificate, crypto.Signer, error) {
-	pair, err := tls.LoadX509KeyPair(c.PrivateSiteCACertFile, c.PrivateSiteCAKeyFile)
+	return loadSigningCA("private_site_ca_cert_file", c.PrivateSiteCACertFile, "private_site_ca_key_file", c.PrivateSiteCAKeyFile,
+		map[string]string{"pairing_ca_file": c.PairingCAFile, "agent_client_ca_file": c.AgentClientCAFile})
+}
+
+// loadSigningCA reads a CA carrel signs with: exactly 1 CA certificate that
+// may sign certificates, and its key. The names are the config keys errors
+// name. Another CA's certificate in others, or one reissued for its key, is
+// refused: a shared key would join the trust domains.
+func loadSigningCA(certKey, certFile, keyKey, keyFile string, others map[string]string) (*x509.Certificate, crypto.Signer, error) {
+	pair, err := tls.LoadX509KeyPair(certFile, keyFile)
 	if err != nil {
-		return nil, nil, fmt.Errorf("private_site_ca_cert_file and private_site_ca_key_file: %w", err)
+		return nil, nil, fmt.Errorf("%s and %s: %w", certKey, keyKey, err)
 	}
 	if len(pair.Certificate) != 1 {
-		return nil, nil, errors.New("private_site_ca_cert_file must hold exactly 1 certificate")
+		return nil, nil, fmt.Errorf("%s must hold exactly 1 certificate", certKey)
 	}
 	ca, err := x509.ParseCertificate(pair.Certificate[0])
 	if err != nil || !ca.IsCA || ca.KeyUsage&x509.KeyUsageCertSign == 0 {
-		return nil, nil, errors.New("private_site_ca_cert_file must hold a CA certificate that may sign certificates")
+		return nil, nil, fmt.Errorf("%s must hold a CA certificate that may sign certificates", certKey)
 	}
 	signer, ok := pair.PrivateKey.(crypto.Signer)
 	if !ok {
-		return nil, nil, errors.New("private_site_ca_key_file must hold a signing key")
+		return nil, nil, fmt.Errorf("%s must hold a signing key", keyKey)
 	}
-	// Another CA's certificate, or one reissued for its key, is refused:
-	// a key shared with the pairing CA or the lab root would join the
-	// trust domains.
-	for name, path := range map[string]string{"pairing_ca_file": c.PairingCAFile, "agent_client_ca_file": c.AgentClientCAFile} {
+	for name, path := range others {
 		if path == "" {
 			continue
 		}
@@ -101,7 +107,7 @@ func loadPrivateCA(c Config) (*x509.Certificate, crypto.Signer, error) {
 			}
 			other, err := x509.ParseCertificate(block.Bytes)
 			if bytes.Equal(block.Bytes, ca.Raw) || err == nil && bytes.Equal(other.RawSubjectPublicKeyInfo, ca.RawSubjectPublicKeyInfo) {
-				return nil, nil, fmt.Errorf("private_site_ca_cert_file must not be, or share a key with, the CA in %s", name)
+				return nil, nil, fmt.Errorf("%s must not be, or share a key with, the CA in %s", certKey, name)
 			}
 		}
 	}
