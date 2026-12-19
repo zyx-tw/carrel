@@ -89,9 +89,11 @@ type agent struct {
 	// file of a database grant (#1999): the guest's own account, whose key
 	// files the app can read when it runs as that account, the default.
 	databaseHome string
-	units        string
-	reload       func(ctx context.Context) error
-	restart      func(ctx context.Context) error
+	// databaseMissing is that file while it is not there yet.
+	databaseMissing string
+	units           string
+	reload          func(ctx context.Context) error
+	restart         func(ctx context.Context) error
 }
 
 const (
@@ -141,6 +143,7 @@ func (a *agent) loop(ctx context.Context) {
 	defer func() { <-built }()
 	for ctx.Err() == nil {
 		a.registerEnvKey(ctx)
+		a.databaseArrived(ctx)
 		r, pull, logs, env, status, err := a.next(ctx)
 		if env != nil {
 			a.applyEnv(ctx, *env)

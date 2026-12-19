@@ -39,11 +39,6 @@ var envKeyRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
 // database grant: database-<machine>-<role>.env in the app user's home.
 var databaseFileRE = regexp.MustCompile(`^database-[a-z0-9][a-z0-9-]{0,62}-[a-z][a-z0-9_]{0,31}\.env$`)
 
-// errWaitingForDatabase: the grant's file is not there yet. The guest
-// reporter writes it within a minute of the grant; carrel sends the same
-// update again on the next poll.
-var errWaitingForDatabase = errors.New("waiting for the database certificate")
-
 type envUpdate struct {
 	Revision string `json:"revision"`
 	// Database is the file of the database the app is bound to, or "".
@@ -136,15 +131,7 @@ func (a *agent) applyEnv(ctx context.Context, u envUpdate) {
 	message := ""
 	if u.Revision != "" && u.Revision == a.envApplied {
 		// Applied before, but carrel did not hear it: report again, no restart.
-	} else if err := a.writeEnv(ctx, u); errors.Is(err, errWaitingForDatabase) {
-		// No report: carrel offers the update again on the next poll.
-		slog.Info("env_waiting", "database", u.Database)
-		select {
-		case <-ctx.Done():
-		case <-time.After(5 * time.Second):
-		}
-		return
-	} else if err != nil {
+	} else if err := a.writeEnv(ctx, u); err != nil {
 		message = err.Error()
 		slog.Warn("env_failed", "revision", u.Revision, "error", message)
 	} else {
@@ -213,8 +200,14 @@ func (a *agent) writeEnv(ctx context.Context, u envUpdate) error {
 		if !databaseFileRE.MatchString(u.Database) || a.databaseHome == "" {
 			return fmt.Errorf("the database file %q is not one this agent reads", u.Database)
 		}
+	}
+	// The guest reporter writes the grant's file within a minute of the
+	// grant. Until then the unit names it as optional, and the agent
+	// restarts the app once it is there (databaseArrived).
+	a.databaseMissing = ""
+	if u.Database != "" {
 		if _, err := os.Stat(filepath.Join(a.databaseHome, u.Database)); errors.Is(err, fs.ErrNotExist) {
-			return errWaitingForDatabase
+			a.databaseMissing = u.Database
 		}
 	}
 	content, err := a.openEnv(u)
@@ -332,4 +325,26 @@ func droppedSets(old []byte, u envUpdate) []string {
 		}
 	}
 	return dropped
+}
+
+// databaseArrived restarts the app once the file of its bound database,
+// missing when the environment was applied, is there.
+func (a *agent) databaseArrived(ctx context.Context) {
+	if a.databaseMissing == "" {
+		return
+	}
+	if _, err := os.Stat(filepath.Join(a.databaseHome, a.databaseMissing)); err != nil {
+		return
+	}
+	a.databaseMissing = ""
+	if _, err := os.Lstat(filepath.Join(a.root, "current")); err != nil {
+		return
+	}
+	a.inv.deploying.Lock()
+	defer a.inv.deploying.Unlock()
+	if err := a.restart(ctx); err != nil {
+		slog.Warn("database_restart_failed", "error", err)
+		return
+	}
+	slog.Info("database_arrived")
 }
